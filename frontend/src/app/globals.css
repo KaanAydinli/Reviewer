@@ -1,4 +1,5 @@
-@import "tailwindcss";
+@import 'tailwindcss';
+@variant dark (&:where(.dark, .dark *));
 
 @theme {
   --animate-fade-in-up: fade-in-up 1s ease-out forwards;
