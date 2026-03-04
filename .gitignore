@@ -84,6 +84,7 @@ dist/
 ._*
 .Spotlight-V100
 .Trashes
+__MACOSX/
 ehthumbs.db
 Thumbs.db
 desktop.ini
