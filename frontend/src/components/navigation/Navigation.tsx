@@ -66,9 +66,12 @@ export default function Navigation() {
 
           <div className="w-px h-6 bg-neutral-200 dark:bg-neutral-700" />
 
-          <div className="w-9 h-9 rounded-full bg-neutral-200 dark:bg-neutral-800 flex items-center justify-center font-semibold text-sm text-neutral-800 dark:text-white transition">
+          <Link
+            href="/dashboard/settings"
+            className="w-9 h-9 rounded-full bg-neutral-200 dark:bg-neutral-800 flex items-center justify-center font-semibold text-sm text-neutral-800 dark:text-white transition hover:ring-2 hover:ring-primary/20"
+          >
             AG
-          </div>
+          </Link>
         </div>
       </nav>
 

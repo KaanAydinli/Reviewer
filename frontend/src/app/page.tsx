@@ -1,9 +1,9 @@
-import { Header } from "@/components/Header";
-import { AuthCard } from "@/components/AuthCard";
-import { WavyScrollLine } from "@/components/WavyLine";
-import { FAQ } from "@/components/FAQ";
-import { Leaf, Clover, Sprout, LeafyGreen } from "lucide-react";
-import Link from "next/link";
+import { Header } from '@/components/Header';
+import { AuthCard } from '@/components/AuthCard';
+import { WavyScrollLine } from '@/components/WavyLine';
+import { FAQ } from '@/components/FAQ';
+import { Leaf, Clover, Sprout, LeafyGreen } from 'lucide-react';
+import Link from 'next/link';
 
 export default function Home() {
   return (
@@ -15,10 +15,7 @@ export default function Home() {
 
         {/* Subtle Background Leaf Icon */}
         <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 opacity-[0.03] dark:opacity-[0.01]">
-          <Leaf
-            className="w-[800px] h-[800px] text-foreground"
-            strokeWidth={0.5}
-          />
+          <Leaf className="w-[800px] h-[800px] text-foreground" strokeWidth={0.5} />
         </div>
       </div>
 
@@ -42,9 +39,8 @@ export default function Home() {
           </h1>
 
           <p className="text-xl text-muted-foreground mb-10 max-w-2xl mx-auto lg:mx-0 leading-relaxed font-light">
-            Empower hosts and reviewers with automated paper assignments,
-            AI-driven feedback integration via Overleaf, and intelligent lab
-            management.
+            Empower hosts and reviewers with automated paper assignments, AI-driven feedback
+            integration via Overleaf, and intelligent lab management.
           </p>
 
           <div className="flex flex-col sm:flex-row items-center gap-4 justify-center lg:justify-start">
@@ -67,8 +63,7 @@ export default function Home() {
               ))}
             </div>
             <div className="text-sm text-muted-foreground font-medium">
-              Join <strong className="text-foreground">top researchers</strong>{" "}
-              today
+              Join <strong className="text-foreground">top researchers</strong> today
             </div>
           </div>
         </div>
@@ -92,8 +87,7 @@ export default function Home() {
             Seamless AI Pipeline
           </h2>
           <p className="text-lg text-muted-foreground max-w-2xl mx-auto">
-            From dashboard assignment to Overleaf generation, watch the data
-            flow naturally.
+            From dashboard assignment to Overleaf generation, watch the data flow naturally.
           </p>
         </div>
 
@@ -101,10 +95,7 @@ export default function Home() {
       </div>
 
       {/* Features Section */}
-      <div
-        id="features"
-        className="relative z-10 w-full bg-muted/30 pt-16 pb-24 scroll-mt-24"
-      >
+      <div id="features" className="relative z-10 w-full bg-muted/30 pt-16 pb-24 scroll-mt-24">
         <div className="max-w-7xl mx-auto px-6">
           <div className="text-center mb-16">
             <h2 className="text-3xl lg:text-4xl font-bold text-foreground mb-4 tracking-tight">
@@ -127,7 +118,8 @@ export default function Home() {
                   Intelligent Paper Assignment
                 </h3>
                 <p className="text-lg text-muted-foreground mb-6 ">
-                  Our AI algorithms automatically match papers with reviewers based on expertise, availability, and workload. No more manual coordination headaches.
+                  Our AI algorithms automatically match papers with reviewers based on expertise,
+                  availability, and workload. No more manual coordination headaches.
                 </p>
                 <ul className="space-y-2 text-muted-foreground">
                   <li className="flex items-center gap-2">
@@ -173,7 +165,8 @@ export default function Home() {
                   Seamless Overleaf Integration
                 </h3>
                 <p className="text-lg text-muted-foreground mb-6">
-                  Work directly within Overleaf with real-time AI-assisted feedback and collaborative editing features built in.
+                  Work directly within Overleaf with real-time AI-assisted feedback and
+                  collaborative editing features built in.
                 </p>
                 <ul className="space-y-2 text-muted-foreground">
                   <li className="flex items-center gap-2">
@@ -199,11 +192,10 @@ export default function Home() {
                   <Sprout className="w-4 h-4" />
                   Analytics
                 </div>
-                <h3 className="text-2xl font-bold text-foreground mb-4">
-                  Comprehensive Analytics
-                </h3>
+                <h3 className="text-2xl font-bold text-foreground mb-4">Comprehensive Analytics</h3>
                 <p className="text-lg text-muted-foreground mb-6">
-                  Track progress, monitor reviewer performance, and gain insights into your lab's productivity with detailed analytics and reporting.
+                  Track progress, monitor reviewer performance, and gain insights into your lab's
+                  productivity with detailed analytics and reporting.
                 </p>
                 <ul className="space-y-2 text-muted-foreground">
                   <li className="flex items-center gap-2">
@@ -254,8 +246,7 @@ export default function Home() {
                 </span>
               </div>
               <p className="text-sm text-muted-foreground">
-                Automating academic rigorousness. Built for modern research
-                teams.
+                Automating academic rigorousness. Built for modern research teams.
               </p>
             </div>
             <div>
@@ -292,10 +283,7 @@ export default function Home() {
                   </Link>
                 </li>
                 <li>
-                  <a
-                    href="#faq"
-                    className="hover:text-primary transition-colors"
-                  >
+                  <a href="#faq" className="hover:text-primary transition-colors">
                     Help Center / FAQ
                   </a>
                 </li>
