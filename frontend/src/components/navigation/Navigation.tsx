@@ -34,13 +34,13 @@ export default function Navigation() {
 
         {/* RIGHT */}
         <div className="flex items-center gap-6">
-          <button className={iconBtn}>
+          <Link href="/todo_list" className={iconBtn}>
             <ListTodo size={20} />
-          </button>
+          </Link>
 
-          <button className={iconBtn}>
+          <Link href="/calendar" className={iconBtn}>
             <CalendarFold size={20} />
-          </button>
+          </Link>
 
           <button
             onClick={() => {
