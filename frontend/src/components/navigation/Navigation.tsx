@@ -2,14 +2,41 @@
 
 import { useState } from 'react';
 import Link from 'next/link';
+import { usePathname } from 'next/navigation';
 import { ListTodo, CalendarFold, MessageCircle, BellDot, Leaf, ChevronRight } from 'lucide-react';
 import ChatPanel from '@/components/chat/ChatPanel';
 import NotificationPanel from '@/components/notifications/NotificationPanel';
 import { ThemeToggle } from '@/components/ThemeToggle';
 
+// Temporary static map until labs come from API
+const LAB_NAMES: Record<string, string> = {
+  test: 'Bilsen',
+  r: 'Kadeh',
+};
+
+function useBreadcrumb(): { label: string; href: string } | null {
+  const pathname = usePathname();
+
+  if (!pathname) return null;
+
+  const labMatch = pathname.match(/^\/dashboard\/labs\/([^/]+)/);
+  if (labMatch) {
+    const labId = labMatch[1];
+    const labName = LAB_NAMES[labId] ?? labId;
+    return { label: labName, href: pathname };
+  }
+
+  if (pathname.startsWith('/dashboard')) {
+    return { label: 'Dashboard', href: '/dashboard' };
+  }
+
+  return null;
+}
+
 export default function Navigation() {
   const [showChat, setShowChat] = useState(false);
   const [showNotifications, setShowNotifications] = useState(false);
+  const breadcrumb = useBreadcrumb();
 
   const iconBtn =
     'hover:bg-neutral-100 dark:hover:bg-neutral-800 p-2 rounded-xl transition text-neutral-600 dark:text-neutral-300 hover:text-neutral-900 dark:hover:text-white';
@@ -18,19 +45,31 @@ export default function Navigation() {
     <>
       <nav className="h-16 bg-white dark:bg-neutral-950 border-b border-neutral-200 dark:border-neutral-800 px-8 flex items-center justify-between transition">
         {/* LEFT */}
-        <Link
-          href="/dashboard"
-          className="flex items-center gap-2 hover:opacity-80 transition-opacity"
-        >
-          <div className="w-8 h-8 rounded-lg bg-primary flex items-center justify-center shadow-lg shadow-primary/20">
-            <Leaf className="w-4 h-4 text-white" />
-          </div>
-          <span className="text-xl font-bold tracking-tight text-neutral-900 dark:text-white">
-            Overleaf AI
-          </span>
-          <ChevronRight className="w-4 h-4 text-neutral-400 dark:text-neutral-500 mx-1" />
-          <span className="text-sm text-neutral-500 dark:text-neutral-400">Bilsen AI Lab</span>
-        </Link>
+        <div className="flex items-center gap-1">
+          <Link
+            href="/"
+            className="flex items-center gap-2 hover:opacity-80 transition-opacity"
+          >
+            <div className="w-8 h-8 rounded-lg bg-primary flex items-center justify-center shadow-lg shadow-primary/20">
+              <Leaf className="w-4 h-4 text-white" />
+            </div>
+            <span className="text-xl font-bold tracking-tight text-neutral-900 dark:text-white">
+              Overleaf AI
+            </span>
+          </Link>
+
+          {breadcrumb && (
+            <>
+              <ChevronRight className="w-4 h-4 text-neutral-400 dark:text-neutral-500 mx-1 flex-shrink-0" />
+              <Link
+                href={breadcrumb.href}
+                className="text-sm text-neutral-500 dark:text-neutral-400 hover:text-neutral-800 dark:hover:text-neutral-200 transition-colors"
+              >
+                {breadcrumb.label}
+              </Link>
+            </>
+          )}
+        </div>
 
         {/* RIGHT */}
         <div className="flex items-center gap-6">
@@ -61,9 +100,9 @@ export default function Navigation() {
           >
             <BellDot size={20} />
           </button>
+
           <div className="w-px h-6 bg-neutral-200 dark:bg-neutral-700" />
           <ThemeToggle />
-
           <div className="w-px h-6 bg-neutral-200 dark:bg-neutral-700" />
 
           <Link
