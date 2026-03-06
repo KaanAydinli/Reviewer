@@ -1,15 +1,44 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
+import { useTheme } from 'next-themes';
 import { LabHeader } from './LabHeader';
 import { TabNavigation } from './TabNavigation';
 import { PaperCard } from './PaperCard';
 import { PaperDetailPanel, PaperData } from './paper/PaperDetailPanel';
+import { Leaf } from 'lucide-react';
 
 export default function MemberLabContent({ labId }: { labId: string }) {
+  const { resolvedTheme } = useTheme();
+  const [mounted, setMounted] = useState(false);
+
   const [activeTab, setActiveTab] = useState('papers');
   const [paperView, setPaperView] = useState<'reviewer' | 'author'>('reviewer');
   const [selectedPaper, setSelectedPaper] = useState<PaperData | null>(null);
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
+
+  const darkMode = mounted ? resolvedTheme === 'dark' : false;
+
+  const theme = {
+    bg: darkMode ? '#0e1216' : '#f0f2f4',
+    surface: darkMode ? '#13181e' : '#ffffff',
+    surfaceMuted: darkMode ? 'rgba(17,23,20,0.92)' : 'rgba(255,255,255,0.92)',
+    text: darkMode ? '#f3f4f6' : '#111827',
+    muted: darkMode ? '#9ca3af' : '#6b7280',
+    border: darkMode ? 'rgba(42,47,44,0.9)' : 'rgba(229,231,235,0.9)',
+    primary: darkMode ? '#4ade80' : '#2f7d32',
+    secondary: '#059669',
+    tertiary: '#0f766e',
+    deepLeaf: '#1c451c',
+    chipBgHost: darkMode ? 'rgba(74,222,128,0.12)' : 'rgba(5,150,105,0.08)',
+    chipBgAttendee: darkMode ? 'rgba(15,118,110,0.18)' : 'rgba(15,118,110,0.08)',
+    hoverHost: darkMode ? 'rgba(74,222,128,0.08)' : 'rgba(47,125,50,0.05)',
+    hoverAttendee: darkMode ? 'rgba(15,118,110,0.12)' : 'rgba(15,118,110,0.05)',
+    danger: '#ef4444',
+  };
 
   const reviewerPapers: (PaperData & { collaborators: string[]; lastEdited: string })[] = [
     {
@@ -72,120 +101,177 @@ export default function MemberLabContent({ labId }: { labId: string }) {
     { name: 'Michael Park', role: 'PhD Student' },
   ];
 
+  if (!mounted) return null;
+
   const activePapers = paperView === 'reviewer' ? reviewerPapers : authorPapers;
 
   return (
-    <>
-      <div className="mb-10">
-        <LabHeader labId={labId} showNewPaper={false} />
+    <div
+      className="flex-1 w-full min-h-full transition-colors duration-300 relative"
+      style={{ color: theme.text, backgroundColor: theme.bg }}
+    >
+      {/* Dynamic Background Elements */}
+      <div className="fixed top-0 left-0 w-full h-[100vh] overflow-hidden pointer-events-none z-0">
+        <div className="absolute top-[-10%] left-[-10%] w-[40%] h-[40%] bg-primary/20 rounded-full blur-[120px] mix-blend-screen opacity-50 dark:opacity-30"></div>
+        <div className="absolute bottom-[-10%] right-[-10%] w-[50%] h-[50%] bg-accent/20 rounded-full blur-[150px] mix-blend-screen opacity-50 dark:opacity-30"></div>
+
+        {/* Subtle Background Leaf Icon */}
+        <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 opacity-[0.03] dark:opacity-[0.01]">
+          <Leaf className="w-[800px] h-[800px] text-foreground" strokeWidth={0.5} />
+        </div>
       </div>
 
-      <div className="bg-white dark:bg-neutral-950 rounded-3xl border border-neutral-200 dark:border-neutral-800 shadow-sm overflow-hidden">
-        <TabNavigation activeTab={activeTab} setActiveTab={setActiveTab} />
+      <div className="relative z-10 max-w-[90rem] mx-auto px-6 py-10 w-full h-full">
+        <div className="mb-8">
+          <LabHeader labId={labId} showNewPaper={false} theme={theme} darkMode={darkMode} />
+        </div>
 
-        <div className="p-8">
-          {activeTab === 'papers' && (
-            <>
-              {/* Toggle: Reviewer / Author */}
-              <div className="flex items-center justify-between mb-8">
-                <div className="flex items-center gap-1 bg-neutral-100 dark:bg-neutral-900 p-1 rounded-2xl">
-                  <button
-                    onClick={() => setPaperView('reviewer')}
-                    className={`px-5 py-2 rounded-xl text-sm font-medium transition-all duration-200 ${
-                      paperView === 'reviewer'
-                        ? 'bg-white dark:bg-neutral-800 text-neutral-900 dark:text-white shadow-sm'
-                        : 'text-neutral-500 dark:text-neutral-400 hover:text-neutral-700 dark:hover:text-neutral-200'
-                    }`}
+        <div className="glass-card rounded-3xl overflow-hidden relative">
+          <div className="absolute top-0 left-0 w-full h-[2px] bg-gradient-to-r from-transparent via-primary/30 to-transparent opacity-80 shadow-sm" />
+          <div className="absolute -top-40 -right-40 w-80 h-80 bg-gradient-radial from-primary/10 via-primary/5 to-transparent rounded-full blur-[120px] pointer-events-none z-0" />
+          <div className="absolute -bottom-40 -left-40 w-80 h-80 bg-gradient-radial from-secondary/10 via-secondary/5 to-transparent rounded-full blur-[100px] pointer-events-none z-0" />
+
+          <div className="relative z-10 w-full">
+            <TabNavigation
+              activeTab={activeTab}
+              setActiveTab={setActiveTab}
+              theme={theme}
+              tabs={['papers', 'members']}
+            />
+
+            <div className="p-8">
+              {activeTab === 'papers' && (
+                <>
+                  {/* Toggle: Reviewer / Author and Search Bar */}
+                  <div className="flex flex-col md:flex-row items-center justify-between gap-4 mb-8">
+                    {/* 30% Surface Toggle Component */}
+                    <div
+                      className="flex items-center gap-1 p-1 rounded-2xl border"
+                      style={{
+                        backgroundColor: darkMode ? 'rgba(0,0,0,0.2)' : 'rgba(0,0,0,0.02)',
+                        borderColor: theme.border,
+                      }}
+                    >
+                      <button
+                        onClick={() => setPaperView('reviewer')}
+                        className="px-5 py-2 rounded-xl text-sm font-medium transition-all duration-200"
+                        style={{
+                          backgroundColor: paperView === 'reviewer' ? theme.surface : 'transparent',
+                          color: paperView === 'reviewer' ? theme.text : theme.muted,
+                          boxShadow:
+                            paperView === 'reviewer' ? '0 1px 3px rgba(0,0,0,0.1)' : 'none',
+                        }}
+                      >
+                        Reviewing
+                      </button>
+                      <button
+                        onClick={() => setPaperView('author')}
+                        className="px-5 py-2 rounded-xl text-sm font-medium transition-all duration-200"
+                        style={{
+                          backgroundColor: paperView === 'author' ? theme.surface : 'transparent',
+                          color: paperView === 'author' ? theme.text : theme.muted,
+                          boxShadow: paperView === 'author' ? '0 1px 3px rgba(0,0,0,0.1)' : 'none',
+                        }}
+                      >
+                        Authored
+                      </button>
+                    </div>
+
+                    {/* Search */}
+                    <div className="relative w-full md:w-80">
+                      <input
+                        placeholder="Search papers..."
+                        className="border text-sm rounded-2xl pl-10 pr-4 py-2 w-full focus:outline-none focus:ring-1 transition"
+                        style={{
+                          backgroundColor: theme.bg,
+                          borderColor: theme.border,
+                          color: theme.text,
+                          outlineColor: theme.primary,
+                        }}
+                      />
+                      <svg
+                        className="absolute left-3 top-2.5 w-4 h-4"
+                        style={{ color: theme.muted }}
+                        fill="none"
+                        viewBox="0 0 24 24"
+                        stroke="currentColor"
+                      >
+                        <path
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                          strokeWidth={2}
+                          d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"
+                        />
+                      </svg>
+                    </div>
+                  </div>
+
+                  {/* Section label */}
+                  <p
+                    className="text-xs uppercase tracking-widest font-semibold mb-5"
+                    style={{ color: theme.muted }}
                   >
-                    Reviewing
-                  </button>
-                  <button
-                    onClick={() => setPaperView('author')}
-                    className={`px-5 py-2 rounded-xl text-sm font-medium transition-all duration-200 ${
-                      paperView === 'author'
-                        ? 'bg-white dark:bg-neutral-800 text-neutral-900 dark:text-white shadow-sm'
-                        : 'text-neutral-500 dark:text-neutral-400 hover:text-neutral-700 dark:hover:text-neutral-200'
-                    }`}
-                  >
-                    Authored
-                  </button>
-                </div>
+                    {paperView === 'reviewer'
+                      ? `Papers you're reviewing (${activePapers.length})`
+                      : `Papers you authored (${activePapers.length})`}
+                  </p>
 
-                {/* Search + Sort */}
-                <div className="flex items-center gap-3">
-                  <div className="relative w-64">
-                    <input
-                      placeholder="Search papers..."
-                      className="border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-neutral-900 text-neutral-900 dark:text-white rounded-2xl pl-10 pr-4 py-2 w-full focus:outline-none focus:ring-2 focus:ring-blue-500 transition"
-                    />
-                    <span className="absolute left-3 top-2.5 text-neutral-400"></span>
+                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6 auto-rows-fr">
+                    {activePapers.map((paper, index) => (
+                      <PaperCard
+                        key={index}
+                        title={paper.title}
+                        status={paper.status}
+                        collaborators={paper.collaborators}
+                        lastEdited={paper.lastEdited}
+                        theme={theme}
+                        darkMode={darkMode}
+                        onClick={() => setSelectedPaper(paper)}
+                      />
+                    ))}
                   </div>
-                  <select className="border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-neutral-900 text-neutral-900 dark:text-white rounded-2xl px-4 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500 transition">
-                    <option>Last Edited</option>
-                    <option>Alphabetical</option>
-                  </select>
+                </>
+              )}
+
+              {activeTab === 'members' && (
+                <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6">
+                  {members.map((member, index) => (
+                    <div
+                      key={index}
+                      className="border rounded-2xl p-6 flex items-center gap-4 shadow-sm transition hover:-translate-y-[2px]"
+                      style={{ backgroundColor: theme.surface, borderColor: theme.border }}
+                    >
+                      <div
+                        className="w-12 h-12 rounded-full flex items-center justify-center text-sm font-semibold"
+                        style={{
+                          backgroundColor: theme.bg,
+                          color: theme.text,
+                          border: `1px solid ${theme.border}`,
+                        }}
+                      >
+                        {member.name
+                          .split(' ')
+                          .map((n) => n[0])
+                          .join('')}
+                      </div>
+                      <div>
+                        <p className="font-medium" style={{ color: theme.text }}>
+                          {member.name}
+                        </p>
+                        <p className="text-sm" style={{ color: theme.muted }}>
+                          {member.role}
+                        </p>
+                      </div>
+                    </div>
+                  ))}
                 </div>
-              </div>
-
-              {/* Section label */}
-              <p className="text-xs text-neutral-400 dark:text-neutral-500 uppercase tracking-widest font-semibold mb-5">
-                {paperView === 'reviewer'
-                  ? `Papers you're reviewing (${activePapers.length})`
-                  : `Papers you authored (${activePapers.length})`}
-              </p>
-
-              <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-8">
-                {activePapers.map((paper, index) => (
-                  <PaperCard
-                    key={index}
-                    title={paper.title}
-                    status={paper.status}
-                    collaborators={paper.collaborators}
-                    lastEdited={paper.lastEdited}
-                    onClick={() => setSelectedPaper(paper)}
-                  />
-                ))}
-              </div>
-            </>
-          )}
-
-          {activeTab === 'members' && (
-            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-8">
-              {members.map((member, index) => (
-                <div
-                  key={index}
-                  className="bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-2xl p-6 flex items-center gap-4 shadow-sm hover:shadow-md transition"
-                >
-                  <div className="w-12 h-12 rounded-full bg-neutral-200 dark:bg-neutral-700 flex items-center justify-center text-sm font-semibold text-neutral-800 dark:text-white">
-                    {member.name
-                      .split(' ')
-                      .map((n) => n[0])
-                      .join('')}
-                  </div>
-                  <div>
-                    <p className="font-medium text-neutral-900 dark:text-white">{member.name}</p>
-                    <p className="text-sm text-neutral-500 dark:text-neutral-400">{member.role}</p>
-                  </div>
-                </div>
-              ))}
+              )}
             </div>
-          )}
-
-          {activeTab === 'activity' && (
-            <div className="text-neutral-500 dark:text-neutral-400">
-              Activity timeline coming soon...
-            </div>
-          )}
-
-          {activeTab === 'settings' && (
-            <div className="text-neutral-500 dark:text-neutral-400">
-              Lab settings panel coming soon...
-            </div>
-          )}
+          </div>
         </div>
       </div>
 
       <PaperDetailPanel paper={selectedPaper} onClose={() => setSelectedPaper(null)} />
-    </>
+    </div>
   );
 }

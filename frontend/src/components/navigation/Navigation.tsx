@@ -3,7 +3,15 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { ListTodo, CalendarFold, MessageCircle, BellDot, Leaf, ChevronRight } from 'lucide-react';
+import {
+  ListTodo,
+  CalendarFold,
+  MessageCircle,
+  BellDot,
+  Leaf,
+  ChevronRight,
+  User,
+} from 'lucide-react';
 import ChatPanel from '@/components/chat/ChatPanel';
 import NotificationPanel from '@/components/notifications/NotificationPanel';
 import { ThemeToggle } from '@/components/ThemeToggle';
@@ -46,10 +54,7 @@ export default function Navigation() {
       <nav className="h-16 bg-white dark:bg-neutral-950 border-b border-neutral-200 dark:border-neutral-800 px-8 flex items-center justify-between transition">
         {/* LEFT */}
         <div className="flex items-center gap-1">
-          <Link
-            href="/"
-            className="flex items-center gap-2 hover:opacity-80 transition-opacity"
-          >
+          <Link href="/" className="flex items-center gap-2 hover:opacity-80 transition-opacity">
             <div className="w-8 h-8 rounded-lg bg-primary flex items-center justify-center shadow-lg shadow-primary/20">
               <Leaf className="w-4 h-4 text-white" />
             </div>
@@ -109,7 +114,7 @@ export default function Navigation() {
             href="/dashboard/settings"
             className="w-9 h-9 rounded-full bg-neutral-200 dark:bg-neutral-800 flex items-center justify-center font-semibold text-sm text-neutral-800 dark:text-white transition hover:ring-2 hover:ring-primary/20"
           >
-            AG
+            <User size={20} />
           </Link>
         </div>
       </nav>

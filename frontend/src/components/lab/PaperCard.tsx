@@ -1,50 +1,118 @@
+'use client';
+
 type PaperCardProps = {
   title: string;
   status: 'published' | 'reviewing' | 'draft';
   collaborators: string[];
   lastEdited: string;
+  theme: any;
+  darkMode: boolean;
   onClick?: () => void;
 };
 
-export function PaperCard({ title, status, collaborators, lastEdited, onClick }: PaperCardProps) {
-  const statusColors = {
-    published: 'bg-green-100 text-green-700 dark:bg-green-900/40 dark:text-green-400',
-    reviewing: 'bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-400',
-    draft: 'bg-neutral-200 text-neutral-700 dark:bg-neutral-800 dark:text-neutral-300',
+export function PaperCard({
+  title,
+  status,
+  collaborators,
+  lastEdited,
+  theme,
+  darkMode,
+  onClick,
+}: PaperCardProps) {
+  // Map statuses to minimal badges (60-30-10 rule)
+  // Backgrounds remain neutral surface/bg, text is muted
+  // Only the 'dot' or subtle border is accented.
+  const getStatusStyles = () => {
+    switch (status) {
+      case 'published':
+        return {
+          dot: theme.primary, // The 10%
+          label: 'Published',
+        };
+      case 'reviewing':
+        return {
+          dot: theme.tertiary, // Tertiary accent
+          label: 'In Review',
+        };
+      case 'draft':
+      default:
+        return {
+          dot: theme.muted, // Neutral
+          label: 'Draft',
+        };
+    }
   };
+
+  const statusStyle = getStatusStyles();
 
   return (
     <div
       onClick={onClick}
-      className="bg-white dark:bg-neutral-950 border border-neutral-200 dark:border-neutral-800 rounded-2xl p-6 hover:shadow-lg dark:hover:shadow-black/30 hover:border-blue-300 dark:hover:border-blue-700 transition-all duration-200 cursor-pointer group"
+      className="glass-card rounded-2xl p-6 transition-all duration-300 cursor-pointer group flex flex-col h-full relative overflow-hidden shadow-sm hover:shadow-md"
+      onMouseEnter={(e) => {
+        e.currentTarget.style.transform = 'translateY(-2px)';
+      }}
+      onMouseLeave={(e) => {
+        e.currentTarget.style.transform = 'translateY(0)';
+      }}
     >
-      <h3 className="text-lg font-medium text-neutral-900 dark:text-white leading-snug group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors">
+      <div className="flex justify-between items-start mb-4">
+        {/* Minimal 60-30-10 Status Badge */}
+        <div
+          className="flex items-center gap-2 text-xs px-3 py-1 rounded-full font-medium border"
+          style={{
+            backgroundColor: theme.bg,
+            borderColor: theme.border,
+            color: theme.text,
+          }}
+        >
+          <span
+            className="w-2 h-2 rounded-full"
+            style={{ backgroundColor: statusStyle.dot }}
+          ></span>
+          {statusStyle.label}
+        </div>
+      </div>
+
+      <h3
+        className="text-lg font-medium leading-snug transition-colors mb-6 flex-1"
+        style={{ color: theme.text }}
+      >
         {title}
       </h3>
 
-      <div className="mt-4">
-        <span className={`text-xs px-3 py-1 rounded-full font-medium ${statusColors[status]}`}>
-          {status}
-        </span>
-      </div>
-
-      <div className="mt-6 flex justify-between items-center text-sm">
+      <div
+        className="mt-auto flex justify-between items-center text-sm pt-4"
+        style={{ borderTop: `1px solid ${theme.border}` }}
+      >
         <div className="flex -space-x-2">
           {collaborators.slice(0, 3).map((name, i) => (
             <div
               key={i}
-              className="w-8 h-8 rounded-full bg-neutral-200 dark:bg-neutral-800 border-2 border-white dark:border-neutral-950 flex items-center justify-center text-xs font-medium text-neutral-800 dark:text-white"
+              className="w-8 h-8 rounded-full border-2 flex items-center justify-center text-xs font-medium"
+              style={{
+                backgroundColor: theme.bg,
+                borderColor: theme.surface,
+                color: theme.text,
+              }}
             >
               {name[0]}
             </div>
           ))}
           {collaborators.length > 3 && (
-            <div className="w-8 h-8 rounded-full bg-neutral-300 dark:bg-neutral-700 border-2 border-white dark:border-neutral-950 flex items-center justify-center text-xs text-neutral-700 dark:text-neutral-200">
+            <div
+              className="w-8 h-8 rounded-full border-2 flex items-center justify-center text-xs"
+              style={{
+                backgroundColor: theme.border,
+                borderColor: theme.surface,
+                color: theme.muted,
+              }}
+            >
               +{collaborators.length - 3}
             </div>
           )}
         </div>
-        <span className="text-neutral-500 dark:text-neutral-400">{lastEdited}</span>
+        <span style={{ color: theme.muted, fontSize: '0.8rem' }}>{lastEdited}</span>
       </div>
     </div>
   );
