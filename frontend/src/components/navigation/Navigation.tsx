@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import Link from 'next/link';
+import Image from 'next/image';
 import { usePathname } from 'next/navigation';
 import {
   ListTodo,
@@ -11,10 +12,12 @@ import {
   Leaf,
   ChevronRight,
   User,
+  Mail,
 } from 'lucide-react';
 import ChatPanel from '@/components/chat/ChatPanel';
 import NotificationPanel from '@/components/notifications/NotificationPanel';
 import { ThemeToggle } from '@/components/ThemeToggle';
+import MailPanel from '../mail/MailPanel';
 
 // Temporary static map until labs come from API
 const LAB_NAMES: Record<string, string> = {
@@ -48,6 +51,9 @@ export default function Navigation() {
 
   const iconBtn =
     'hover:bg-neutral-100 dark:hover:bg-neutral-800 p-2 rounded-xl transition text-neutral-600 dark:text-neutral-300 hover:text-neutral-900 dark:hover:text-white';
+
+
+  const [showMail, setShowMail] = useState(false)
 
   return (
     <>
@@ -86,6 +92,20 @@ export default function Navigation() {
             <CalendarFold size={20} />
           </Link>
 
+
+          {/* Mail */}
+          <button
+            onClick={() => {
+              setShowMail(true)
+              setShowChat(false)
+              setShowNotifications(false)
+            }}
+            className="hover:bg-neutral-100 dark:hover:bg-neutral-800 p-2 rounded-xl transition"
+          >
+          <Mail size={20} />
+          </button>
+
+          {/* Chat */}
           <button
             onClick={() => {
               setShowChat(true);
@@ -121,6 +141,10 @@ export default function Navigation() {
 
       {showChat && <ChatPanel onClose={() => setShowChat(false)} />}
       {showNotifications && <NotificationPanel onClose={() => setShowNotifications(false)} />}
+      {showNotifications && (
+        <NotificationPanel onClose={() => setShowNotifications(false)} />
+      )}
+      {showMail && <MailPanel onClose={() => setShowMail(false)} />}
     </>
   );
 }
