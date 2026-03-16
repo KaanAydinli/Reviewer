@@ -1,6 +1,9 @@
+'use client';
+
+import { Suspense } from 'react';
 import { OnboardingWizard } from "@/components/OnboardingWizard";
 
-export default function ProfilePage() {
+function ProfileContent() {
   return (
     <OnboardingWizard
       initialStep="name" // Start at name step if email is already verified
@@ -10,5 +13,13 @@ export default function ProfilePage() {
         window.location.href = "/dashboard";
       }}
     />
+  );
+}
+
+export default function ProfilePage() {
+  return (
+    <Suspense fallback={<div className="min-h-screen flex items-center justify-center">Loading...</div>}>
+      <ProfileContent />
+    </Suspense>
   );
 }

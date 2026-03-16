@@ -1,6 +1,9 @@
+'use client';
+
+import { Suspense } from 'react';
 import { OnboardingWizard } from "@/components/OnboardingWizard";
 
-export default function OnboardingPage() {
+function OnboardingContent() {
   return (
     <OnboardingWizard
       initialStep="email-verification"
@@ -9,5 +12,13 @@ export default function OnboardingPage() {
         window.location.href = "/dashboard";
       }}
     />
+  );
+}
+
+export default function OnboardingPage() {
+  return (
+    <Suspense fallback={<div className="min-h-screen flex items-center justify-center">Loading...</div>}>
+      <OnboardingContent />
+    </Suspense>
   );
 }

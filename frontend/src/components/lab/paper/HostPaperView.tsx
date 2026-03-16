@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { ExternalLink, UserPlus, X, CheckCircle } from 'lucide-react';
 
 const Divider = () => <div className="border-t border-border/60 my-4" />;
@@ -10,15 +10,20 @@ type Reviewer = {
   avatar: string;
 };
 
+import { PaperStatusType } from './PaperDetailPanel';
+
 type HostPaperViewProps = {
   overleafUrl: string;
-  status: 'draft' | 'reviewing' | 'published';
+  status: PaperStatusType;
   reviewers: Reviewer[];
+  onStatusChange?: (status: PaperStatusType) => void;
 };
 
-const statusConfig = {
+const statusConfig: Record<PaperStatusType, string> = {
   draft: 'bg-neutral-200 text-neutral-700 dark:bg-neutral-700 dark:text-neutral-300',
-  reviewing: 'bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-400',
+  waiting_review: 'bg-orange-100 text-orange-700 dark:bg-orange-900/40 dark:text-orange-400',
+  in_progress: 'bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-400',
+  review_done: 'bg-blue-100 text-blue-700 dark:bg-blue-900/40 dark:text-blue-400',
   published: 'bg-green-100 text-green-700 dark:bg-green-900/40 dark:text-green-400',
 };
 
@@ -26,11 +31,26 @@ export function HostPaperView({
   overleafUrl,
   status,
   reviewers: initialReviewers,
+  onStatusChange
 }: HostPaperViewProps) {
   const [reviewers, setReviewers] = useState<Reviewer[]>(initialReviewers);
   const [showAssign, setShowAssign] = useState(false);
   const [newReviewer, setNewReviewer] = useState('');
   const [flash, setFlash] = useState(false);
+  
+  // Local state to simulate a backend update
+  const [currentStatus, setCurrentStatus] = useState(status);
+
+  // Sync with prop changes if parent forces an update
+  useEffect(() => {
+    setCurrentStatus(status);
+  }, [status]);
+
+  const handleStatusChange = (newStatus: PaperStatusType) => {
+    // In a real app, this would be an API call
+    setCurrentStatus(newStatus);
+    onStatusChange?.(newStatus);
+  };
 
   const handleAssign = () => {
     if (!newReviewer.trim()) return;
@@ -59,9 +79,9 @@ export function HostPaperView({
           Status
         </span>
         <span
-          className={`capitalize text-xs font-semibold px-3 py-1 rounded-full w-fit ${statusConfig[status]}`}
+          className={`capitalize text-xs font-semibold px-3 py-1 rounded-full w-fit ${statusConfig[currentStatus]}`}
         >
-          {status}
+          {currentStatus.replace('_', ' ')}
         </span>
       </div>
 
@@ -145,6 +165,21 @@ export function HostPaperView({
           ))
         )}
       </div>
+
+      {/* Host Actions */}
+      {currentStatus === 'waiting_review' && (
+        <div className="flex flex-col gap-2 mt-2 border-t border-border/60 pt-4">
+          <span className="text-xs text-neutral-500 dark:text-neutral-400 uppercase tracking-wider font-medium">
+            Host Actions
+          </span>
+          <button
+             onClick={() => handleStatusChange('in_progress')}
+             className="flex items-center justify-center gap-2 bg-gradient-to-r from-blue-600 to-blue-500 hover:opacity-90 text-white text-xs font-medium px-4 py-2.5 rounded-xl transition-all shadow-sm"
+          >
+            Start Review Process (Send to Reviewers)
+          </button>
+        </div>
+      )}
     </div>
   );
 }

@@ -5,7 +5,8 @@ import { useTheme } from 'next-themes';
 import { LabHeader } from './LabHeader';
 import { TabNavigation } from './TabNavigation';
 import { PaperCard } from './PaperCard';
-import { PaperDetailPanel, PaperData } from './paper/PaperDetailPanel';
+import { PaperDetailPanel, PaperData, PaperStatusType } from './paper/PaperDetailPanel';
+import { fetchPapers, updatePaperStatus } from '@/lib/api';
 import { Leaf } from 'lucide-react';
 
 export default function LabContent({ labId }: { labId: string }) {
@@ -41,44 +42,38 @@ export default function LabContent({ labId }: { labId: string }) {
     danger: '#ef4444',
   };
 
-  const papers: (PaperData & { collaborators: string[]; lastEdited: string })[] = [
-    {
-      title: 'Transformer Architectures for Natural Language Understanding',
-      status: 'published',
-      collaborators: ['Alex Chen', 'Sarah Lee', 'Michael Park'],
-      lastEdited: '2 days ago',
-      role: 'host',
-      overleafUrl: 'https://www.overleaf.com',
-      reviewers: [
-        { name: 'Emma Wilson', avatar: 'EW' },
-        { name: 'James Taylor', avatar: 'JT' },
-      ],
-    },
-    {
-      title: 'Ethical Considerations in AI Decision Making Systems',
-      status: 'reviewing',
-      collaborators: ['Emma Wilson', 'James Taylor'],
-      lastEdited: '1 week ago',
-      role: 'reviewer',
-      overleafUrl: 'https://www.overleaf.com',
-      reviewers: [
-        { name: 'You', avatar: 'YO' },
-        { name: 'Sarah Lee', avatar: 'SL' },
-      ],
-    },
-    {
-      title: 'Federated Learning for Privacy-Preserving Medical Diagnosis',
-      status: 'draft',
-      collaborators: ['Lara Moon', 'Michael Park', 'Alex Chen'],
-      lastEdited: '3 days ago',
-      role: 'author',
-      overleafUrl: 'https://www.overleaf.com',
-      reviewers: [
-        { name: 'Emma Wilson', avatar: 'EW', reviewComplete: true },
-        { name: 'James Taylor', avatar: 'JT', reviewComplete: false },
-      ],
-    },
-  ];
+  const [papers, setPapers] = useState<(PaperData & { collaborators: string[]; lastEdited: string })[]>([]);
+
+  useEffect(() => {
+    async function loadPapers() {
+      const data = await fetchPapers();
+      setPapers(
+        data.map((p) => ({
+          ...p,
+          role: 'host', // Mapped statically since this is the Host View
+          collaborators: ['Alex Chen', 'Michael Park'], // Mocking fields not handled by backend
+          lastEdited: '1 hour ago',
+        }))
+      );
+    }
+    loadPapers();
+  }, []);
+
+  const handleStatusChange = async (paperId: string | undefined, title: string, newStatus: PaperStatusType) => {
+    // Optimistic UI update
+    setPapers((prev) => prev.map((p) => (p.title === title ? { ...p, status: newStatus } : p)));
+    if (selectedPaper?.title === title) {
+      setSelectedPaper({ ...selectedPaper, status: newStatus });
+    }
+
+    if (paperId) {
+      try {
+        await updatePaperStatus(paperId, newStatus, 'host');
+      } catch (e) {
+        console.error("Failed to update status on server:", e);
+      }
+    }
+  };
 
   const members = [
     { name: 'Lara Moon', role: 'Lab Lead' },
@@ -145,16 +140,40 @@ export default function LabContent({ labId }: { labId: string }) {
                         All Papers
                       </button>
                       <button
-                        onClick={() => setFilterStatus('reviewing')}
+                        onClick={() => setFilterStatus('in_progress')}
                         className="px-4 py-1.5 rounded-xl text-sm font-medium transition"
                         style={{
-                          background: filterStatus === 'reviewing' ? theme.surface : 'transparent',
-                          color: filterStatus === 'reviewing' ? theme.text : theme.muted,
+                          background: filterStatus === 'in_progress' ? theme.surface : 'transparent',
+                          color: filterStatus === 'in_progress' ? theme.text : theme.muted,
                           boxShadow:
-                            filterStatus === 'reviewing' ? '0 1px 3px rgba(0,0,0,0.1)' : 'none',
+                            filterStatus === 'in_progress' ? '0 1px 3px rgba(0,0,0,0.1)' : 'none',
                         }}
                       >
                         In Progress
+                      </button>
+                      <button
+                        onClick={() => setFilterStatus('waiting_review')}
+                        className="px-4 py-1.5 rounded-xl text-sm font-medium transition"
+                        style={{
+                          background: filterStatus === 'waiting_review' ? theme.surface : 'transparent',
+                          color: filterStatus === 'waiting_review' ? theme.text : theme.muted,
+                          boxShadow:
+                            filterStatus === 'waiting_review' ? '0 1px 3px rgba(0,0,0,0.1)' : 'none',
+                        }}
+                      >
+                        Waiting Review
+                      </button>
+                      <button
+                        onClick={() => setFilterStatus('review_done')}
+                        className="px-4 py-1.5 rounded-xl text-sm font-medium transition"
+                        style={{
+                          background: filterStatus === 'review_done' ? theme.surface : 'transparent',
+                          color: filterStatus === 'review_done' ? theme.text : theme.muted,
+                          boxShadow:
+                            filterStatus === 'review_done' ? '0 1px 3px rgba(0,0,0,0.1)' : 'none',
+                        }}
+                      >
+                        Review Done
                       </button>
                       <button
                         onClick={() => setFilterStatus('published')}
@@ -166,7 +185,7 @@ export default function LabContent({ labId }: { labId: string }) {
                             filterStatus === 'published' ? '0 1px 3px rgba(0,0,0,0.1)' : 'none',
                         }}
                       >
-                        Finished
+                        Published
                       </button>
                       <button
                         onClick={() => setFilterStatus('draft')}
@@ -212,7 +231,8 @@ export default function LabContent({ labId }: { labId: string }) {
                   </div>
 
                   <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6 auto-rows-fr">
-                    <button
+                    {(filterStatus === 'all' || filterStatus === 'draft') && (
+                      <button
                       className="flex min-h-[220px] flex-col items-center justify-center rounded-2xl border border-dashed p-6 text-center shadow-sm transition duration-200 hover:-translate-y-[2px] group"
                       style={{
                         borderColor: theme.border,
@@ -244,6 +264,7 @@ export default function LabContent({ labId }: { labId: string }) {
                         Start a new draft or import from Overleaf.
                       </p>
                     </button>
+                    )}
 
                     {filteredPapers.map((paper, index) => (
                       <PaperCard
@@ -313,7 +334,7 @@ export default function LabContent({ labId }: { labId: string }) {
         </div>
       </div>
 
-      <PaperDetailPanel paper={selectedPaper} onClose={() => setSelectedPaper(null)} />
+      <PaperDetailPanel paper={selectedPaper} onClose={() => setSelectedPaper(null)} onStatusChange={handleStatusChange} />
     </div>
   );
 }

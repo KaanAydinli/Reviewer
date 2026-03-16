@@ -1,6 +1,7 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from app.email.email_routes import router as email_router
+from app.paper.paper_routes import router as paper_router
 
 app = FastAPI()
 
@@ -13,6 +14,7 @@ app.add_middleware(
 )
 
 app.include_router(email_router)
+app.include_router(paper_router)
 
 @app.get("/")
 def root():

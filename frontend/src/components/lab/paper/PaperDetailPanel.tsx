@@ -12,11 +12,14 @@ type Reviewer = {
   reviewComplete?: boolean;
 };
 
+export type PaperStatusType = 'draft' | 'waiting_review' | 'in_progress' | 'review_done' | 'published';
+
 export type PaperRole = 'host' | 'reviewer' | 'author';
 
 export type PaperData = {
+  id?: string;
   title: string;
-  status: 'draft' | 'reviewing' | 'published';
+  status: PaperStatusType;
   overleafUrl: string;
   reviewers: Reviewer[];
   role: PaperRole;
@@ -26,6 +29,7 @@ export type PaperData = {
 type PaperDetailPanelProps = {
   paper: PaperData | null;
   onClose: () => void;
+  onStatusChange?: (id: string | undefined, title: string, newStatus: PaperStatusType) => void;
 };
 
 const checklistItems = [
@@ -100,7 +104,7 @@ function ChecklistPanel({ onClose }: { onClose: () => void }) {
   );
 }
 
-export function PaperDetailPanel({ paper, onClose }: PaperDetailPanelProps) {
+export function PaperDetailPanel({ paper, onClose, onStatusChange }: PaperDetailPanelProps) {
   const [showChecklist, setShowChecklist] = useState(false);
 
   useEffect(() => {
@@ -208,6 +212,7 @@ export function PaperDetailPanel({ paper, onClose }: PaperDetailPanelProps) {
                   overleafUrl={paper.overleafUrl}
                   status={paper.status}
                   reviewers={paper.reviewers}
+                  onStatusChange={(newStatus) => onStatusChange?.(paper.id, paper.title, newStatus)}
                 />
               )}
               {paper.role === 'reviewer' && (
@@ -217,6 +222,7 @@ export function PaperDetailPanel({ paper, onClose }: PaperDetailPanelProps) {
                   reviewers={paper.reviewers}
                   onOpenChecklist={() => setShowChecklist((v) => !v)}
                   checklistOpen={showChecklist}
+                  onStatusChange={(newStatus) => onStatusChange?.(paper.id, paper.title, newStatus)}
                 />
               )}
               {paper.role === 'author' && (
@@ -226,6 +232,7 @@ export function PaperDetailPanel({ paper, onClose }: PaperDetailPanelProps) {
                   reviewers={
                     paper.reviewers as ((typeof paper.reviewers)[0] & { reviewComplete: boolean })[]
                   }
+                  onStatusChange={(newStatus) => onStatusChange?.(paper.id, paper.title, newStatus)}
                 />
               )}
             </div>

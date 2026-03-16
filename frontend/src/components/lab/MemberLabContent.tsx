@@ -5,7 +5,8 @@ import { useTheme } from 'next-themes';
 import { LabHeader } from './LabHeader';
 import { TabNavigation } from './TabNavigation';
 import { PaperCard } from './PaperCard';
-import { PaperDetailPanel, PaperData } from './paper/PaperDetailPanel';
+import { PaperDetailPanel, PaperData, PaperStatusType } from './paper/PaperDetailPanel';
+import { fetchPapers, updatePaperStatus } from '@/lib/api';
 import { Leaf } from 'lucide-react';
 
 export default function MemberLabContent({ labId }: { labId: string }) {
@@ -40,59 +41,53 @@ export default function MemberLabContent({ labId }: { labId: string }) {
     danger: '#ef4444',
   };
 
-  const reviewerPapers: (PaperData & { collaborators: string[]; lastEdited: string })[] = [
-    {
-      title: 'Ethical Considerations in AI Decision Making Systems',
-      status: 'reviewing',
-      collaborators: ['Emma Wilson', 'James Taylor'],
-      lastEdited: '1 week ago',
-      role: 'reviewer',
-      overleafUrl: 'https://www.overleaf.com',
-      reviewers: [
-        { name: 'You', avatar: 'YO' },
-        { name: 'Sarah Lee', avatar: 'SL' },
-      ],
-    },
-    {
-      title: 'Causal Inference Methods in Observational Studies',
-      status: 'reviewing',
-      collaborators: ['Lara Moon', 'Alex Chen'],
-      lastEdited: '3 days ago',
-      role: 'reviewer',
-      overleafUrl: 'https://www.overleaf.com',
-      reviewers: [
-        { name: 'You', avatar: 'YO' },
-        { name: 'Michael Park', avatar: 'MP' },
-      ],
-    },
-  ];
+  const [reviewerPapers, setReviewerPapers] = useState<(PaperData & { collaborators: string[]; lastEdited: string })[]>([]);
+  const [authorPapers, setAuthorPapers] = useState<(PaperData & { collaborators: string[]; lastEdited: string })[]>([]);
 
-  const authorPapers: (PaperData & { collaborators: string[]; lastEdited: string })[] = [
-    {
-      title: 'Federated Learning for Privacy-Preserving Medical Diagnosis',
-      status: 'draft',
-      collaborators: ['Lara Moon', 'Michael Park', 'Alex Chen'],
-      lastEdited: '3 days ago',
-      role: 'author',
-      overleafUrl: 'https://www.overleaf.com',
-      reviewers: [
-        { name: 'Emma Wilson', avatar: 'EW', reviewComplete: true },
-        { name: 'James Taylor', avatar: 'JT', reviewComplete: false },
-      ],
-    },
-    {
-      title: 'Transformer Architectures for Natural Language Understanding',
-      status: 'published',
-      collaborators: ['Alex Chen', 'Sarah Lee', 'Michael Park'],
-      lastEdited: '2 days ago',
-      role: 'author',
-      overleafUrl: 'https://www.overleaf.com',
-      reviewers: [
-        { name: 'Emma Wilson', avatar: 'EW', reviewComplete: true },
-        { name: 'James Taylor', avatar: 'JT', reviewComplete: true },
-      ],
-    },
-  ];
+  useEffect(() => {
+    async function loadPapers() {
+      const data = await fetchPapers();
+      const rPapers: typeof reviewerPapers = [];
+      const aPapers: typeof authorPapers = [];
+
+      data.forEach((p) => {
+        // Mock split criteria since the backend doesn't link user objects to papers
+        const isAuthor = p.id === '1' || p.id === '3';
+        const role: 'author' | 'reviewer' = isAuthor ? 'author' : 'reviewer';
+        const mappedPaper = {
+          ...p,
+          role,
+          collaborators: role === 'author' ? ['Lara Moon', 'Alex Chen'] : ['Emma Wilson'],
+          lastEdited: role === 'author' ? '2 days ago' : '1 week ago',
+        };
+
+        if (isAuthor) aPapers.push(mappedPaper);
+        else rPapers.push(mappedPaper);
+      });
+
+      setReviewerPapers(rPapers);
+      setAuthorPapers(aPapers);
+    }
+    loadPapers();
+  }, []);
+
+  const handleStatusChange = async (paperId: string | undefined, title: string, newStatus: PaperStatusType) => {
+    const isReviewer = paperView === 'reviewer';
+    const targetStateUpdate = isReviewer ? setReviewerPapers : setAuthorPapers;
+
+    targetStateUpdate((prev) => prev.map((p) => (p.title === title ? { ...p, status: newStatus } : p)));
+    if (selectedPaper?.title === title) {
+      setSelectedPaper({ ...selectedPaper, status: newStatus });
+    }
+
+    if (paperId) {
+      try {
+        await updatePaperStatus(paperId, newStatus, isReviewer ? 'reviewer' : 'author');
+      } catch (e) {
+        console.error("Failed to update status on server:", e);
+      }
+    }
+  };
 
   const members = [
     { name: 'Lara Moon', role: 'Lab Lead' },
@@ -271,7 +266,7 @@ export default function MemberLabContent({ labId }: { labId: string }) {
         </div>
       </div>
 
-      <PaperDetailPanel paper={selectedPaper} onClose={() => setSelectedPaper(null)} />
+      <PaperDetailPanel paper={selectedPaper} onClose={() => setSelectedPaper(null)} onStatusChange={handleStatusChange} />
     </div>
   );
 }

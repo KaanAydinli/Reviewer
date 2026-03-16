@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { ExternalLink, Star } from 'lucide-react';
 
 type Reviewer = {
@@ -9,15 +9,20 @@ type Reviewer = {
   reviewComplete: boolean;
 };
 
+import { PaperStatusType } from './PaperDetailPanel';
+
 type AuthorPaperViewProps = {
   overleafUrl: string;
-  status: 'draft' | 'reviewing' | 'published';
+  status: PaperStatusType;
   reviewers: Reviewer[];
+  onStatusChange?: (status: PaperStatusType) => void;
 };
 
-const statusConfig = {
+const statusConfig: Record<PaperStatusType, string> = {
   draft: 'bg-neutral-200 text-neutral-700 dark:bg-neutral-700 dark:text-neutral-300',
-  reviewing: 'bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-400',
+  waiting_review: 'bg-orange-100 text-orange-700 dark:bg-orange-900/40 dark:text-orange-400',
+  in_progress: 'bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-400',
+  review_done: 'bg-blue-100 text-blue-700 dark:bg-blue-900/40 dark:text-blue-400',
   published: 'bg-green-100 text-green-700 dark:bg-green-900/40 dark:text-green-400',
 };
 
@@ -54,8 +59,22 @@ function StarRating({
   );
 }
 
-export function AuthorPaperView({ overleafUrl, status, reviewers }: AuthorPaperViewProps) {
+export function AuthorPaperView({ overleafUrl, status, reviewers, onStatusChange }: AuthorPaperViewProps) {
   const [ratings, setRatings] = useState<Record<number, number>>({});
+  
+  // Local state to simulate a backend update
+  const [currentStatus, setCurrentStatus] = useState(status);
+
+  // Sync with prop changes if parent forces an update
+  useEffect(() => {
+    setCurrentStatus(status);
+  }, [status]);
+
+  const handleStatusChange = (newStatus: PaperStatusType) => {
+    // In a real app, this would be an API call
+    setCurrentStatus(newStatus);
+    onStatusChange?.(newStatus);
+  };
 
   return (
     <div className="flex flex-col gap-5">
@@ -68,9 +87,9 @@ export function AuthorPaperView({ overleafUrl, status, reviewers }: AuthorPaperV
           Status
         </span>
         <span
-          className={`capitalize text-xs font-semibold px-3 py-1 rounded-full w-fit ${statusConfig[status]}`}
+          className={`capitalize text-xs font-semibold px-3 py-1 rounded-full w-fit ${statusConfig[currentStatus]}`}
         >
-          {status}
+          {currentStatus.replace('_', ' ')}
         </span>
       </div>
 
@@ -132,6 +151,45 @@ export function AuthorPaperView({ overleafUrl, status, reviewers }: AuthorPaperV
             </div>
           ))
         )}
+      </div>
+
+      {/* Author Actions */}
+      <div className="flex flex-col gap-2 mt-2">
+        <span className="text-xs text-neutral-500 dark:text-neutral-400 uppercase tracking-wider font-medium">
+          Actions
+        </span>
+        <div className="flex flex-col gap-2">
+          {currentStatus === 'review_done' && (
+            <>
+              <button
+                 onClick={() => handleStatusChange('published')}
+                 className="flex items-center justify-center gap-2 bg-gradient-to-r from-green-600 to-green-500 hover:opacity-90 text-white text-xs font-medium px-4 py-2.5 rounded-xl transition-all shadow-sm"
+              >
+                Mark as Published
+              </button>
+              <button
+                 onClick={() => handleStatusChange('in_progress')}
+                 className="flex items-center justify-center gap-2 bg-neutral-200 dark:bg-neutral-800 hover:bg-neutral-300 dark:hover:bg-neutral-700 text-neutral-800 dark:text-neutral-200 text-xs font-medium px-4 py-2.5 rounded-xl transition-all shadow-sm"
+              >
+                Return to In Progress
+              </button>
+            </>
+          )}
+          {currentStatus === 'published' && (
+            <p className="text-xs text-neutral-400 italic">This paper is published and final.</p>
+          )}
+          {currentStatus === 'draft' && (
+            <button
+               onClick={() => handleStatusChange('waiting_review')}
+               className="flex items-center justify-center gap-2 bg-gradient-to-r from-blue-600 to-blue-500 hover:opacity-90 text-white text-xs font-medium px-4 py-2.5 rounded-xl transition-all shadow-sm"
+            >
+              Submit for Review
+            </button>
+          )}
+          {['waiting_review', 'in_progress'].includes(currentStatus) && (
+            <p className="text-xs text-neutral-400 italic">Paper will progress automatically.</p>
+          )}
+        </div>
       </div>
     </div>
   );

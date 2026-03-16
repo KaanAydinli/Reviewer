@@ -1,8 +1,10 @@
 'use client';
 
+import { PaperStatusType } from './paper/PaperDetailPanel';
+
 type PaperCardProps = {
   title: string;
-  status: 'published' | 'reviewing' | 'draft';
+  status: PaperStatusType;
   collaborators: string[];
   lastEdited: string;
   theme: any;
@@ -29,10 +31,20 @@ export function PaperCard({
           dot: theme.primary, // The 10%
           label: 'Published',
         };
-      case 'reviewing':
+      case 'review_done':
+        return {
+          dot: theme.secondary,
+          label: 'Review Done',
+        };
+      case 'in_progress':
         return {
           dot: theme.tertiary, // Tertiary accent
-          label: 'In Review',
+          label: 'In Progress',
+        };
+      case 'waiting_review':
+        return {
+          dot: '#d97706', // amber-600
+          label: 'Waiting Review',
         };
       case 'draft':
       default:
