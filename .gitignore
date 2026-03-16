@@ -45,7 +45,6 @@ venv/
 env/
 ENV/
 .Python
-lib/
 lib64/
 share/
 pyvenv.cfg
