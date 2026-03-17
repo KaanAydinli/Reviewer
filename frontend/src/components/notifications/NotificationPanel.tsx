@@ -1,30 +1,36 @@
 "use client"
 
+import { useEffect, useState } from "react"
+
+type Notification = {
+  id: string
+  type: string
+  message: string
+  created_at: string
+  is_read: boolean
+}
+
 export default function NotificationPanel({
   onClose,
 }: {
   onClose: () => void
 }) {
-  const notifications = [
-    {
-      id: 1,
-      title: "Mentioned in AI Ethics Paper",
-      description: "Emma mentioned you in a comment.",
-      time: "2h ago",
-    },
-    {
-      id: 2,
-      title: "Overleaf Compile Successful",
-      description: "Your document compiled without errors.",
-      time: "5h ago",
-    },
-    {
-      id: 3,
-      title: "New Member Joined",
-      description: "Michael joined the lab.",
-      time: "1d ago",
-    },
-  ]
+
+  const [notifications, setNotifications] = useState<Notification[]>([])
+  const [loading, setLoading] = useState(true)
+
+  useEffect(() => {
+    fetch("http://localhost:8000/notifications/1")
+      .then((res) => res.json())
+      .then((data) => {
+        setNotifications(data)
+        setLoading(false)
+      })
+      .catch((err) => {
+        console.error("Notification fetch error:", err)
+        setLoading(false)
+      })
+  }, [])
 
   return (
     <>
@@ -42,6 +48,7 @@ export default function NotificationPanel({
           <h3 className="font-semibold text-neutral-900 dark:text-white">
             Notifications
           </h3>
+
           <button
             onClick={onClose}
             className="text-neutral-400 hover:text-neutral-800 dark:hover:text-white transition"
@@ -52,32 +59,58 @@ export default function NotificationPanel({
 
         {/* Notification List */}
         <div className="flex-1 overflow-y-auto p-6 space-y-4">
+
+          {loading && (
+            <p className="text-sm text-neutral-400">
+              Loading notifications...
+            </p>
+          )}
+
+          {!loading && notifications.length === 0 && (
+            <p className="text-sm text-neutral-400">
+              No notifications
+            </p>
+          )}
+
           {notifications.map((n) => (
             <div
               key={n.id}
               className="p-4 rounded-2xl border border-neutral-200 dark:border-neutral-800 hover:bg-neutral-50 dark:hover:bg-neutral-900 transition cursor-pointer"
             >
+
               <div className="flex justify-between items-start">
+
                 <p className="text-sm font-medium text-neutral-900 dark:text-white">
-                  {n.title}
+
+                  {n.type === "deadline" && "⏰ Deadline"}
+                  {n.type === "chat" && "💬 Chat"}
+                  {n.type === "task" && "📌 Task"}
+                  {n.type === "paper" && "📄 Paper"}
+
                 </p>
+
                 <span className="text-xs text-neutral-400">
-                  {n.time}
+                  {new Date(n.created_at).toLocaleTimeString()}
                 </span>
+
               </div>
 
               <p className="text-xs text-neutral-500 dark:text-neutral-400 mt-2">
-                {n.description}
+                {n.message}
               </p>
+
             </div>
           ))}
+
         </div>
 
         {/* Footer */}
         <div className="p-4 border-t border-neutral-200 dark:border-neutral-800">
+
           <button className="w-full text-sm text-blue-600 hover:underline transition">
             View all notifications
           </button>
+
         </div>
       </div>
     </>
