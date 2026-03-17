@@ -1,0 +1,19 @@
+from pydantic import BaseModel, EmailStr
+from uuid import uuid4
+from datetime import datetime, timezone
+
+class User(BaseModel):
+    id: str
+    email: EmailStr
+    password_hash: str
+    created_at: datetime
+
+    # Create a new user object with a unique ID and timestamp.
+    @staticmethod
+    def create(email: str, password_hash: str):
+        return User(
+            id=str(uuid4()),
+            email=email,
+            password_hash=password_hash,
+            created_at=datetime.now(timezone.utc)
+        )

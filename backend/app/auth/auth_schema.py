@@ -1,0 +1,45 @@
+from pydantic import BaseModel, EmailStr
+from typing import Optional
+
+
+# ============================================================
+# Base user schema
+# ============================================================
+
+class UserBase(BaseModel):
+    email: EmailStr
+
+
+# ============================================================
+# Register
+# ============================================================
+
+
+class RegisterRequest(UserBase):
+    password: str
+    invite_token: Optional[str] = None
+    
+    """
+    invite_token is optional.
+    If present → user is joining via lab invite link.
+    If None → normal signup.
+    
+    """
+
+
+# ============================================================
+# Login
+# ============================================================
+
+class LoginRequest(BaseModel):
+    email: EmailStr
+    password: str
+
+
+# ============================================================
+# Token response
+# ============================================================
+
+class TokenResponse(BaseModel):
+    access_token: str
+    token_type: str = "bearer"
