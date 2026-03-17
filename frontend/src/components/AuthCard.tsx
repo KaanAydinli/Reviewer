@@ -1,5 +1,7 @@
 "use client";
 
+import { login, register } from "@/lib/api";
+
 import * as React from "react";
 import { useState } from "react";
 import { motion } from "framer-motion";
@@ -28,16 +30,20 @@ export function AuthCard() {
     setIsLoading(true);
 
     try {
-      // Simulate API call
-      await new Promise(resolve => setTimeout(resolve, 1500));
-
       if (activeTab === "signin") {
-        // For sign in, redirect directly to dashboard
-        router.push("/dashboard");
-      } else {
-        // For sign up, redirect to onboarding flow
-        router.push(`/onboarding/verify-email?email=${encodeURIComponent(formData.email)}`);
-      }
+
+          await login(formData.email, formData.password);
+
+          router.push("/dashboard");
+
+        } else {
+
+          await register(formData.email, formData.password);
+
+          router.push(`/onboarding/verify-email?email=${encodeURIComponent(formData.email)}`);
+
+        }
+
     } catch (error) {
       console.error("Authentication error:", error);
       // Handle error (show toast, etc.)
