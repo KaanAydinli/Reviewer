@@ -1,19 +1,19 @@
 'use client';
 
-import { useState } from 'react';
-import { ExternalLink, CheckCircle2, XCircle, Clock, ListChecks } from 'lucide-react';
-
-type Reviewer = {
-  name: string;
-  avatar: string;
-};
+import { useState, useEffect } from 'react';
+import { ExternalLink, CheckCircle2, XCircle, Clock, ListChecks, BookOpen } from 'lucide-react';
+import { getReviewerStats } from '@/lib/api';
+import type { ReviewerInfo } from '@/lib/api';
 
 type ReviewerPaperViewProps = {
+  paperId: string;
   overleafUrl: string;
   status: 'draft' | 'reviewing' | 'published';
-  reviewers: Reviewer[];
+  reviewers: ReviewerInfo[];
   onOpenChecklist: () => void;
   checklistOpen: boolean;
+  /** The ID of the current user acting as reviewer (for fetching their stats) */
+  currentReviewerId?: string;
 };
 
 const statusConfig = {
@@ -27,13 +27,23 @@ type ActionState = 'idle' | 'completed' | 'declined' | 'rescheduled';
 const Divider = () => <div className="border-t border-border/60 my-4" />;
 
 export function ReviewerPaperView({
+  paperId: _paperId,
   overleafUrl,
   status,
   reviewers,
   onOpenChecklist,
   checklistOpen,
+  currentReviewerId = 'r1', // demo default
 }: ReviewerPaperViewProps) {
   const [actionState, setActionState] = useState<ActionState>('idle');
+  const [activePaperCount, setActivePaperCount] = useState<number | null>(null);
+
+  useEffect(() => {
+    // Fetch this reviewer's stats to show workload
+    getReviewerStats(currentReviewerId)
+      .then((stats) => setActivePaperCount(stats.active_paper_count))
+      .catch(() => setActivePaperCount(null));
+  }, [currentReviewerId]);
 
   return (
     <div className="flex flex-col gap-5">
@@ -51,6 +61,18 @@ export function ReviewerPaperView({
           {status}
         </span>
       </div>
+
+      {/* Reviewer workload badge */}
+      {activePaperCount !== null && (
+        <div className="flex items-center gap-2 px-3 py-2 rounded-xl border border-border bg-muted/30">
+          <BookOpen size={13} className="text-primary flex-shrink-0" />
+          <span className="text-xs font-semibold text-foreground">
+            You are reviewing{' '}
+            <span className="text-primary">{activePaperCount}</span>{' '}
+            active paper{activePaperCount !== 1 ? 's' : ''}
+          </span>
+        </div>
+      )}
 
       <div className="flex flex-col gap-3">
         {/* Overleaf */}
@@ -151,17 +173,20 @@ export function ReviewerPaperView({
       {/* Reviewers */}
       <div className="flex flex-col gap-2">
         <span className="text-xs text-muted-foreground uppercase tracking-wider font-medium">
-          Reviewers
+          Reviewers on this paper
         </span>
-        {reviewers.map((r, i) => (
+        {reviewers.map((r) => (
           <div
-            key={i}
+            key={r.id}
             className="flex items-center gap-2.5 bg-muted/30 border border-border rounded-xl px-3 py-2"
           >
             <div className="w-7 h-7 rounded-full bg-gradient-to-br from-primary to-accent-foreground dark:to-accent flex items-center justify-center text-white text-xs font-bold flex-shrink-0">
               {r.avatar}
             </div>
-            <span className="text-xs text-foreground font-medium">{r.name}</span>
+            <div className="flex-1 min-w-0">
+              <span className="text-xs text-foreground font-medium block truncate">{r.name}</span>
+              <span className="text-[10px] text-muted-foreground">{r.email}</span>
+            </div>
           </div>
         ))}
       </div>

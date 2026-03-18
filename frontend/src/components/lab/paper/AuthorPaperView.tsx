@@ -2,17 +2,14 @@
 
 import { useState } from 'react';
 import { ExternalLink, Star } from 'lucide-react';
+import type { ReviewerInfo } from '@/lib/api';
 
-type Reviewer = {
-  name: string;
-  avatar: string;
-  reviewComplete: boolean;
-};
+type ReviewerWithCompletion = ReviewerInfo & { reviewComplete?: boolean };
 
 type AuthorPaperViewProps = {
   overleafUrl: string;
   status: 'draft' | 'reviewing' | 'published';
-  reviewers: Reviewer[];
+  reviewers: ReviewerWithCompletion[];
 };
 
 const statusConfig = {
@@ -25,8 +22,8 @@ function StarRating({
   reviewerId,
   onRate,
 }: {
-  reviewerId: number;
-  onRate: (id: number, v: number) => void;
+  reviewerId: string;
+  onRate: (id: string, v: number) => void;
 }) {
   const [hover, setHover] = useState(0);
   const [selected, setSelected] = useState(0);
@@ -55,7 +52,7 @@ function StarRating({
 }
 
 export function AuthorPaperView({ overleafUrl, status, reviewers }: AuthorPaperViewProps) {
-  const [ratings, setRatings] = useState<Record<number, number>>({});
+  const [ratings, setRatings] = useState<Record<string, number>>({});
 
   return (
     <div className="flex flex-col gap-5">
@@ -91,9 +88,9 @@ export function AuthorPaperView({ overleafUrl, status, reviewers }: AuthorPaperV
         {reviewers.length === 0 ? (
           <p className="text-xs text-neutral-400 dark:text-neutral-600 italic">No reviewers yet</p>
         ) : (
-          reviewers.map((r, i) => (
+          reviewers.map((r) => (
             <div
-              key={i}
+              key={r.id}
               className="bg-neutral-50 dark:bg-neutral-900 border border-neutral-100 dark:border-neutral-800 rounded-xl px-3 py-2.5 flex flex-col gap-2"
             >
               <div className="flex items-center gap-2.5">
@@ -116,11 +113,11 @@ export function AuthorPaperView({ overleafUrl, status, reviewers }: AuthorPaperV
                   <span className="text-xs text-neutral-400">Rate</span>
                   <div className="flex items-center gap-1.5">
                     <StarRating
-                      reviewerId={i}
+                      reviewerId={r.id}
                       onRate={(id, v) => setRatings((p) => ({ ...p, [id]: v }))}
                     />
-                    {ratings[i] && (
-                      <span className="text-xs text-amber-500 font-medium">{ratings[i]}/5</span>
+                    {ratings[r.id] && (
+                      <span className="text-xs text-amber-500 font-medium">{ratings[r.id]}/5</span>
                     )}
                   </div>
                 </div>

@@ -5,20 +5,16 @@ import { X, FileText, ListChecks, CheckSquare, Square } from 'lucide-react';
 import { HostPaperView } from './HostPaperView';
 import { ReviewerPaperView } from './ReviewerPaperView';
 import { AuthorPaperView } from './AuthorPaperView';
-
-type Reviewer = {
-  name: string;
-  avatar: string;
-  reviewComplete?: boolean;
-};
+import type { ReviewerInfo } from '@/lib/api';
 
 export type PaperRole = 'host' | 'reviewer' | 'author';
 
 export type PaperData = {
+  id: string;
   title: string;
   status: 'draft' | 'reviewing' | 'published';
   overleafUrl: string;
-  reviewers: Reviewer[];
+  reviewers: ReviewerInfo[];
   role: PaperRole;
   abstract?: string;
 };
@@ -102,6 +98,7 @@ function ChecklistPanel({ onClose }: { onClose: () => void }) {
 
 export function PaperDetailPanel({ paper, onClose }: PaperDetailPanelProps) {
   const [showChecklist, setShowChecklist] = useState(false);
+  const [liveReviewers, setLiveReviewers] = useState<ReviewerInfo[]>([]);
 
   useEffect(() => {
     const handleKey = (e: KeyboardEvent) => {
@@ -115,6 +112,7 @@ export function PaperDetailPanel({ paper, onClose }: PaperDetailPanelProps) {
     if (paper) {
       document.body.style.overflow = 'hidden';
       setShowChecklist(false);
+      setLiveReviewers(paper.reviewers);
     } else {
       document.body.style.overflow = '';
     }
@@ -205,16 +203,19 @@ export function PaperDetailPanel({ paper, onClose }: PaperDetailPanelProps) {
             <div className="p-5">
               {paper.role === 'host' && (
                 <HostPaperView
+                  paperId={paper.id}
                   overleafUrl={paper.overleafUrl}
                   status={paper.status}
-                  reviewers={paper.reviewers}
+                  reviewers={liveReviewers}
+                  onReviewersChange={setLiveReviewers}
                 />
               )}
               {paper.role === 'reviewer' && (
                 <ReviewerPaperView
+                  paperId={paper.id}
                   overleafUrl={paper.overleafUrl}
                   status={paper.status}
-                  reviewers={paper.reviewers}
+                  reviewers={liveReviewers}
                   onOpenChecklist={() => setShowChecklist((v) => !v)}
                   checklistOpen={showChecklist}
                 />
@@ -224,7 +225,7 @@ export function PaperDetailPanel({ paper, onClose }: PaperDetailPanelProps) {
                   overleafUrl={paper.overleafUrl}
                   status={paper.status}
                   reviewers={
-                    paper.reviewers as ((typeof paper.reviewers)[0] & { reviewComplete: boolean })[]
+                    liveReviewers as ((typeof liveReviewers)[0] & { reviewComplete: boolean })[]
                   }
                 />
               )}

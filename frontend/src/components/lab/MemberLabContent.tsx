@@ -7,6 +7,7 @@ import { TabNavigation } from './TabNavigation';
 import { PaperCard } from './PaperCard';
 import { PaperDetailPanel, PaperData } from './paper/PaperDetailPanel';
 import { Leaf } from 'lucide-react';
+import { getAllPapers } from '@/lib/api';
 
 export default function MemberLabContent({ labId }: { labId: string }) {
   const { resolvedTheme } = useTheme();
@@ -16,9 +17,36 @@ export default function MemberLabContent({ labId }: { labId: string }) {
   const [paperView, setPaperView] = useState<'reviewer' | 'author'>('reviewer');
   const [selectedPaper, setSelectedPaper] = useState<PaperData | null>(null);
 
+  const [allPapers, setAllPapers] = useState<(PaperData & { collaborators: string[]; lastEdited: string })[]>([]);
+  const [papersLoading, setPapersLoading] = useState(false);
+  const [papersError, setPapersError] = useState<string | null>(null);
+
   useEffect(() => {
     setMounted(true);
   }, []);
+
+  // Fetch papers from backend and split by role view
+  useEffect(() => {
+    if (!mounted) return;
+    setPapersLoading(true);
+    getAllPapers()
+      .then((data) => {
+        const mapped = data.map((p) => ({
+          id: p.id,
+          title: p.title,
+          status: p.status as 'draft' | 'reviewing' | 'published',
+          overleafUrl: p.overleaf_url,
+          abstract: p.abstract,
+          reviewers: p.reviewers,
+          role: 'reviewer' as const,
+          collaborators: p.reviewers.map((r) => r.name),
+          lastEdited: 'recently',
+        }));
+        setAllPapers(mapped);
+      })
+      .catch((err) => setPapersError(err.message ?? 'Failed to load papers'))
+      .finally(() => setPapersLoading(false));
+  }, [mounted]);
 
   const darkMode = mounted ? resolvedTheme === 'dark' : false;
 
@@ -40,60 +68,6 @@ export default function MemberLabContent({ labId }: { labId: string }) {
     danger: '#ef4444',
   };
 
-  const reviewerPapers: (PaperData & { collaborators: string[]; lastEdited: string })[] = [
-    {
-      title: 'Ethical Considerations in AI Decision Making Systems',
-      status: 'reviewing',
-      collaborators: ['Emma Wilson', 'James Taylor'],
-      lastEdited: '1 week ago',
-      role: 'reviewer',
-      overleafUrl: 'https://www.overleaf.com',
-      reviewers: [
-        { name: 'You', avatar: 'YO' },
-        { name: 'Sarah Lee', avatar: 'SL' },
-      ],
-    },
-    {
-      title: 'Causal Inference Methods in Observational Studies',
-      status: 'reviewing',
-      collaborators: ['Lara Moon', 'Alex Chen'],
-      lastEdited: '3 days ago',
-      role: 'reviewer',
-      overleafUrl: 'https://www.overleaf.com',
-      reviewers: [
-        { name: 'You', avatar: 'YO' },
-        { name: 'Michael Park', avatar: 'MP' },
-      ],
-    },
-  ];
-
-  const authorPapers: (PaperData & { collaborators: string[]; lastEdited: string })[] = [
-    {
-      title: 'Federated Learning for Privacy-Preserving Medical Diagnosis',
-      status: 'draft',
-      collaborators: ['Lara Moon', 'Michael Park', 'Alex Chen'],
-      lastEdited: '3 days ago',
-      role: 'author',
-      overleafUrl: 'https://www.overleaf.com',
-      reviewers: [
-        { name: 'Emma Wilson', avatar: 'EW', reviewComplete: true },
-        { name: 'James Taylor', avatar: 'JT', reviewComplete: false },
-      ],
-    },
-    {
-      title: 'Transformer Architectures for Natural Language Understanding',
-      status: 'published',
-      collaborators: ['Alex Chen', 'Sarah Lee', 'Michael Park'],
-      lastEdited: '2 days ago',
-      role: 'author',
-      overleafUrl: 'https://www.overleaf.com',
-      reviewers: [
-        { name: 'Emma Wilson', avatar: 'EW', reviewComplete: true },
-        { name: 'James Taylor', avatar: 'JT', reviewComplete: true },
-      ],
-    },
-  ];
-
   const members = [
     { name: 'Lara Moon', role: 'Lab Lead' },
     { name: 'Emma Wilson', role: 'Researcher' },
@@ -103,6 +77,9 @@ export default function MemberLabContent({ labId }: { labId: string }) {
 
   if (!mounted) return null;
 
+  // For demo: reviewer view shows papers in 'reviewing' status, author shows 'draft'/'published'
+  const reviewerPapers = allPapers.filter((p) => p.status === 'reviewing').map((p) => ({ ...p, role: 'reviewer' as const }));
+  const authorPapers = allPapers.filter((p) => p.status !== 'reviewing').map((p) => ({ ...p, role: 'author' as const }));
   const activePapers = paperView === 'reviewer' ? reviewerPapers : authorPapers;
 
   return (
@@ -206,30 +183,48 @@ export default function MemberLabContent({ labId }: { labId: string }) {
                     </div>
                   </div>
 
-                  {/* Section label */}
-                  <p
-                    className="text-xs uppercase tracking-widest font-semibold mb-5"
-                    style={{ color: theme.muted }}
-                  >
-                    {paperView === 'reviewer'
-                      ? `Papers you're reviewing (${activePapers.length})`
-                      : `Papers you authored (${activePapers.length})`}
-                  </p>
+                  {papersLoading && (
+                    <div className="text-center py-10" style={{ color: theme.muted }}>
+                      <div className="inline-block w-5 h-5 border-2 border-current border-t-transparent rounded-full animate-spin mb-2" />
+                      <p className="text-sm">Loading papers...</p>
+                    </div>
+                  )}
 
-                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6 auto-rows-fr">
-                    {activePapers.map((paper, index) => (
-                      <PaperCard
-                        key={index}
-                        title={paper.title}
-                        status={paper.status}
-                        collaborators={paper.collaborators}
-                        lastEdited={paper.lastEdited}
-                        theme={theme}
-                        darkMode={darkMode}
-                        onClick={() => setSelectedPaper(paper)}
-                      />
-                    ))}
-                  </div>
+                  {papersError && !papersLoading && (
+                    <div className="text-center py-10 text-red-400 text-sm">
+                      <p>⚠ {papersError}</p>
+                      <p className="text-xs mt-1 opacity-70">Make sure the backend is running on port 8000.</p>
+                    </div>
+                  )}
+
+                  {!papersLoading && !papersError && (
+                    <>
+                      {/* Section label */}
+                      <p
+                        className="text-xs uppercase tracking-widest font-semibold mb-5"
+                        style={{ color: theme.muted }}
+                      >
+                        {paperView === 'reviewer'
+                          ? `Papers you're reviewing (${activePapers.length})`
+                          : `Papers you authored (${activePapers.length})`}
+                      </p>
+
+                      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6 auto-rows-fr">
+                        {activePapers.map((paper, index) => (
+                          <PaperCard
+                            key={index}
+                            title={paper.title}
+                            status={paper.status}
+                            collaborators={paper.collaborators}
+                            lastEdited={paper.lastEdited}
+                            theme={theme}
+                            darkMode={darkMode}
+                            onClick={() => setSelectedPaper(paper)}
+                          />
+                        ))}
+                      </div>
+                    </>
+                  )}
                 </>
               )}
 

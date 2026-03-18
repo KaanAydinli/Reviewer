@@ -1,0 +1,48 @@
+from fastapi import APIRouter, Query
+from app.paper.paper_models import PaperOut, ReviewerInfo, ReviewerStats, AssignReviewerRequest
+import app.paper.paper_service as service
+
+router = APIRouter(prefix="/papers", tags=["papers"])
+reviewer_router = APIRouter(prefix="/reviewers", tags=["reviewers"])
+
+
+# ---------- Paper endpoints ----------
+
+@router.get("", response_model=list[PaperOut])
+def list_papers(
+    exclude_drafts: bool = Query(False, description="If true, draft papers are hidden (for host view)")
+):
+    """Return papers. Set exclude_drafts=true for host view to hide draft papers."""
+    return service.get_all_papers(exclude_drafts=exclude_drafts)
+
+
+@router.get("/{paper_id}", response_model=PaperOut)
+def get_paper(paper_id: str):
+    """Return a single paper with full reviewer info and count."""
+    return service.get_paper(paper_id)
+
+
+@router.get("/{paper_id}/reviewers", response_model=list[ReviewerInfo])
+def get_paper_reviewers(paper_id: str):
+    """Return only the reviewers for a given paper."""
+    return service.get_paper_reviewers(paper_id)
+
+
+@router.post("/{paper_id}/reviewers", response_model=PaperOut)
+def assign_reviewer(paper_id: str, body: AssignReviewerRequest):
+    """Assign a reviewer to a paper."""
+    return service.assign_reviewer(paper_id, body.reviewer_id)
+
+
+@router.delete("/{paper_id}/reviewers/{reviewer_id}", response_model=PaperOut)
+def unassign_reviewer(paper_id: str, reviewer_id: str):
+    """Remove a reviewer from a paper."""
+    return service.unassign_reviewer(paper_id, reviewer_id)
+
+
+# ---------- Reviewer endpoints ----------
+
+@reviewer_router.get("/{reviewer_id}/stats", response_model=ReviewerStats)
+def get_reviewer_stats(reviewer_id: str):
+    """Return reviewer stats: active paper count, list of all assigned papers."""
+    return service.get_reviewer_stats(reviewer_id)
