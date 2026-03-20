@@ -1,4 +1,4 @@
-from fastapi import APIRouter, HTTPException, status, Depends
+from fastapi import APIRouter, HTTPException, status, Depends, Response
 
 from .auth_schema import RegisterRequest, LoginRequest, TokenResponse
 from .auth_service import register_user, login_user
@@ -26,10 +26,20 @@ def register(data: RegisterRequest):
 
 # Login user and return JWT token.
 @router.post("/login", response_model=TokenResponse)
-def login(data: LoginRequest):
+def login(data: LoginRequest, response: Response):
 
     try:
         token = login_user(data)
+
+        # Set strict HttpOnly Cookie so Frontend JS never touch it
+        response.set_cookie(
+            key="access_token",
+            value=token,
+            httponly=True,
+            secure=False, # Wait until HTTPS Production
+            samesite="lax",
+            max_age=3600
+        )
 
         return {
             "access_token": token,
@@ -55,3 +65,12 @@ def get_my_profile(current_user: User = Depends(get_current_user)):
         "email": current_user.email,
         "created_at": current_user.created_at
     }
+
+# Secure Logout
+@router.post("/logout")
+def logout(response: Response):
+    """
+    Clears the HttpOnly authentication cookie from the browser explicitly.
+    """
+    response.delete_cookie(key="access_token", httponly=True, samesite="lax")
+    return {"message": "Successfully logged out"}

@@ -10,20 +10,13 @@ export default function AuthGuard({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     async function checkSecurity() {
-      // 1. Immediately block if no token exists in LocalStorage
-      const token = localStorage.getItem("token");
-      if (!token) {
-        router.replace("/");
-        return;
-      }
-      
-      // 2. Validate token heavily against the FastAPI backend
+      // 1. Verify token strictly invisibly from HTTPOnly memory directly to the backend
       const user = await getCurrentUser();
       
       if (user) {
         setIsAuthenticated(true);
       } else {
-        router.replace("/"); // Invalid token, kick them back to login
+        router.replace("/"); // Unauthenticated, block access
       }
     }
 

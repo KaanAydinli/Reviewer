@@ -1,5 +1,5 @@
 import os
-from fastapi import Depends, HTTPException, status
+from fastapi import Depends, HTTPException, status, Request
 from fastapi.security import OAuth2PasswordBearer
 from jose import jwt, JWTError
 
@@ -7,13 +7,26 @@ from .security import SECRET_KEY, ALGORITHM
 from .auth_model import User
 
 
-# This tells FastAPI where the login endpoint is
-oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/auth/login", auto_error=False)
+# Custom Hybrid OAuth2 Scanner (Checks Headers AND Cookies secretly)
+class OAuth2PasswordBearerWithCookie(OAuth2PasswordBearer):
+    async def __call__(self, request: Request) -> str | None:
+        # Check standard Header exactly like Swagger UI expects
+        authorization = request.headers.get("Authorization")
+        if authorization:
+            scheme, _, param = authorization.partition(" ")
+            if scheme.lower() == "bearer":
+                return param
+                
+        # Completely fallback to checking HttpOnly Cookies (for our Next.js frontend UI)
+        return request.cookies.get("access_token")
+
+# This tells FastAPI where the login endpoints are located
+oauth2_scheme = OAuth2PasswordBearerWithCookie(tokenUrl="/auth/login", auto_error=False)
 
 # Decode JWT token and return the authenticated user.
 def get_current_user(token: str | None = Depends(oauth2_scheme)) -> User:
 
-    # 🚀 DEVELOPMENT BYPASS MODE
+    # DEVELOPMENT BYPASS MODE
     DEBUG_MODE = os.environ.get("DEBUG", "True").lower() == "true"
     is_testing = "PYTEST_CURRENT_TEST" in os.environ
 

@@ -9,6 +9,7 @@ client = TestClient(app)
 @pytest.fixture(autouse=True)
 def clear_users_db():
     users_db.clear()
+    client.cookies.clear()
 
 
 def test_register():

@@ -16,6 +16,7 @@ export async function login(email: string, password: string) {
     headers: {
       "Content-Type": "application/json"
     },
+    credentials: "include",
     body: JSON.stringify({
       email,
       password
@@ -28,8 +29,6 @@ export async function login(email: string, password: string) {
     throw new Error(parseErrorDetail(data.detail, "Login failed"));
   }
 
-  localStorage.setItem("token", data.access_token);
-
   return data;
 }
 
@@ -40,6 +39,7 @@ export async function register(email: string, password: string) {
     headers: {
       "Content-Type": "application/json"
     },
+    credentials: "include",
     body: JSON.stringify({
       email,
       password
@@ -56,19 +56,13 @@ export async function register(email: string, password: string) {
 }
 
 export async function getCurrentUser() {
-  const token = localStorage.getItem("token");
-  if (!token) return null;
-
   try {
     const res = await fetch(`${API_URL}/auth/me`, {
       method: "GET",
-      headers: {
-        "Authorization": `Bearer ${token}`
-      }
+      credentials: "include"
     });
 
     if (!res.ok) {
-      localStorage.removeItem("token");
       return null;
     }
 
@@ -76,5 +70,16 @@ export async function getCurrentUser() {
   } catch (error) {
     console.error("Failed to fetch current user:", error);
     return null;
+  }
+}
+
+export async function logoutUser() {
+  try {
+    await fetch(`${API_URL}/auth/logout`, {
+      method: "POST",
+      credentials: "include"
+    });
+  } catch (error) {
+    console.error("Logout failed:", error);
   }
 }

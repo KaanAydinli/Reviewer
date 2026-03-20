@@ -1,6 +1,6 @@
 "use client";
 
-import { login, register, getCurrentUser } from "@/lib/api";
+import { login, register, getCurrentUser, logoutUser } from "@/lib/api";
 
 import * as React from "react";
 import { useState, useEffect } from "react";
@@ -114,8 +114,8 @@ export function AuthCard() {
             </button>
             
             <button
-              onClick={() => {
-                localStorage.removeItem("token");
+              onClick={async () => {
+                await logoutUser();
                 setAuthenticatedUser(null);
               }}
               className="text-sm text-muted-foreground hover:text-foreground transition-colors underline underline-offset-4 mt-2"
