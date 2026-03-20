@@ -21,12 +21,14 @@ def get_current_user(token: str = Depends(oauth2_scheme)) -> User:
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED,
                 detail="Invalid authentication token",
+                headers={"WWW-Authenticate": "Bearer"},
             )
 
     except JWTError:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid or expired token",
+            headers={"WWW-Authenticate": "Bearer"},
         )
 
     # Find the user
@@ -38,6 +40,7 @@ def get_current_user(token: str = Depends(oauth2_scheme)) -> User:
     raise HTTPException(
         status_code=status.HTTP_401_UNAUTHORIZED,
         detail="User not found",
+        headers={"WWW-Authenticate": "Bearer"},
     )
 
 # Temporary helper to access in-memory users.

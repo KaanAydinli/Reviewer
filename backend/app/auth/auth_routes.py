@@ -37,9 +37,12 @@ def login(data: LoginRequest):
         }
 
     except ValueError as e:
-        raise HTTPException(status_code=401, detail=str(e))
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail=str(e),
+            headers={"WWW-Authenticate": "Bearer"},
+        )
     
-
 # Get Current User
 @router.get("/me")
 def get_my_profile(current_user: User = Depends(get_current_user)):
