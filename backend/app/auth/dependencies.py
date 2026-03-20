@@ -31,7 +31,7 @@ def get_current_user(token: str | None = Depends(oauth2_scheme)) -> User:
     is_testing = "PYTEST_CURRENT_TEST" in os.environ
 
     if DEBUG_MODE and not is_testing:
-        return User.create(email="developer@localhost", password_hash="bypass")
+        return User.create(email="developer@localhost.com", password_hash="bypass")
 
     if not token:
         raise HTTPException(
