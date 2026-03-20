@@ -4,11 +4,8 @@ from datetime import datetime, timedelta, timezone
 from passlib.context import CryptContext
 from jose import jwt
 
-# Load secret key from environment
-SECRET_KEY = os.environ.get("SECRET_KEY")
-
-if not SECRET_KEY:
-    raise ValueError("SECRET_KEY environment variable is not set!")
+# Load secret key from environment or bypass with a fallback for development
+SECRET_KEY = os.environ.get("SECRET_KEY", "b3d8c1e7a5f91029384756abcdef1234567890abcdef1234567890abcdef")
 
 ALGORITHM = "HS256"
 

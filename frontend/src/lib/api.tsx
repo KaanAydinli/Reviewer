@@ -1,5 +1,14 @@
 const API_URL = "http://localhost:8000";
 
+function parseErrorDetail(detail: any, defaultMsg: string): string {
+  if (typeof detail === "string") return detail;
+  if (Array.isArray(detail)) {
+    const rawMsg = detail[0]?.msg || defaultMsg;
+    return rawMsg.charAt(0).toUpperCase() + rawMsg.slice(1);
+  }
+  return defaultMsg;
+}
+
 export async function login(email: string, password: string) {
 
   const res = await fetch(`${API_URL}/auth/login`, {
@@ -16,7 +25,7 @@ export async function login(email: string, password: string) {
   const data = await res.json();
 
   if (!res.ok) {
-    throw new Error(data.detail || "Login failed");
+    throw new Error(parseErrorDetail(data.detail, "Login failed"));
   }
 
   localStorage.setItem("token", data.access_token);
@@ -40,8 +49,32 @@ export async function register(email: string, password: string) {
   const data = await res.json();
 
   if (!res.ok) {
-    throw new Error(data.detail || "Register failed");
+    throw new Error(parseErrorDetail(data.detail, "Register failed"));
   }
 
   return data;
+}
+
+export async function getCurrentUser() {
+  const token = localStorage.getItem("token");
+  if (!token) return null;
+
+  try {
+    const res = await fetch(`${API_URL}/auth/me`, {
+      method: "GET",
+      headers: {
+        "Authorization": `Bearer ${token}`
+      }
+    });
+
+    if (!res.ok) {
+      localStorage.removeItem("token");
+      return null;
+    }
+
+    return await res.json();
+  } catch (error) {
+    console.error("Failed to fetch current user:", error);
+    return null;
+  }
 }

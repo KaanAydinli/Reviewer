@@ -1,10 +1,10 @@
 "use client";
 
-import { login, register } from "@/lib/api";
+import { login, register, getCurrentUser } from "@/lib/api";
 
 import * as React from "react";
-import { useState } from "react";
-import { motion } from "framer-motion";
+import { useState, useEffect } from "react";
+import { motion, AnimatePresence } from "framer-motion";
 import { Leaf, Eye, EyeOff } from "lucide-react";
 import { useRouter } from "next/navigation";
 
@@ -16,7 +16,28 @@ export function AuthCard() {
     email: "",
     password: ""
   });
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [authenticatedUser, setAuthenticatedUser] = useState<{email: string} | null>(null);
+  const [isCheckingAuth, setIsCheckingAuth] = useState(true);
   const router = useRouter();
+
+  useEffect(() => {
+    if (errorMsg) {
+      const timer = setTimeout(() => setErrorMsg(null), 5000);
+      return () => clearTimeout(timer);
+    }
+  }, [errorMsg]);
+
+  useEffect(() => {
+    async function checkAuth() {
+      const user = await getCurrentUser();
+      if (user) {
+        setAuthenticatedUser(user);
+      }
+      setIsCheckingAuth(false);
+    }
+    checkAuth();
+  }, []);
 
   const handleInputChange = (field: keyof typeof formData, value: string) => {
     setFormData(prev => ({ ...prev, [field]: value }));
@@ -28,6 +49,7 @@ export function AuthCard() {
     if (isLoading) return;
 
     setIsLoading(true);
+    setErrorMsg(null); // Clear previous errors
 
     try {
       if (activeTab === "signin") {
@@ -44,9 +66,9 @@ export function AuthCard() {
 
         }
 
-    } catch (error) {
+    } catch (error: any) {
       console.error("Authentication error:", error);
-      // Handle error (show toast, etc.)
+      setErrorMsg(error.message || "An unexpected error occurred. Please try again.");
     } finally {
       setIsLoading(false);
     }
@@ -69,6 +91,40 @@ export function AuthCard() {
           </div>
         </motion.div>
 
+        {isCheckingAuth ? (
+          <div className="flex justify-center items-center py-12">
+            <motion.div animate={{ rotate: 360 }} transition={{ duration: 1, repeat: Infinity, ease: "linear" }}>
+              <Leaf className="w-8 h-8 text-primary opacity-50" />
+            </motion.div>
+          </div>
+        ) : authenticatedUser ? (
+          <motion.div layout className="flex flex-col items-center gap-6 mt-4">
+            <div className="text-center">
+              <h3 className="text-2xl font-bold text-foreground">Welcome back!</h3>
+              <p className="text-sm text-muted-foreground mt-2">
+                Signed in as <span className="font-semibold text-primary">{authenticatedUser.email}</span>
+              </p>
+            </div>
+            
+            <button
+              onClick={() => router.push("/dashboard")}
+              className="w-full py-3.5 rounded-xl font-semibold bg-gradient-to-r from-primary via-primary to-primary/90 text-primary-foreground shadow-lg shadow-primary/25 hover:shadow-xl hover:shadow-primary/35 transition-all hover:-translate-y-0.5"
+            >
+              Continue to Dashboard
+            </button>
+            
+            <button
+              onClick={() => {
+                localStorage.removeItem("token");
+                setAuthenticatedUser(null);
+              }}
+              className="text-sm text-muted-foreground hover:text-foreground transition-colors underline underline-offset-4 mt-2"
+            >
+              Sign in with a different account
+            </button>
+          </motion.div>
+        ) : (
+          <>
         <motion.div
           layout
           className="flex bg-gradient-to-r from-secondary/40 via-secondary/60 to-secondary/40 p-1 rounded-xl mb-8 relative border border-border/50 shadow-sm backdrop-blur-sm"
@@ -100,7 +156,23 @@ export function AuthCard() {
           </button>
         </motion.div>
 
-        <form onSubmit={handleSubmit}>
+        <form onSubmit={handleSubmit} noValidate>
+          <AnimatePresence>
+            {errorMsg && (
+              <motion.div
+                initial={{ opacity: 0, y: -10, scale: 0.95 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={{ opacity: 0, scale: 0.95 }}
+                className="mb-6 p-4 rounded-xl bg-destructive/10 border border-destructive/20 flex items-start gap-3 backdrop-blur-md shadow-sm"
+              >
+                <div className="text-destructive mt-0.5">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="8" x2="12" y2="12"></line><line x1="12" y1="16" x2="12.01" y2="16"></line></svg>
+                </div>
+                <p className="text-sm font-medium text-destructive/90">{errorMsg}</p>
+              </motion.div>
+            )}
+          </AnimatePresence>
+
           <motion.div layout className="flex flex-col gap-4">
             <motion.div layout className="space-y-4">
               <motion.div layout className="space-y-1">
@@ -245,6 +317,8 @@ export function AuthCard() {
             <span className="relative z-10">Overleaf</span>
           </button>
         </motion.div>
+          </>
+        )}
       </motion.div>
     </motion.div>
   );
