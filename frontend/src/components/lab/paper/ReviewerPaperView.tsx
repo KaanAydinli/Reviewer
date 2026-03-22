@@ -8,7 +8,7 @@ import type { ReviewerInfo } from '@/lib/api';
 type ReviewerPaperViewProps = {
   paperId: string;
   overleafUrl: string;
-  status: 'draft' | 'reviewing' | 'published';
+  status: 'draft' | 'waiting' | 'reviewing' | 'review_done' | 'published';
   reviewers: ReviewerInfo[];
   onOpenChecklist: () => void;
   checklistOpen: boolean;
@@ -18,7 +18,9 @@ type ReviewerPaperViewProps = {
 
 const statusConfig = {
   draft: 'bg-neutral-200 text-neutral-700 dark:bg-neutral-700 dark:text-neutral-300',
+  waiting: 'bg-blue-100 text-blue-700 dark:bg-blue-900/40 dark:text-blue-400',
   reviewing: 'bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-400',
+  review_done: 'bg-indigo-100 text-indigo-700 dark:bg-indigo-900/40 dark:text-indigo-400',
   published: 'bg-green-100 text-green-700 dark:bg-green-900/40 dark:text-green-400',
 };
 

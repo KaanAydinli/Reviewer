@@ -8,6 +8,7 @@ import { PaperCard } from './PaperCard';
 import { PaperDetailPanel, PaperData } from './paper/PaperDetailPanel';
 import { Leaf } from 'lucide-react';
 import { getAllPapers } from '@/lib/api';
+import { NewPaperModal } from './NewPaperModal';
 
 export default function MemberLabContent({ labId }: { labId: string }) {
   const { resolvedTheme } = useTheme();
@@ -17,15 +18,19 @@ export default function MemberLabContent({ labId }: { labId: string }) {
   const [paperView, setPaperView] = useState<'reviewer' | 'author'>('reviewer');
   const [selectedPaper, setSelectedPaper] = useState<PaperData | null>(null);
 
-  const [allPapers, setAllPapers] = useState<(PaperData & { collaborators: string[]; lastEdited: string })[]>([]);
+  const [allPapers, setAllPapers] = useState<(PaperData & { authors: string[]; collaborators: string[]; lastEdited: string })[]>([]);
   const [papersLoading, setPapersLoading] = useState(false);
   const [papersError, setPapersError] = useState<string | null>(null);
+  const [showNewPaper, setShowNewPaper] = useState(false);
+
+  // Demo: current logged-in user name (replace with real auth later)
+  const CURRENT_USER = 'Lara Moon';
 
   useEffect(() => {
     setMounted(true);
   }, []);
 
-  // Fetch papers from backend and split by role view
+  // Fetch all papers from backend (includes drafts — author view)
   useEffect(() => {
     if (!mounted) return;
     setPapersLoading(true);
@@ -34,12 +39,14 @@ export default function MemberLabContent({ labId }: { labId: string }) {
         const mapped = data.map((p) => ({
           id: p.id,
           title: p.title,
-          status: p.status as 'draft' | 'reviewing' | 'published',
+          status: p.status as 'draft' | 'waiting' | 'reviewing' | 'review_done' | 'published',
           overleafUrl: p.overleaf_url,
           abstract: p.abstract,
           reviewers: p.reviewers,
+          authors: p.authors,
+          // collaborators shown on card = the paper's actual authors
+          collaborators: p.authors,
           role: 'reviewer' as const,
-          collaborators: p.reviewers.map((r) => r.name),
           lastEdited: 'recently',
         }));
         setAllPapers(mapped);
@@ -77,9 +84,18 @@ export default function MemberLabContent({ labId }: { labId: string }) {
 
   if (!mounted) return null;
 
-  // For demo: reviewer view shows papers in 'reviewing' status, author shows 'draft'/'published'
-  const reviewerPapers = allPapers.filter((p) => p.status === 'reviewing').map((p) => ({ ...p, role: 'reviewer' as const }));
-  const authorPapers = allPapers.filter((p) => p.status !== 'reviewing').map((p) => ({ ...p, role: 'author' as const }));
+  // Split using real backend data:
+  // - Reviewer tab: papers where current user appears in the reviewers list
+  // - Author tab: papers where current user appears in the authors list
+  // - Papers where user is neither author nor reviewer are NOT shown
+  const reviewerPapers = allPapers
+    .filter((p) => p.reviewers.some((r) => r.name === CURRENT_USER))
+    .map((p) => ({ ...p, role: 'reviewer' as const }));
+
+  const authorPapers = allPapers
+    .filter((p) => p.authors.includes(CURRENT_USER))
+    .map((p) => ({ ...p, role: 'author' as const }));
+
   const activePapers = paperView === 'reviewer' ? reviewerPapers : authorPapers;
 
   return (
@@ -210,6 +226,35 @@ export default function MemberLabContent({ labId }: { labId: string }) {
                       </p>
 
                       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6 auto-rows-fr">
+                        {/* Always show "Create New Paper" as the first tile */}
+                        <button
+                          onClick={() => setShowNewPaper(true)}
+                          className="flex min-h-[220px] flex-col items-center justify-center rounded-2xl border border-dashed p-6 text-center shadow-sm transition duration-200 hover:-translate-y-[2px] group"
+                          style={{ borderColor: theme.border, backgroundColor: 'transparent' }}
+                          onMouseEnter={(e) => {
+                            e.currentTarget.style.backgroundColor = theme.surface;
+                            e.currentTarget.style.borderColor = theme.primary;
+                          }}
+                          onMouseLeave={(e) => {
+                            e.currentTarget.style.backgroundColor = 'transparent';
+                            e.currentTarget.style.borderColor = theme.border;
+                          }}
+                        >
+                          <div
+                            className="flex h-10 w-10 items-center justify-center rounded-full text-xl font-light mb-3 transition-colors"
+                            style={{ backgroundColor: theme.surface, color: theme.text, border: `1px solid ${theme.border}` }}
+                          >
+                            +
+                          </div>
+                          <h3 className="text-base font-medium" style={{ color: theme.text }}>
+                            Create New Paper
+                          </h3>
+                          <p className="mt-1 text-xs leading-5" style={{ color: theme.muted }}>
+                            Start a new draft or import from Overleaf.
+                          </p>
+                        </button>
+
+                        {/* Paper Cards */}
                         {activePapers.map((paper, index) => (
                           <PaperCard
                             key={index}
@@ -266,7 +311,57 @@ export default function MemberLabContent({ labId }: { labId: string }) {
         </div>
       </div>
 
-      <PaperDetailPanel paper={selectedPaper} onClose={() => setSelectedPaper(null)} />
+      <PaperDetailPanel
+        paper={selectedPaper}
+        onClose={() => setSelectedPaper(null)}
+        onPaperUpdated={(updated) => {
+          setAllPapers((prev) =>
+            prev.map((p) =>
+              p.id === updated.id
+                ? {
+                    ...p,
+                    status: updated.status as 'draft' | 'waiting' | 'reviewing' | 'review_done' | 'published',
+                    reviewers: updated.reviewers,
+                    authors: updated.authors,
+                    collaborators: updated.authors,
+                  }
+                : p
+            )
+          );
+          setSelectedPaper((prev) =>
+            prev?.id === updated.id
+              ? {
+                  ...prev,
+                  status: updated.status as 'draft' | 'waiting' | 'reviewing' | 'review_done' | 'published',
+                  reviewers: updated.reviewers,
+                }
+              : prev
+          );
+        }}
+      />
+
+      <NewPaperModal
+        open={showNewPaper}
+        onClose={() => setShowNewPaper(false)}
+        currentUserName={CURRENT_USER}
+        onCreated={(paper) => {
+          setAllPapers((prev) => [
+            ...prev,
+            {
+              id: paper.id,
+              title: paper.title,
+              status: paper.status as 'draft' | 'waiting' | 'reviewing' | 'review_done' | 'published',
+              overleafUrl: paper.overleaf_url,
+              abstract: paper.abstract,
+              reviewers: paper.reviewers,
+              authors: paper.authors,
+              collaborators: paper.authors,
+              role: 'author' as const,
+              lastEdited: 'just now',
+            },
+          ]);
+        }}
+      />
     </div>
   );
 }

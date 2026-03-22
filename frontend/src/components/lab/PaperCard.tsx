@@ -2,12 +2,12 @@
 
 type PaperCardProps = {
   title: string;
-  status: 'published' | 'reviewing' | 'draft';
+  status: 'draft' | 'waiting' | 'reviewing' | 'review_done' | 'published';
   collaborators: string[];
   lastEdited: string;
+  onClick: () => void;
   theme: any;
   darkMode: boolean;
-  onClick?: () => void;
 };
 
 export function PaperCard({
@@ -22,28 +22,21 @@ export function PaperCard({
   // Map statuses to minimal badges (60-30-10 rule)
   // Backgrounds remain neutral surface/bg, text is muted
   // Only the 'dot' or subtle border is accented.
-  const getStatusStyles = () => {
-    switch (status) {
-      case 'published':
-        return {
-          dot: theme.primary, // The 10%
-          label: 'Published',
-        };
-      case 'reviewing':
-        return {
-          dot: theme.tertiary, // Tertiary accent
-          label: 'In Review',
-        };
-      case 'draft':
-      default:
-        return {
-          dot: theme.muted, // Neutral
-          label: 'Draft',
-        };
-    }
+  const statusColors = {
+    draft: 'bg-gray-200 text-gray-700',
+    waiting: 'bg-yellow-200 text-yellow-700',
+    reviewing: 'bg-blue-200 text-blue-700',
+    review_done: 'bg-green-200 text-green-700',
+    published: 'bg-purple-200 text-purple-700',
   };
 
-  const statusStyle = getStatusStyles();
+  const statusLabels = {
+    draft: 'Draft',
+    waiting: 'Waiting',
+    reviewing: 'In Review',
+    review_done: 'Review Done',
+    published: 'Published',
+  };
 
   return (
     <div
@@ -59,18 +52,17 @@ export function PaperCard({
       <div className="flex justify-between items-start mb-4">
         {/* Minimal 60-30-10 Status Badge */}
         <div
-          className="flex items-center gap-2 text-xs px-3 py-1 rounded-full font-medium border"
+          className="flex items-center gap-2 text-xs rounded-full font-medium"
           style={{
-            backgroundColor: theme.bg,
             borderColor: theme.border,
             color: theme.text,
           }}
         >
           <span
-            className="w-2 h-2 rounded-full"
-            style={{ backgroundColor: statusStyle.dot }}
-          ></span>
-          {statusStyle.label}
+            className={`capitalize text-[10px] font-bold px-2 py-0.5 rounded-full ${statusColors[status]}`}
+          >
+            {statusLabels[status]}
+          </span>
         </div>
       </div>
 

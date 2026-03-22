@@ -1,4 +1,5 @@
-from app.paper.paper_models import ReviewerInfo, PaperOut, ReviewerStats
+import uuid
+from app.paper.paper_models import ReviewerInfo, PaperOut, ReviewerStats, CreatePaperRequest, UpdatePaperStatusRequest
 from fastapi import HTTPException
 
 # ---------- In-memory data store ----------
@@ -17,6 +18,7 @@ _papers: dict[str, dict] = {
         "status": "published",
         "overleaf_url": "https://www.overleaf.com",
         "abstract": "This paper presents a comprehensive study on transformer architectures and their applications in natural language understanding tasks.",
+        "authors": ["Alex Chen", "Sarah Lee", "Michael Park"],
         "reviewer_ids": ["r1", "r2"],
     },
     "p2": {
@@ -25,6 +27,7 @@ _papers: dict[str, dict] = {
         "status": "reviewing",
         "overleaf_url": "https://www.overleaf.com",
         "abstract": "We explore the ethical implications of autonomous decision-making systems powered by artificial intelligence.",
+        "authors": ["Emma Wilson", "James Taylor"],
         "reviewer_ids": ["r3", "r1"],
     },
     "p3": {
@@ -33,7 +36,8 @@ _papers: dict[str, dict] = {
         "status": "draft",
         "overleaf_url": "https://www.overleaf.com",
         "abstract": "A federated learning framework that enables collaborative model training without sharing sensitive patient data.",
-        "reviewer_ids": [],  # Draft: no reviewers can be assigned
+        "authors": ["Lara Moon", "Michael Park", "Alex Chen"],
+        "reviewer_ids": [],
     },
     "p4": {
         "id": "p4",
@@ -41,6 +45,7 @@ _papers: dict[str, dict] = {
         "status": "reviewing",
         "overleaf_url": "https://www.overleaf.com",
         "abstract": "Novel methods for causal inference from observational data, with applications in social science research.",
+        "authors": ["Lara Moon", "Alex Chen"],
         "reviewer_ids": ["r3", "r4"],
     },
 }
@@ -60,6 +65,7 @@ def _build_paper_out(paper: dict) -> PaperOut:
         status=paper["status"],
         overleaf_url=paper["overleaf_url"],
         abstract=paper.get("abstract"),
+        authors=paper.get("authors", []),
         reviewer_count=len(reviewers),
         reviewers=reviewers,
     )
@@ -76,10 +82,42 @@ def get_all_papers(exclude_drafts: bool = False) -> list[PaperOut]:
     ]
 
 
+def create_paper(req: CreatePaperRequest) -> PaperOut:
+    """Create a new draft paper."""
+    paper_id = str(uuid.uuid4())[:8]
+    paper = {
+        "id": paper_id,
+        "title": req.title,
+        "status": "draft",
+        "overleaf_url": req.overleaf_url,
+        "abstract": req.abstract,
+        "authors": req.authors,
+        "reviewer_ids": [],
+    }
+    _papers[paper_id] = paper
+    return _build_paper_out(paper)
+
+
 def get_paper(paper_id: str) -> PaperOut:
     if paper_id not in _papers:
         raise HTTPException(status_code=404, detail=f"Paper '{paper_id}' not found")
     return _build_paper_out(_papers[paper_id])
+
+
+def update_paper_status(paper_id: str, req: UpdatePaperStatusRequest) -> PaperOut:
+    if paper_id not in _papers:
+        raise HTTPException(status_code=404, detail=f"Paper '{paper_id}' not found")
+    
+    if req.status not in ["draft", "waiting", "reviewing", "review_done", "published"]:
+        raise HTTPException(status_code=400, detail=f"Invalid status: {req.status}")
+    
+    paper = _papers[paper_id]
+    paper["status"] = req.status
+    
+    if req.status == "draft":
+        paper["reviewer_ids"] = []  # Clear reviewers if it becomes a draft
+        
+    return _build_paper_out(paper)
 
 
 def get_paper_reviewers(paper_id: str) -> list[ReviewerInfo]:

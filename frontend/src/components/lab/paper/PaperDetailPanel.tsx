@@ -5,14 +5,14 @@ import { X, FileText, ListChecks, CheckSquare, Square } from 'lucide-react';
 import { HostPaperView } from './HostPaperView';
 import { ReviewerPaperView } from './ReviewerPaperView';
 import { AuthorPaperView } from './AuthorPaperView';
-import type { ReviewerInfo } from '@/lib/api';
+import type { ReviewerInfo, PaperOut } from '@/lib/api';
 
 export type PaperRole = 'host' | 'reviewer' | 'author';
 
 export type PaperData = {
   id: string;
   title: string;
-  status: 'draft' | 'reviewing' | 'published';
+  status: 'draft' | 'waiting' | 'reviewing' | 'review_done' | 'published';
   overleafUrl: string;
   reviewers: ReviewerInfo[];
   role: PaperRole;
@@ -22,6 +22,7 @@ export type PaperData = {
 type PaperDetailPanelProps = {
   paper: PaperData | null;
   onClose: () => void;
+  onPaperUpdated?: (updated: PaperOut) => void;
 };
 
 const checklistItems = [
@@ -96,7 +97,7 @@ function ChecklistPanel({ onClose }: { onClose: () => void }) {
   );
 }
 
-export function PaperDetailPanel({ paper, onClose }: PaperDetailPanelProps) {
+export function PaperDetailPanel({ paper, onClose, onPaperUpdated }: PaperDetailPanelProps) {
   const [showChecklist, setShowChecklist] = useState(false);
   const [liveReviewers, setLiveReviewers] = useState<ReviewerInfo[]>([]);
 
@@ -208,6 +209,7 @@ export function PaperDetailPanel({ paper, onClose }: PaperDetailPanelProps) {
                   status={paper.status}
                   reviewers={liveReviewers}
                   onReviewersChange={setLiveReviewers}
+                  onPaperUpdated={onPaperUpdated}
                 />
               )}
               {paper.role === 'reviewer' && (
@@ -222,11 +224,13 @@ export function PaperDetailPanel({ paper, onClose }: PaperDetailPanelProps) {
               )}
               {paper.role === 'author' && (
                 <AuthorPaperView
+                  paperId={paper.id}
                   overleafUrl={paper.overleafUrl}
                   status={paper.status}
                   reviewers={
                     liveReviewers as ((typeof liveReviewers)[0] & { reviewComplete: boolean })[]
                   }
+                  onPaperUpdated={onPaperUpdated}
                 />
               )}
             </div>

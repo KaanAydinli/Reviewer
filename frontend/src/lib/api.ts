@@ -12,9 +12,10 @@ export type ReviewerInfo = {
 export type PaperOut = {
   id: string;
   title: string;
-  status: 'draft' | 'reviewing' | 'published';
+  status: 'draft' | 'waiting' | 'reviewing' | 'review_done' | 'published';
   overleaf_url: string;
   abstract?: string;
+  authors: string[];
   reviewer_count: number;
   reviewers: ReviewerInfo[];
 };
@@ -47,11 +48,30 @@ async function apiFetch<T>(path: string, options?: RequestInit): Promise<T> {
 export const getAllPapers = (excludeDrafts = false): Promise<PaperOut[]> =>
   apiFetch<PaperOut[]>(`/papers?exclude_drafts=${excludeDrafts}`);
 
+export type CreatePaperRequest = {
+  title: string;
+  overleaf_url?: string;
+  abstract?: string;
+  authors?: string[];
+};
+
+export const createPaper = (req: CreatePaperRequest): Promise<PaperOut> =>
+  apiFetch<PaperOut>('/papers', {
+    method: 'POST',
+    body: JSON.stringify(req),
+  });
+
 export const getPaper = (paperId: string): Promise<PaperOut> =>
   apiFetch<PaperOut>(`/papers/${paperId}`);
 
 export const getPaperReviewers = (paperId: string): Promise<ReviewerInfo[]> =>
   apiFetch<ReviewerInfo[]>(`/papers/${paperId}/reviewers`);
+
+export const updatePaperStatus = (paperId: string, status: 'draft' | 'waiting' | 'reviewing' | 'review_done' | 'published'): Promise<PaperOut> =>
+  apiFetch<PaperOut>(`/papers/${paperId}/status`, {
+    method: 'PATCH',
+    body: JSON.stringify({ status }),
+  });
 
 export const assignReviewer = (paperId: string, reviewerId: string): Promise<PaperOut> =>
   apiFetch<PaperOut>(`/papers/${paperId}/reviewers`, {

@@ -10,16 +10,26 @@ type ReviewerProfilePanelProps = {
   onClose: () => void;
 };
 
-const statusColors = {
+const statusColors: Record<string, { bg: string, text: string, dot: string }> = {
   draft: {
     bg: 'bg-neutral-100 dark:bg-neutral-800',
     text: 'text-neutral-500 dark:text-neutral-400',
     dot: 'bg-neutral-400',
   },
+  waiting: {
+    bg: 'bg-blue-50 dark:bg-blue-900/20',
+    text: 'text-blue-600 dark:text-blue-400',
+    dot: 'bg-blue-400',
+  },
   reviewing: {
     bg: 'bg-amber-50 dark:bg-amber-900/20',
     text: 'text-amber-600 dark:text-amber-400',
     dot: 'bg-amber-400',
+  },
+  review_done: {
+    bg: 'bg-indigo-50 dark:bg-indigo-900/20',
+    text: 'text-indigo-600 dark:text-indigo-400',
+    dot: 'bg-indigo-400',
   },
   published: {
     bg: 'bg-emerald-50 dark:bg-emerald-900/20',

@@ -1,5 +1,5 @@
 from fastapi import APIRouter, Query
-from app.paper.paper_models import PaperOut, ReviewerInfo, ReviewerStats, AssignReviewerRequest
+from app.paper.paper_models import PaperOut, ReviewerInfo, ReviewerStats, AssignReviewerRequest, CreatePaperRequest, UpdatePaperStatusRequest
 import app.paper.paper_service as service
 
 router = APIRouter(prefix="/papers", tags=["papers"])
@@ -16,10 +16,22 @@ def list_papers(
     return service.get_all_papers(exclude_drafts=exclude_drafts)
 
 
+@router.post("", response_model=PaperOut, status_code=201)
+def create_paper(body: CreatePaperRequest):
+    """Create a new draft paper."""
+    return service.create_paper(body)
+
+
 @router.get("/{paper_id}", response_model=PaperOut)
 def get_paper(paper_id: str):
     """Return a single paper with full reviewer info and count."""
     return service.get_paper(paper_id)
+
+
+@router.patch("/{paper_id}/status", response_model=PaperOut)
+def update_paper_status(paper_id: str, body: UpdatePaperStatusRequest):
+    """Update a paper's status. Draft papers have their reviewers cleared."""
+    return service.update_paper_status(paper_id, body)
 
 
 @router.get("/{paper_id}/reviewers", response_model=list[ReviewerInfo])

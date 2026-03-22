@@ -1,21 +1,34 @@
 'use client';
 
 import { useState } from 'react';
-import { ExternalLink, Star } from 'lucide-react';
-import type { ReviewerInfo } from '@/lib/api';
+import { ExternalLink, Star, Loader2 } from 'lucide-react';
+import { updatePaperStatus } from '@/lib/api';
+import type { ReviewerInfo, PaperOut } from '@/lib/api';
 
 type ReviewerWithCompletion = ReviewerInfo & { reviewComplete?: boolean };
 
 type AuthorPaperViewProps = {
+  paperId: string;
   overleafUrl: string;
-  status: 'draft' | 'reviewing' | 'published';
+  status: 'draft' | 'waiting' | 'reviewing' | 'review_done' | 'published';
   reviewers: ReviewerWithCompletion[];
+  onPaperUpdated?: (paper: PaperOut) => void;
 };
 
 const statusConfig = {
   draft: 'bg-neutral-200 text-neutral-700 dark:bg-neutral-700 dark:text-neutral-300',
+  waiting: 'bg-blue-100 text-blue-700 dark:bg-blue-900/40 dark:text-blue-400',
   reviewing: 'bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-400',
+  review_done: 'bg-indigo-100 text-indigo-700 dark:bg-indigo-900/40 dark:text-indigo-400',
   published: 'bg-green-100 text-green-700 dark:bg-green-900/40 dark:text-green-400',
+};
+
+const statusLabels: Record<string, string> = {
+  draft: 'Draft',
+  waiting: 'Waiting Review',
+  reviewing: 'In Progress',
+  review_done: 'Review Done',
+  published: 'Published'
 };
 
 function StarRating({
@@ -51,8 +64,31 @@ function StarRating({
   );
 }
 
-export function AuthorPaperView({ overleafUrl, status, reviewers }: AuthorPaperViewProps) {
+export function AuthorPaperView({ paperId, overleafUrl, status, reviewers, onPaperUpdated }: AuthorPaperViewProps) {
   const [ratings, setRatings] = useState<Record<string, number>>({});
+  const [loadingStatus, setLoadingStatus] = useState(false);
+  const [statusError, setStatusError] = useState<string | null>(null);
+
+  // Define Author limitations
+  const validTransitions: string[] = (() => {
+    if (status === 'draft') return ['draft', 'waiting'];
+    if (status === 'review_done') return ['review_done', 'reviewing', 'draft', 'published'];
+    return [status]; // waiting, reviewing, published cannot be changed by Author
+  })();
+
+  const handleStatusChange = async (newStatus: 'draft' | 'waiting' | 'reviewing' | 'review_done' | 'published') => {
+    if (newStatus === status) return;
+    setLoadingStatus(true);
+    setStatusError(null);
+    try {
+      const updated = await updatePaperStatus(paperId, newStatus);
+      if (onPaperUpdated) onPaperUpdated(updated);
+    } catch (err) {
+      setStatusError(err instanceof Error ? err.message : 'Failed to update status');
+    } finally {
+      setLoadingStatus(false);
+    }
+  };
 
   return (
     <div className="flex flex-col gap-5">
@@ -60,15 +96,27 @@ export function AuthorPaperView({ overleafUrl, status, reviewers }: AuthorPaperV
         Author View
       </span>
 
-      <div className="flex flex-col gap-1">
-        <span className="text-xs text-neutral-500 dark:text-neutral-400 uppercase tracking-wider font-medium">
-          Status
+      <div className="flex flex-col gap-1.5">
+        <span className="text-xs text-neutral-500 dark:text-neutral-400 uppercase tracking-wider font-medium flex items-center gap-2">
+          Status {loadingStatus && <Loader2 size={10} className="animate-spin" />}
         </span>
-        <span
-          className={`capitalize text-xs font-semibold px-3 py-1 rounded-full w-fit ${statusConfig[status]}`}
+        <select
+          value={status}
+          onChange={(e) => handleStatusChange(e.target.value as any)}
+          disabled={loadingStatus || validTransitions.length === 1}
+          className={`capitalize text-xs font-semibold px-3 py-1.5 rounded-full w-fit outline-none cursor-pointer focus:ring-2 focus:ring-primary/40 appearance-none bg-no-repeat disabled:opacity-75 disabled:cursor-not-allowed transition-colors ${statusConfig[status]}`}
+          style={{
+            backgroundImage: validTransitions.length > 1 ? `url("data:image/svg+xml;charset=US-ASCII,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%22292.4%22%20height%3D%22292.4%22%3E%3Cpath%20fill%3D%22currentColor%22%20d%3D%22M287%2069.4a17.6%2017.6%200%200%200-13-5.4H18.4c-5%200-9.3%201.8-12.9%205.4A17.6%2017.6%200%200%200%200%2082.2c0%205%201.8%209.3%205.4%2012.9l128%20127.9c3.6%203.6%207.8%205.4%2012.8%205.4s9.2-1.8%2012.8-5.4L287%2095c3.5-3.5%205.4-7.8%205.4-12.8%200-5-1.9-9.2-5.5-12.8z%22%2F%3E%3C%2Fsvg%3E")` : 'none',
+            backgroundPosition: 'right 0.6rem top 50%',
+            backgroundSize: '0.55rem auto',
+            paddingRight: validTransitions.length > 1 ? '1.75rem' : '0.75rem',
+          }}
         >
-          {status}
-        </span>
+          {validTransitions.map(v => (
+            <option key={v} value={v}>{statusLabels[v]}</option>
+          ))}
+        </select>
+        {statusError && <span className="text-xs text-red-500 mt-0.5">{statusError}</span>}
       </div>
 
       <a
