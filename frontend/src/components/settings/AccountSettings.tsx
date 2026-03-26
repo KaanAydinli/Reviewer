@@ -1,7 +1,7 @@
 "use client";
 
 import { motion } from "framer-motion";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import {
   User,
   Mail,
@@ -17,19 +17,46 @@ import {
   Users,
 } from "lucide-react";
 
-export default function AccountSettingsPage() {
+type HostMember = {
+  user_id: string;
+  name: string;
+  role: "host" | "attendee";
+};
+
+type HostLabSettings = {
+  name: string;
+  inviteCode: string;
+  members: HostMember[];
+};
+
+type AccountSettingsPageProps = {
+  isHost?: boolean;
+  hostLab?: HostLabSettings;
+  onGenerateInviteCode?: () => Promise<void>;
+  onRemoveMember?: (attendeeUserId: string) => Promise<void>;
+};
+
+export default function AccountSettingsPage({
+  isHost = false,
+  hostLab,
+  onGenerateInviteCode,
+  onRemoveMember,
+}: AccountSettingsPageProps) {
   const [activeSection, setActiveSection] = useState("account");
 
-  const sections = [
+  const sections = useMemo(
+    () => [
     { id: "account", label: "Account Information", icon: User },
     { id: "integrations", label: "Integrations", icon: Link2 },
     { id: "ai", label: "AI Review Settings", icon: FileText },
     { id: "notifications", label: "Notifications", icon: Bell },
     { id: "security", label: "Security & Privacy", icon: Shield },
-    { id: "labs", label: "Research Labs", icon: Users },
+    { id: "labs", label: isHost ? "Lab Management" : "Research Labs", icon: Users },
     { id: "language", label: "Language & Region", icon: Globe },
     { id: "support", label: "Help & Support", icon: LifeBuoy },
-  ];
+    ],
+    [isHost]
+  );
 
   const SidebarItem = ({ item }: any) => {
     const Icon = item.icon;
@@ -74,8 +101,11 @@ export default function AccountSettingsPage() {
     />
   );
 
-  const PrimaryButton = ({ children }: any) => (
-    <button className="px-5 py-2.5 rounded-xl text-sm font-medium transition bg-primary text-white hover:opacity-90">
+  const PrimaryButton = ({ children, ...props }: any) => (
+    <button
+      {...props}
+      className="px-5 py-2.5 rounded-xl text-sm font-medium transition bg-primary text-white hover:opacity-90 disabled:opacity-60"
+    >
       {children}
     </button>
   );
@@ -189,6 +219,73 @@ export default function AccountSettingsPage() {
         );
 
       case "labs":
+        if (isHost) {
+          const attendees = (hostLab?.members ?? []).filter((m) => m.role === "attendee");
+          return (
+            <SectionContainer
+              title="Lab Management"
+              description="Manage your current lab members and invite code."
+            >
+              <div className="space-y-6">
+                <div className="rounded-xl border border-neutral-200 dark:border-neutral-800 px-4 py-4">
+                  <p className="text-sm font-medium mb-1">Current Lab</p>
+                  <p className="text-sm text-neutral-500 dark:text-neutral-400">
+                    {hostLab?.name ?? "No hosted lab selected"}
+                  </p>
+                </div>
+
+                <div className="rounded-xl border border-neutral-200 dark:border-neutral-800 px-4 py-4 space-y-3">
+                  <p className="text-sm font-medium">Invite Code</p>
+                  <div className="flex flex-col sm:flex-row sm:items-center gap-3">
+                    <span className="text-sm rounded-lg px-3 py-2 bg-neutral-100 dark:bg-neutral-800">
+                      {hostLab?.inviteCode ?? "-"}
+                    </span>
+                    <PrimaryButton
+                      type="button"
+                      onClick={async () => {
+                        if (!onGenerateInviteCode) return;
+                        await onGenerateInviteCode();
+                      }}
+                      disabled={!onGenerateInviteCode}
+                    >
+                      Generate New Code
+                    </PrimaryButton>
+                  </div>
+                </div>
+
+                <div className="rounded-xl border border-neutral-200 dark:border-neutral-800 px-4 py-4">
+                  <p className="text-sm font-medium mb-3">Attendees</p>
+                  <div className="space-y-3">
+                    {attendees.length === 0 ? (
+                      <p className="text-sm text-neutral-500 dark:text-neutral-400">
+                        No attendees in this lab.
+                      </p>
+                    ) : (
+                      attendees.map((member) => (
+                        <div
+                          key={member.user_id}
+                          className="flex items-center justify-between rounded-lg border border-neutral-200 dark:border-neutral-800 px-3 py-2"
+                        >
+                          <span className="text-sm">{member.name}</span>
+                          <button
+                            className="text-sm text-red-600"
+                            onClick={async () => {
+                              if (!onRemoveMember) return;
+                              await onRemoveMember(member.user_id);
+                            }}
+                          >
+                            Remove
+                          </button>
+                        </div>
+                      ))
+                    )}
+                  </div>
+                </div>
+              </div>
+            </SectionContainer>
+          );
+        }
+
         return (
           <SectionContainer
             title="Research Lab Membership"

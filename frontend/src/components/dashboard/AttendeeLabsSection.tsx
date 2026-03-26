@@ -4,14 +4,26 @@ import { useRouter } from 'next/navigation';
 
 const CARD_HEIGHT = 260;
 
+interface AttendeeLabsSectionProps {
+  theme: any;
+  darkMode: boolean;
+  onOpenLab?: () => void;
+}
+
 export default function AttendeeLabsSection({
   theme,
   darkMode,
-}: {
-  theme: any;
-  darkMode: boolean;
-}) {
+  onOpenLab,
+}: AttendeeLabsSectionProps) {
   const router = useRouter();
+
+  const openAttendeeLab = () => {
+    if (onOpenLab) {
+      onOpenLab();
+      return;
+    }
+    router.push('/dashboard/lab/attendee');
+  };
 
   return (
     <section>
@@ -38,7 +50,7 @@ export default function AttendeeLabsSection({
             }}
           />
           <div
-            onClick={() => router.push('/dashboard/labs/r')}
+            onClick={openAttendeeLab}
             className="h-full cursor-pointer relative rounded-3xl border p-6 flex flex-col transition duration-200 hover:-translate-y-[2px] backdrop-blur-sm"
             style={{
               borderColor: theme.border,

@@ -1,26 +1,34 @@
 export function LabHeader({
   labId,
+  labName,
+  labDefinition,
   showNewPaper = true,
   theme,
   darkMode,
 }: {
   labId: string;
+  labName?: string;
+  labDefinition?: string;
   showNewPaper?: boolean;
   theme: any;
   darkMode: boolean;
 }) {
+  const resolvedLabName = labName || (labId === 'test' ? 'Bilsen AI Lab' : labId === 'r' ? 'Kadeh' : 'AI Lab');
+  const resolvedDefinition =
+    labDefinition ||
+    'Leading research in artificial intelligence, machine learning, and computational linguistics.';
+
   return (
     <div className="glass-card rounded-3xl p-8 transition relative overflow-hidden">
       <div className="absolute top-0 left-0 w-full h-[2px] bg-gradient-to-r from-transparent via-primary/20 to-transparent opacity-80 shadow-sm" />
       <div className="flex w-full justify-between items-center relative z-10">
         <div>
           <h1 className="text-3xl font-semibold" style={{ color: theme.text }}>
-            {labId === 'test' ? 'Bilsen AI Lab' : labId === 'r' ? 'Kadeh' : 'AI Lab'}
+            {resolvedLabName}
           </h1>
 
           <p className="mt-2" style={{ color: theme.muted }}>
-            Leading research in artificial intelligence, machine learning, and computational
-            linguistics.
+            {resolvedDefinition}
           </p>
 
           {/* Stats */}

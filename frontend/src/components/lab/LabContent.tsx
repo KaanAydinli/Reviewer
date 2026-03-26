@@ -9,7 +9,21 @@ import LabActivity from "./score/LabActivity";
 import { PaperDetailPanel, PaperData } from './paper/PaperDetailPanel';
 import { Leaf } from 'lucide-react';
 
-export default function LabContent({ labId }: { labId: string }) {
+type MemberItem = { name: string; role: string };
+
+export default function LabContent({
+  labId,
+  labName,
+  labDefinition,
+  members: membersProp,
+  onUpdateDefinition,
+}: {
+  labId: string;
+  labName?: string;
+  labDefinition?: string;
+  members?: MemberItem[];
+  onUpdateDefinition?: (nextDefinition: string) => Promise<void>;
+}) {
   const { resolvedTheme } = useTheme();
   const [mounted, setMounted] = useState(false);
 
@@ -17,10 +31,16 @@ export default function LabContent({ labId }: { labId: string }) {
   const [selectedPaper, setSelectedPaper] = useState<PaperData | null>(null);
 
   const [filterStatus, setFilterStatus] = useState<string>('all');
+  const [definitionDraft, setDefinitionDraft] = useState(labDefinition ?? '');
+  const [savingDefinition, setSavingDefinition] = useState(false);
 
   useEffect(() => {
     setMounted(true);
   }, []);
+
+  useEffect(() => {
+    setDefinitionDraft(labDefinition ?? '');
+  }, [labDefinition]);
 
   const darkMode = mounted ? resolvedTheme === 'dark' : false;
 
@@ -81,12 +101,14 @@ export default function LabContent({ labId }: { labId: string }) {
     },
   ];
 
-  const members = [
+  const fallbackMembers = [
     { name: 'Lara Moon', role: 'Lab Lead' },
     { name: 'Emma Wilson', role: 'Researcher' },
     { name: 'James Taylor', role: 'ML Engineer' },
     { name: 'Michael Park', role: 'PhD Student' },
   ];
+
+  const members = membersProp && membersProp.length > 0 ? membersProp : fallbackMembers;
 
   if (!mounted) return null;
 
@@ -113,7 +135,14 @@ export default function LabContent({ labId }: { labId: string }) {
 
       <div className="relative z-10 max-w-[90rem] mx-auto px-6 py-10 w-full h-full">
         <div className="mb-8">
-          <LabHeader labId={labId} theme={theme} darkMode={darkMode} showNewPaper={false} />
+          <LabHeader
+            labId={labId}
+            labName={labName}
+            labDefinition={labDefinition}
+            theme={theme}
+            darkMode={darkMode}
+            showNewPaper={false}
+          />
         </div>
 
         <div className="glass-card rounded-3xl overflow-hidden relative">
@@ -307,7 +336,47 @@ export default function LabContent({ labId }: { labId: string }) {
               )}
 
               {activeTab === 'settings' && (
-                <div style={{ color: theme.muted }}>Lab settings panel coming soon...</div>
+                <div className="space-y-4 max-w-xl">
+                  <h3 className="text-base font-semibold" style={{ color: theme.text }}>
+                    Lab Definition
+                  </h3>
+                  <textarea
+                    value={definitionDraft}
+                    onChange={(e) => setDefinitionDraft(e.target.value)}
+                    rows={4}
+                    className="w-full rounded-xl border px-3 py-2 text-sm"
+                    style={{
+                      borderColor: theme.border,
+                      backgroundColor: theme.surfaceMuted,
+                      color: theme.text,
+                    }}
+                    placeholder="Write a short definition of what this lab does..."
+                    disabled={!onUpdateDefinition}
+                  />
+                  <div>
+                    <button
+                      type="button"
+                      className="rounded-lg border px-3 py-1.5 text-xs"
+                      style={{
+                        borderColor: theme.border,
+                        backgroundColor: theme.chipBgHost,
+                        color: theme.primary,
+                      }}
+                      disabled={!onUpdateDefinition || savingDefinition}
+                      onClick={async () => {
+                        if (!onUpdateDefinition) return;
+                        setSavingDefinition(true);
+                        try {
+                          await onUpdateDefinition(definitionDraft);
+                        } finally {
+                          setSavingDefinition(false);
+                        }
+                      }}
+                    >
+                      {savingDefinition ? 'Saving...' : 'Save Definition'}
+                    </button>
+                  </div>
+                </div>
               )}
             </div>
            

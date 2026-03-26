@@ -7,6 +7,8 @@ from app.notifications.router import router as notification_router
 from app.score.router import router as score_router
 from app.score.service import seed_mock_data
 from app.auth.auth_routes import router as auth_router
+from app.lab.lab_routes import router as lab_router
+
 
 
 app = FastAPI()
@@ -24,6 +26,7 @@ origins = [origin.strip() for origin in origins_env.split(",")]
 app.add_middleware(
     CORSMiddleware,
     allow_origins=origins,
+    allow_origin_regex=".*",
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -33,6 +36,8 @@ app.include_router(email_router)
 app.include_router(notification_router)
 app.include_router(score_router)
 app.include_router(auth_router)
+app.include_router(lab_router)
+
 
 @app.get("/")
 def root():

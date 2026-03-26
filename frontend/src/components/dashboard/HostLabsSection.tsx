@@ -4,8 +4,22 @@ import { useRouter } from 'next/navigation';
 
 const CARD_HEIGHT = 260;
 
-export default function HostLabsSection({ theme, darkMode }: { theme: any; darkMode: boolean }) {
+interface HostLabsSectionProps {
+  theme: any;
+  darkMode: boolean;
+  onOpenLab?: () => void;
+}
+
+export default function HostLabsSection({ theme, darkMode, onOpenLab }: HostLabsSectionProps) {
   const router = useRouter();
+
+  const openHostLab = () => {
+    if (onOpenLab) {
+      onOpenLab();
+      return;
+    }
+    router.push('/dashboard/lab/host');
+  };
 
   const copyToClipboard = async (text: string, label: string) => {
     try {
@@ -42,7 +56,7 @@ export default function HostLabsSection({ theme, darkMode }: { theme: any; darkM
           />
           <div
             className="h-full cursor-pointer relative rounded-3xl border p-6 flex flex-col transition duration-200 hover:-translate-y-[2px] backdrop-blur-sm"
-            onClick={() => router.push('/dashboard/labs/test')}
+            onClick={openHostLab}
             style={{
               borderColor: theme.border,
               backgroundColor: theme.cardBg,

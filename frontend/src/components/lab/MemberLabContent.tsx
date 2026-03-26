@@ -8,7 +8,19 @@ import { PaperCard } from './PaperCard';
 import { PaperDetailPanel, PaperData } from './paper/PaperDetailPanel';
 import { Leaf } from 'lucide-react';
 
-export default function MemberLabContent({ labId }: { labId: string }) {
+type MemberItem = { name: string; role: string };
+
+export default function MemberLabContent({
+  labId,
+  labName,
+  labDefinition,
+  members: membersProp,
+}: {
+  labId: string;
+  labName?: string;
+  labDefinition?: string;
+  members?: MemberItem[];
+}) {
   const { resolvedTheme } = useTheme();
   const [mounted, setMounted] = useState(false);
 
@@ -94,12 +106,14 @@ export default function MemberLabContent({ labId }: { labId: string }) {
     },
   ];
 
-  const members = [
+  const fallbackMembers = [
     { name: 'Lara Moon', role: 'Lab Lead' },
     { name: 'Emma Wilson', role: 'Researcher' },
     { name: 'James Taylor', role: 'ML Engineer' },
     { name: 'Michael Park', role: 'PhD Student' },
   ];
+
+  const members = membersProp && membersProp.length > 0 ? membersProp : fallbackMembers;
 
   if (!mounted) return null;
 
@@ -123,7 +137,14 @@ export default function MemberLabContent({ labId }: { labId: string }) {
 
       <div className="relative z-10 max-w-[90rem] mx-auto px-6 py-10 w-full h-full">
         <div className="mb-8">
-          <LabHeader labId={labId} showNewPaper={false} theme={theme} darkMode={darkMode} />
+          <LabHeader
+            labId={labId}
+            labName={labName}
+            labDefinition={labDefinition}
+            showNewPaper={false}
+            theme={theme}
+            darkMode={darkMode}
+          />
         </div>
 
         <div className="glass-card rounded-3xl overflow-hidden relative">
