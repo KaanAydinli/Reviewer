@@ -23,7 +23,7 @@ def register_user(data: RegisterRequest) -> User:
     existing_user = get_user_by_email(data.email)
 
     if existing_user:
-        raise ValueError("User with this email already exists")
+        raise ValueError("This email is already in use. Please sign in instead.")
 
     # Hash password
     password_hash = hash_password(data.password)
@@ -48,9 +48,8 @@ def login_user(data: LoginRequest) -> str:
         raise ValueError("Invalid email or password")
 
     # Verify password
+    # Not seperating error messages for security concerns.
     if not verify_password(data.password, user.password_hash):
-        
-        # Not seperating error messages beacuse of security concerns.
         raise ValueError("Invalid email or password")
 
     # Create JWT token

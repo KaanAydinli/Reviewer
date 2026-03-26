@@ -17,7 +17,7 @@ export function AuthCard() {
     password: ""
   });
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const [authenticatedUser, setAuthenticatedUser] = useState<{email: string} | null>(null);
+  const [authenticatedUser, setAuthenticatedUser] = useState<{ email: string } | null>(null);
   const [isCheckingAuth, setIsCheckingAuth] = useState(true);
   const router = useRouter();
 
@@ -31,7 +31,8 @@ export function AuthCard() {
   useEffect(() => {
     async function checkAuth() {
       const user = await getCurrentUser();
-      if (user) {
+      // Only show "Welcome back" for REAL sessions, not the debug auto-login bypass.
+      if (user && !user.is_debug) {
         setAuthenticatedUser(user);
       }
       setIsCheckingAuth(false);
@@ -54,17 +55,21 @@ export function AuthCard() {
     try {
       if (activeTab === "signin") {
 
-          await login(formData.email, formData.password);
+        await login(formData.email, formData.password);
 
-          router.push("/dashboard");
+        // Use full browser navigation so the
+        // freshly-set auth cookie is guaranteed to be in the proxy's request.
+        window.location.href = "/dashboard";
 
-        } else {
+      } else {
 
-          await register(formData.email, formData.password);
+        await register(formData.email, formData.password);
 
-          router.push(`/onboarding/verify-email?email=${encodeURIComponent(formData.email)}`);
+        // Full browser navigation so the auto-login cookie set during
+        // registration is guaranteed to be in the proxy's request.
+        window.location.href = `/onboarding/verify-email?email=${encodeURIComponent(formData.email)}`;
 
-        }
+      }
 
     } catch (error: any) {
       console.error("Authentication error:", error);
@@ -105,18 +110,20 @@ export function AuthCard() {
                 Signed in as <span className="font-semibold text-primary">{authenticatedUser.email}</span>
               </p>
             </div>
-            
+
             <button
               onClick={() => router.push("/dashboard")}
               className="w-full py-3.5 rounded-xl font-semibold bg-gradient-to-r from-primary via-primary to-primary/90 text-primary-foreground shadow-lg shadow-primary/25 hover:shadow-xl hover:shadow-primary/35 transition-all hover:-translate-y-0.5"
             >
               Continue to Dashboard
             </button>
-            
+
             <button
               onClick={async () => {
                 await logoutUser();
                 setAuthenticatedUser(null);
+                setFormData({ email: "", password: "" });
+                setActiveTab("signin");
               }}
               className="text-sm text-muted-foreground hover:text-foreground transition-colors underline underline-offset-4 mt-2"
             >
@@ -125,198 +132,194 @@ export function AuthCard() {
           </motion.div>
         ) : (
           <>
-        <motion.div
-          layout
-          className="flex bg-gradient-to-r from-secondary/40 via-secondary/60 to-secondary/40 p-1 rounded-xl mb-8 relative border border-border/50 shadow-sm backdrop-blur-sm"
-        >
-          <div
-            className={`absolute top-1 bottom-1 w-[calc(50%-4px)] bg-gradient-to-b from-background/95 to-background rounded-lg shadow-lg transition-all duration-300 ease-out border border-border/60 ring-1 ring-primary/5 ${
-              activeTab === "signin" ? "left-1" : "left-[calc(50%+2px)]"
-            }`}
-          />
-          <button
-            onClick={() => setActiveTab("signin")}
-            className={`flex-1 py-2 text-sm font-medium z-10 transition-colors ${
-              activeTab === "signin"
-                ? "text-foreground"
-                : "text-muted-foreground hover:text-foreground"
-            }`}
-          >
-            Sign In
-          </button>
-          <button
-            onClick={() => setActiveTab("signup")}
-            className={`flex-1 py-2 text-sm font-medium z-10 transition-colors ${
-              activeTab === "signup"
-                ? "text-foreground"
-                : "text-muted-foreground hover:text-foreground"
-            }`}
-          >
-            Sign Up
-          </button>
-        </motion.div>
-
-        <form onSubmit={handleSubmit} noValidate>
-          <AnimatePresence>
-            {errorMsg && (
-              <motion.div
-                initial={{ opacity: 0, y: -10, scale: 0.95 }}
-                animate={{ opacity: 1, y: 0, scale: 1 }}
-                exit={{ opacity: 0, scale: 0.95 }}
-                className="mb-6 p-4 rounded-xl bg-destructive/10 border border-destructive/20 flex items-start gap-3 backdrop-blur-md shadow-sm"
+            <motion.div
+              layout
+              className="flex bg-gradient-to-r from-secondary/40 via-secondary/60 to-secondary/40 p-1 rounded-xl mb-8 relative border border-border/50 shadow-sm backdrop-blur-sm"
+            >
+              <div
+                className={`absolute top-1 bottom-1 w-[calc(50%-4px)] bg-gradient-to-b from-background/95 to-background rounded-lg shadow-lg transition-all duration-300 ease-out border border-border/60 ring-1 ring-primary/5 ${activeTab === "signin" ? "left-1" : "left-[calc(50%+2px)]"
+                  }`}
+              />
+              <button
+                onClick={() => setActiveTab("signin")}
+                className={`flex-1 py-2 text-sm font-medium z-10 transition-colors ${activeTab === "signin"
+                  ? "text-foreground"
+                  : "text-muted-foreground hover:text-foreground"
+                  }`}
               >
-                <div className="text-destructive mt-0.5">
-                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="8" x2="12" y2="12"></line><line x1="12" y1="16" x2="12.01" y2="16"></line></svg>
-                </div>
-                <p className="text-sm font-medium text-destructive/90">{errorMsg}</p>
-              </motion.div>
-            )}
-          </AnimatePresence>
+                Sign In
+              </button>
+              <button
+                onClick={() => setActiveTab("signup")}
+                className={`flex-1 py-2 text-sm font-medium z-10 transition-colors ${activeTab === "signup"
+                  ? "text-foreground"
+                  : "text-muted-foreground hover:text-foreground"
+                  }`}
+              >
+                Sign Up
+              </button>
+            </motion.div>
 
-          <motion.div layout className="flex flex-col gap-4">
-            <motion.div layout className="space-y-4">
-              <motion.div layout className="space-y-1">
-                <label className="text-sm font-medium text-foreground ml-1">
-                  Email
-                </label>
-                <input
-                  type="email"
-                  placeholder="m@example.com"
-                  value={formData.email}
-                  onChange={(e) => handleInputChange("email", e.target.value)}
-                  className="w-full px-4 py-3 rounded-xl bg-background/50 border border-border focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary/50 transition-all placeholder:text-muted-foreground/50 shadow-sm hover:shadow-md"
-                  required
-                />
-              </motion.div>
-            <motion.div layout className="space-y-1">
-              <div className="flex items-center justify-between ml-1">
-                <label className="text-sm font-medium text-foreground">
-                  Password
-                </label>
-                {activeTab === "signin" && (
-                  <button
-                    type="button"
-                    className="text-xs text-primary hover:underline font-medium"
+            <form onSubmit={handleSubmit} noValidate>
+              <AnimatePresence>
+                {errorMsg && (
+                  <motion.div
+                    initial={{ opacity: 0, y: -10, scale: 0.95 }}
+                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                    exit={{ opacity: 0, scale: 0.95 }}
+                    className="mb-6 p-4 rounded-xl bg-destructive/10 border border-destructive/20 flex items-start gap-3 backdrop-blur-md shadow-sm"
                   >
-                    Forgot password?
-                  </button>
+                    <div className="text-destructive mt-0.5">
+                      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="8" x2="12" y2="12"></line><line x1="12" y1="16" x2="12.01" y2="16"></line></svg>
+                    </div>
+                    <p className="text-sm font-medium text-destructive/90">{errorMsg}</p>
+                  </motion.div>
                 )}
-              </div>
-              <div className="relative">
-                <input
-                  type={showPassword ? "text" : "password"}
-                  placeholder="••••••••"
-                  value={formData.password}
-                  onChange={(e) => handleInputChange("password", e.target.value)}
-                  className="w-full px-4 py-3 pr-12 rounded-xl bg-background/50 border border-border focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary/50 transition-all placeholder:text-muted-foreground/50 shadow-sm hover:shadow-md"
-                  required
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowPassword(!showPassword)}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground transition-colors"
+              </AnimatePresence>
+
+              <motion.div layout className="flex flex-col gap-4">
+                <motion.div layout className="space-y-4">
+                  <motion.div layout className="space-y-1">
+                    <label className="text-sm font-medium text-foreground ml-1">
+                      Email
+                    </label>
+                    <input
+                      type="email"
+                      placeholder="m@example.com"
+                      value={formData.email}
+                      onChange={(e) => handleInputChange("email", e.target.value)}
+                      className="w-full px-4 py-3 rounded-xl bg-background/50 border border-border focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary/50 transition-all placeholder:text-muted-foreground/50 shadow-sm hover:shadow-md"
+                      required
+                    />
+                  </motion.div>
+                  <motion.div layout className="space-y-1">
+                    <div className="flex items-center justify-between ml-1">
+                      <label className="text-sm font-medium text-foreground">
+                        Password
+                      </label>
+                      {activeTab === "signin" && (
+                        <button
+                          type="button"
+                          className="text-xs text-primary hover:underline font-medium"
+                        >
+                          Forgot password?
+                        </button>
+                      )}
+                    </div>
+                    <div className="relative">
+                      <input
+                        type={showPassword ? "text" : "password"}
+                        placeholder="••••••••"
+                        value={formData.password}
+                        onChange={(e) => handleInputChange("password", e.target.value)}
+                        className="w-full px-4 py-3 pr-12 rounded-xl bg-background/50 border border-border focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary/50 transition-all placeholder:text-muted-foreground/50 shadow-sm hover:shadow-md"
+                        required
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowPassword(!showPassword)}
+                        className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground transition-colors"
+                      >
+                        {showPassword ? (
+                          <EyeOff className="w-5 h-5" />
+                        ) : (
+                          <Eye className="w-5 h-5" />
+                        )}
+                      </button>
+                    </div>
+                  </motion.div>
+                </motion.div>
+
+                <motion.button
+                  layout
+                  type="submit"
+                  disabled={isLoading}
+                  className={`w-full py-3 rounded-xl font-semibold transition-all mt-2 relative overflow-hidden ${isLoading
+                    ? "bg-secondary text-muted-foreground cursor-not-allowed"
+                    : "bg-gradient-to-r from-primary via-primary to-primary/90 text-primary-foreground shadow-lg shadow-primary/25 hover:shadow-xl hover:shadow-primary/35 hover:-translate-y-0.5 hover:scale-[1.02] active:scale-[0.98]"
+                    }`}
                 >
-                  {showPassword ? (
-                    <EyeOff className="w-5 h-5" />
-                  ) : (
-                    <Eye className="w-5 h-5" />
+                  {/* Enhanced button glow effect */}
+                  {!isLoading && (
+                    <div className="absolute inset-0 bg-gradient-to-r from-transparent via-white/10 to-transparent opacity-0 hover:opacity-100 transition-opacity duration-300" />
                   )}
-                </button>
+                  <span className="flex items-center justify-center gap-2 relative z-10">
+                    {isLoading && (
+                      <motion.div
+                        animate={{ rotate: 360 }}
+                        transition={{ duration: 1, repeat: Infinity, ease: "linear" }}
+                      >
+                        <Leaf className="w-4 h-4" />
+                      </motion.div>
+                    )}
+                    {isLoading
+                      ? (activeTab === "signin" ? "Signing in..." : "Creating account...")
+                      : (activeTab === "signin" ? "Sign In" : "Create Account")
+                    }
+                  </span>
+                </motion.button>
+              </motion.div>
+            </form>
+
+            <motion.div layout className="relative my-4">
+              <div className="absolute inset-0 flex items-center">
+                <div className="w-full border-t border-gradient-to-r from-transparent via-border to-transparent"></div>
+              </div>
+              <div className="relative flex justify-center text-xs uppercase">
+                <span className="bg-gradient-to-r from-card via-card to-card px-3 text-muted-foreground font-medium border-x border-border/30">
+                  Or continue with
+                </span>
               </div>
             </motion.div>
-          </motion.div>
 
-          <motion.button
-            layout
-            type="submit"
-            disabled={isLoading}
-            className={`w-full py-3 rounded-xl font-semibold transition-all mt-2 relative overflow-hidden ${
-              isLoading
-                ? "bg-secondary text-muted-foreground cursor-not-allowed"
-                : "bg-gradient-to-r from-primary via-primary to-primary/90 text-primary-foreground shadow-lg shadow-primary/25 hover:shadow-xl hover:shadow-primary/35 hover:-translate-y-0.5 hover:scale-[1.02] active:scale-[0.98]"
-            }`}
-          >
-            {/* Enhanced button glow effect */}
-            {!isLoading && (
-              <div className="absolute inset-0 bg-gradient-to-r from-transparent via-white/10 to-transparent opacity-0 hover:opacity-100 transition-opacity duration-300" />
-            )}
-            <span className="flex items-center justify-center gap-2 relative z-10">
-              {isLoading && (
-                <motion.div
-                  animate={{ rotate: 360 }}
-                  transition={{ duration: 1, repeat: Infinity, ease: "linear" }}
+            <motion.div layout className="flex flex-col gap-3">
+              <button className="w-full py-3 px-4 rounded-xl bg-gradient-to-br from-secondary/50 via-secondary/70 to-secondary/60 hover:from-secondary/70 hover:via-secondary/90 hover:to-secondary/80 text-foreground font-medium shadow-sm transition-all flex items-center justify-center gap-3 border border-border/50 hover:-translate-y-0.5 hover:shadow-lg hover:shadow-secondary/20 relative overflow-hidden group">
+                <div className="absolute inset-0 bg-gradient-to-r from-transparent via-white/5 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300" />
+                <svg
+                  width="20"
+                  height="20"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  xmlns="http://www.w3.org/2000/svg"
+                  className="relative z-10"
                 >
-                  <Leaf className="w-4 h-4" />
-                </motion.div>
-              )}
-              {isLoading
-                ? (activeTab === "signin" ? "Signing in..." : "Creating account...")
-                : (activeTab === "signin" ? "Sign In" : "Create Account")
-              }
-            </span>
-          </motion.button>
-        </motion.div>
-        </form>
-
-        <motion.div layout className="relative my-4">
-          <div className="absolute inset-0 flex items-center">
-            <div className="w-full border-t border-gradient-to-r from-transparent via-border to-transparent"></div>
-          </div>
-          <div className="relative flex justify-center text-xs uppercase">
-            <span className="bg-gradient-to-r from-card via-card to-card px-3 text-muted-foreground font-medium border-x border-border/30">
-              Or continue with
-            </span>
-          </div>
-        </motion.div>
-
-        <motion.div layout className="flex flex-col gap-3">
-          <button className="w-full py-3 px-4 rounded-xl bg-gradient-to-br from-secondary/50 via-secondary/70 to-secondary/60 hover:from-secondary/70 hover:via-secondary/90 hover:to-secondary/80 text-foreground font-medium shadow-sm transition-all flex items-center justify-center gap-3 border border-border/50 hover:-translate-y-0.5 hover:shadow-lg hover:shadow-secondary/20 relative overflow-hidden group">
-            <div className="absolute inset-0 bg-gradient-to-r from-transparent via-white/5 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300" />
-            <svg
-              width="20"
-              height="20"
-              viewBox="0 0 24 24"
-              fill="none"
-              xmlns="http://www.w3.org/2000/svg"
-              className="relative z-10"
-            >
-                <path
-                  d="M22.56 12.25C22.56 11.47 22.49 10.72 22.36 10H12V14.26H17.92C17.66 15.63 16.88 16.78 15.72 17.56V20.32H19.28C21.36 18.4 22.56 15.6 22.56 12.25Z"
-                  fill="#4285F4"
-                />
-                <path
-                  d="M12 23C14.97 23 17.46 22.02 19.28 20.32L15.72 17.56C14.73 18.22 13.48 18.63 12 18.63C9.13 18.63 6.7 16.69 5.82 14.07H2.15V16.92C3.96 20.53 7.69 23 12 23Z"
-                  fill="#34A853"
-                />
-                <path
-                  d="M5.82 14.07C5.59 13.39 5.46 12.7 5.46 12C5.46 11.3 5.59 10.61 5.82 9.93V7.08H2.15C1.4 8.58 1 10.25 1 12C1 13.75 1.4 15.42 2.15 16.92L5.82 14.07Z"
-                  fill="#FBBC05"
-                />
-                <path
-                  d="M12 5.38C13.62 5.38 15.06 5.93 16.2 7.02L19.35 3.87C17.45 2.1 14.96 1 12 1C7.69 1 3.96 3.47 2.15 7.08L5.82 9.93C6.7 7.31 9.13 5.38 12 5.38Z"
-                  fill="#EA4335"
-                />
-              </svg>
-              <span className="relative z-10">Google</span>
-          </button>
-          <button className="w-full py-3 px-4 rounded-xl bg-gradient-to-br from-secondary/50 via-secondary/70 to-secondary/60 hover:from-secondary/70 hover:via-secondary/90 hover:to-secondary/80 text-foreground font-medium shadow-sm transition-all flex items-center justify-center gap-3 border border-border/50 hover:-translate-y-0.5 hover:shadow-lg hover:shadow-secondary/20 relative overflow-hidden group">
-            <div className="absolute inset-0 bg-gradient-to-r from-transparent via-white/5 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300" />
-            <svg
-              width="20"
-              height="20"
-              viewBox="0 0 24 24"
-              fill="none"
-              xmlns="http://www.w3.org/2000/svg"
-              className="relative z-10"
-            >
-              <path
-                d="M12 2C6.48 2 2 6.48 2 12C2 17.52 6.48 22 12 22C17.52 22 22 17.52 22 12C22 6.48 17.52 2 12 2ZM8 17.5C8 18.33 7.33 19 6.5 19C5.67 19 5 18.33 5 17.5C5 16.67 5.67 16 6.5 16C7.33 16 8 16.67 8 17.5ZM8 12C8 12.83 7.33 13.5 6.5 13.5C5.67 13.5 5 12.83 5 12C5 11.17 5.67 10.5 6.5 10.5C7.33 10.5 8 11.17 8 12ZM8 6.5C8 7.33 7.33 8 6.5 8C5.67 8 5 7.33 5 6.5C5 5.67 5.67 5 6.5 5C7.33 5 8 5.67 8 6.5ZM19 19H11V16H19V19ZM19 13.5H11V10.5H19V13.5ZM19 8H11V5H19V8Z"
-                fill="currentColor"
-              />
-            </svg>
-            <span className="relative z-10">Overleaf</span>
-          </button>
-        </motion.div>
+                  <path
+                    d="M22.56 12.25C22.56 11.47 22.49 10.72 22.36 10H12V14.26H17.92C17.66 15.63 16.88 16.78 15.72 17.56V20.32H19.28C21.36 18.4 22.56 15.6 22.56 12.25Z"
+                    fill="#4285F4"
+                  />
+                  <path
+                    d="M12 23C14.97 23 17.46 22.02 19.28 20.32L15.72 17.56C14.73 18.22 13.48 18.63 12 18.63C9.13 18.63 6.7 16.69 5.82 14.07H2.15V16.92C3.96 20.53 7.69 23 12 23Z"
+                    fill="#34A853"
+                  />
+                  <path
+                    d="M5.82 14.07C5.59 13.39 5.46 12.7 5.46 12C5.46 11.3 5.59 10.61 5.82 9.93V7.08H2.15C1.4 8.58 1 10.25 1 12C1 13.75 1.4 15.42 2.15 16.92L5.82 14.07Z"
+                    fill="#FBBC05"
+                  />
+                  <path
+                    d="M12 5.38C13.62 5.38 15.06 5.93 16.2 7.02L19.35 3.87C17.45 2.1 14.96 1 12 1C7.69 1 3.96 3.47 2.15 7.08L5.82 9.93C6.7 7.31 9.13 5.38 12 5.38Z"
+                    fill="#EA4335"
+                  />
+                </svg>
+                <span className="relative z-10">Google</span>
+              </button>
+              <button className="w-full py-3 px-4 rounded-xl bg-gradient-to-br from-secondary/50 via-secondary/70 to-secondary/60 hover:from-secondary/70 hover:via-secondary/90 hover:to-secondary/80 text-foreground font-medium shadow-sm transition-all flex items-center justify-center gap-3 border border-border/50 hover:-translate-y-0.5 hover:shadow-lg hover:shadow-secondary/20 relative overflow-hidden group">
+                <div className="absolute inset-0 bg-gradient-to-r from-transparent via-white/5 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300" />
+                <svg
+                  width="20"
+                  height="20"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  xmlns="http://www.w3.org/2000/svg"
+                  className="relative z-10"
+                >
+                  <path
+                    d="M12 2C6.48 2 2 6.48 2 12C2 17.52 6.48 22 12 22C17.52 22 22 17.52 22 12C22 6.48 17.52 2 12 2ZM8 17.5C8 18.33 7.33 19 6.5 19C5.67 19 5 18.33 5 17.5C5 16.67 5.67 16 6.5 16C7.33 16 8 16.67 8 17.5ZM8 12C8 12.83 7.33 13.5 6.5 13.5C5.67 13.5 5 12.83 5 12C5 11.17 5.67 10.5 6.5 10.5C7.33 10.5 8 11.17 8 12ZM8 6.5C8 7.33 7.33 8 6.5 8C5.67 8 5 7.33 5 6.5C5 5.67 5.67 5 6.5 5C7.33 5 8 5.67 8 6.5ZM19 19H11V16H19V19ZM19 13.5H11V10.5H19V13.5ZM19 8H11V5H19V8Z"
+                    fill="currentColor"
+                  />
+                </svg>
+                <span className="relative z-10">Overleaf</span>
+              </button>
+            </motion.div>
           </>
         )}
       </motion.div>
