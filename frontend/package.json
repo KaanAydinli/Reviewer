@@ -13,6 +13,7 @@
     "ci:check": "npm run clean && npm run lint && npm run type-check && npm test"
   },
   "dependencies": {
+    "@react-oauth/google": "^0.13.4",
     "dayjs": "^1.11.20",
     "framer-motion": "^12.35.0",
     "lucide-react": "^0.575.0",
