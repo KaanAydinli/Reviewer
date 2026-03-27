@@ -7,20 +7,16 @@ import { useRouter } from 'next/navigation';
 import LabsHeader from '@/components/dashboard/LabsHeader';
 import HostLabsSection from '@/components/dashboard/HostLabsSection';
 import AttendeeLabsSection from '@/components/dashboard/AttendeeLabsSection';
-
-type UserRole = 'host' | 'attendee';
-type LabRecord = { id: string; name: string; host_id: string; invite_code: string };
-type MyLabsResponse = {
-  role: UserRole;
-  hosted_lab: LabRecord | null;
-  joined_labs: LabRecord[];
-  selected_lab_id: string | null;
-};
+import {
+  fetchMyLabs,
+  createLab,
+  joinLab,
+  switchLab,
+  type MyLabsResponse,
+  type UserRole,
+} from '@/hooks/useLabApi';
 
 type ModalStep = 'choose' | 'create' | 'join';
-
-const USER_ID_KEY = 'dashboardUserId';
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL ?? 'http://localhost:8000';
 
 export default function DashboardPage() {
   const { resolvedTheme } = useTheme();
@@ -36,34 +32,8 @@ export default function DashboardPage() {
   const [actionError, setActionError] = useState('');
   const [isActionLoading, setIsActionLoading] = useState(false);
 
-  const getUserId = () => {
-    const stored = window.localStorage.getItem(USER_ID_KEY);
-    if (stored) return stored;
-
-    const generated = 'demo-user';
-    window.localStorage.setItem(USER_ID_KEY, generated);
-    return generated;
-  };
-
-  const fetchMyLabs = async (): Promise<MyLabsResponse> => {
-    const userId = getUserId();
-    const res = await fetch(`${API_BASE_URL}/labs/my`, {
-      credentials: 'include',
-      headers: {
-        'X-User-Id': userId,
-      },
-    });
-
-    if (!res.ok) {
-      throw new Error('Failed to load dashboard labs.');
-    }
-
-    return (await res.json()) as MyLabsResponse;
-  };
-
   const navigateToRoleLab = (role: UserRole) => {
-    const path = role === 'host' ? '/dashboard/lab/host' : '/dashboard/lab/attendee';
-    router.replace(path);
+    router.replace(role === 'host' ? '/dashboard/lab/host' : '/dashboard/lab/attendee');
   };
 
   useEffect(() => {
@@ -85,6 +55,23 @@ export default function DashboardPage() {
           navigateToRoleLab(data.role);
         }
       } catch {
+        // Not authenticated or no session
+        if (process.env.NODE_ENV === 'development') {
+          try {
+            const API_BASE = process.env.NEXT_PUBLIC_API_BASE_URL ?? 'http://localhost:8000';
+            await fetch(`${API_BASE}/labs/dev-login`, { method: 'POST', credentials: 'include' });
+            
+            // Retry hydration silently
+            const retryData = await fetchMyLabs();
+            setMyLabs(retryData);
+            if (retryData.selected_lab_id) {
+              navigateToRoleLab(retryData.role);
+              return;
+            }
+          } catch (e) {
+            // ignore retry errors
+          }
+        }
         setShowModal(true);
         setModalStep('choose');
       } finally {
@@ -93,6 +80,7 @@ export default function DashboardPage() {
     };
 
     hydrate();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const selectedLabId = useMemo(() => {
@@ -104,36 +92,20 @@ export default function DashboardPage() {
 
   const openCurrentLab = () => {
     if (!myLabs || !selectedLabId) return;
-    const path = myLabs.role === 'host' ? '/dashboard/lab/host' : '/dashboard/lab/attendee';
-    router.push(path);
+    navigateToRoleLab(myLabs.role);
   };
 
   const handleCreateLab = async () => {
     if (!labName.trim() || isActionLoading) return;
-
     setIsActionLoading(true);
     setActionError('');
 
     try {
-      const res = await fetch(`${API_BASE_URL}/labs/create`, {
-        method: 'POST',
-        credentials: 'include',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ user_id: getUserId(), name: labName.trim() }),
-      });
-
-      if (!res.ok) {
-        const data = await res.json();
-        throw new Error(data.detail ?? 'Failed to create lab.');
-      }
-
+      await createLab(labName.trim());
       const data = await fetchMyLabs();
       setMyLabs(data);
       setShowModal(false);
-
-      if (data.selected_lab_id) {
-        navigateToRoleLab(data.role);
-      }
+      if (data.selected_lab_id) navigateToRoleLab(data.role);
     } catch (error) {
       setActionError(error instanceof Error ? error.message : 'Failed to create lab.');
     } finally {
@@ -143,34 +115,15 @@ export default function DashboardPage() {
 
   const handleJoinLab = async () => {
     if (!inviteCode.trim() || isActionLoading) return;
-
     setIsActionLoading(true);
     setActionError('');
 
     try {
-      const res = await fetch(`${API_BASE_URL}/labs/join`, {
-        method: 'POST',
-        credentials: 'include',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          user_id: getUserId(),
-          invite_code: inviteCode.trim(),
-          display_name: getUserId(),
-        }),
-      });
-
-      if (!res.ok) {
-        const data = await res.json();
-        throw new Error(data.detail ?? 'Failed to join lab.');
-      }
-
+      await joinLab(inviteCode.trim());
       const data = await fetchMyLabs();
       setMyLabs(data);
       setShowModal(false);
-
-      if (data.selected_lab_id) {
-        navigateToRoleLab(data.role);
-      }
+      if (data.selected_lab_id) navigateToRoleLab(data.role);
     } catch (error) {
       setActionError(error instanceof Error ? error.message : 'Failed to join lab.');
     } finally {
@@ -180,18 +133,13 @@ export default function DashboardPage() {
 
   const handleSwitchLab = async (nextLabId: string) => {
     if (!myLabs || myLabs.role !== 'attendee' || !nextLabId) return;
-
-    const res = await fetch(`${API_BASE_URL}/labs/switch`, {
-      method: 'POST',
-      credentials: 'include',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ selected_lab_id: nextLabId }),
-    });
-
-    if (!res.ok) return;
-
-    const data = await fetchMyLabs();
-    setMyLabs(data);
+    try {
+      await switchLab(nextLabId);
+      const data = await fetchMyLabs();
+      setMyLabs(data);
+    } catch {
+      // silently ignore — UX stays unchanged
+    }
   };
 
   const darkMode = mounted ? resolvedTheme === 'dark' : false;
@@ -251,9 +199,12 @@ export default function DashboardPage() {
           <div className="space-y-8">
             <div className="flex items-center justify-between gap-3">
               <p className="text-sm" style={{ color: theme.muted }}>
-                Role is fixed by first action. {myLabs.role === 'host' ? 'You are hosting one lab.' : 'You can join multiple labs.'}
+                {myLabs.role === 'host'
+                  ? 'You are hosting a lab.'
+                  : 'You can join multiple labs.'}
               </p>
 
+              {/* Lab switcher — attendees with multiple labs */}
               {myLabs.role === 'attendee' && myLabs.joined_labs.length > 1 ? (
                 <select
                   className="rounded-lg border px-3 py-1.5 text-xs"
@@ -277,12 +228,23 @@ export default function DashboardPage() {
             {myLabs.role === 'host' ? (
               <HostLabsSection theme={theme} darkMode={darkMode} onOpenLab={openCurrentLab} />
             ) : (
-              <AttendeeLabsSection theme={theme} darkMode={darkMode} onOpenLab={openCurrentLab} />
+              <AttendeeLabsSection 
+                theme={theme} 
+                darkMode={darkMode} 
+                onOpenLab={openCurrentLab} 
+                onJoinLab={() => {
+                  setActionError('');
+                  setInviteCode('');
+                  setModalStep('join');
+                  setShowModal(true);
+                }}
+              />
             )}
           </div>
         )}
       </section>
 
+      {/* Role selection modal — only shown when user has no lab yet */}
       {showModal ? (
         <div className="fixed inset-0 z-30 flex items-center justify-center bg-black/40 backdrop-blur-sm p-4">
           <div
@@ -293,17 +255,14 @@ export default function DashboardPage() {
               <div className="space-y-4">
                 <h2 className="text-xl font-semibold">Choose Your First Action</h2>
                 <p className="text-sm" style={{ color: theme.muted }}>
-                  Role is assigned after your first lab action.
+                  Your role is assigned permanently after this step.
                 </p>
                 <div className="grid gap-3 sm:grid-cols-2">
                   <button
                     type="button"
                     className="rounded-xl border px-4 py-3 text-sm font-medium transition hover:opacity-85"
                     style={{ borderColor: theme.border, backgroundColor: theme.chipBgHost, color: theme.primary }}
-                    onClick={() => {
-                      setActionError('');
-                      setModalStep('create');
-                    }}
+                    onClick={() => { setActionError(''); setModalStep('create'); }}
                   >
                     Create Lab
                   </button>
@@ -311,10 +270,7 @@ export default function DashboardPage() {
                     type="button"
                     className="rounded-xl border px-4 py-3 text-sm font-medium transition hover:opacity-85"
                     style={{ borderColor: theme.border, backgroundColor: theme.chipBgAttendee, color: theme.tertiary }}
-                    onClick={() => {
-                      setActionError('');
-                      setModalStep('join');
-                    }}
+                    onClick={() => { setActionError(''); setModalStep('join'); }}
                   >
                     Join Lab
                   </button>
@@ -329,6 +285,7 @@ export default function DashboardPage() {
                   type="text"
                   value={labName}
                   onChange={(e) => setLabName(e.target.value)}
+                  onKeyDown={(e) => e.key === 'Enter' && handleCreateLab()}
                   placeholder="Lab name"
                   className="w-full rounded-xl border px-3 py-2 text-sm"
                   style={{ borderColor: theme.border, backgroundColor: theme.innerBg, color: theme.text }}
@@ -346,7 +303,7 @@ export default function DashboardPage() {
                     type="button"
                     className="rounded-lg border px-3 py-1.5 text-xs"
                     style={{ borderColor: theme.border, backgroundColor: theme.chipBgHost, color: theme.primary }}
-                    disabled={isActionLoading}
+                    disabled={isActionLoading || !labName.trim()}
                     onClick={handleCreateLab}
                   >
                     {isActionLoading ? 'Creating...' : 'Create'}
@@ -362,7 +319,8 @@ export default function DashboardPage() {
                   type="text"
                   value={inviteCode}
                   onChange={(e) => setInviteCode(e.target.value)}
-                  placeholder="Invite code"
+                  onKeyDown={(e) => e.key === 'Enter' && handleJoinLab()}
+                  placeholder="Enter invite code or paste link"
                   className="w-full rounded-xl border px-3 py-2 text-sm"
                   style={{ borderColor: theme.border, backgroundColor: theme.innerBg, color: theme.text }}
                 />
@@ -371,15 +329,21 @@ export default function DashboardPage() {
                     type="button"
                     className="rounded-lg border px-3 py-1.5 text-xs"
                     style={{ borderColor: theme.border, backgroundColor: theme.innerBg, color: theme.muted }}
-                    onClick={() => setModalStep('choose')}
+                    onClick={() => {
+                      if (myLabs && myLabs.role === 'attendee') {
+                        setShowModal(false);
+                      } else {
+                        setModalStep('choose');
+                      }
+                    }}
                   >
-                    Back
+                    {myLabs && myLabs.role === 'attendee' ? 'Cancel' : 'Back'}
                   </button>
                   <button
                     type="button"
                     className="rounded-lg border px-3 py-1.5 text-xs"
                     style={{ borderColor: theme.border, backgroundColor: theme.chipBgAttendee, color: theme.tertiary }}
-                    disabled={isActionLoading}
+                    disabled={isActionLoading || !inviteCode.trim()}
                     onClick={handleJoinLab}
                   >
                     {isActionLoading ? 'Joining...' : 'Join'}

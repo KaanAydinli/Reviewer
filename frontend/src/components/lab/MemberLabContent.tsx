@@ -15,11 +15,13 @@ export default function MemberLabContent({
   labName,
   labDefinition,
   members: membersProp,
+  onLeaveLab,
 }: {
   labId: string;
   labName?: string;
   labDefinition?: string;
   members?: MemberItem[];
+  onLeaveLab?: () => void;
 }) {
   const { resolvedTheme } = useTheme();
   const [mounted, setMounted] = useState(false);
@@ -255,36 +257,55 @@ export default function MemberLabContent({
               )}
 
               {activeTab === 'members' && (
-                <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6">
-                  {members.map((member, index) => (
-                    <div
-                      key={index}
-                      className="border rounded-2xl p-6 flex items-center gap-4 shadow-sm transition hover:-translate-y-[2px]"
-                      style={{ backgroundColor: theme.surface, borderColor: theme.border }}
-                    >
+                <div className="space-y-6">
+                  <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6">
+                    {members.map((member, index) => (
                       <div
-                        className="w-12 h-12 rounded-full flex items-center justify-center text-sm font-semibold"
+                        key={index}
+                        className="border rounded-2xl p-6 flex items-center gap-4 shadow-sm transition hover:-translate-y-[2px]"
+                        style={{ backgroundColor: theme.surface, borderColor: theme.border }}
+                      >
+                        <div
+                          className="w-12 h-12 rounded-full flex items-center justify-center text-sm font-semibold"
+                          style={{
+                            backgroundColor: theme.bg,
+                            color: theme.text,
+                            border: `1px solid ${theme.border}`,
+                          }}
+                        >
+                          {member.name
+                            .split(' ')
+                            .map((n) => n[0])
+                            .join('')}
+                        </div>
+                        <div>
+                          <p className="font-medium" style={{ color: theme.text }}>
+                            {member.name}
+                          </p>
+                          <p className="text-sm" style={{ color: theme.muted }}>
+                            {member.role}
+                          </p>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+
+                  {/* Leave lab button — only shown if onLeaveLab is provided */}
+                  {onLeaveLab && (
+                    <div className="pt-2 flex justify-end">
+                      <button
+                        onClick={onLeaveLab}
+                        className="rounded-xl border px-4 py-2 text-sm font-medium transition hover:opacity-80"
                         style={{
-                          backgroundColor: theme.bg,
-                          color: theme.text,
-                          border: `1px solid ${theme.border}`,
+                          borderColor: theme.danger,
+                          color: theme.danger,
+                          backgroundColor: 'transparent',
                         }}
                       >
-                        {member.name
-                          .split(' ')
-                          .map((n) => n[0])
-                          .join('')}
-                      </div>
-                      <div>
-                        <p className="font-medium" style={{ color: theme.text }}>
-                          {member.name}
-                        </p>
-                        <p className="text-sm" style={{ color: theme.muted }}>
-                          {member.role}
-                        </p>
-                      </div>
+                        Leave Lab
+                      </button>
                     </div>
-                  ))}
+                  )}
                 </div>
               )}
             </div>

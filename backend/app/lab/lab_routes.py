@@ -1,49 +1,67 @@
+"""
+Lab routes — HTTP layer only.
+
+Security model:
+  - Identity (user_id) is resolved EXCLUSIVELY from the lab session cookie.
+  - No user_id in request bodies.
+  - No X-User-Id header fallback.
+  - Cookie `secure` flag is driven by the DEBUG env var (False in dev, True in prod).
+
+Cookie session shape: { "user_id": str, "selected_lab_id": str | null }
+Role is NEVER stored in the cookie; it is always derived by the service layer.
+"""
+from __future__ import annotations
+
 import base64
 import json
 
 from fastapi import APIRouter, HTTPException, Request, Response, status
 
+from app.config import get_settings
 from .lab_schema import (
     CreateLabRequest,
+    CurrentLabResponse,
+    InviteCodeResponse,
+    InviteLinkResponse,
     JoinLabRequest,
     MyLabsResponse,
-    SwitchLabRequest,
-    CurrentLabResponse,
-    RenameLabRequest,
-    UpdateDefinitionRequest,
     RemoveMemberRequest,
-    InviteCodeResponse,
+    SwitchLabRequest,
+    UpdateSettingsRequest,
 )
 from .lab_service import (
     create_lab,
-    join_lab,
-    get_my_labs,
-    switch_selected_lab,
     get_current_lab,
-    rename_lab,
-    update_lab_definition,
-    remove_attendee,
+    get_my_labs,
+    join_lab,
+    leave_lab,
     regenerate_invite_code,
+    remove_attendee,
+    switch_selected_lab,
+    update_lab_settings,
 )
 
 router = APIRouter(prefix="/labs", tags=["labs"])
+_settings = get_settings()
 
-SESSION_COOKIE_NAME = "lab_session"
+
+# ---------------------------------------------------------------------------
+# Session cookie helpers
+# ---------------------------------------------------------------------------
 
 
 def _encode_session(user_id: str, selected_lab_id: str | None) -> str:
-    payload = {
-        "user_id": user_id,
-        "selected_lab_id": selected_lab_id,
-    }
-    return base64.urlsafe_b64encode(json.dumps(payload, separators=(",", ":")).encode("utf-8")).decode("utf-8")
+    payload = {"user_id": user_id, "selected_lab_id": selected_lab_id}
+    return base64.urlsafe_b64encode(
+        json.dumps(payload, separators=(",", ":")).encode()
+    ).decode()
 
 
-def _decode_session(raw_cookie: str | None) -> dict[str, str | None] | None:
-    if not raw_cookie:
+def _decode_session(raw: str | None) -> dict[str, str | None] | None:
+    if not raw:
         return None
     try:
-        decoded = base64.urlsafe_b64decode(raw_cookie.encode("utf-8")).decode("utf-8")
+        decoded = base64.urlsafe_b64decode(raw.encode()).decode()
         payload = json.loads(decoded)
         if not isinstance(payload, dict):
             return None
@@ -60,35 +78,89 @@ def _decode_session(raw_cookie: str | None) -> dict[str, str | None] | None:
 
 def _set_session_cookie(response: Response, user_id: str, selected_lab_id: str | None) -> None:
     response.set_cookie(
-        key=SESSION_COOKIE_NAME,
+        key=_settings.LAB_SESSION_COOKIE,
         value=_encode_session(user_id, selected_lab_id),
         httponly=True,
-        samesite="lax",
-        secure=False,
-        max_age=60 * 60 * 24 * 14,
+        samesite=_settings.COOKIE_SAMESITE,
+        secure=_settings.COOKIE_SECURE,   # False in dev, True in production
+        max_age=_settings.COOKIE_MAX_AGE,
         path="/",
     )
 
 
-def _require_user_id(request: Request, payload_user_id: str | None = None) -> str:
-    if payload_user_id:
-        return payload_user_id
+def _clear_selected_lab_in_cookie(
+    response: Response, user_id: str
+) -> None:
+    """Update cookie to clear selected_lab_id (e.g. after leaving last lab)."""
+    _set_session_cookie(response, user_id, None)
 
-    session = _decode_session(request.cookies.get(SESSION_COOKIE_NAME))
+
+# ---------------------------------------------------------------------------
+# Identity resolution — cookie ONLY
+# ---------------------------------------------------------------------------
+
+
+def _require_session(request: Request) -> dict[str, str | None]:
+    """
+    Resolve the current session from the lab session cookie.
+
+    When the real auth system is integrated:
+      1. Read the auth cookie (JWT / signed token).
+      2. Validate and decode it.
+      3. Extract `user_id` from the token claims.
+      4. Fall back to (or merge) the lab session cookie for `selected_lab_id`.
+
+    For now we read from the lab_session cookie directly.
+    """
+    session = _decode_session(request.cookies.get(_settings.LAB_SESSION_COOKIE))
+
+    # ── Auth integration hook ──────────────────────────────────────────────
+    # When connecting the real auth system, replace the block below with:
+    #
+    #   auth_cookie = request.cookies.get(_settings.AUTH_COOKIE)
+    #   user_id = decode_auth_token(auth_cookie)   # raises 401 on failure
+    #   lab_session = _decode_session(request.cookies.get(_settings.LAB_SESSION_COOKIE))
+    #   selected_lab_id = lab_session.get("selected_lab_id") if lab_session else None
+    #   return {"user_id": user_id, "selected_lab_id": selected_lab_id}
+    # ──────────────────────────────────────────────────────────────────────
+
     if session and isinstance(session.get("user_id"), str):
-        return session["user_id"]  # trust cookie session user
+        return session
 
-    header_user_id = request.headers.get("X-User-Id")
-    if header_user_id:
-        return header_user_id
+    raise HTTPException(
+        status_code=status.HTTP_401_UNAUTHORIZED,
+        detail="Missing or invalid session. Please log in.",
+    )
 
-    raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Missing user session.")
+
+def _session_user(request: Request) -> str:
+    return _require_session(request)["user_id"]
+
+
+def _session_selected_lab(request: Request) -> str | None:
+    return _require_session(request).get("selected_lab_id")
+
+
+def _session_selected_or_raise(request: Request) -> str:
+    lab_id = _session_selected_lab(request)
+    if not lab_id:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="No currently selected lab. Switch to a lab first.",
+        )
+    return lab_id
+
+
+# ---------------------------------------------------------------------------
+# Core endpoints
+# ---------------------------------------------------------------------------
 
 
 @router.post("/create")
 def create_lab_route(payload: CreateLabRequest, request: Request, response: Response):
-    user_id = _require_user_id(request, payload.user_id)
-    lab = create_lab(user_id=user_id, name=payload.name)
+    """Create a new lab. Caller becomes the HOST. One lab per user, irreversible."""
+    user_id = _session_user(request)
+    lab = create_lab(user_id=user_id, name=payload.name, display_name=payload.display_name)
     _set_session_cookie(response, user_id=user_id, selected_lab_id=lab.id)
     return {
         "lab": lab,
@@ -98,20 +170,40 @@ def create_lab_route(payload: CreateLabRequest, request: Request, response: Resp
 
 @router.post("/join")
 def join_lab_route(payload: JoinLabRequest, request: Request, response: Response):
-    user_id = _require_user_id(request, payload.user_id)
-    lab = join_lab(user_id=user_id, invite_code=payload.invite_code, display_name=payload.display_name)
+    """Join a lab via invite code. Caller becomes an ATTENDEE. Irreversible."""
+    user_id = _session_user(request)
+    lab = join_lab(
+        user_id=user_id,
+        invite_code=payload.invite_code,
+        display_name=payload.display_name,
+    )
     _set_session_cookie(response, user_id=user_id, selected_lab_id=lab.id)
     return {
-        "lab": lab,
-        "selected_lab_id": lab.id,
+        "lab_id": lab.id,
+        "lab_name": lab.name,
     }
+
+
+@router.post("/dev-login")
+def dev_login_route(response: Response):
+    """Development helper: sets a demo user cookie when the auth system is absent."""
+    if not _settings.DEBUG:
+        raise HTTPException(status_code=404, detail="Not available in production")
+    import uuid
+    user_id = f"demo-{uuid.uuid4().hex[:6]}"
+    _set_session_cookie(response, user_id, None)
+    return {"user_id": user_id, "message": "Dev session created"}
 
 
 @router.get("/my", response_model=MyLabsResponse)
 def my_labs_route(request: Request, response: Response):
-    session = _decode_session(request.cookies.get(SESSION_COOKIE_NAME))
-    selected_lab_id = session.get("selected_lab_id") if session else None
-    user_id = _require_user_id(request)
+    """
+    Returns the caller's role and all labs they are associated with.
+    Also refreshes the session cookie with the resolved selected_lab_id.
+    """
+    session = _require_session(request)
+    user_id = session["user_id"]
+    selected_lab_id = session.get("selected_lab_id")
 
     result = get_my_labs(user_id=user_id, selected_lab_id=selected_lab_id)
     _set_session_cookie(response, user_id=user_id, selected_lab_id=result.selected_lab_id)
@@ -120,73 +212,128 @@ def my_labs_route(request: Request, response: Response):
 
 @router.post("/switch")
 def switch_lab_route(payload: SwitchLabRequest, request: Request, response: Response):
-    user_id = _require_user_id(request)
+    """Switch the currently active lab (attendees with multiple labs)."""
+    user_id = _session_user(request)
     lab = switch_selected_lab(user_id=user_id, selected_lab_id=payload.selected_lab_id)
     _set_session_cookie(response, user_id=user_id, selected_lab_id=lab.id)
     return {
         "selected_lab_id": lab.id,
-        "lab": lab,
+        "lab_name": lab.name,
+    }
+
+
+@router.post("/leave")
+def leave_lab_route(request: Request, response: Response):
+    """
+    Attendee leaves their currently selected lab.
+    Updates the cookie to the next available lab (or clears it).
+    """
+    session = _require_session(request)
+    user_id = session["user_id"]
+    lab_id = _session_selected_or_raise(request)
+
+    leave_lab(user_id=user_id, lab_id=lab_id)
+
+    # Recompute the session — selected_lab_id may need to change
+    refreshed = get_my_labs(user_id=user_id, selected_lab_id=None)
+    _set_session_cookie(response, user_id=user_id, selected_lab_id=refreshed.selected_lab_id)
+    return {
+        "status": "left",
+        "next_selected_lab_id": refreshed.selected_lab_id,
     }
 
 
 @router.get("/current", response_model=CurrentLabResponse)
 def current_lab_route(request: Request, response: Response):
-    session = _decode_session(request.cookies.get(SESSION_COOKIE_NAME))
-    selected_lab_id = session.get("selected_lab_id") if session else None
-    user_id = _require_user_id(request)
+    """
+    Returns full details for the currently selected lab, including members.
+    Role pages (host/attendee) use this for their initial load.
+    """
+    session = _require_session(request)
+    user_id = session["user_id"]
+    selected_lab_id = session.get("selected_lab_id")
 
     current = get_current_lab(user_id=user_id, selected_lab_id=selected_lab_id)
     _set_session_cookie(response, user_id=user_id, selected_lab_id=current.lab.id)
     return current
 
 
-@router.post("/settings/rename")
-def rename_lab_route(payload: RenameLabRequest, request: Request):
-    session = _decode_session(request.cookies.get(SESSION_COOKIE_NAME))
-    selected_lab_id = session.get("selected_lab_id") if session else None
-    user_id = _require_user_id(request)
-
-    if not selected_lab_id:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="No selected lab in session.")
-
-    lab = rename_lab(host_user_id=user_id, lab_id=selected_lab_id, new_name=payload.new_name)
-    return {"lab": lab}
+# ---------------------------------------------------------------------------
+# Invite
+# ---------------------------------------------------------------------------
 
 
-@router.post("/settings/definition")
-def update_definition_route(payload: UpdateDefinitionRequest, request: Request):
-    session = _decode_session(request.cookies.get(SESSION_COOKIE_NAME))
-    selected_lab_id = session.get("selected_lab_id") if session else None
-    user_id = _require_user_id(request)
+@router.get("/invite-link", response_model=InviteLinkResponse)
+def invite_link_route(request: Request):
+    """
+    Returns the invite code and a ready-to-share invite link for the host's lab.
+    Only the host of the selected lab can call this.
+    """
+    session = _require_session(request)
+    user_id = session["user_id"]
+    selected_lab_id = _session_selected_or_raise(request)
 
-    if not selected_lab_id:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="No selected lab in session.")
+    current = get_current_lab(user_id=user_id, selected_lab_id=selected_lab_id)
+    if not current.can_manage:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Only the host can retrieve the invite link.",
+        )
 
-    lab = update_lab_definition(host_user_id=user_id, lab_id=selected_lab_id, definition=payload.definition)
+    # current.lab is LabRecord when can_manage=True
+    invite_code = current.lab.invite_code  # type: ignore[union-attr]
+    invite_link = (
+        f"{_settings.FRONTEND_BASE_URL}/join?code={invite_code}"
+    )
+    return InviteLinkResponse(invite_link=invite_link, invite_code=invite_code)
+
+
+# ---------------------------------------------------------------------------
+# Host-only settings (consolidated)
+# ---------------------------------------------------------------------------
+
+
+@router.patch("/settings")
+def update_settings_route(payload: UpdateSettingsRequest, request: Request):
+    """
+    PATCH — update lab name and/or definition. Only the host can call this.
+    Partial update: send only the fields you want to change.
+    """
+    session = _require_session(request)
+    user_id = session["user_id"]
+    selected_lab_id = _session_selected_or_raise(request)
+
+    lab = update_lab_settings(
+        host_user_id=user_id,
+        lab_id=selected_lab_id,
+        name=payload.name,
+        definition=payload.definition,
+    )
     return {"lab": lab}
 
 
 @router.post("/settings/remove-member")
 def remove_member_route(payload: RemoveMemberRequest, request: Request):
-    session = _decode_session(request.cookies.get(SESSION_COOKIE_NAME))
-    selected_lab_id = session.get("selected_lab_id") if session else None
-    user_id = _require_user_id(request)
+    """Remove an attendee from the host's lab."""
+    session = _require_session(request)
+    user_id = session["user_id"]
+    selected_lab_id = _session_selected_or_raise(request)
 
-    if not selected_lab_id:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="No selected lab in session.")
-
-    remove_attendee(host_user_id=user_id, lab_id=selected_lab_id, attendee_user_id=payload.attendee_user_id)
+    remove_attendee(
+        host_user_id=user_id,
+        lab_id=selected_lab_id,
+        attendee_user_id=payload.attendee_user_id,
+    )
     return {"status": "removed"}
 
 
 @router.post("/settings/invite-code", response_model=InviteCodeResponse)
 def regenerate_invite_route(request: Request):
-    session = _decode_session(request.cookies.get(SESSION_COOKIE_NAME))
-    selected_lab_id = session.get("selected_lab_id") if session else None
-    user_id = _require_user_id(request)
-
-    if not selected_lab_id:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="No selected lab in session.")
+    """Regenerate the invite code for the host's lab (invalidates the old one)."""
+    session = _require_session(request)
+    user_id = session["user_id"]
+    selected_lab_id = _session_selected_or_raise(request)
 
     code = regenerate_invite_code(host_user_id=user_id, lab_id=selected_lab_id)
-    return InviteCodeResponse(invite_code=code)
+    invite_link = f"{_settings.FRONTEND_BASE_URL}/join?code={code}"
+    return InviteCodeResponse(invite_code=code, invite_link=invite_link)

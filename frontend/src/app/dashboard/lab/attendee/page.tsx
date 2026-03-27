@@ -1,58 +1,56 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import MemberLabContent from '@/components/lab/MemberLabContent';
-
-type LabRecord = { id: string; name: string; definition: string; host_id: string; invite_code: string };
-type CurrentLabResponse = {
-  role: 'host' | 'attendee';
-  lab: LabRecord;
-  members: Array<{ user_id: string; name: string; role: 'host' | 'attendee' }>;
-  can_manage: boolean;
-};
-
-const USER_ID_KEY = 'dashboardUserId';
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL ?? 'http://localhost:8000';
+import { fetchCurrentLab, leaveLab, type CurrentLabResponse } from '@/hooks/useLabApi';
 
 export default function AttendeeLabPage() {
   const router = useRouter();
   const [current, setCurrent] = useState<CurrentLabResponse | null>(null);
 
-  const getUserId = () => {
-    const stored = window.localStorage.getItem(USER_ID_KEY);
-    if (stored) return stored;
-    const generated = 'demo-user';
-    window.localStorage.setItem(USER_ID_KEY, generated);
-    return generated;
-  };
-
   useEffect(() => {
     const validate = async () => {
-      const res = await fetch(`${API_BASE_URL}/labs/current`, {
-        credentials: 'include',
-        headers: { 'X-User-Id': getUserId() },
-      });
+      try {
+        const data = await fetchCurrentLab();
 
-      if (!res.ok) {
+        if (data.role === 'host') {
+          router.replace('/dashboard/lab/host');
+          return;
+        }
+
+        setCurrent(data);
+      } catch {
         router.replace('/dashboard');
-        return;
       }
-
-      const data = (await res.json()) as CurrentLabResponse;
-
-      if (data.role === 'host') {
-        router.replace('/dashboard/lab/host');
-        return;
-      }
-
-      setCurrent(data);
     };
 
     validate();
   }, [router]);
 
-  if (!current) return null;
+  const handleLeaveLab = async () => {
+    try {
+      const result = await leaveLab();
+      if (result.next_selected_lab_id) {
+        // Still has other labs — reload the attendee view
+        const data = await fetchCurrentLab();
+        setCurrent(data);
+      } else {
+        // No more labs — go back to dashboard (modal will appear)
+        router.replace('/dashboard');
+      }
+    } catch {
+      // ignore
+    }
+  };
+
+  if (!current) {
+    return (
+      <div className="flex h-full items-center justify-center">
+        <span className="text-sm text-neutral-400">Loading lab...</span>
+      </div>
+    );
+  }
 
   const members = current.members.map((m) => ({
     name: m.name,
@@ -65,6 +63,7 @@ export default function AttendeeLabPage() {
       labName={current.lab.name}
       labDefinition={current.lab.definition}
       members={members}
+      onLeaveLab={handleLeaveLab}
     />
   );
 }

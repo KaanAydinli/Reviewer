@@ -1,30 +1,76 @@
-from pydantic import BaseModel
+"""
+Pydantic schemas for the lab management system.
+
+Design notes:
+- `LabRecord`       → full record, returned to HOSTS only (contains invite_code)
+- `LabRecordPublic` → safe to return to ATTENDEES (no invite_code)
+- No `user_id` in any request body — identity always comes from the session cookie.
+"""
+from __future__ import annotations
+
+from datetime import datetime
 from typing import Literal
+
+from pydantic import BaseModel, Field
 
 UserRole = Literal["host", "attendee"]
 
 
+# ---------------------------------------------------------------------------
+# Core data records (in-memory storage shapes)
+# ---------------------------------------------------------------------------
+
+
 class LabRecord(BaseModel):
+    """Full lab record — only returned to the HOST of this lab."""
+
+    id: str
+    name: str = Field(..., description="The editable name of the lab")
+    definition: str = Field(..., description="What the lab is investigating")
+    host_id: str
+    host_display_name: str
+    invite_code: str
+    created_at: datetime = Field(default_factory=datetime.utcnow)
+
+
+class LabRecordPublic(BaseModel):
+    """Safe lab representation — returned to attendees (no invite_code)."""
+
     id: str
     name: str
     definition: str
     host_id: str
-    invite_code: str
+    created_at: datetime
+
+    @classmethod
+    def from_record(cls, lab: LabRecord) -> "LabRecordPublic":
+        return cls(
+            id=lab.id,
+            name=lab.name,
+            definition=lab.definition,
+            host_id=lab.host_id,
+            created_at=lab.created_at,
+        )
 
 
 class MembershipRecord(BaseModel):
     user_id: str
     lab_id: str
     display_name: str
+    joined_at: datetime = Field(default_factory=datetime.utcnow)
+
+
+# ---------------------------------------------------------------------------
+# Request bodies — NO user_id field; identity resolved from session cookie
+# ---------------------------------------------------------------------------
 
 
 class CreateLabRequest(BaseModel):
-    user_id: str
-    name: str
+    name: str = Field(default="", description="Name of the lab to create")
+    display_name: str | None = Field(default=None, description="Host's display name")
 
 
 class JoinLabRequest(BaseModel):
-    user_id: str
     invite_code: str
     display_name: str | None = None
 
@@ -33,37 +79,49 @@ class SwitchLabRequest(BaseModel):
     selected_lab_id: str
 
 
-class LabMember(BaseModel):
-    user_id: str
-    name: str
-    role: Literal["host", "attendee"]
+class UpdateSettingsRequest(BaseModel):
+    """PATCH /labs/settings — partial update; both fields are optional."""
 
-
-class CurrentLabResponse(BaseModel):
-    role: UserRole
-    lab: LabRecord
-    members: list[LabMember]
-    can_manage: bool
-
-
-class RenameLabRequest(BaseModel):
-    new_name: str
-
-
-class UpdateDefinitionRequest(BaseModel):
-    definition: str
+    name: str | None = None
+    definition: str | None = None
 
 
 class RemoveMemberRequest(BaseModel):
     attendee_user_id: str
 
 
-class InviteCodeResponse(BaseModel):
-    invite_code: str
+# ---------------------------------------------------------------------------
+# Response shapes
+# ---------------------------------------------------------------------------
+
+
+class LabMember(BaseModel):
+    user_id: str
+    name: str
+    role: Literal["host", "attendee"]
+    joined_at: datetime
 
 
 class MyLabsResponse(BaseModel):
     role: UserRole
-    hosted_lab: LabRecord | None
-    joined_labs: list[LabRecord]
+    hosted_lab: LabRecord | None           # full record (host can see invite_code)
+    joined_labs: list[LabRecordPublic]     # public records (no invite_code)
     selected_lab_id: str | None = None
+
+
+class CurrentLabResponse(BaseModel):
+    role: UserRole
+    lab: LabRecord | LabRecordPublic       # LabRecord for host, Public for attendee
+    members: list[LabMember]
+    can_manage: bool
+    member_count: int
+
+
+class InviteCodeResponse(BaseModel):
+    invite_code: str
+    invite_link: str
+
+
+class InviteLinkResponse(BaseModel):
+    invite_link: str
+    invite_code: str

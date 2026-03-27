@@ -20,6 +20,10 @@ export function CompletionStep({ userData, onComplete }: CompletionStepProps) {
   const handleContinue = () => {
     // Add a small delay for the animation to complete
     setTimeout(() => {
+      if (userData?.fullName) {
+        localStorage.setItem('user:displayName', userData.fullName);
+      }
+      
       if (onComplete) {
         onComplete();
       } else {

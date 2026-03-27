@@ -8,12 +8,14 @@ interface AttendeeLabsSectionProps {
   theme: any;
   darkMode: boolean;
   onOpenLab?: () => void;
+  onJoinLab?: () => void;
 }
 
 export default function AttendeeLabsSection({
   theme,
   darkMode,
   onOpenLab,
+  onJoinLab,
 }: AttendeeLabsSectionProps) {
   const router = useRouter();
 
@@ -143,6 +145,7 @@ export default function AttendeeLabsSection({
 
         {/* Join lab */}
         <button
+          onClick={onJoinLab}
           className="flex flex-col items-center justify-center rounded-3xl border border-dashed p-6 text-center transition duration-200 hover:-translate-y-[2px]"
           style={{
             height: CARD_HEIGHT,
