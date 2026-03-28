@@ -171,3 +171,219 @@ def test_attendee_can_leave_lab():
     me_after = attendee.get('/labs/my')
     assert len(me_after.json()['joined_labs']) == 0
     assert me_after.json()['selected_lab_id'] is None
+
+
+def test_join_invalid_invite_code_returns_404(client):
+    from app.config import get_settings
+    settings = get_settings()
+
+    client.cookies.set(
+        settings.LAB_SESSION_COOKIE,
+        base64.urlsafe_b64encode(json.dumps({"user_id": "invalid-join"}).encode()).decode(),
+    )
+
+    response = client.post('/labs/join', json={'invite_code': 'BAD123'})
+    assert response.status_code == 404
+    assert response.json()['detail'] == 'Invalid invite code.'
+
+
+def test_join_is_idempotent_for_same_lab(client):
+    from app.config import get_settings
+    settings = get_settings()
+
+    host = TestClient(app)
+    host.cookies.set(
+        settings.LAB_SESSION_COOKIE,
+        base64.urlsafe_b64encode(json.dumps({"user_id": "host-idempotent"}).encode()).decode(),
+    )
+    created = host.post('/labs/create', json={'name': 'Idempotent Lab'})
+    invite = created.json()['lab']['invite_code']
+
+    attendee = TestClient(app)
+    attendee.cookies.set(
+        settings.LAB_SESSION_COOKIE,
+        base64.urlsafe_b64encode(json.dumps({"user_id": "attendee-idempotent"}).encode()).decode(),
+    )
+
+    first = attendee.post('/labs/join', json={'invite_code': invite})
+    second = attendee.post('/labs/join', json={'invite_code': invite})
+
+    assert first.status_code == 200
+    assert second.status_code == 200
+    me = attendee.get('/labs/my').json()
+    assert len(me['joined_labs']) == 1
+
+
+def test_current_lab_host_includes_invite_code(client):
+    from app.config import get_settings
+    settings = get_settings()
+
+    client.cookies.set(
+        settings.LAB_SESSION_COOKIE,
+        base64.urlsafe_b64encode(json.dumps({"user_id": "host-current"}).encode()).decode(),
+    )
+    client.post('/labs/create', json={'name': 'Host Current'})
+
+    current = client.get('/labs/current')
+    assert current.status_code == 200
+    assert current.json()['can_manage'] is True
+    assert 'invite_code' in current.json()['lab']
+
+
+def test_current_lab_attendee_hides_invite_code(client):
+    from app.config import get_settings
+    settings = get_settings()
+
+    host = TestClient(app)
+    host.cookies.set(
+        settings.LAB_SESSION_COOKIE,
+        base64.urlsafe_b64encode(json.dumps({"user_id": "host-current-att"}).encode()).decode(),
+    )
+    created = host.post('/labs/create', json={'name': 'Shared Current'})
+    invite = created.json()['lab']['invite_code']
+
+    attendee = TestClient(app)
+    attendee.cookies.set(
+        settings.LAB_SESSION_COOKIE,
+        base64.urlsafe_b64encode(json.dumps({"user_id": "att-current"}).encode()).decode(),
+    )
+    attendee.post('/labs/join', json={'invite_code': invite})
+
+    current = attendee.get('/labs/current')
+    assert current.status_code == 200
+    assert current.json()['can_manage'] is False
+    assert 'invite_code' not in current.json()['lab']
+
+
+def test_invite_link_host_only(client):
+    from app.config import get_settings
+    settings = get_settings()
+
+    host = TestClient(app)
+    host.cookies.set(
+        settings.LAB_SESSION_COOKIE,
+        base64.urlsafe_b64encode(json.dumps({"user_id": "host-link"}).encode()).decode(),
+    )
+    created = host.post('/labs/create', json={'name': 'Invite Link Lab'})
+    invite = created.json()['lab']['invite_code']
+
+    attendee = TestClient(app)
+    attendee.cookies.set(
+        settings.LAB_SESSION_COOKIE,
+        base64.urlsafe_b64encode(json.dumps({"user_id": "att-link"}).encode()).decode(),
+    )
+    attendee.post('/labs/join', json={'invite_code': invite})
+
+    host_link = host.get('/labs/invite-link')
+    assert host_link.status_code == 200
+    assert host_link.json()['invite_code'] == invite
+
+    attendee_link = attendee.get('/labs/invite-link')
+    assert attendee_link.status_code == 403
+
+
+def test_delete_lab_removes_members_and_clears_selected(client):
+    from app.config import get_settings
+    settings = get_settings()
+
+    host = TestClient(app)
+    host.cookies.set(
+        settings.LAB_SESSION_COOKIE,
+        base64.urlsafe_b64encode(json.dumps({"user_id": "host-delete"}).encode()).decode(),
+    )
+    created = host.post('/labs/create', json={'name': 'Delete Lab'})
+    invite = created.json()['lab']['invite_code']
+
+    attendee = TestClient(app)
+    attendee.cookies.set(
+        settings.LAB_SESSION_COOKIE,
+        base64.urlsafe_b64encode(json.dumps({"user_id": "att-delete"}).encode()).decode(),
+    )
+    attendee.post('/labs/join', json={'invite_code': invite})
+
+    deleted = host.delete('/labs/settings')
+    assert deleted.status_code == 200
+
+    host_my = host.get('/labs/my')
+    attendee_my = attendee.get('/labs/my')
+    assert host_my.status_code == 200
+    assert attendee_my.status_code == 200
+    assert host_my.json()['hosted_lab'] is None
+    assert host_my.json()['selected_lab_id'] is None
+    assert attendee_my.json()['joined_labs'] == []
+    assert attendee_my.json()['selected_lab_id'] is None
+
+
+def test_switch_non_membership_returns_404(client):
+    from app.config import get_settings
+    settings = get_settings()
+
+    host = TestClient(app)
+    host.cookies.set(
+        settings.LAB_SESSION_COOKIE,
+        base64.urlsafe_b64encode(json.dumps({"user_id": "host-switch-1"}).encode()).decode(),
+    )
+    created = host.post('/labs/create', json={'name': 'Switchable'})
+    invite = created.json()['lab']['invite_code']
+
+    attendee = TestClient(app)
+    attendee.cookies.set(
+        settings.LAB_SESSION_COOKIE,
+        base64.urlsafe_b64encode(json.dumps({"user_id": "att-switch"}).encode()).decode(),
+    )
+    attendee.post('/labs/join', json={'invite_code': invite})
+
+    switched = attendee.post('/labs/switch', json={'selected_lab_id': 'lab-does-not-exist'})
+    assert switched.status_code == 404
+
+
+def test_host_cannot_switch_to_other_hosts_lab(client):
+    from app.config import get_settings
+    settings = get_settings()
+
+    host1 = TestClient(app)
+    host1.cookies.set(
+        settings.LAB_SESSION_COOKIE,
+        base64.urlsafe_b64encode(json.dumps({"user_id": "host-switch-a"}).encode()).decode(),
+    )
+    host1.post('/labs/create', json={'name': 'Mine'})
+
+    host2 = TestClient(app)
+    host2.cookies.set(
+        settings.LAB_SESSION_COOKIE,
+        base64.urlsafe_b64encode(json.dumps({"user_id": "host-switch-b"}).encode()).decode(),
+    )
+    other = host2.post('/labs/create', json={'name': 'Others'})
+    other_id = other.json()['lab']['id']
+
+    switched = host1.post('/labs/switch', json={'selected_lab_id': other_id})
+    assert switched.status_code == 403
+
+
+def test_leave_without_selected_lab_returns_400(client):
+    from app.config import get_settings
+    settings = get_settings()
+
+    client.cookies.set(
+        settings.LAB_SESSION_COOKIE,
+        base64.urlsafe_b64encode(json.dumps({"user_id": "no-selected", "selected_lab_id": None}).encode()).decode(),
+    )
+    left = client.post('/labs/leave')
+    assert left.status_code == 400
+    assert left.json()['detail'] == 'No currently selected lab. Switch to a lab first.'
+
+
+def test_host_cannot_leave_own_lab_returns_403(client):
+    from app.config import get_settings
+    settings = get_settings()
+
+    client.cookies.set(
+        settings.LAB_SESSION_COOKIE,
+        base64.urlsafe_b64encode(json.dumps({"user_id": "host-cannot-leave"}).encode()).decode(),
+    )
+    created = client.post('/labs/create', json={'name': 'Cannot Leave'})
+    assert created.status_code == 200
+
+    left = client.post('/labs/leave')
+    assert left.status_code == 403
+    assert left.json()['detail'] == 'Hosts cannot leave their own lab.'

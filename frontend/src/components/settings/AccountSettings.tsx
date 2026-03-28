@@ -29,18 +29,26 @@ type HostLabSettings = {
   members: HostMember[];
 };
 
+type AttendeeLabSettings = {
+  name: string;
+};
+
 type AccountSettingsPageProps = {
   isHost?: boolean;
   hostLab?: HostLabSettings;
+  attendeeLab?: AttendeeLabSettings;
   onGenerateInviteCode?: () => Promise<void>;
   onRemoveMember?: (attendeeUserId: string) => Promise<void>;
+  onLeaveLab?: () => Promise<void>;
 };
 
 export default function AccountSettingsPage({
   isHost = false,
   hostLab,
+  attendeeLab,
   onGenerateInviteCode,
   onRemoveMember,
+  onLeaveLab,
 }: AccountSettingsPageProps) {
   const [activeSection, setActiveSection] = useState("account");
 
@@ -293,13 +301,24 @@ export default function AccountSettingsPage({
           >
             <div className="flex items-center justify-between rounded-xl border border-neutral-200 dark:border-neutral-800 px-4 py-4">
               <div>
-                <p className="text-sm font-medium">AI Systems Research Lab</p>
+                <p className="text-sm font-medium">{attendeeLab?.name ?? "No joined lab selected"}</p>
                 <p className="text-xs text-neutral-500 dark:text-neutral-400">
-                  Member · Since 2025
+                  {attendeeLab ? "Member" : "Join a lab from your dashboard"}
                 </p>
               </div>
 
-              <button className="text-sm text-red-600">Leave Lab</button>
+              <button
+                className="text-sm text-red-600 disabled:cursor-not-allowed disabled:opacity-40"
+                disabled={!attendeeLab || !onLeaveLab}
+                onClick={async () => {
+                  if (!onLeaveLab) return;
+                  const confirmed = window.confirm("Are you sure you want to leave this lab?");
+                  if (!confirmed) return;
+                  await onLeaveLab();
+                }}
+              >
+                Leave Lab
+              </button>
             </div>
           </SectionContainer>
         );
