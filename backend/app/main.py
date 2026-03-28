@@ -10,7 +10,6 @@ from app.auth.auth_routes import router as auth_router
 from app.lab.lab_routes import router as lab_router
 
 
-
 app = FastAPI()
 
 seed_mock_data()
@@ -35,9 +34,8 @@ app.add_middleware(
 app.include_router(email_router)
 app.include_router(notification_router)
 app.include_router(score_router)
-app.include_router(auth_router)
 app.include_router(lab_router)
-
+app.include_router(auth_router)
 
 @app.get("/")
 def root():

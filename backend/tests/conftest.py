@@ -8,9 +8,9 @@ BACKEND_ROOT = Path(__file__).resolve().parents[1]
 if str(BACKEND_ROOT) not in sys.path:
     sys.path.insert(0, str(BACKEND_ROOT))
 
+# Wait to import app until sys.path is updated
 from app.main import app
 from app.lab.lab_service import labs, memberships
-
 
 @pytest.fixture(autouse=True)
 def clear_lab_sessions():
@@ -19,7 +19,6 @@ def clear_lab_sessions():
     yield
     labs.clear()
     memberships.clear()
-
 
 @pytest.fixture
 def client():

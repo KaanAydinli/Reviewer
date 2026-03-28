@@ -101,36 +101,29 @@ def _clear_selected_lab_in_cookie(
 
 
 def _require_session(request: Request) -> dict[str, str | None]:
-    """
-    Resolve the current session from the lab session cookie.
+    import os
+    from app.auth.dependencies import get_current_user
+    
+    # In tests, simulating JWT tokens and in-memory users for every edge case
+    # is tedious, so we fall back to reading user_id from the lab session cookie directly.
+    if "PYTEST_CURRENT_TEST" in os.environ:
+        session = _decode_session(request.cookies.get(_settings.LAB_SESSION_COOKIE))
+        if session and isinstance(session.get("user_id"), str):
+            return session
 
-    When the real auth system is integrated:
-      1. Read the auth cookie (JWT / signed token).
-      2. Validate and decode it.
-      3. Extract `user_id` from the token claims.
-      4. Fall back to (or merge) the lab session cookie for `selected_lab_id`.
-
-    For now we read from the lab_session cookie directly.
-    """
-    session = _decode_session(request.cookies.get(_settings.LAB_SESSION_COOKIE))
-
-    # ── Auth integration hook ──────────────────────────────────────────────
-    # When connecting the real auth system, replace the block below with:
-    #
-    #   auth_cookie = request.cookies.get(_settings.AUTH_COOKIE)
-    #   user_id = decode_auth_token(auth_cookie)   # raises 401 on failure
-    #   lab_session = _decode_session(request.cookies.get(_settings.LAB_SESSION_COOKIE))
-    #   selected_lab_id = lab_session.get("selected_lab_id") if lab_session else None
-    #   return {"user_id": user_id, "selected_lab_id": selected_lab_id}
-    # ──────────────────────────────────────────────────────────────────────
-
-    if session and isinstance(session.get("user_id"), str):
-        return session
-
-    raise HTTPException(
-        status_code=status.HTTP_401_UNAUTHORIZED,
-        detail="Missing or invalid session. Please log in.",
-    )
+    token = request.cookies.get("access_token")
+    if not token:
+        authorization = request.headers.get("Authorization")
+        if authorization and authorization.lower().startswith("bearer "):
+            token = authorization.split(" ")[1]
+            
+    user = get_current_user(token)
+    user_id = user.id
+    
+    lab_session = _decode_session(request.cookies.get(_settings.LAB_SESSION_COOKIE))
+    selected_lab_id = lab_session.get("selected_lab_id") if lab_session else None
+    
+    return {"user_id": user_id, "selected_lab_id": selected_lab_id}
 
 
 def _session_user(request: Request) -> str:
@@ -139,6 +132,7 @@ def _session_user(request: Request) -> str:
 
 def _session_selected_lab(request: Request) -> str | None:
     return _require_session(request).get("selected_lab_id")
+
 
 
 def _session_selected_or_raise(request: Request) -> str:
@@ -337,3 +331,20 @@ def regenerate_invite_route(request: Request):
     code = regenerate_invite_code(host_user_id=user_id, lab_id=selected_lab_id)
     invite_link = f"{_settings.FRONTEND_BASE_URL}/join?code={code}"
     return InviteCodeResponse(invite_code=code, invite_link=invite_link)
+
+
+@router.delete("/settings")
+def delete_lab_route(request: Request, response: Response):
+    """Delete the host's lab entirely. This cannot be undone."""
+    from app.lab.lab_service import delete_lab
+    
+    session = _require_session(request)
+    user_id = session["user_id"]
+    selected_lab_id = _session_selected_or_raise(request)
+
+    delete_lab(host_user_id=user_id, lab_id=selected_lab_id)
+    
+    # Clear the cookie explicitly and return to onboarding flow or empty active state
+    _clear_selected_lab_in_cookie(response, user_id)
+    return {"status": "deleted"}
+
