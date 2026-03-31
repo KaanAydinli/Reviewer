@@ -353,5 +353,4 @@ def delete_lab(host_user_id: str, lab_id: str) -> None:
     """Delete a lab and all its attendees."""
     _require_host(host_user_id, lab_id)
     memberships[:] = [m for m in memberships if m.lab_id != lab_id]
-    from app.lab.lab_service import labs
     labs[:] = [l for l in labs if l.id != lab_id]
