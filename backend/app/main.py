@@ -1,11 +1,11 @@
 import os
 from dotenv import load_dotenv
-load_dotenv(override=True)
-
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from app.email.email_routes import router as email_router
 from app.auth.auth_routes import router as auth_router
+
+load_dotenv(override=True)
 
 app = FastAPI()
 

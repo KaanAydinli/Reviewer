@@ -38,7 +38,7 @@ def test_register_duplicate_email_returns_400():
 
     assert first.status_code == 201
     assert second.status_code == 400
-    assert second.json()["detail"] == "User with this email already exists"
+    assert second.json()["detail"] == "This email is already in use. Please sign in instead."
 
 
 def test_register_invalid_email_returns_422():
