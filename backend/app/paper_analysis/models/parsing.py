@@ -10,7 +10,9 @@ from .parsed_field import ParsedField
 class ParsingIssue:
     message: str
     severity: Severity
+    id: str = ""
     location: str = ""
+    source: str = ""
 
 
 @dataclass(slots=True)
@@ -25,3 +27,4 @@ class PaperMetadata:
 class ParseResult:
     paper: Paper
     issues: list[ParsingIssue] = field(default_factory=list)
+    success: bool = True
