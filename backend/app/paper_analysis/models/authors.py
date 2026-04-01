@@ -2,12 +2,17 @@ from dataclasses import dataclass, field
 
 
 @dataclass(slots=True)
-class PaperAuthor:
+class Author:
     names: list[str] = field(default_factory=list)
-    family_name: str = ""
+    surname: str = ""
 
 
 @dataclass(slots=True)
-class ReferenceAuthor:
-    names: list[str] = field(default_factory=list)
-    family_name: str = ""
+class PaperAuthor(Author):
+    affiliation: str = ""
+    email: str = ""
+
+
+@dataclass(slots=True)
+class ReferenceAuthor(Author):
+    pass

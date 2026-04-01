@@ -1,11 +1,13 @@
-from .authors import PaperAuthor, ReferenceAuthor
+from .authors import Author, PaperAuthor, ReferenceAuthor
 from .citation import Citation
 from .enums import CommandType, ProjectFileType, ReferenceType, SectionType, Severity
 from .latex_line import LatexLine
+from .metadata import PaperMetadata
 from .paper import Paper
 from .parsed_field import ParsedField
-from .parsing import PaperMetadata, ParseResult, ParsingIssue
-from .profiles import FormatProfile, ReferenceProfile, VenueProfile
+from .parsing import ParseResult, ParsingIssue
+from .profiles import VenueProfile
+from .specs import FormatSpec, ReferenceSpec
 from .project import OverleafProject, ProjectFile
 from .reference import Reference
 from .reports import CheckReport, FormatReport, ReferenceReport, RuleResult, Violation
