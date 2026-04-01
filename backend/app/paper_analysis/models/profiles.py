@@ -1,18 +1,22 @@
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 
-
-@dataclass(slots=True)
-class FormatProfile:
-    max_pages: int | None = None
-    required_sections: list[str] = field(default_factory=list)
-
-
-@dataclass(slots=True)
-class ReferenceProfile:
-    citation_style: str = ""
+from .specs import FormatSpec, ReferenceSpec
 
 
 @dataclass(slots=True)
 class VenueProfile:
-    format_profile: FormatProfile
-    reference_profile: ReferenceProfile
+    id: str
+    format_spec: FormatSpec
+    reference_spec: ReferenceSpec
+
+    @property
+    def max_pages(self) -> int | None:
+        return self.format_spec.max_pages
+
+    @property
+    def required_sections(self) -> list[str]:
+        return self.format_spec.required_sections
+
+    @property
+    def citation_style(self) -> str:
+        return self.reference_spec.style_id

@@ -3,6 +3,7 @@ import pytest
 from backend.app.paper_analysis.models.authors import PaperAuthor, ReferenceAuthor
 from backend.app.paper_analysis.models.enums import CommandType, ReferenceType, SectionType
 from backend.app.paper_analysis.models.latex_line import LatexLine
+from backend.app.paper_analysis.models.metadata import PaperMetadata
 from backend.app.paper_analysis.models.paper import Paper
 from backend.app.paper_analysis.models.parsed_field import ParsedField
 from backend.app.paper_analysis.models.reference import Reference
@@ -25,8 +26,8 @@ def test_parsed_field_rejects_invalid_confidence() -> None:
 
 
 def test_paper_model_construction() -> None:
-    paper_author = PaperAuthor(names=["Demir"], family_name="Example")
-    reference_author = ReferenceAuthor(names=["John"], family_name="Smith")
+    paper_author = PaperAuthor(names=["Demir"], surname="Example")
+    reference_author = ReferenceAuthor(names=["John"], surname="Smith")
 
     section = Section(
         title=ParsedField(value="Abstract", confidence=0.95, raw_segment="Abstract"),
@@ -68,7 +69,7 @@ def test_paper_model_construction() -> None:
         type=ReferenceType.JOURNAL,
     )
 
-    paper = Paper(
+    metadata = PaperMetadata(
         title=ParsedField(
             value="Test Paper",
             confidence=0.98,
@@ -79,6 +80,11 @@ def test_paper_model_construction() -> None:
             confidence=0.90,
             raw_segment="Demir Example",
         ),
+        page_count=ParsedField(value=5, confidence=1.0, raw_segment="5"),
+    )
+
+    paper = Paper(
+        metadata=metadata,
         sections=ParsedField(
             value=[section],
             confidence=0.90,
@@ -90,7 +96,6 @@ def test_paper_model_construction() -> None:
             raw_segment="References section",
         ),
         citations=ParsedField(value=[], confidence=0.0, raw_segment=None),
-        page_count=ParsedField(value=5, confidence=1.0, raw_segment="5"),
         full_lines=ParsedField(
             value=[
                 LatexLine(line_number=1, raw_text="Test Paper"),
@@ -103,7 +108,7 @@ def test_paper_model_construction() -> None:
     )
 
     assert paper.title.value == "Test Paper"
-    assert paper.authors.value[0].family_name == "Example"
+    assert paper.authors.value[0].surname == "Example"
     assert paper.sections.value[0].type == SectionType.ABSTRACT
     assert paper.references.value[0].type == ReferenceType.JOURNAL
     assert paper.page_count.value == 5
