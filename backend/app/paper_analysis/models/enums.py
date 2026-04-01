@@ -16,7 +16,6 @@ class SectionType(str, Enum):
     INTRODUCTION = "INTRODUCTION"
     REFERENCES = "REFERENCES"
     OTHER = "OTHER"
-    UNKNOWN = "UNKNOWN"
 
 
 class ProjectFileType(str, Enum):
@@ -31,6 +30,11 @@ class Severity(str, Enum):
     INFO = "INFO"
     WARNING = "WARNING"
     ERROR = "ERROR"
+
+
+class RuleCategory(str, Enum):
+    FORMAT = "FORMAT"
+    REFERENCE = "REFERENCE"
 
 
 class CommandType(str, Enum):
