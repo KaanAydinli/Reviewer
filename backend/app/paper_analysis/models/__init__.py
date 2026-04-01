@@ -8,7 +8,7 @@ from .parsed_field import ParsedField
 from .parsing import ParseResult, ParsingIssue
 from .profiles import VenueProfile
 from .specs import FormatSpec, ReferenceSpec
-from .project import OverleafProject, ProjectFile
+from .project import OverleafProject, ProjectFile, ProjectLoadResult
 from .reference import Reference
 from .reports import CheckReport, FormatReport, ReferenceReport, RuleResult, Violation
 from .rules import CheckContext, FormatRule, ReferenceRule, Rule
