@@ -1,0 +1,52 @@
+\documentclass[12pt]{article}
+
+\title{Paper With Inline References}
+\author{Jane Doe \and John Smith}
+\date{2024}
+
+\begin{document}
+
+\maketitle
+
+\begin{abstract}
+This paper tests parsing of inline bibliography defined via \texttt{thebibliography}
+environment rather than a separate \texttt{.bib} file.
+\end{abstract}
+
+\section{Introduction}
+Inline references are common in conference submissions \cite{smith2020}.
+Some papers use this format for simplicity \cite{jones2019}.
+Others mix citation styles \cite{brown2021}.
+
+\section{Related Work}
+This format is especially common in IEEE and ACM templates \cite{ieee2018}.
+
+\section{Conclusion}
+We have shown that inline references can be parsed effectively.
+
+\begin{thebibliography}{9}
+
+\bibitem{smith2020}
+J. Smith,
+\textit{A Study on Something Important},
+Journal of Important Studies, vol.~10, pp.~1--15, 2020.
+
+\bibitem{jones2019}
+A. Jones and B. Williams,
+\textit{Conference Paper on Related Work},
+in \textit{Proc. of Some Conference}, pp.~100--110, 2019.
+
+\bibitem{brown2021}
+C. Brown,
+\textit{A Book on LaTeX Parsing},
+Academic Press, 2021.
+
+\bibitem{ieee2018}
+IEEE,
+\textit{IEEE Template Guidelines},
+\texttt{https://www.ieee.org/conferences/publishing/templates.html},
+2018.
+
+\end{thebibliography}
+
+\end{document}

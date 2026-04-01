@@ -1,0 +1,25 @@
+\documentclass[12pt]{article}
+
+\title{Paper With Malformed Bibliography}
+\author{Jane Doe}
+\date{2024}
+
+\begin{document}
+
+\maketitle
+
+\begin{abstract}
+This paper tests malformed and incomplete bibliography entries.
+\end{abstract}
+
+\section{Introduction}
+We cite~\cite{missing_author}, \cite{missing_year}, and \cite{duplicate_key} here.
+We also have an uncited entry and a duplicate key.
+
+\section{Conclusion}
+Conclusion here.
+
+\bibliographystyle{plain}
+\bibliography{references}
+
+\end{document}
