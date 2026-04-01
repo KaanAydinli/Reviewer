@@ -1,6 +1,6 @@
 from .authors import Author, PaperAuthor, ReferenceAuthor
 from .citation import Citation
-from .enums import CommandType, ProjectFileType, ReferenceType, SectionType, Severity
+from .enums import CommandType, ProjectFileType, ReferenceType, RuleCategory, SectionType, Severity
 from .latex_line import LatexLine
 from .metadata import PaperMetadata
 from .paper import Paper
