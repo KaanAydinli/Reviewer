@@ -31,3 +31,13 @@ class Severity(str, Enum):
     INFO = "INFO"
     WARNING = "WARNING"
     ERROR = "ERROR"
+
+
+class CommandType(str, Enum):
+    STRUCTURAL = "STRUCTURAL"   # \section, \subsection, \begin, \end
+    METADATA = "METADATA"       # \title, \author, \maketitle, \documentclass
+    CITATION = "CITATION"       # \cite, \bibliography, \printbibliography
+    CROSS_REF = "CROSS_REF"     # \label, \ref, \pageref
+    PACKAGE = "PACKAGE"         # \usepackage
+    COMMENT = "COMMENT"         # % ...
+    OTHER = "OTHER"

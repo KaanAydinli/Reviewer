@@ -1,7 +1,8 @@
 import pytest
 
 from backend.app.paper_analysis.models.authors import PaperAuthor, ReferenceAuthor
-from backend.app.paper_analysis.models.enums import ReferenceType, SectionType
+from backend.app.paper_analysis.models.enums import CommandType, ReferenceType, SectionType
+from backend.app.paper_analysis.models.latex_line import LatexLine
 from backend.app.paper_analysis.models.paper import Paper
 from backend.app.paper_analysis.models.parsed_field import ParsedField
 from backend.app.paper_analysis.models.reference import Reference
@@ -36,7 +37,7 @@ def test_paper_model_construction() -> None:
             raw_segment="This is the abstract.",
         ),
         lines=ParsedField(
-            value=["This is the abstract."],
+            value=[LatexLine(line_number=1, raw_text="This is the abstract.")],
             confidence=0.90,
             raw_segment="This is the abstract.",
         ),
@@ -91,7 +92,11 @@ def test_paper_model_construction() -> None:
         citations=ParsedField(value=[], confidence=0.0, raw_segment=None),
         page_count=ParsedField(value=5, confidence=1.0, raw_segment="5"),
         full_lines=ParsedField(
-            value=["Test Paper", "Abstract", "This is the abstract."],
+            value=[
+                LatexLine(line_number=1, raw_text="Test Paper"),
+                LatexLine(line_number=2, raw_text="Abstract"),
+                LatexLine(line_number=3, raw_text="This is the abstract."),
+            ],
             confidence=0.80,
             raw_segment="full content",
         ),
@@ -109,7 +114,7 @@ def test_paper_has_section_returns_true_when_section_exists() -> None:
         title=ParsedField(value="Abstract", confidence=0.95, raw_segment="Abstract"),
         type=SectionType.ABSTRACT,
         content=ParsedField(value="Body", confidence=0.80, raw_segment="Body"),
-        lines=ParsedField(value=["Body"], confidence=0.80, raw_segment="Body"),
+        lines=ParsedField(value=[LatexLine(line_number=1, raw_text="Body")], confidence=0.80, raw_segment="Body"),
         order=1,
     )
 
@@ -125,7 +130,7 @@ def test_get_section_by_type_returns_matching_section() -> None:
         title=ParsedField(value="Abstract", confidence=0.95, raw_segment="Abstract"),
         type=SectionType.ABSTRACT,
         content=ParsedField(value="Abstract body", confidence=0.80, raw_segment="Abstract body"),
-        lines=ParsedField(value=["Abstract body"], confidence=0.80, raw_segment="Abstract body"),
+        lines=ParsedField(value=[LatexLine(line_number=1, raw_text="Abstract body")], confidence=0.80, raw_segment="Abstract body"),
         order=1,
     )
 
@@ -133,7 +138,7 @@ def test_get_section_by_type_returns_matching_section() -> None:
         title=ParsedField(value="Introduction", confidence=0.95, raw_segment="Introduction"),
         type=SectionType.INTRODUCTION,
         content=ParsedField(value="Intro body", confidence=0.80, raw_segment="Intro body"),
-        lines=ParsedField(value=["Intro body"], confidence=0.80, raw_segment="Intro body"),
+        lines=ParsedField(value=[LatexLine(line_number=1, raw_text="Intro body")], confidence=0.80, raw_segment="Intro body"),
         order=2,
     )
 

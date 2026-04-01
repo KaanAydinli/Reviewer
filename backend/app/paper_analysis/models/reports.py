@@ -28,9 +28,15 @@ class CheckReport:
 
 @dataclass(slots=True)
 class FormatReport(CheckReport):
-    pass
+    total_rules_checked: int = 0
+    passed_rules_count: int = 0
+    failed_rules_count: int = 0
+    is_compliant: bool = False
 
 
 @dataclass(slots=True)
 class ReferenceReport(CheckReport):
-    pass
+    total_rules_checked: int = 0
+    total_references_checked: int = 0
+    references_with_issues: int = 0
+    is_compliant: bool = False

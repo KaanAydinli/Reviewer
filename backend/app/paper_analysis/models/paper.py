@@ -2,6 +2,7 @@ from dataclasses import dataclass, field
 from typing import Optional
 
 from .authors import PaperAuthor
+from .latex_line import LatexLine
 from .parsed_field import ParsedField
 from .reference import Reference
 from .section import Section
@@ -30,7 +31,7 @@ class Paper:
     page_count: ParsedField[int] = field(
         default_factory=lambda: ParsedField(value=None, confidence=0.0)
     )
-    full_lines: ParsedField[list[str]] = field(
+    full_lines: ParsedField[list[LatexLine]] = field(
         default_factory=lambda: ParsedField(value=[], confidence=0.0)
     )
 
