@@ -1,4 +1,5 @@
 import { setupBrowser } from "../browser";
+import { cleanupBrowser } from "../context";
 import { goToProject } from "./tools/goToProject";
 import { readPaper } from "./tools/readPaper";
 import { readComments } from "./tools/readComments";
@@ -45,40 +46,44 @@ export async function runReviewPipeline(
 
   await setupBrowserFn();
 
-  const agent = createAgent();
+  try {
+    const agent = createAgent();
 
-  const navigationResult = await goToProjectFn(projectNameOrLink);
-  if (navigationResult.includes("Error:")) {
+    const navigationResult = await goToProjectFn(projectNameOrLink);
+    if (navigationResult.includes("Error:")) {
+      return {
+        success: false,
+        projectNameOrLink,
+        navigationResult,
+        error: navigationResult,
+      };
+    }
+
+    const paperContent = await readPaperFn();
+    const commentsContent = await readCommentsFn();
+
+    if (!isSuccessfulRead(paperContent) || !isSuccessfulRead(commentsContent)) {
+      return {
+        success: false,
+        projectNameOrLink,
+        navigationResult,
+        paperContent,
+        commentsContent,
+        error: "Failed to read paper or comments correctly.",
+      };
+    }
+
+    const agentResult = await agent.processReview(paperContent, commentsContent);
+
     return {
-      success: false,
-      projectNameOrLink,
-      navigationResult,
-      error: navigationResult,
-    };
-  }
-
-  const paperContent = await readPaperFn();
-  const commentsContent = await readCommentsFn();
-
-  if (!isSuccessfulRead(paperContent) || !isSuccessfulRead(commentsContent)) {
-    return {
-      success: false,
+      success: true,
       projectNameOrLink,
       navigationResult,
       paperContent,
       commentsContent,
-      error: "Failed to read paper or comments correctly.",
+      agentResult,
     };
+  } finally {
+    await cleanupBrowser();
   }
-
-  const agentResult = await agent.processReview(paperContent, commentsContent);
-
-  return {
-    success: true,
-    projectNameOrLink,
-    navigationResult,
-    paperContent,
-    commentsContent,
-    agentResult,
-  };
 }
