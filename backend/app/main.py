@@ -1,5 +1,7 @@
 import os
 from dotenv import load_dotenv
+load_dotenv(override=True)
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from app.email.email_routes import router as email_router
@@ -7,12 +9,12 @@ from app.notifications.router import router as notification_router
 from app.score.router import router as score_router
 from app.score.service import seed_mock_data
 from app.auth.auth_routes import router as auth_router
-
+from app.overleafai.ai_service import router as ai_router
 
 app = FastAPI()
 
 seed_mock_data()
-load_dotenv(override=True)
+
 
 
 
@@ -33,6 +35,7 @@ app.include_router(email_router)
 app.include_router(notification_router)
 app.include_router(score_router)
 app.include_router(auth_router)
+app.include_router(ai_router)
 
 @app.get("/")
 def root():

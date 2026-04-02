@@ -1,0 +1,66 @@
+import { toolDefinitions } from "./definitions";
+import { postComment } from "./postComment";
+import { postResponseComment } from "./postResponseComment";
+
+export const tools = toolDefinitions;
+
+interface PostCommentArgs {
+  lineNumber: number;
+  commentText: string;
+}
+
+interface PostResponseCommentArgs {
+  commentIndex: number;
+  responseText: string;
+}
+
+function parseArgs(args: string | undefined): Record<string, unknown> {
+  if (!args) return {};
+
+  try {
+    const parsed: unknown = JSON.parse(args);
+    if (typeof parsed === "object" && parsed !== null) {
+      return parsed as Record<string, unknown>;
+    }
+  } catch {
+    return {};
+  }
+
+  return {};
+}
+
+function toPostCommentArgs(parsed: Record<string, unknown>): PostCommentArgs {
+  return {
+    lineNumber: Number(parsed.lineNumber),
+    commentText: String(parsed.commentText ?? ""),
+  };
+}
+
+function toPostResponseCommentArgs(
+  parsed: Record<string, unknown>,
+): PostResponseCommentArgs {
+  return {
+    commentIndex: Number(parsed.commentIndex),
+    responseText: String(parsed.responseText ?? ""),
+  };
+}
+
+export const executeTool = async (
+  name: string,
+  args: string | undefined,
+): Promise<string> => {
+  const parsed = parseArgs(args);
+
+  switch (name) {
+    case "post_comment": {
+      const params = toPostCommentArgs(parsed);
+      return await postComment(params.lineNumber, params.commentText);
+    }
+    case "post_response_comment": {
+      const params = toPostResponseCommentArgs(parsed);
+      return await postResponseComment(params.commentIndex, params.responseText);
+    }
+    default:
+      return `Error: Unknown function ${name}`;
+  }
+};
