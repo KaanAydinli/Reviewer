@@ -112,6 +112,13 @@ def update_paper_status(paper_id: str, req: UpdatePaperStatusRequest) -> PaperOu
         raise HTTPException(status_code=400, detail=f"Invalid status: {req.status}")
     
     paper = _papers[paper_id]
+
+    if req.status == "reviewing" and len(paper.get("reviewer_ids", [])) == 0:
+        raise HTTPException(
+            status_code=400,
+            detail="Cannot transition to 'In Review'. Please assign at least 1 reviewer first."
+        )
+
     paper["status"] = req.status
     
     if req.status == "draft":

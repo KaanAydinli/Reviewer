@@ -8,6 +8,7 @@ type PaperCardProps = {
   onClick: () => void;
   theme: any;
   darkMode: boolean;
+  collaboratorsLabel?: string;
 };
 
 export function PaperCard({
@@ -18,6 +19,7 @@ export function PaperCard({
   theme,
   darkMode,
   onClick,
+  collaboratorsLabel,
 }: PaperCardProps) {
   // Map statuses to minimal badges (60-30-10 rule)
   // Backgrounds remain neutral surface/bg, text is muted
@@ -74,10 +76,16 @@ export function PaperCard({
       </h3>
 
       <div
-        className="mt-auto flex justify-between items-center text-sm pt-4"
+        className="mt-auto flex justify-between items-end text-sm pt-4"
         style={{ borderTop: `1px solid ${theme.border}` }}
       >
-        <div className="flex -space-x-2">
+        <div className="flex flex-col gap-1.5 items-start">
+          {collaboratorsLabel && (
+            <span style={{ fontSize: '0.65rem', color: theme.muted, textTransform: 'uppercase', letterSpacing: '0.5px', fontWeight: 600 }}>
+              {collaboratorsLabel}
+            </span>
+          )}
+          <div className="flex -space-x-2">
           {collaborators.slice(0, 3).map((name, i) => (
             <div
               key={i}
@@ -103,6 +111,7 @@ export function PaperCard({
               +{collaborators.length - 3}
             </div>
           )}
+        </div>
         </div>
         <span style={{ color: theme.muted, fontSize: '0.8rem' }}>{lastEdited}</span>
       </div>

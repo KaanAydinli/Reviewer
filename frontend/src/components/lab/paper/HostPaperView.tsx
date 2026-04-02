@@ -69,6 +69,7 @@ export function HostPaperView({
       const updated = await assignReviewer(paperId, reviewerId);
       setReviewers(updated.reviewers);
       onReviewersChange?.(updated.reviewers);
+      onPaperUpdated?.(updated);
       setNewReviewer('');
       setShowAssign(false);
       setFlash(true);
@@ -87,6 +88,7 @@ export function HostPaperView({
       const updated = await unassignReviewer(paperId, reviewer.id);
       setReviewers(updated.reviewers);
       onReviewersChange?.(updated.reviewers);
+      onPaperUpdated?.(updated);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to remove reviewer');
     } finally {

@@ -261,6 +261,7 @@ export default function MemberLabContent({ labId }: { labId: string }) {
                             title={paper.title}
                             status={paper.status}
                             collaborators={paper.collaborators}
+                            collaboratorsLabel="Authors"
                             lastEdited={paper.lastEdited}
                             theme={theme}
                             darkMode={darkMode}
