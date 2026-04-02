@@ -7,18 +7,19 @@ import { useState, useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { Leaf, Eye, EyeOff } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { GoogleOAuthProvider, useGoogleLogin } from "@react-oauth/google";
+import { GoogleOAuthProvider, useGoogleLogin, type TokenResponse } from "@react-oauth/google";
 
 export function AuthCard() {
-  const clientId = process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID || "";
+  const clientId = process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID?.trim() || "";
+  const isGoogleConfigured = clientId.length > 0;
   return (
     <GoogleOAuthProvider clientId={clientId}>
-      <AuthCardInner />
+      <AuthCardInner isGoogleConfigured={isGoogleConfigured} />
     </GoogleOAuthProvider>
   );
 }
 
-function AuthCardInner() {
+function AuthCardInner({ isGoogleConfigured }: { isGoogleConfigured: boolean }) {
   const [activeTab, setActiveTab] = useState<"signin" | "signup">("signin");
   const [showPassword, setShowPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
@@ -90,7 +91,7 @@ function AuthCardInner() {
   };
 
   const loginWithGoogle = useGoogleLogin({
-    onSuccess: async (tokenResponse) => {
+    onSuccess: async (tokenResponse: TokenResponse) => {
       setIsLoading(true);
       setErrorMsg(null);
       try {
@@ -124,7 +125,14 @@ function AuthCardInner() {
         setIsLoading(false);
       }
     },
-    onError: () => setErrorMsg("Google login was canceled or failed.")
+    onError: () => setErrorMsg("Google login was canceled or failed."),
+    onNonOAuthError: (nonOAuthError) => {
+      if (nonOAuthError.type === "popup_failed_to_open") {
+        setErrorMsg("Popup was blocked. Please allow popups for this site and try again.");
+        return;
+      }
+      setErrorMsg("Google login popup failed. Please try again.");
+    }
   });
 
   return (
@@ -321,7 +329,18 @@ function AuthCardInner() {
             </motion.div>
 
             <motion.div layout className="flex flex-col gap-3">
-              <button onClick={() => loginWithGoogle()} type="button" className="w-full py-3 px-4 rounded-xl bg-gradient-to-br from-secondary/50 via-secondary/70 to-secondary/60 hover:from-secondary/70 hover:via-secondary/90 hover:to-secondary/80 text-foreground font-medium shadow-sm transition-all flex items-center justify-center gap-3 border border-border/50 hover:-translate-y-0.5 hover:shadow-lg hover:shadow-secondary/20 relative overflow-hidden group">
+              <button
+                onClick={() => {
+                  if (!isGoogleConfigured) {
+                    setErrorMsg("Google Sign-In is not configured. Add NEXT_PUBLIC_GOOGLE_CLIENT_ID to your frontend .env file.");
+                    return;
+                  }
+                  loginWithGoogle();
+                }}
+                type="button"
+                disabled={isLoading}
+                className="w-full py-3 px-4 rounded-xl bg-gradient-to-br from-secondary/50 via-secondary/70 to-secondary/60 hover:from-secondary/70 hover:via-secondary/90 hover:to-secondary/80 text-foreground font-medium shadow-sm transition-all flex items-center justify-center gap-3 border border-border/50 hover:-translate-y-0.5 hover:shadow-lg hover:shadow-secondary/20 relative overflow-hidden group disabled:opacity-60 disabled:cursor-not-allowed disabled:hover:translate-y-0"
+              >
                 <div className="absolute inset-0 bg-gradient-to-r from-transparent via-white/5 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300" />
                 <svg
                   width="20"
