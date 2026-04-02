@@ -6,6 +6,7 @@ import { runAIReview } from "./index";
 dotenv.config({ path: process.env.DOTENV_CONFIG_PATH ?? ".env" });
 
 const PORT = Number.parseInt(process.env.PORT ?? "2500", 10);
+const HOST = process.env.HOST?.trim() || "127.0.0.1";
 const MAX_BODY_SIZE_BYTES = 1_000_000;
 const HANDSHAKE_SECRET_RAW =
   process.env.PLAYWRIGHT_HANDSHAKE_SECRET?.trim() ??
@@ -35,9 +36,6 @@ interface ReviewRequestBody {
 
 function setJsonHeaders(res: ServerResponse, statusCode: number): void {
   res.writeHead(statusCode, {
-    "Access-Control-Allow-Origin": "*",
-    "Access-Control-Allow-Methods": "POST, OPTIONS",
-    "Access-Control-Allow-Headers": "Content-Type",
     "Content-Type": "application/json; charset=utf-8",
   });
 }
@@ -123,12 +121,6 @@ const server = createServer(async (req, res) => {
   const requestPath = req.url ?? "";
   const requestMethod = req.method ?? "";
 
-  if (requestPath === "/api/review/run" && requestMethod === "OPTIONS") {
-    setJsonHeaders(res, 204);
-    res.end();
-    return;
-  }
-
   if (requestPath !== "/api/review/run" || requestMethod !== "POST") {
     sendJson(res, 404, { error: "Not found" });
     return;
@@ -190,6 +182,6 @@ const server = createServer(async (req, res) => {
   }
 });
 
-server.listen(PORT, () => {
-  console.log(`AI review server is listening on http://localhost:${PORT}`);
+server.listen(PORT, HOST, () => {
+  console.log(`AI review server is listening on http://${HOST}:${PORT}`);
 });

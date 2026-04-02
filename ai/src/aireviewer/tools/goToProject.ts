@@ -5,7 +5,26 @@ function isOverleafProjectLink(value: string): boolean {
     const parsed = new URL(value);
     const host = parsed.hostname.toLowerCase();
     const isOverleafHost = host === "overleaf.com" || host.endsWith(".overleaf.com");
-    return isOverleafHost && parsed.pathname.startsWith("/project/");
+    if (!isOverleafHost) {
+      return false;
+    }
+
+    const path = parsed.pathname.trim();
+    if (!path || path === "/") {
+      return false;
+    }
+
+    if (path.startsWith("/project/")) {
+      return true;
+    }
+
+    const segments = path.split("/").filter(Boolean);
+    if (segments.length !== 1) {
+      return false;
+    }
+
+    const [singleSegment] = segments;
+    return /^[A-Za-z0-9]+$/.test(singleSegment);
   } catch {
     return false;
   }
@@ -16,8 +35,6 @@ export async function goToProject(projectNameOrLink: string): Promise<string> {
   try {
     if (isOverleafProjectLink(projectNameOrLink)) {
       await activePage.goto(projectNameOrLink);
-
-      await activePage.waitForURL(/\/project\/.+/, { timeout: 20000 });
       const editor = activePage.locator(".cm-content[contenteditable='true']");
       await editor.waitFor({ timeout: 20000 });
 
