@@ -1,13 +1,12 @@
-import type { BrowserContext } from "playwright";
 import { execFileSync } from "node:child_process";
 import * as fs from "fs";
 import * as path from "path";
-import { initializeBrowser } from "./context";
+import { initializeBrowser, type BrowserSession } from "./context";
 import { config } from "./config";
 
 let attemptedBrowserInstall = false;
 
-export async function setupBrowser(sessionFile?: string): Promise<BrowserContext> {
+export async function setupBrowser(sessionFile?: string): Promise<BrowserSession> {
   process.env.PLAYWRIGHT_BROWSERS_PATH = "0";
 
   const { chromium } = await import("playwright");
@@ -47,9 +46,7 @@ export async function setupBrowser(sessionFile?: string): Promise<BrowserContext
   });
 
   const page = await context.newPage();
-  initializeBrowser(page, context);
-
-  return context;
+  return initializeBrowser(page, context);
 }
 
 function isMissingPlaywrightBrowserError(error: unknown): boolean {

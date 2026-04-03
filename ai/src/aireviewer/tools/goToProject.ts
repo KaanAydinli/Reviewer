@@ -1,4 +1,4 @@
-import { activePage } from "../../context";
+import type { Page } from "playwright";
 
 function isOverleafProjectLink(value: string): boolean {
   try {
@@ -30,25 +30,27 @@ function isOverleafProjectLink(value: string): boolean {
   }
 }
 
-export async function goToProject(projectNameOrLink: string): Promise<string> {
-  if (!activePage) return "Error: Browser not initialized.";
+export async function goToProject(
+  page: Page,
+  projectNameOrLink: string,
+): Promise<string> {
   try {
     if (isOverleafProjectLink(projectNameOrLink)) {
-      await activePage.goto(projectNameOrLink);
-      const editor = activePage.locator(".cm-content[contenteditable='true']");
+      await page.goto(projectNameOrLink);
+      const editor = page.locator(".cm-content[contenteditable='true']");
       await editor.waitFor({ timeout: 20000 });
 
       return `Successfully opened project link: ${projectNameOrLink}`;
     }
 
-    await activePage.goto("https://www.overleaf.com/project");
+    await page.goto("https://www.overleaf.com/project");
 
-    const projectLink = activePage
+    const projectLink = page
       .locator("a.dash-cell-name")
       .filter({ hasText: new RegExp(`^${projectNameOrLink}$`, "i") })
       .first();
 
-    const fallbackLink = activePage
+    const fallbackLink = page
       .locator(`a:text-is("${projectNameOrLink}")`)
       .first();
 
@@ -60,8 +62,8 @@ export async function goToProject(projectNameOrLink: string): Promise<string> {
       return `Error: Could not find project named "${projectNameOrLink}".`;
     }
 
-    await activePage.waitForURL(/\/project\/.+/, { timeout: 20000 });
-    const editor = activePage.locator(".cm-content[contenteditable='true']");
+    await page.waitForURL(/\/project\/.+/, { timeout: 20000 });
+    const editor = page.locator(".cm-content[contenteditable='true']");
     await editor.waitFor({ timeout: 20000 });
 
     return `Successfully opened project: ${projectNameOrLink}`;

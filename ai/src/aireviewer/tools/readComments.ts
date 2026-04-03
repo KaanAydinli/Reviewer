@@ -1,9 +1,8 @@
-import { activePage } from "../../context";
+import type { Page } from "playwright";
 
-export async function readComments(): Promise<string> {
-  if (!activePage) return "Error: Browser not initialized.";
+export async function readComments(page: Page): Promise<string> {
   try {
-    const lines = await activePage.locator(".cm-line").allTextContents();
+    const lines = await page.locator(".cm-line").allTextContents();
 
     let currentPos = 0;
     const positionToLine: { [key: number]: number } = {};
@@ -16,7 +15,7 @@ export async function readComments(): Promise<string> {
       currentPos += lineLength + 1;
     }
 
-    const commentEntries = activePage.locator(".review-panel-entry-comment");
+    const commentEntries = page.locator(".review-panel-entry-comment");
     const count = await commentEntries.count();
 
     if (count === 0) {

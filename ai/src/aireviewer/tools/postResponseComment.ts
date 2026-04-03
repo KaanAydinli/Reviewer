@@ -1,12 +1,12 @@
-import { activePage } from "../../context";
+import type { Page } from "playwright";
 
 export async function postResponseComment(
+  page: Page,
   commentIndex: number,
   responseText: string,
 ): Promise<string> {
-  if (!activePage) return "Error: Browser not initialized.";
   try {
-    const commentEntries = activePage.locator(".review-panel-entry-comment");
+    const commentEntries = page.locator(".review-panel-entry-comment");
     const count = await commentEntries.count();
 
     if (count === 0) {
@@ -27,16 +27,16 @@ export async function postResponseComment(
     }
 
     await replyTextarea.click({ force: true });
-    await activePage.waitForTimeout(300);
+    await page.waitForTimeout(300);
 
     await replyTextarea.fill(responseText);
-    await activePage.waitForTimeout(300);
+    await page.waitForTimeout(300);
 
     await replyTextarea.click({ force: true });
-    await activePage.waitForTimeout(200);
+    await page.waitForTimeout(200);
 
-    await activePage.keyboard.press("Enter");
-    await activePage.waitForTimeout(1500);
+    await page.keyboard.press("Enter");
+    await page.waitForTimeout(1500);
 
     return `Successfully posted response to comment ${commentIndex}.`;
   } catch (error) {

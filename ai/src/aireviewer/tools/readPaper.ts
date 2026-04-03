@@ -1,12 +1,11 @@
-import { activePage } from "../../context";
+import type { Page } from "playwright";
 
-export async function readPaper(): Promise<string> {
-  if (!activePage) return "Error: Browser not initialized.";
+export async function readPaper(page: Page): Promise<string> {
   try {
-    const editor = activePage.locator(".cm-content[contenteditable='true']");
+    const editor = page.locator(".cm-content[contenteditable='true']");
     await editor.waitFor({ timeout: 5000 });
 
-    const lines = await activePage.locator(".cm-line").allTextContents();
+    const lines = await page.locator(".cm-line").allTextContents();
     return lines.map((text, i) => `${i + 1}: ${text}`).join("\n");
   } catch (error) {
     return `Error reading paper: ${error}`;

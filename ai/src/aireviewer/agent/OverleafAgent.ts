@@ -1,5 +1,5 @@
 import { GoogleGenAI, type Tool } from "@google/genai";
-import { tools as toolDefinitions, executeTool } from "../tools";
+import { tools as toolDefinitions } from "../tools";
 import { SYSTEM_PROMPT } from "./systemprompt";
 
 type ToolExecutor = (name: string, args: string | undefined) => Promise<string>;
@@ -35,7 +35,9 @@ export class OverleafAgent {
   private readonly toolExecutor: ToolExecutor;
 
   constructor(options: OverleafAgentOptions = {}) {
-    this.toolExecutor = options.toolExecutor ?? executeTool;
+    this.toolExecutor =
+      options.toolExecutor ??
+      (async () => "Error: Tool executor is not configured for this session.");
 
     if (options.chatSession) {
       this.ai = {} as GoogleGenAI;

@@ -3,6 +3,7 @@ import { cleanupBrowser } from "../context";
 import { goToProject } from "./tools/goToProject";
 import { readPaper } from "./tools/readPaper";
 import { readComments } from "./tools/readComments";
+import { createToolExecutor } from "./tools";
 import { OverleafAgent, type AgentReviewResult } from "./agent/OverleafAgent";
 
 interface ReviewAgent {
@@ -15,7 +16,7 @@ export interface ReviewPipelineOptions {
   goToProjectFn?: typeof goToProject;
   readPaperFn?: typeof readPaper;
   readCommentsFn?: typeof readComments;
-  createAgent?: () => ReviewAgent;
+  createAgent?: (toolExecutor: (name: string, args: string | undefined) => Promise<string>) => ReviewAgent;
 }
 
 export interface ReviewPipelineResult {
@@ -41,15 +42,16 @@ export async function runReviewPipeline(
     goToProjectFn = goToProject,
     readPaperFn = readPaper,
     readCommentsFn = readComments,
-    createAgent = () => new OverleafAgent(),
+    createAgent = (toolExecutor) => new OverleafAgent({ toolExecutor }),
   } = options;
 
-  await setupBrowserFn();
+  const session = await setupBrowserFn();
 
   try {
-    const agent = createAgent();
+    const toolExecutor = createToolExecutor(session.page);
+    const agent = createAgent(toolExecutor);
 
-    const navigationResult = await goToProjectFn(projectNameOrLink);
+    const navigationResult = await goToProjectFn(session.page, projectNameOrLink);
     if (navigationResult.includes("Error:")) {
       return {
         success: false,
@@ -59,8 +61,8 @@ export async function runReviewPipeline(
       };
     }
 
-    const paperContent = await readPaperFn();
-    const commentsContent = await readCommentsFn();
+    const paperContent = await readPaperFn(session.page);
+    const commentsContent = await readCommentsFn(session.page);
 
     if (!isSuccessfulRead(paperContent) || !isSuccessfulRead(commentsContent)) {
       return {
@@ -84,6 +86,6 @@ export async function runReviewPipeline(
       agentResult,
     };
   } finally {
-    await cleanupBrowser();
+    await cleanupBrowser(session);
   }
 }

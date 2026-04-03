@@ -1,24 +1,19 @@
 import { type BrowserContext, type Page } from "playwright";
 
-export let activePage: Page | null = null;
-export let activeContext: BrowserContext | null = null;
-
-export function initializeBrowser(page: Page, context: BrowserContext): void {
-  activePage = page;
-  activeContext = context;
+export interface BrowserSession {
+  page: Page;
+  context: BrowserContext;
 }
 
-export async function cleanupBrowser(): Promise<void> {
-  const context = activeContext;
-  const browser = context?.browser();
+export function initializeBrowser(page: Page, context: BrowserContext): BrowserSession {
+  return { page, context };
+}
 
-  activePage = null;
-  activeContext = null;
+export async function cleanupBrowser(session: BrowserSession): Promise<void> {
+  const browser = session.context.browser();
 
   try {
-    if (context) {
-      await context.close();
-    }
+    await session.context.close();
   } catch {
     // Best-effort cleanup; browser close below still runs.
   }

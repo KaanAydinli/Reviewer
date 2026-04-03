@@ -138,32 +138,32 @@ const server = createServer(async (req, res) => {
     return;
   }
 
-  let payload: ReviewRequestBody;
-  try {
-    payload = await readJsonBody(req);
-  } catch (error) {
-    sendJson(res, 400, {
-      error: "Invalid JSON body",
-      details: String(error),
-    });
-    return;
-  }
-
-  const projectNameOrLink =
-    getStringValue(payload.projectNameOrLink) ?? getStringValue(payload.projectName);
-
-  if (!projectNameOrLink) {
-    sendJson(res, 400, {
-      error: "projectNameOrLink is required",
-    });
-    return;
-  }
-
-  console.log(`Received review request for project: ${projectNameOrLink}`);
-
   reviewInProgress = true;
 
   try {
+    let payload: ReviewRequestBody;
+    try {
+      payload = await readJsonBody(req);
+    } catch (error) {
+      sendJson(res, 400, {
+        error: "Invalid JSON body",
+        details: String(error),
+      });
+      return;
+    }
+
+    const projectNameOrLink =
+      getStringValue(payload.projectNameOrLink) ?? getStringValue(payload.projectName);
+
+    if (!projectNameOrLink) {
+      sendJson(res, 400, {
+        error: "projectNameOrLink is required",
+      });
+      return;
+    }
+
+    console.log(`Received review request for project: ${projectNameOrLink}`);
+
     const result = await runAIReview(projectNameOrLink);
 
     if (!result.success) {

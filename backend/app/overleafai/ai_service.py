@@ -1,8 +1,11 @@
 import os
 
 import httpx
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
+
+from app.auth.auth_model import User
+from app.auth.dependencies import get_current_user
 
 
 PLAYWRIGHT_BASE_URL = os.getenv("PLAYWRIGHT_BASE_URL", "http://localhost:2500")
@@ -18,7 +21,10 @@ class ReviewRequest(BaseModel):
 
 
 @router.post("/review")
-async def run_playwright_review(payload: ReviewRequest):
+async def run_playwright_review(
+    payload: ReviewRequest,
+    _current_user: User = Depends(get_current_user),
+):
     handshake_secret = os.getenv("PLAYWRIGHT_HANDSHAKE_SECRET")
     handshake_header = os.getenv(
         "PLAYWRIGHT_HANDSHAKE_HEADER",

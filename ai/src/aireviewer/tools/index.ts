@@ -1,4 +1,5 @@
 import { toolDefinitions } from "./definitions";
+import type { Page } from "playwright";
 import { postComment } from "./postComment";
 import { postResponseComment } from "./postResponseComment";
 
@@ -46,6 +47,7 @@ function toPostResponseCommentArgs(
 }
 
 export const executeTool = async (
+  page: Page,
   name: string,
   args: string | undefined,
 ): Promise<string> => {
@@ -54,13 +56,18 @@ export const executeTool = async (
   switch (name) {
     case "post_comment": {
       const params = toPostCommentArgs(parsed);
-      return await postComment(params.lineNumber, params.commentText);
+      return await postComment(page, params.lineNumber, params.commentText);
     }
     case "post_response_comment": {
       const params = toPostResponseCommentArgs(parsed);
-      return await postResponseComment(params.commentIndex, params.responseText);
+      return await postResponseComment(page, params.commentIndex, params.responseText);
     }
     default:
       return `Error: Unknown function ${name}`;
   }
 };
+
+export function createToolExecutor(page: Page) {
+  return async (name: string, args: string | undefined): Promise<string> =>
+    executeTool(page, name, args);
+}
