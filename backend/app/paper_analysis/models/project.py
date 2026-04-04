@@ -24,3 +24,4 @@ class ProjectLoadResult:
     success: bool
     project: Optional[OverleafProject] = None
     issues: list[ParsingIssue] = field(default_factory=list)
+    candidates: list[str] = field(default_factory=list)
