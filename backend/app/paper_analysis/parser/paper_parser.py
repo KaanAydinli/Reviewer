@@ -1,4 +1,4 @@
-from ..models.latex_line import LatexLine
+from ..models.latex_object import LatexObject
 from ..models.metadata import PaperMetadata
 from ..models.paper import Paper
 from ..models.parsing import ParseResult, ParsingIssue
@@ -14,47 +14,47 @@ class PaperParser:
         ...
 
     # ------------------------------------------------------------------
-    # Step 1 — flatten all tex files into a single ordered line list
+    # Step 1 — build the full document tree
     # ------------------------------------------------------------------
 
-    def _extract_full_lines(self, project: OverleafProject) -> list[LatexLine]:
+    def _extract_full_lines(self, project: OverleafProject) -> list[LatexObject]:
         """
-        Walks main_tex_file line by line.
+        Parses main_tex_file into a nested LatexObject tree.
         When it encounters \\input{foo} or \\include{foo}, resolves the
-        target in project.project_files and inlines its lines at that position.
-        Returns a flat, globally-numbered list of LatexLine objects.
+        target in project.project_files and inlines its tree at that position.
+        Returns a flat-rooted list of LatexObject nodes (commands, texts, environments).
         """
         ...
 
-    def _resolve_input(self, command_argument: str, project: OverleafProject) -> list[str]:
+    def _resolve_input(self, command_argument: str, project: OverleafProject) -> str:
         """
         Given the argument of \\input or \\include (e.g. 'sections/intro' or 'intro.tex'),
-        finds the matching ProjectFile and returns its raw lines.
-        Returns [] if no match is found.
+        finds the matching ProjectFile and returns its raw content.
+        Returns empty string if no match is found.
         """
         ...
 
     # ------------------------------------------------------------------
-    # Step 2 — sub-parsers (each receives the full flat line list)
+    # Step 2 — sub-parsers (each receives the full document tree)
     # ------------------------------------------------------------------
 
     def _parse_metadata(
-        self, lines: list[LatexLine]
+        self, nodes: list[LatexObject]
     ) -> tuple[PaperMetadata, list[ParsingIssue]]:
         ...
 
     def _parse_sections(
-        self, lines: list[LatexLine], venue_profile: VenueProfile
+        self, nodes: list[LatexObject], venue_profile: VenueProfile
     ) -> tuple[list[Section], list[ParsingIssue]]:
         ...
 
     def _parse_references(
-        self, lines: list[LatexLine], project: OverleafProject
+        self, nodes: list[LatexObject], project: OverleafProject
     ) -> tuple[list[Reference], list[ParsingIssue]]:
         """
         Handles three input formats:
         1. .bib files  — located via project.project_files (type == BIB)
-        2. \\bibitem   — found inside thebibliography environment in lines
+        2. \\bibitem   — found inside thebibliography environment in nodes
         3. raw inline  — unstructured text inside thebibliography (no \\bibitem)
         """
         ...
