@@ -4,7 +4,7 @@ from typing import Optional
 from .authors import PaperAuthor
 from .citation import Citation
 from .enums import SectionType
-from .latex_line import LatexLine
+from .latex_object import LatexObject
 from .metadata import PaperMetadata
 from .parsed_field import ParsedField
 from .reference import Reference
@@ -25,7 +25,10 @@ class Paper:
     citations: ParsedField[list[Citation]] = field(
         default_factory=lambda: ParsedField(value=[], confidence=0.0)
     )
-    full_lines: ParsedField[list[LatexLine]] = field(
+    # "tree" — the full nested LatexObject parse tree of the entire document,
+    # built by inlining all \input/\include files into one rooted structure.
+    # Sub-parsers read from this; raw text is never re-read after this point.
+    tree: ParsedField[list[LatexObject]] = field(
         default_factory=lambda: ParsedField(value=[], confidence=0.0)
     )
 

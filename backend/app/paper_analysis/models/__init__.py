@@ -1,7 +1,7 @@
 from .authors import Author, PaperAuthor, ReferenceAuthor
 from .citation import Citation
 from .enums import CommandType, ProjectFileType, ReferenceType, RuleCategory, SectionType, Severity
-from .latex_line import LatexLine
+from .latex_object import LatexCommand, LatexEnvironment, LatexObject, LatexText
 from .metadata import PaperMetadata
 from .paper import Paper
 from .parsed_field import ParsedField
