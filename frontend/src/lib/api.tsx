@@ -1,4 +1,9 @@
-const API_URL = "http://localhost:8000";
+const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
+
+export function apiUrl(path: string): string {
+  const normalizedPath = path.startsWith("/") ? path : `/${path}`;
+  return `${API_URL}${normalizedPath}`;
+}
 
 function parseErrorDetail(detail: any, defaultMsg: string): string {
   if (typeof detail === "string") return detail;
@@ -11,7 +16,7 @@ function parseErrorDetail(detail: any, defaultMsg: string): string {
 
 export async function login(email: string, password: string) {
 
-  const res = await fetch(`${API_URL}/auth/login`, {
+  const res = await fetch(apiUrl("/auth/login"), {
     method: "POST",
     headers: {
       "Content-Type": "application/json"
@@ -34,7 +39,7 @@ export async function login(email: string, password: string) {
 
 export async function register(email: string, password: string) {
 
-  const res = await fetch(`${API_URL}/auth/register`, {
+  const res = await fetch(apiUrl("/auth/register"), {
     method: "POST",
     headers: {
       "Content-Type": "application/json"
@@ -57,7 +62,7 @@ export async function register(email: string, password: string) {
 
 export async function getCurrentUser() {
   try {
-    const res = await fetch(`${API_URL}/auth/me`, {
+    const res = await fetch(apiUrl("/auth/me"), {
       method: "GET",
       credentials: "include"
     });
@@ -75,7 +80,7 @@ export async function getCurrentUser() {
 
 export async function logoutUser() {
   try {
-    await fetch(`${API_URL}/auth/logout`, {
+    await fetch(apiUrl("/auth/logout"), {
       method: "POST",
       credentials: "include"
     });

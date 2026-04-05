@@ -1,10 +1,10 @@
-import { setupBrowser } from "../browser";
-import { cleanupBrowser } from "../context";
-import { goToProject } from "./tools/goToProject";
-import { readPaper } from "./tools/readPaper";
-import { readComments } from "./tools/readComments";
-import { createToolExecutor } from "./tools";
-import { OverleafAgent, type AgentReviewResult } from "./agent/OverleafAgent";
+import { setupBrowser } from "../browser.js";
+import { cleanupBrowser } from "../context.js";
+import { goToProject } from "./tools/goToProject.js";
+import { readPaper } from "./tools/readPaper.js";
+import { readComments } from "./tools/readComments.js";
+import { createToolExecutor } from "./tools/index.js";
+import { OverleafAgent, type AgentReviewResult } from "./agent/OverleafAgent.js";
 
 interface ReviewAgent {
   processReview(paperText: string, commentsText: string): Promise<AgentReviewResult>;

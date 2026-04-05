@@ -1,13 +1,13 @@
 import { execFileSync } from "node:child_process";
 import * as fs from "fs";
 import * as path from "path";
-import { initializeBrowser, type BrowserSession } from "./context";
-import { config } from "./config";
+import { initializeBrowser, type BrowserSession } from "./context.js";
+import { config } from "./config.js";
 
 let attemptedBrowserInstall = false;
 
 export async function setupBrowser(sessionFile?: string): Promise<BrowserSession> {
-  process.env.PLAYWRIGHT_BROWSERS_PATH = "0";
+  process.env.PLAYWRIGHT_BROWSERS_PATH ??= "0";
 
   const { chromium } = await import("playwright");
 
@@ -62,7 +62,10 @@ function installPlaywrightChromium(): void {
   const npxCommand = process.platform === "win32" ? "npx.cmd" : "npx";
 
   execFileSync(npxCommand, ["playwright", "install", "chromium"], {
-    env: { ...process.env, PLAYWRIGHT_BROWSERS_PATH: "0" },
+    env: {
+      ...process.env,
+      PLAYWRIGHT_BROWSERS_PATH: process.env.PLAYWRIGHT_BROWSERS_PATH ?? "0",
+    },
     stdio: "inherit",
   });
 }

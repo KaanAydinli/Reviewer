@@ -1,7 +1,7 @@
-import { toolDefinitions } from "./definitions";
+import { toolDefinitions } from "./definitions.js";
 import type { Page } from "playwright";
-import { postComment } from "./postComment";
-import { postResponseComment } from "./postResponseComment";
+import { postComment } from "./postComment.js";
+import { postResponseComment } from "./postResponseComment.js";
 
 export const tools = toolDefinitions;
 

@@ -1,6 +1,7 @@
 "use client"
 
 import { useState } from "react"
+import { apiUrl } from "@/lib/api"
 
 interface MailPanelProps {
   onClose: () => void
@@ -13,7 +14,7 @@ export default function MailPanel({ onClose }: MailPanelProps) {
 
     const handleSend = async () => {
     try {
-        const res = await fetch("http://localhost:8000/send-email", {
+        const res = await fetch(apiUrl("/send-email"), {
         method: "POST",
         headers: {
             "Content-Type": "application/json"
