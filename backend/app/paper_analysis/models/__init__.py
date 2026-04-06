@@ -1,4 +1,5 @@
 from .authors import Author, PaperAuthor, ReferenceAuthor
+from .lab import LabMember, LabProfile
 from .citation import Citation
 from .enums import CommandType, ProjectFileType, ReferenceType, RuleCategory, SectionType, Severity
 from .latex_object import LatexCommand, LatexEnvironment, LatexObject, LatexText
