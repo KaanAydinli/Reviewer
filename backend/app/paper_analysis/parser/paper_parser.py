@@ -1,38 +1,141 @@
-from ..models.latex_object import LatexObject
+from ..models.enums import CommandType
+from ..models.latex_object import LatexCommand, LatexEnvironment, LatexObject
 from ..models.metadata import PaperMetadata
 from ..models.paper import Paper
+from ..models.parsed_field import ParsedField
 from ..models.parsing import ParseResult, ParsingIssue
 from ..models.profiles import VenueProfile
 from ..models.project import OverleafProject
 from ..models.reference import Reference
 from ..models.section import Section
+from .latex_parser import LatexParser
 
 
 class PaperParser:
 
-    def parse(self, project: OverleafProject, venue_profile: VenueProfile) -> ParseResult:
-        ...
+    def parse(
+        self,
+        paper_id: str,
+        project: OverleafProject,
+        venue_profile: VenueProfile,
+    ) -> ParseResult:
+        issues: list[ParsingIssue] = []
+
+        tree = self._build_tree(project)
+
+        metadata, metadata_issues = self._parse_metadata(tree)
+        issues.extend(metadata_issues)
+
+        sections, section_issues = self._parse_sections(tree, venue_profile)
+        issues.extend(section_issues)
+
+        references, reference_issues = self._parse_references(tree, project)
+        issues.extend(reference_issues)
+
+        paper = Paper(
+            id=paper_id,
+            source_project_name=project.main_tex_file.name,
+            metadata=metadata,
+            sections=ParsedField(value=sections, confidence=1.0),
+            references=ParsedField(value=references, confidence=1.0),
+            citations=ParsedField(value=[], confidence=0.0),
+            tree=ParsedField(value=tree, confidence=1.0),
+        )
+
+        return ParseResult(
+            paper=paper,
+            issues=issues,
+            success=True,
+        )
 
     # ------------------------------------------------------------------
     # Step 1 — build the full document tree
     # ------------------------------------------------------------------
 
-    def _extract_full_lines(self, project: OverleafProject) -> list[LatexObject]:
+    def _build_tree(self, project: OverleafProject) -> list[LatexObject]:
         """
         Parses main_tex_file into a nested LatexObject tree.
         When it encounters \\input{foo} or \\include{foo}, resolves the
         target in project.project_files and inlines its tree at that position.
         Returns a flat-rooted list of LatexObject nodes (commands, texts, environments).
         """
-        ...
+        parser = LatexParser()
+        return self._inline_inputs(
+            parser.parse(project.main_tex_file.content),
+            project,
+            parser,
+        )
+
+    def _inline_inputs(
+        self,
+        nodes: list[LatexObject],
+        project: OverleafProject,
+        parser: LatexParser,
+    ) -> list[LatexObject]:
+        """
+        Walks a node list and replaces every \\input / \\include command with
+        the parsed tree of the referenced file. Recurses so nested \\input
+        chains are fully resolved.
+        """
+        result: list[LatexObject] = []
+        for node in nodes:
+            if (
+                isinstance(node, LatexCommand)
+                and node.name in ("input", "include")
+                and node.args
+            ):
+                content = self._resolve_input(node.args[0], project)
+                if content:
+                    sub_nodes = parser.parse(content)
+                    result.extend(self._inline_inputs(sub_nodes, project, parser))
+                # if content is empty (file not found) — silently skip the node
+            elif isinstance(node, LatexEnvironment):
+                # recurse into environment children so \input inside
+                # \begin{document} ... \end{document} is also resolved
+                result.append(LatexEnvironment(
+                    start_line=node.start_line,
+                    end_line=node.end_line,
+                    raw_text=node.raw_text,
+                    name=node.name,
+                    children=self._inline_inputs(node.children, project, parser),
+                ))
+            else:
+                result.append(node)
+        return result
 
     def _resolve_input(self, command_argument: str, project: OverleafProject) -> str:
         """
         Given the argument of \\input or \\include (e.g. 'sections/intro' or 'intro.tex'),
         finds the matching ProjectFile and returns its raw content.
         Returns empty string if no match is found.
+
+        Matching strategy (in order):
+        1. Exact path match against ProjectFile.path
+        2. Path match after appending '.tex' (\\input{sections/intro} → sections/intro.tex)
+        3. Filename-only match as a fallback for flat projects
         """
-        ...
+        candidate = command_argument.strip()
+
+        for project_file in project.project_files:
+            if project_file.path == candidate:
+                return project_file.content
+
+        # try appending .tex if not already present
+        if not candidate.endswith(".tex"):
+            candidate_tex = candidate + ".tex"
+            for project_file in project.project_files:
+                if project_file.path == candidate_tex:
+                    return project_file.content
+
+        # fallback — match by filename only (handles flat project structures)
+        filename = candidate.split("/")[-1]
+        if not filename.endswith(".tex"):
+            filename += ".tex"
+        for project_file in project.project_files:
+            if project_file.name == filename:
+                return project_file.content
+
+        return ""
 
     # ------------------------------------------------------------------
     # Step 2 — sub-parsers (each receives the full document tree)
