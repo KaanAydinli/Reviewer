@@ -14,7 +14,7 @@ from ..models.project import OverleafProject
 from ..models.reference import Reference
 from ..models.section import Section
 from .latex_parser import LatexParser
-
+from .metadata_parser import MetadataParser
 
 class PaperParser:
 
@@ -29,7 +29,7 @@ class PaperParser:
 
         tree = self._build_tree(project)
 
-        metadata, metadata_issues = self._parse_metadata(tree, lab_profile)
+        metadata, metadata_issues = self._parse_metadata(tree, project.name, lab_profile)
         issues.extend(metadata_issues)
 
         sections, section_issues = self._parse_sections(tree, venue_profile)
@@ -150,9 +150,11 @@ class PaperParser:
     def _parse_metadata(
         self,
         nodes: list[LatexObject],
+        project_name: str = "",
         lab_profile: LabProfile | None = None,
     ) -> tuple[PaperMetadata, list[ParsingIssue]]:
-        ...
+ 
+        return MetadataParser().parse(nodes, project_name, lab_profile)
 
     def _parse_sections(
         self, nodes: list[LatexObject], venue_profile: VenueProfile

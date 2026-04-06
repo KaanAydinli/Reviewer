@@ -17,6 +17,7 @@ class ProjectFile:
 class OverleafProject:
     main_tex_file: ProjectFile
     project_files: list[ProjectFile] = field(default_factory=list)
+    name: str = ""
 
 
 @dataclass(slots=True)
