@@ -1,11 +1,13 @@
 import os
+import json
 from fastapi import APIRouter, HTTPException, status, Depends, Response
+from urllib.request import Request, urlopen
+from urllib.error import HTTPError, URLError
 
 from .auth_schema import RegisterRequest, LoginRequest, TokenResponse, GoogleLoginRequest
 from .auth_service import register_user, login_user
 from .dependencies import get_current_user
 from .auth_model import User
-import requests
 
 
 router = APIRouter(prefix="/auth", tags=["auth"])
@@ -78,14 +80,24 @@ def google_login(data: GoogleLoginRequest, response: Response):
     """
     try:
         # 1. Fetch user info from Google
-        google_res = requests.get(
+        req = Request(
             "https://www.googleapis.com/oauth2/v3/userinfo",
-            headers={"Authorization": f"Bearer {data.access_token}"}
+            headers={"Authorization": f"Bearer {data.access_token}"},
         )
-        if google_res.status_code != 200:
-            raise ValueError(f"Google API rejected token: {google_res.text}")
+        try:
+            with urlopen(req, timeout=10) as google_res:
+                body = google_res.read().decode("utf-8")
+                status_code = google_res.getcode()
+        except HTTPError as e:
+            error_body = e.read().decode("utf-8", errors="replace")
+            raise ValueError(f"Google API rejected token: {error_body}") from e
+        except URLError as e:
+            raise ValueError(f"Failed to reach Google API: {e.reason}") from e
 
-        idinfo = google_res.json()
+        if status_code != 200:
+            raise ValueError("Google API rejected token.")
+
+        idinfo = json.loads(body)
         email = idinfo.get("email")
         if not email:
             raise ValueError("Google token did not contain an email address.")
