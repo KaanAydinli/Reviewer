@@ -1,0 +1,28 @@
+\documentclass{article}
+\usepackage{natbib}
+
+\title{Natbib Citations Test}
+\author{Jane Doe}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Testing all natbib citation variants.
+\end{abstract}
+
+\section{Introduction}
+Standard cite: \cite{smith2020}.
+Textual: \citet{jones2019}.
+Parenthetical: \citep{brown2021}.
+With pre-note: \citep[see][]{smith2020}.
+With post-note: \citep[][p.~10]{jones2019}.
+With both notes: \citep[see also][p.~10]{brown2021}.
+Author only: \citeauthor{smith2020}.
+Year only: \citeyear{jones2019}.
+No parens: \citealp{brown2021}.
+
+\bibliographystyle{plainnat}
+\bibliography{references}
+
+\end{document}

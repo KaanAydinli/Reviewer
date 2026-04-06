@@ -1,0 +1,33 @@
+\documentclass{article}
+
+% Paper that defines and uses custom/unknown commands.
+% Parser must not crash — unknown commands fall back to OTHER.
+
+\newcommand{\myabbr}[1]{\textit{#1}}
+\newcommand{\proj}{MyProject}
+
+\title{Custom Commands Test}
+\author{Jane Doe}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+This paper presents \proj{}, a system for \myabbr{automated testing}.
+\end{abstract}
+
+\newtheorem{theorem}{Theorem}
+\newtheorem{lemma}[theorem]{Lemma}
+
+\section{Introduction}
+We use \myabbr{custom commands} throughout.
+
+\begin{theorem}
+This is a user-defined theorem environment.
+\end{theorem}
+
+\begin{lemma}
+This is a user-defined lemma environment.
+\end{lemma}
+
+\end{document}
