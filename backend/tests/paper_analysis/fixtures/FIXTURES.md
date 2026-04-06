@@ -86,6 +86,58 @@ into a `LatexObject` tree. Used by `test_latex_parser.py`.
 **Covers:** User-defined commands (`\newcommand`, `\newtheorem`, `\myabbr`, `\proj`) not in `COMMAND_TYPE_MAP`.
 **Expected:** Unknown commands fall back to `OTHER`; `\newtheorem` classified as `STRUCTURAL`.
 
+### metadata_standard
+**Covers:** Standard metadata extraction from `\title{...}` and a mixed `\author{...}` block using both comma separation and `\and`.
+**Expected:** Exact title extraction; three authors parsed as Alice Smith, Demir Kandemir, and Bob Jones.
+
+### metadata_ieee
+**Covers:** IEEE-style author extraction from `\IEEEauthorblockN` / `\IEEEauthorblockA` embedded inside a raw `\author{...}` argument.
+**Expected:** Title extracted; three authors parsed with shared affiliation for the first block and a separate affiliation for the second block.
+
+### metadata_no_explicit_metadata
+**Covers:** Metadata fallback paths when no explicit `\title` or `\author` command exists.
+**Expected:** Title can fall back to the supplied project name; lab-author fallback can detect surnames from raw text with low confidence.
+
+### metadata_surname_first
+**Covers:** Standard `\author{...}` parsing for surname-first input (`Lastname, Firstname`).
+**Expected:** Parsed as a single author rather than split into two people.
+
+### metadata_title_in_document
+**Covers:** Non-standard placement of `\title{...}` and `\author{...}` inside the `document` environment.
+**Expected:** MetadataParser still finds them because it walks the full tree depth-first.
+
+### metadata_multiple_titles
+**Covers:** Duplicate `\title{...}` commands in source order.
+**Expected:** The first title wins.
+
+### metadata_acm_partial
+**Covers:** ACM-style metadata where one author has `\affiliation{...}` but no `\email{...}`, and another has neither.
+**Expected:** Both authors are extracted without crashing; missing fields stay empty.
+
+### metadata_explicit_authors_with_lab_text
+**Covers:** Explicit `\author{...}` plus matching lab-member surname in surrounding text.
+**Expected:** Standard author extraction wins; lab fallback must not override explicit authors.
+
+### metadata_empty_author
+**Covers:** Explicit but empty `\author{}` command.
+**Expected:** No crash; author list remains empty.
+
+### metadata_standard_linebreak_authors
+**Covers:** Standard LaTeX author block using `\\` as the separator instead of `\and`.
+**Expected:** Two authors are extracted from one `\author{...}` block.
+
+### metadata_acm_raw_affiliation
+**Covers:** ACM-style `\affiliation{...}` with plain text rather than nested `\institution{...}`.
+**Expected:** Raw affiliation text is preserved as the author affiliation.
+
+### metadata_lab_duplicate_surname_names
+**Covers:** Lab fallback where two members share a surname but both full names appear in the text.
+**Expected:** Both members are returned because there is name-level evidence for each.
+
+### metadata_lab_duplicate_surname_only
+**Covers:** Lab fallback where two members share a surname and only the surname appears in the text.
+**Expected:** Only one minimal fallback author is returned because the evidence is surname-only.
+
 ---
 
 ## Group 3 — Reference Parser (`ReferenceParser`)
