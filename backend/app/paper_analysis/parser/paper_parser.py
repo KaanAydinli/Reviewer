@@ -1,4 +1,9 @@
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
+
 from ..models.enums import CommandType
+from ..models.lab import LabProfile
 from ..models.latex_object import LatexCommand, LatexEnvironment, LatexObject
 from ..models.metadata import PaperMetadata
 from ..models.paper import Paper
@@ -18,12 +23,13 @@ class PaperParser:
         paper_id: str,
         project: OverleafProject,
         venue_profile: VenueProfile,
+        lab_profile: LabProfile | None = None,
     ) -> ParseResult:
         issues: list[ParsingIssue] = []
 
         tree = self._build_tree(project)
 
-        metadata, metadata_issues = self._parse_metadata(tree)
+        metadata, metadata_issues = self._parse_metadata(tree, lab_profile)
         issues.extend(metadata_issues)
 
         sections, section_issues = self._parse_sections(tree, venue_profile)
@@ -142,7 +148,9 @@ class PaperParser:
     # ------------------------------------------------------------------
 
     def _parse_metadata(
-        self, nodes: list[LatexObject]
+        self,
+        nodes: list[LatexObject],
+        lab_profile: LabProfile | None = None,
     ) -> tuple[PaperMetadata, list[ParsingIssue]]:
         ...
 
