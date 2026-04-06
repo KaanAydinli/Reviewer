@@ -1,4 +1,4 @@
-"""
+r"""
 LaTeX command reference map for academic paper parsing.
 
 Maps command names (without leading backslash) to their CommandType.

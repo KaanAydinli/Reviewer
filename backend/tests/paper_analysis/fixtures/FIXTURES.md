@@ -1,106 +1,135 @@
 # Test Fixtures — Paper Analysis
 
-Each fixture represents a different input scenario for the parser and rule engine.
-Expected issues are listed per fixture to guide test assertions.
+Fixtures are grouped by what layer or behaviour they primarily test.
+Each fixture has a description, what it covers, and expected issues or outcomes.
 
 ---
 
-## minimal_paper
-**Description:** Clean, well-formed single-file paper with a .bib file.
-**Expected issues:** None — this is the happy path baseline.
+## Group 1 — Project Loader (`OverleafProjectLoader`)
+
+These fixtures test file discovery, classification, and main-tex detection.
+They are used by `test_project_loader.py`.
+
+### minimal_paper
+**Covers:** Happy path — single `.tex` + `.bib`, clean UTF-8.
+**Expected:** `success=True`, no issues, one MAIN_TEX file, one BIB file.
+
+### multi_file_paper
+**Covers:** `\input` resolution across subdirectories.
+**Expected:** `success=True`, sections and references present after inlining sub-files.
+
+### no_main_tex
+**Covers:** Project with no `\documentclass` in any file.
+**Expected:** `success=False`, `ParsingIssue` — no main tex found.
+
+### multiple_main_tex
+**Covers:** Two files both containing `\documentclass` — ambiguous main.
+**Expected:** Loader warns, returns candidates list, picks `main.tex` by convention.
+
+### empty_paper
+**Covers:** Valid `\documentclass` + `\begin{document}` but empty body.
+**Expected:** Loader succeeds; downstream parser returns low-confidence fields.
+
+### deeply_nested
+**Covers:** `\input` chain two levels deep: `main.tex` → `chapters/body.tex` → `chapters/sections/details.tex`.
+**Expected:** Recursive path resolution works; all content present in flattened tree.
+
+### non_utf8
+**Covers:** `.tex` file encoded in latin-1 — special characters in author names (é, í, ü).
+**Expected:** Loader falls back to latin-1, characters preserved, no crash.
 
 ---
 
-## multi_file_paper
-**Description:** Paper split across multiple `.tex` files using `\input` directives.
-**Expected issues:**
-- None structurally — all sections and references are present
-- Tests that `\input` resolution works correctly across subdirectories
+## Group 2 — LatexParser (tree builder)
+
+These fixtures test the recursive descent parser that converts raw `.tex` content
+into a `LatexObject` tree. Used by `test_latex_parser.py`.
+
+### multiline_author
+**Covers:** Command argument spanning multiple lines (`\author{\n  Name1 \\\\\n  Name2\n}`).
+**Expected:** Brace-depth tracking captures the full multi-line value as one arg.
+
+### nested_braces
+**Covers:** Nested `{...}` inside an argument (`\author{Name {\small Uni}}`).
+**Expected:** Depth counter does not close the outer arg at the inner `}`.
+
+### starred_sections
+**Covers:** Starred commands (`\section*`, `\subsection*`) parsed as a single name.
+**Expected:** `cmd.name == "section*"` — not split into `section` + stray `*`.
+
+### acm_style
+**Covers:** ACM-specific commands with multiple required args and nested sub-commands inside `\affiliation{...}`.
+**Expected:** `\acmConference` yields three separate args; `\affiliation` stores raw block for MetadataParser.
+**Extra:** See [acm_style/report.md](acm_style/report.md) for a detailed parse walkthrough.
+
+### natbib_citations
+**Covers:** All natbib citation variants; `\citep[pre][post]{key}` with two optional args.
+**Expected:** All citation commands classified as `CITATION`; optional args split correctly.
+
+### no_document_env
+**Covers:** Sub-file with no `\begin{document}` — top-level nodes returned directly.
+**Expected:** No `document` environment node at the root; sections parsed normally.
+
+### sibling_environments
+**Covers:** Multiple environments at the same nesting level (two `equation`, one `figure`, one `table`).
+**Expected:** Each `\begin`/`\end` pair produces a separate `LatexEnvironment` node.
+
+### heavy_comments
+**Covers:** Comment lines, inline trailing comments, and a fully commented-out `\begin{abstract}` block.
+**Expected:** No text from any comment line appears in the tree; real `abstract` environment is present.
+
+### newline_before_arg
+**Covers:** Whitespace (including a newline) between a command name and its argument — valid LaTeX.
+**Expected:** Whitespace is skipped; args captured correctly regardless of line break.
+
+### custom_commands
+**Covers:** User-defined commands (`\newcommand`, `\newtheorem`, `\myabbr`, `\proj`) not in `COMMAND_TYPE_MAP`.
+**Expected:** Unknown commands fall back to `OTHER`; `\newtheorem` classified as `STRUCTURAL`.
 
 ---
 
-## no_main_tex
-**Description:** Project folder with no file containing `\documentclass`.
-**Expected issues:**
-- Loader fails: `success=False`
-- `ParsingIssue`: no main tex file found
+## Group 3 — Reference Parser (`ReferenceParser`)
+
+These fixtures test the three reference input formats the system supports.
+
+### minimal_paper *(shared)*
+**Covers:** Standard `.bib` file (BibTeX) — highest confidence path.
+
+### inline_references
+**Covers:** `\bibitem` entries inside `thebibliography` — no `.bib` file.
+**Expected:** Medium confidence; all entries extractable; no citation keys needed.
+
+### raw_inline_references
+**Covers:** Raw text inside `thebibliography` with no `\bibitem` markers.
+**Expected:** Low confidence; parser may fail to segment entries cleanly; all `\cite{}` unresolvable.
+
+### malformed_bib
+**Covers:** `.bib` file with missing fields, duplicate keys, and an uncited entry.
+**Expected:**
+- Reference rule: missing `author` field
+- Reference rule: missing `year` field
+- Reference rule: duplicate citation key
+- Reference rule: entry defined but never cited
+
+### missing_bibliography
+**Covers:** `\cite{}` calls in the text but no `.bib` file and no `thebibliography` environment.
+**Expected:** Empty reference list; all cited keys flagged as unresolvable.
 
 ---
 
-## missing_sections
-**Description:** Paper with no abstract and no introduction — only Results and Conclusion.
-**Expected issues:**
+## Group 4 — Format Checker (`FormatChecker`)
+
+These fixtures test structural validation rules against a `VenueProfile`.
+
+### minimal_paper *(shared)*
+**Covers:** All required sections present — happy path for format rules.
+
+### missing_sections
+**Covers:** Paper with no abstract and no introduction.
+**Expected:**
 - Format rule: required section `abstract` missing
 - Format rule: required section `introduction` missing
 
----
-
-## malformed_bib
-**Description:** Bibliography with missing fields, duplicate keys, and an uncited entry.
-**Expected issues:**
-- Reference rule: `missing_author` — author field missing
-- Reference rule: `missing_year` — year field missing
-- Reference rule: `duplicate_key` — duplicate citation key
-- Reference rule: `uncited_book` — entry defined but never cited in text
-
----
-
-## inline_references
-**Description:** References defined via `\bibitem` inside `thebibliography` — no `.bib` file.
-**Expected issues:**
-- None structurally — all entries have enough data to extract
-- Lower confidence scores expected on author/title/year fields vs. BibTeX parsing
-
----
-
-## raw_inline_references
-**Description:** References inside `thebibliography` with no `\bibitem` markers — raw text only.
-**Expected issues:**
-- Very low confidence scores on all extracted reference fields
-- Reference parser may fail to segment entries cleanly
-- No citation keys — consistency check will flag all `\cite{}` calls as unresolvable
-
----
-
-## multiple_main_tex
-**Description:** Two `.tex` files both containing `\documentclass` — ambiguous main file.
-**Expected issues:**
-- Loader warns: multiple main tex candidates found
-- Loader picks `main.tex` by name convention if available, otherwise first alphabetically
-- `ParsingIssue`: ambiguous main file, falling back to `main.tex`
-
----
-
-## empty_paper
-**Description:** Valid `\documentclass` and `\begin{document}` but nothing inside.
-**Expected issues:**
-- Format rule: title missing or empty
-- Format rule: author missing or empty
-- Format rule: all required sections missing
-- Parser should not crash — returns `Paper` with empty/low-confidence fields
-
----
-
-## missing_bibliography
-**Description:** Paper with `\cite{}` calls but no `.bib` file and no `thebibliography` environment.
-**Expected issues:**
-- Reference rule: `smith2020` cited but not defined
-- Reference rule: `jones2019` cited but not defined
-- Parser returns empty reference list with low confidence
-
----
-
-## deeply_nested
-**Description:** `\input` chain two levels deep: `main.tex` → `chapters/body.tex` → `chapters/sections/details.tex`.
-**Expected issues:**
-- None structurally — tests recursive file resolution
-- Parser must correctly resolve relative paths at each nesting level
-
----
-
-## non_utf8
-**Description:** `.tex` file encoded in latin-1 (not UTF-8) — contains special characters in author names.
-**Expected issues:**
-- Loader must detect encoding and decode correctly (fallback to latin-1)
-- If decoding fails: `ParsingIssue` — encoding error, file read with replacement characters
-- Author names with special characters (é, í, ü) must be preserved correctly
+### empty_paper *(shared)*
+**Covers:** All format rules fail — nothing is present.
+**Expected:** Title missing, authors missing, all required sections missing.
