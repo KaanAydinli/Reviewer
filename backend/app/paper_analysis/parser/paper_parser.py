@@ -15,6 +15,7 @@ from ..models.reference import Reference
 from ..models.section import Section
 from .latex_parser import LatexParser
 from .metadata_parser import MetadataParser
+from .section_parser import SectionParser
 
 class PaperParser:
 
@@ -159,15 +160,14 @@ class PaperParser:
     def _parse_sections(
         self, nodes: list[LatexObject], venue_profile: VenueProfile
     ) -> tuple[list[Section], list[ParsingIssue]]:
-        ...
+        return SectionParser().parse(nodes, venue_profile)
 
     def _parse_references(
         self, nodes: list[LatexObject], project: OverleafProject
     ) -> tuple[list[Reference], list[ParsingIssue]]:
         """
-        Handles three input formats:
-        1. .bib files  — located via project.project_files (type == BIB)
-        2. \\bibitem   — found inside thebibliography environment in nodes
-        3. raw inline  — unstructured text inside thebibliography (no \\bibitem)
+        Handles two input formats (all papers are assumed to be LaTeX/Overleaf):
+        1. .bib files  — located via project.project_files (type == BIB); preferred
+        2. \\bibitem   — found inside thebibliography environment in nodes; fallback
         """
         ...
