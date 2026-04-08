@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from ..models.citation import Citation
 from ..models.enums import CommandType
 from ..models.lab import LabProfile
 from ..models.latex_object import LatexCommand, LatexEnvironment, LatexObject
@@ -13,6 +14,7 @@ from ..models.profiles import VenueProfile
 from ..models.project import OverleafProject
 from ..models.reference import Reference
 from ..models.section import Section
+from .citation_parser import CitationParser
 from .latex_parser import LatexParser
 from .metadata_parser import MetadataParser
 from .reference_parser import ReferenceParser
@@ -40,13 +42,16 @@ class PaperParser:
         references, reference_issues = self._parse_references(tree, project)
         issues.extend(reference_issues)
 
+        citations, citation_issues = self._parse_citations(tree)
+        issues.extend(citation_issues)
+
         paper = Paper(
             id=paper_id,
             source_project_name=project.main_tex_file.name,
             metadata=metadata,
             sections=ParsedField(value=sections, confidence=1.0),
             references=ParsedField(value=references, confidence=1.0),
-            citations=ParsedField(value=[], confidence=0.0),
+            citations=ParsedField(value=citations, confidence=1.0),
             tree=ParsedField(value=tree, confidence=1.0),
         )
 
@@ -172,3 +177,8 @@ class PaperParser:
         2. \\bibitem   — found inside thebibliography environment in nodes; fallback
         """
         return ReferenceParser().parse(nodes, project)
+
+    def _parse_citations(
+        self, nodes: list[LatexObject]
+    ) -> tuple[list[Citation], list[ParsingIssue]]:
+        return CitationParser().parse(nodes)

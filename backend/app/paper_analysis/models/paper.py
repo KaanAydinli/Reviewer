@@ -44,6 +44,10 @@ class Paper:
     def page_count(self) -> ParsedField[int]:
         return self.metadata.page_count
 
+    @property
+    def citation_style(self) -> ParsedField[str]:
+        return self.metadata.citation_style
+
     def get_section_by_type(self, section_type: SectionType) -> Optional[Section]:
         for section in self.sections.value or []:
             if section.type == section_type:

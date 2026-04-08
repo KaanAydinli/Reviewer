@@ -9,6 +9,7 @@ from ..models.latex_object import LatexCommand, LatexEnvironment, LatexObject, L
 from ..models.metadata import PaperMetadata
 from ..models.parsed_field import ParsedField
 from ..models.parsing import ParsingIssue
+from .utils import all_nodes
 
 
 class MetadataParser:
@@ -42,7 +43,7 @@ class MetadataParser:
     def _extract_title(
         self, nodes: list[LatexObject], project_name: str = ""
     ) -> ParsedField[str]:
-        for node in self._all_nodes(nodes):
+        for node in all_nodes(nodes):
             if isinstance(node, LatexCommand) and node.name == "title" and node.args:
                 return ParsedField(
                     value=node.args[0].strip(),
@@ -59,21 +60,13 @@ class MetadataParser:
 
         return ParsedField(value=None, confidence=0.0)
 
-    def _all_nodes(self, nodes: list[LatexObject]) -> list[LatexObject]:
-        """Flatten the tree into a single iterable (depth-first)."""
-        result = []
-        for node in nodes:
-            result.append(node)
-            if isinstance(node, LatexEnvironment):
-                result.extend(self._all_nodes(node.children))
-        return result
 
     # ------------------------------------------------------------------
     # Citation style
     # ------------------------------------------------------------------
 
     def _extract_citation_style(self, nodes: list[LatexObject]) -> ParsedField[str]:
-        flat = self._all_nodes(nodes)
+        flat = all_nodes(nodes)
         best: ParsedField[str] | None = None
 
         for node in flat:
@@ -120,7 +113,7 @@ class MetadataParser:
         nodes: list[LatexObject],
         lab_profile: LabProfile | None,
     ) -> ParsedField[list[PaperAuthor]]:
-        flat = self._all_nodes(nodes)
+        flat = all_nodes(nodes)
         command_names = {n.name for n in flat if isinstance(n, LatexCommand)}
 
         if "IEEEauthorblockN" in command_names:

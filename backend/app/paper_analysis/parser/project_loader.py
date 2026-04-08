@@ -8,7 +8,12 @@ from .constants import RELEVANT_EXTENSIONS, SKIP_DIRS
 
 class OverleafProjectLoader:
 
-    def load(self, project_path: str, main_file: str | None = None) -> ProjectLoadResult:
+    def load(
+        self,
+        project_path: str,
+        main_file: str | None = None,
+        project_name: str = "",
+    ) -> ProjectLoadResult:
         files = self._scan_files(project_path, main_file)
 
         if main_file:
@@ -38,6 +43,7 @@ class OverleafProjectLoader:
                         project=OverleafProject(
                             main_tex_file=main,
                             project_files=[f for f in files if f.path != main.path],
+                            name=project_name,
                         ),
                         issues=[ParsingIssue(
                             message=f"'{main.name}' has no \\documentclass — used as main tex by default.",
@@ -73,6 +79,7 @@ class OverleafProjectLoader:
             project=OverleafProject(
                 main_tex_file=main,
                 project_files=[f for f in files if f.path != main.path],
+                name=project_name,
             )
         )
 

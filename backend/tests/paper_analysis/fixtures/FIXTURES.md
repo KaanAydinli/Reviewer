@@ -229,6 +229,25 @@ Used by `test_reference_parser.py` and `test_reference_parser_advanced.py`.
 
 ---
 
+## Group 3b — Citation Parser (`CitationParser`)
+
+These fixtures test citation extraction, multi-key splitting, command variant detection, and context capture.
+Used by `test_citation_parser.py`.
+
+### citation_multi_key
+**Covers:** Single-key `\cite{key}`, two-key `\cite{key1, key2}`, and three-key `\cite{k1, k2, k3}`.
+**Expected:** 6 total citations (1+2+3); multi-key citations share same `location`, `pre_text`, `post_text`; all keys extracted.
+
+### citation_variants
+**Covers:** All citation command types — `\cite`, `\citet`, `\citep`, `\parencite`, `\textcite`, `\citeauthor`, `\citeyear`.
+**Expected:** 7 citations, one per command; all detected via `CommandType.CITATION` regardless of command name.
+
+### citation_context
+**Covers:** Citation at start of sentence (no preceding text node), citation at end of sentence, citation mid-sentence.
+**Expected:** `pre_text`/`post_text` reflect adjacent `LatexText` content; citation at document start has no `pre_text`.
+
+---
+
 ## Group 4 — Format Checker (`FormatChecker`)
 
 These fixtures test structural validation rules against a `VenueProfile`.
