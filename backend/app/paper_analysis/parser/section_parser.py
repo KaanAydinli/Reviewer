@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import uuid
+
 from ..models.enums import SectionType
 from ..models.latex_object import LatexCommand, LatexEnvironment, LatexObject
 from ..models.parsed_field import ParsedField
@@ -71,6 +73,7 @@ class SectionParser:
         title = command.args[0].strip()
         end_line = body[-1].end_line if body else command.end_line
         return Section(
+            id=str(uuid.uuid4()),
             title=ParsedField(value=title, confidence=1.0),
             type=self._infer_type(title),
             level=SECTION_COMMAND_LEVELS[command.name],
@@ -82,6 +85,7 @@ class SectionParser:
 
     def _make_abstract_section(self, env: LatexEnvironment, order: int) -> Section:
         return Section(
+            id=str(uuid.uuid4()),
             title=ParsedField(value="Abstract", confidence=1.0),
             type=SectionType.ABSTRACT,
             level=1,

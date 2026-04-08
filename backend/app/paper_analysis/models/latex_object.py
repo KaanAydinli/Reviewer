@@ -1,11 +1,7 @@
 from abc import ABC
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING
 
 from .enums import CommandType
-
-if TYPE_CHECKING:
-    pass
 
 
 @dataclass(slots=True)
