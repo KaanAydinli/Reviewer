@@ -23,12 +23,14 @@ class MetadataParser:
 
         title = self._extract_title(nodes, project_name)
         authors = self._extract_authors(nodes, lab_profile)
+        citation_style = self._extract_citation_style(nodes)
 
         return (
             PaperMetadata(
                 title=title,
                 authors=authors,
                 page_count=ParsedField(value=None, confidence=0.0),
+                citation_style=citation_style,
             ),
             issues,
         )
@@ -65,6 +67,49 @@ class MetadataParser:
             if isinstance(node, LatexEnvironment):
                 result.extend(self._all_nodes(node.children))
         return result
+
+    # ------------------------------------------------------------------
+    # Citation style
+    # ------------------------------------------------------------------
+
+    def _extract_citation_style(self, nodes: list[LatexObject]) -> ParsedField[str]:
+        flat = self._all_nodes(nodes)
+        best: ParsedField[str] | None = None
+
+        for node in flat:
+            if not isinstance(node, LatexCommand):
+                continue
+
+            candidate: ParsedField[str] | None = None
+
+            if node.name == "bibliographystyle" and node.args:
+                candidate = ParsedField(value=node.args[0].strip(), confidence=1.0)
+
+            elif node.name == "usepackage" and node.args:
+                if "biblatex" in node.args[0]:
+                    for opt in node.optional_args:
+                        m = re.search(r"\bstyle\s*=\s*([\w-]+)", opt)
+                        if m:
+                            candidate = ParsedField(value=m.group(1), confidence=0.9)
+                            break
+                    if candidate is None:
+                        candidate = ParsedField(value="biblatex", confidence=0.7)
+                elif "natbib" in node.args[0]:
+                    candidate = ParsedField(value="natbib", confidence=0.7)
+
+            elif node.name == "documentclass" and node.args:
+                cls = node.args[0].strip().lower()
+                if "ieeetran" in cls:
+                    candidate = ParsedField(value="ieee", confidence=0.6)
+                elif "acmart" in cls:
+                    candidate = ParsedField(value="acm", confidence=0.6)
+
+            if candidate and (best is None or candidate.confidence > best.confidence):
+                best = candidate
+                if best.confidence == 1.0:
+                    break  # can't do better
+
+        return best or ParsedField(value=None, confidence=0.0)
 
     # ------------------------------------------------------------------
     # Authors

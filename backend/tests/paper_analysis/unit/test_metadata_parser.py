@@ -242,6 +242,65 @@ def test_lab_fallback_keeps_one_author_for_surname_only_match(parser: MetadataPa
     assert metadata.authors.confidence == 0.4
 
 
+# ------------------------------------------------------------------ citation style
+
+def test_detects_bibliographystyle_with_full_confidence(parser: MetadataParser) -> None:
+    metadata, _ = parser.parse(parse_fixture("citation_style_bibliographystyle"))
+    assert metadata.citation_style.value == "ieeetr"
+    assert metadata.citation_style.confidence == 1.0
+
+
+def test_detects_biblatex_style_option(parser: MetadataParser) -> None:
+    metadata, _ = parser.parse(parse_fixture("citation_style_biblatex_with_style"))
+    assert metadata.citation_style.value == "authoryear"
+    assert metadata.citation_style.confidence == 0.9
+
+
+def test_detects_biblatex_without_style_option(parser: MetadataParser) -> None:
+    metadata, _ = parser.parse(parse_fixture("citation_style_biblatex_no_style"))
+    assert metadata.citation_style.value == "biblatex"
+    assert metadata.citation_style.confidence == 0.7
+
+
+def test_detects_natbib_package(parser: MetadataParser) -> None:
+    metadata, _ = parser.parse(parse_fixture("citation_style_natbib"))
+    assert metadata.citation_style.value == "natbib"
+    assert metadata.citation_style.confidence == 0.7
+
+
+def test_detects_ieeetran_documentclass(parser: MetadataParser) -> None:
+    metadata, _ = parser.parse(parse_fixture("citation_style_ieeetran"))
+    assert metadata.citation_style.value == "ieee"
+    assert metadata.citation_style.confidence == 0.6
+
+
+def test_detects_acmart_documentclass(parser: MetadataParser) -> None:
+    metadata, _ = parser.parse(parse_fixture("citation_style_acmart"))
+    assert metadata.citation_style.value == "acm"
+    assert metadata.citation_style.confidence == 0.6
+
+
+def test_bibliographystyle_takes_priority_over_documentclass(parser: MetadataParser) -> None:
+    # IEEEtran class but explicit \bibliographystyle{plain} — explicit wins
+    nodes = LatexParser().parse(r"""
+\documentclass{IEEEtran}
+\begin{document}
+\bibliographystyle{plain}
+\end{document}
+""")
+    metadata, _ = parser.parse(nodes)
+    assert metadata.citation_style.value == "plain"
+    assert metadata.citation_style.confidence == 1.0
+
+
+def test_returns_no_citation_style_when_none_detected(parser: MetadataParser) -> None:
+    metadata, _ = parser.parse(parse_fixture("metadata_no_explicit_metadata"))
+    assert metadata.citation_style.value is None
+    assert metadata.citation_style.confidence == 0.0
+
+
+# ------------------------------------------------------------------ lab fallback
+
 def test_does_not_use_lab_fallback_when_explicit_authors_exist(parser: MetadataParser) -> None:
     lab_profile = LabProfile(
         id="lab-1",
