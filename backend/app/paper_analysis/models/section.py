@@ -18,6 +18,10 @@ class Section:
     body: ParsedField[list[LatexObject]] = field(
         default_factory=lambda: ParsedField(value=[], confidence=0.0)
     )
+    word_count: ParsedField[int] = field(
+        default_factory=lambda: ParsedField(value=None, confidence=0.0)
+    )
+    is_appendix: bool = False
     order: int = 0
     level: int = 1              # 1=\section, 2=\subsection, 3=\subsubsection
     start_line: int = 0

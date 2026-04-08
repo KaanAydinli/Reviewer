@@ -37,6 +37,12 @@ class RuleCategory(str, Enum):
     REFERENCE = "REFERENCE"
 
 
+class WordCountTarget(str, Enum):
+    BODY = "BODY"
+    BODY_PLUS_ABSTRACT = "BODY_PLUS_ABSTRACT"
+    FULL_TEXT = "FULL_TEXT"
+
+
 class ReferenceSource(str, Enum):
     BIB_FILE = "BIB_FILE"   # parsed from a .bib file
     BIBITEM  = "BIBITEM"    # parsed from \bibitem inside thebibliography

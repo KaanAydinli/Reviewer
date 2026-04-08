@@ -45,6 +45,18 @@ class Paper:
         return self.metadata.page_count
 
     @property
+    def word_count(self) -> ParsedField[int]:
+        return self.metadata.word_count
+
+    @property
+    def abstract_word_count(self) -> ParsedField[int]:
+        return self.metadata.abstract_word_count
+
+    @property
+    def appendix_word_count(self) -> ParsedField[int]:
+        return self.metadata.appendix_word_count
+
+    @property
     def citation_style(self) -> ParsedField[str]:
         return self.metadata.citation_style
 

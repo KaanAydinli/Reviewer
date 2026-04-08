@@ -1,5 +1,7 @@
 from dataclasses import dataclass, field
 
+from .enums import WordCountTarget
+
 
 @dataclass(slots=True)
 class FormatSpec:
@@ -10,6 +12,11 @@ class FormatSpec:
     required_sections: list[str] = field(default_factory=list)
     section_order: list[str] = field(default_factory=list)
     max_pages: int | None = None
+    max_words: int | None = None
+    word_count_target: WordCountTarget = WordCountTarget.BODY
+    include_references_in_word_count: bool = False
+    include_appendices_in_word_count: bool = False
+    include_footnotes_in_word_count: bool = True
     title_required: bool = True
     min_authors: int = 1
     style_constraints: list[str] = field(default_factory=list)

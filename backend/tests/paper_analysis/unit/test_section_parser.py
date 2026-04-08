@@ -133,6 +133,40 @@ def test_section_body_contains_nodes_until_next_heading(parser, venue):
     assert body_titles == []
 
 
+def test_section_word_count_includes_title_and_visible_body_text(parser, venue):
+    nodes = LatexParser().parse(r"""
+\begin{document}
+\section{Introduction}
+Visible words here and \textbf{bold text} but not \cite{smith2020}.
+\end{document}
+""")
+    sections, _ = parser.parse(nodes, venue)
+
+    assert sections[0].word_count.value == 9
+
+
+def test_section_word_count_excludes_footnotes_when_venue_policy_disables_them(parser):
+    venue = VenueProfile(
+        id="test",
+        format_spec=FormatSpec(
+            id="f",
+            style_id="generic",
+            include_footnotes_in_word_count=False,
+        ),
+        reference_spec=ReferenceSpec(id="r", style_id="generic"),
+    )
+    nodes = LatexParser().parse(r"""
+\begin{document}
+\section{Introduction}
+Visible words\footnote{Hidden footnote words}.
+\end{document}
+""")
+
+    sections, _ = parser.parse(nodes, venue)
+
+    assert sections[0].word_count.value == 3
+
+
 # ------------------------------------------------------------------ section in figure ignored
 
 def test_section_inside_figure_is_not_detected(parser, venue):
@@ -142,3 +176,30 @@ def test_section_inside_figure_is_not_detected(parser, venue):
     assert "Introduction" in titles
     assert "Conclusion" in titles
     assert len(sections) == 2
+
+
+def test_leading_unsectioned_content_becomes_level_zero_section(parser, venue):
+    sections, _ = parser.parse(parse_fixture("section_leading_unsectioned"), venue)
+
+    first = sections[0]
+    assert first.title.value == "Unsectioned Content"
+    assert first.level == 0
+    assert first.type == SectionType.OTHER
+    assert first.order == 0
+    assert first.word_count.value is not None
+    assert first.word_count.value > 0
+
+    titles = [section.title.value for section in sections]
+    assert titles[1:] == ["Introduction", "Conclusion"]
+
+
+def test_sections_after_appendix_are_marked_as_appendix(parser, venue):
+    sections, _ = parser.parse(parse_fixture("section_appendix"), venue)
+
+    intro = next(section for section in sections if section.title.value == "Introduction")
+    proofs = next(section for section in sections if section.title.value == "Proofs")
+    results = next(section for section in sections if section.title.value == "Extra Results")
+
+    assert intro.is_appendix is False
+    assert proofs.is_appendix is True
+    assert results.is_appendix is True
