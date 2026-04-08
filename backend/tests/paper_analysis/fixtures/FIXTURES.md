@@ -185,26 +185,47 @@ Used by `test_section_parser.py`.
 
 ## Group 3 — Reference Parser (`ReferenceParser`)
 
-These fixtures test the three reference input formats the system supports.
+These fixtures test `.bib` parsing, `\bibitem` parsing, edge cases, and missing references.
+Used by `test_reference_parser.py` and `test_reference_parser_advanced.py`.
 
 ### minimal_paper *(shared)*
-**Covers:** Standard `.bib` file (BibTeX) — highest confidence path.
+**Covers:** Standard `.bib` file — 2 entries, one `@article` and one `@inproceedings`.
+**Expected:** 2 references; correct types, title, year, doi, venue, authors; `bib_item` populated; `source=BIB_FILE`.
 
 ### inline_references
 **Covers:** `\bibitem` entries inside `thebibliography` — no `.bib` file.
-**Expected:** Medium confidence; all entries extractable; no citation keys needed.
+**Expected:** 4 references; `source=BIBITEM`; `bib_item=None`; `raw_text` contains content.
 
 ### malformed_bib
 **Covers:** `.bib` file with missing fields, duplicate keys, and an uncited entry.
 **Expected:**
-- Reference rule: missing `author` field
-- Reference rule: missing `year` field
-- Reference rule: duplicate citation key
-- Reference rule: entry defined but never cited
+- Entry with no `author` → `authors=[]`
+- Entry with no `year` → `year.value=None`, confidence 0.0
+- Two entries with same key → both parsed as separate `Reference` objects
 
 ### missing_bibliography
 **Covers:** `\cite{}` calls in the text but no `.bib` file and no `thebibliography` environment.
-**Expected:** Empty reference list; all cited keys flagged as unresolvable.
+**Expected:** Empty reference list; `ParsingIssue` with `severity=WARNING` emitted.
+
+### bib_nested_braces
+**Covers:** Nested `{...}` inside field values for LaTeX capitalization protection (`{Deep}`), bare number year (`year = 2021`), empty `author = {}`.
+**Expected:** Inner braces stripped from title/venue; bare year parsed as int; empty author yields `authors=[]`.
+
+### bib_compound_authors
+**Covers:** Compound surnames (`van der Berg`, `de la Cruz`) and a 5-author entry.
+**Expected:** Compound surnames parsed as single surname token; all 5 authors extracted.
+
+### bib_multi_file
+**Covers:** Two separate `.bib` files (`refs_a.bib`, `refs_b.bib`) — references merged from both.
+**Expected:** 2 references total, one from each file; all `source=BIB_FILE`.
+
+### bib_thesis_website
+**Covers:** `@phdthesis`, `@mastersthesis`, `@misc` (with URL/note), `@online` entry types.
+**Expected:** Thesis entries → `THESIS`; online/misc entries → `WEBSITE`; raw `url`/`note` fields preserved in `bib_item.fields`.
+
+### bibitem_optional_label
+**Covers:** `\bibitem[optional label]{key}` — optional display label before citation key.
+**Expected:** Citation key correctly extracted from `args[0]` (required arg); optional label not used as key; 2 references.
 
 ---
 
