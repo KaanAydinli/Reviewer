@@ -6,6 +6,15 @@ from .parsed_field import ParsedField
 
 
 @dataclass(slots=True)
+class BibItem:
+    """Raw parsed fields from a BibTeX entry (.bib file only).
+    None on Reference means the reference came from \\bibitem — no structured fields."""
+    entry_type: str = ""                                    # article, inproceedings, book, etc.
+    citation_key: str = ""
+    fields: dict[str, str] = field(default_factory=dict)   # raw key-value pairs as-is from .bib
+
+
+@dataclass(slots=True)
 class Reference:
     raw_text: str | None = None
     authors: ParsedField[list[ReferenceAuthor]] = field(
@@ -29,3 +38,4 @@ class Reference:
     citation_key: str = ""
     type: ReferenceType = ReferenceType.UNKNOWN
     source: ReferenceSource = ReferenceSource.BIB_FILE
+    bib_item: BibItem | None = None
