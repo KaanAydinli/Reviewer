@@ -5,6 +5,7 @@ from ..models.latex_object import LatexCommand, LatexEnvironment, LatexObject
 from ..models.parsed_field import ParsedField
 from ..models.parsing import ParsingIssue
 from ..models.project import OverleafProject, ProjectFile
+from ..models.authors import ReferenceAuthor
 from ..models.reference import Reference
 from ..models.enums import ProjectFileType
 
@@ -226,8 +227,7 @@ class ReferenceParser:
         except (ValueError, AttributeError):
             return ParsedField(value=None, confidence=0.0)
 
-    def _parse_bib_authors(self, raw: str) -> ParsedField[list]:
-        from ..models.authors import ReferenceAuthor
+    def _parse_bib_authors(self, raw: str) -> ParsedField[list[ReferenceAuthor]]:
         if not raw.strip():
             return ParsedField(value=[], confidence=0.0)
         authors = []
