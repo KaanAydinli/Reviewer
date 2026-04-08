@@ -1,8 +1,7 @@
 import os
-import json
 from fastapi import APIRouter, HTTPException, status, Depends, Response
-from urllib.request import Request, urlopen
-from urllib.error import HTTPError, URLError
+import requests
+from requests.exceptions import HTTPError, RequestException
 
 from .auth_schema import RegisterRequest, LoginRequest, TokenResponse, GoogleLoginRequest
 from .auth_service import register_user, login_user
@@ -80,29 +79,23 @@ def google_login(data: GoogleLoginRequest, response: Response):
     """
     try:
         # 1. Fetch user info from Google
-        req = Request(
-            "https://www.googleapis.com/oauth2/v3/userinfo",
-            headers={"Authorization": f"Bearer {data.access_token}"},
-        )
         try:
-            with urlopen(req, timeout=10) as google_res:
-                body = google_res.read().decode("utf-8")
-                status_code = google_res.getcode()
+            google_res = requests.get(
+                "https://www.googleapis.com/oauth2/v3/userinfo",
+                headers={"Authorization": f"Bearer {data.access_token}"},
+                timeout=10,
+            )
+            google_res.raise_for_status()
         except HTTPError as e:
-            error_body = e.read().decode("utf-8", errors="replace")
+            error_body = e.response.text if e.response is not None else str(e)
             raise ValueError(f"Google API rejected token: {error_body}") from e
-        except URLError as e:
-            raise ValueError(f"Failed to reach Google API: {e.reason}") from e
+        except RequestException as e:
+            raise ValueError(f"Failed to reach Google API: {e}") from e
 
-        if status_code != 200:
-            raise ValueError("Google API rejected token.")
-
-        idinfo = json.loads(body)
+        idinfo = google_res.json()
         email = idinfo.get("email")
         if not email:
             raise ValueError("Google token did not contain an email address.")
-            
-        name = idinfo.get("name", email.split("@")[0])
 
         # 2. Check if user exists, if not, create them
         try:
