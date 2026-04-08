@@ -19,5 +19,6 @@ class Section:
         default_factory=lambda: ParsedField(value=[], confidence=0.0)
     )
     order: int = 0
+    level: int = 1              # 1=\section, 2=\subsection, 3=\subsubsection
     start_line: int = 0
     end_line: int = 0
