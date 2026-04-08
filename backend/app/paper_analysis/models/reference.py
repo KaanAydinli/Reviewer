@@ -1,7 +1,7 @@
 from dataclasses import dataclass, field
 
 from .authors import ReferenceAuthor
-from .enums import ReferenceType
+from .enums import ReferenceSource, ReferenceType
 from .parsed_field import ParsedField
 
 
@@ -28,3 +28,4 @@ class Reference:
     )
     citation_key: str = ""
     type: ReferenceType = ReferenceType.UNKNOWN
+    source: ReferenceSource = ReferenceSource.BIB_FILE

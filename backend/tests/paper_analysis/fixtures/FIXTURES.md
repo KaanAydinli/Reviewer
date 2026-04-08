@@ -138,6 +138,49 @@ into a `LatexObject` tree. Used by `test_latex_parser.py`.
 **Covers:** Lab fallback where two members share a surname and only the surname appears in the text.
 **Expected:** Only one minimal fallback author is returned because the evidence is surname-only.
 
+### citation_style_bibliographystyle
+**Covers:** `\bibliographystyle{ieeetr}` — most explicit citation style signal.
+**Expected:** `citation_style.value == "ieeetr"`, confidence 1.0.
+
+### citation_style_biblatex_with_style
+**Covers:** `\usepackage[style=authoryear]{biblatex}` — biblatex with explicit style option.
+**Expected:** `citation_style.value == "authoryear"`, confidence 0.9.
+
+### citation_style_biblatex_no_style
+**Covers:** `\usepackage{biblatex}` with no style option — default biblatex.
+**Expected:** `citation_style.value == "biblatex"`, confidence 0.7.
+
+### citation_style_natbib
+**Covers:** `\usepackage{natbib}` with no `\bibliographystyle` present.
+**Expected:** `citation_style.value == "natbib"`, confidence 0.7.
+
+### citation_style_ieeetran
+**Covers:** `\documentclass{IEEEtran}` with no explicit bibliography style.
+**Expected:** `citation_style.value == "ieee"`, confidence 0.6.
+
+### citation_style_acmart
+**Covers:** `\documentclass[sigconf]{acmart}` with no explicit bibliography style.
+**Expected:** `citation_style.value == "acm"`, confidence 0.6.
+
+---
+
+## Group 2b — SectionParser (`SectionParser`)
+
+These fixtures test section boundary detection, type inference, and level assignment.
+Used by `test_section_parser.py`.
+
+### section_begin_abstract
+**Covers:** `\begin{abstract}` environment, starred `\section*`, all four `SectionType` values, and correct ordering.
+**Expected:** 5 sections in order — abstract (ABSTRACT), Introduction (INTRODUCTION), Methods (OTHER), Acknowledgements (OTHER, level 1), References (REFERENCES).
+
+### section_hierarchy
+**Covers:** Mixed `\section`, `\subsection`, `\subsubsection` producing their own Section objects with correct levels.
+**Expected:** 5 sections total; levels 1, 2, 3, 2, 1 in order.
+
+### section_in_figure
+**Covers:** `\section` command nested inside a `\begin{figure}` environment — must be ignored.
+**Expected:** Only 2 sections detected (Introduction and Conclusion); the section inside the figure is not picked up.
+
 ---
 
 ## Group 3 — Reference Parser (`ReferenceParser`)
@@ -150,10 +193,6 @@ These fixtures test the three reference input formats the system supports.
 ### inline_references
 **Covers:** `\bibitem` entries inside `thebibliography` — no `.bib` file.
 **Expected:** Medium confidence; all entries extractable; no citation keys needed.
-
-### raw_inline_references
-**Covers:** Raw text inside `thebibliography` with no `\bibitem` markers.
-**Expected:** Low confidence; parser may fail to segment entries cleanly; all `\cite{}` unresolvable.
 
 ### malformed_bib
 **Covers:** `.bib` file with missing fields, duplicate keys, and an uncited entry.

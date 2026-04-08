@@ -37,6 +37,11 @@ class RuleCategory(str, Enum):
     REFERENCE = "REFERENCE"
 
 
+class ReferenceSource(str, Enum):
+    BIB_FILE = "BIB_FILE"   # parsed from a .bib file
+    BIBITEM  = "BIBITEM"    # parsed from \bibitem inside thebibliography
+
+
 class CommandType(str, Enum):
     STRUCTURAL = "STRUCTURAL"   # \section, \subsection, \begin, \end
     METADATA = "METADATA"       # \title, \author, \maketitle, \documentclass
