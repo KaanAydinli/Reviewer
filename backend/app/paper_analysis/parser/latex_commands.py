@@ -133,7 +133,7 @@ url                 - displays a clickable URL: \url{https://...}
 mailto              - email link: \mailto{user@example.com}
 """
 
-from backend.app.paper_analysis.models.enums import CommandType
+from backend.app.paper_analysis.models.enums import CommandType, SectionType
 
 COMMAND_TYPE_MAP: dict[str, CommandType] = {
 
@@ -263,4 +263,26 @@ COMMAND_TYPE_MAP: dict[str, CommandType] = {
     "href":                     CommandType.OTHER,
     "url":                      CommandType.OTHER,
     "mailto":                   CommandType.OTHER,
+}
+
+# ---------------------------------------------------------------------- SECTION LEVELS
+# Maps command name (with or without *) to heading level.
+# Used by SectionParser to determine Section.level.
+SECTION_COMMAND_LEVELS: dict[str, int] = {
+    "section":          1,
+    "section*":         1,
+    "subsection":       2,
+    "subsection*":      2,
+    "subsubsection":    3,
+    "subsubsection*":   3,
+}
+
+# ---------------------------------------------------------------------- SECTION TYPES
+# Maps lowercase title keywords to SectionType.
+# Used by SectionParser to infer Section.type from the section heading.
+SECTION_TYPE_KEYWORDS: dict[str, SectionType] = {
+    "abstract":     SectionType.ABSTRACT,
+    "introduction": SectionType.INTRODUCTION,
+    "references":   SectionType.REFERENCES,
+    "bibliography": SectionType.REFERENCES,
 }
