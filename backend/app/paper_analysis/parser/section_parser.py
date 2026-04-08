@@ -7,6 +7,7 @@ from ..models.parsing import ParsingIssue
 from ..models.profiles import VenueProfile
 from ..models.section import Section
 from .latex_commands import SECTION_COMMAND_LEVELS, SECTION_TYPE_KEYWORDS
+from .utils import all_nodes
 
 
 class SectionParser:
