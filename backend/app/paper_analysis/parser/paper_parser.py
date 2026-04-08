@@ -15,6 +15,7 @@ from ..models.reference import Reference
 from ..models.section import Section
 from .latex_parser import LatexParser
 from .metadata_parser import MetadataParser
+from .reference_parser import ReferenceParser
 from .section_parser import SectionParser
 
 class PaperParser:
@@ -170,4 +171,4 @@ class PaperParser:
         1. .bib files  — located via project.project_files (type == BIB); preferred
         2. \\bibitem   — found inside thebibliography environment in nodes; fallback
         """
-        ...
+        return ReferenceParser().parse(nodes, project)
