@@ -12,6 +12,7 @@ from ..models.parsing import ParseResult, ParsingIssue
 from ..models.profiles import VenueProfile
 from ..models.project import OverleafProject
 from ..models.reference import Reference
+from ..models.enums import SectionType, WordCountTarget
 from ..models.section import Section
 from .citation_parser import CitationParser
 from .latex_compiler import LatexCompiler
@@ -19,6 +20,7 @@ from .latex_parser import LatexParser
 from .metadata_parser import MetadataParser
 from .reference_parser import ReferenceParser
 from .section_parser import SectionParser
+from .utils import count_visible_words_in_fragment
 
 class PaperParser:
 
@@ -42,6 +44,13 @@ class PaperParser:
 
         sections, section_issues = self._parse_sections(tree, venue_profile)
         issues.extend(section_issues)
+        metadata.word_count = self._calculate_word_count(
+            metadata,
+            sections,
+            venue_profile,
+        )
+        metadata.abstract_word_count = self._calculate_abstract_word_count(sections)
+        metadata.appendix_word_count = self._calculate_appendix_word_count(sections)
 
         references, reference_issues = self._parse_references(tree, project)
         issues.extend(reference_issues)
@@ -191,3 +200,65 @@ class PaperParser:
         self, nodes: list[LatexObject]
     ) -> tuple[list[Citation], list[ParsingIssue]]:
         return CitationParser().parse(nodes)
+
+    def _calculate_word_count(
+        self,
+        metadata: PaperMetadata,
+        sections: list[Section],
+        venue_profile: VenueProfile,
+    ) -> ParsedField[int]:
+        total = self._count_front_matter_words(metadata)
+
+        for section in sections:
+            if (
+                not venue_profile.include_references_in_word_count
+                and section.type == SectionType.REFERENCES
+            ):
+                continue
+            if (
+                venue_profile.word_count_target == WordCountTarget.BODY
+                and section.type == SectionType.ABSTRACT
+            ):
+                continue
+            if (
+                not venue_profile.include_appendices_in_word_count
+                and self._is_appendix_section(section)
+            ):
+                continue
+
+            total += section.word_count.value or 0
+
+        return ParsedField(value=total, confidence=1.0, raw_segment=str(total))
+
+    def _is_appendix_section(self, section: Section) -> bool:
+        return section.is_appendix
+
+    def _calculate_abstract_word_count(
+        self,
+        sections: list[Section],
+    ) -> ParsedField[int]:
+        total = sum(
+            section.word_count.value or 0
+            for section in sections
+            if section.type == SectionType.ABSTRACT
+        )
+        return ParsedField(value=total, confidence=1.0, raw_segment=str(total))
+
+    def _calculate_appendix_word_count(
+        self,
+        sections: list[Section],
+    ) -> ParsedField[int]:
+        total = sum(
+            section.word_count.value or 0
+            for section in sections
+            if section.is_appendix
+        )
+        return ParsedField(value=total, confidence=1.0, raw_segment=str(total))
+
+    def _count_front_matter_words(self, metadata: PaperMetadata) -> int:
+        title_source = metadata.title.raw_segment or metadata.title.value
+        authors_source = metadata.authors.raw_segment
+
+        total = count_visible_words_in_fragment(title_source)
+        total += count_visible_words_in_fragment(authors_source)
+        return total

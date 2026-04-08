@@ -1,7 +1,7 @@
 import pytest
 
 from backend.app.paper_analysis.models.authors import PaperAuthor, ReferenceAuthor
-from backend.app.paper_analysis.models.enums import CommandType, ReferenceType, SectionType
+from backend.app.paper_analysis.models.enums import CommandType, ReferenceType, SectionType, WordCountTarget
 from backend.app.paper_analysis.models.latex_object import LatexText
 from backend.app.paper_analysis.models.authors import Author, PaperAuthor, ReferenceAuthor
 from backend.app.paper_analysis.models.enums import ReferenceType, SectionType
@@ -9,8 +9,10 @@ from backend.app.paper_analysis.models.latex_line import LatexLine
 from backend.app.paper_analysis.models.metadata import PaperMetadata
 from backend.app.paper_analysis.models.paper import Paper
 from backend.app.paper_analysis.models.parsed_field import ParsedField
+from backend.app.paper_analysis.models.profiles import VenueProfile
 from backend.app.paper_analysis.models.reference import Reference
 from backend.app.paper_analysis.models.section import Section
+from backend.app.paper_analysis.models.specs import FormatSpec, ReferenceSpec
 
 
 def test_parsed_field_accepts_valid_confidence() -> None:
@@ -89,6 +91,9 @@ def test_paper_model_construction() -> None:
             raw_segment="Demir Example",
         ),
         page_count=ParsedField(value=5, confidence=1.0, raw_segment="5"),
+        word_count=ParsedField(value=1234, confidence=1.0, raw_segment="1234"),
+        abstract_word_count=ParsedField(value=120, confidence=1.0, raw_segment="120"),
+        appendix_word_count=ParsedField(value=80, confidence=1.0, raw_segment="80"),
     )
 
     paper = Paper(
@@ -120,6 +125,9 @@ def test_paper_model_construction() -> None:
     assert paper.sections.value[0].type == SectionType.ABSTRACT
     assert paper.references.value[0].type == ReferenceType.JOURNAL
     assert paper.page_count.value == 5
+    assert paper.word_count.value == 1234
+    assert paper.abstract_word_count.value == 120
+    assert paper.appendix_word_count.value == 80
 
 
 def test_paper_has_section_returns_true_when_section_exists() -> None:
@@ -178,3 +186,25 @@ def test_get_section_by_type_returns_none_when_missing() -> None:
 
     assert result is None
     assert paper.has_section(SectionType.REFERENCES) is False
+
+
+def test_venue_profile_exposes_word_count_policy_from_format_spec() -> None:
+    venue = VenueProfile(
+        id="venue-1",
+        format_spec=FormatSpec(
+            id="format-1",
+            style_id="generic",
+            max_words=8000,
+            word_count_target=WordCountTarget.BODY_PLUS_ABSTRACT,
+            include_references_in_word_count=False,
+            include_appendices_in_word_count=False,
+            include_footnotes_in_word_count=True,
+        ),
+        reference_spec=ReferenceSpec(id="ref-1", style_id="plain"),
+    )
+
+    assert venue.max_words == 8000
+    assert venue.word_count_target == WordCountTarget.BODY_PLUS_ABSTRACT
+    assert venue.include_references_in_word_count is False
+    assert venue.include_appendices_in_word_count is False
+    assert venue.include_footnotes_in_word_count is True
