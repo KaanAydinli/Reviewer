@@ -14,6 +14,7 @@ from ..models.project import OverleafProject
 from ..models.reference import Reference
 from ..models.section import Section
 from .citation_parser import CitationParser
+from .latex_compiler import LatexCompiler
 from .latex_parser import LatexParser
 from .metadata_parser import MetadataParser
 from .reference_parser import ReferenceParser
@@ -34,6 +35,10 @@ class PaperParser:
 
         metadata, metadata_issues = self._parse_metadata(tree, project.name, lab_profile)
         issues.extend(metadata_issues)
+
+        page_count, page_count_issues = self._parse_page_count(project)
+        metadata.page_count = page_count
+        issues.extend(page_count_issues)
 
         sections, section_issues = self._parse_sections(tree, venue_profile)
         issues.extend(section_issues)
@@ -166,6 +171,11 @@ class PaperParser:
         self, nodes: list[LatexObject], venue_profile: VenueProfile
     ) -> tuple[list[Section], list[ParsingIssue]]:
         return SectionParser().parse(nodes, venue_profile)
+
+    def _parse_page_count(
+        self, project: OverleafProject
+    ) -> tuple[ParsedField[int], list[ParsingIssue]]:
+        return LatexCompiler().get_page_count(project)
 
     def _parse_references(
         self, nodes: list[LatexObject], project: OverleafProject
