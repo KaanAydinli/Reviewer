@@ -55,8 +55,12 @@ jobs:
 
       - name: Lint (Python)
         working-directory: backend
+        env:
+          PYTHONPATH: ${{ github.workspace }}
         run: ruff check .
 
       - name: Run backend tests
         working-directory: backend
+        env:
+          PYTHONPATH: ${{ github.workspace }}
         run: pytest --maxfail=1 --disable-warnings

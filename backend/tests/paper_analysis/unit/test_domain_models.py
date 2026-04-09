@@ -1,7 +1,7 @@
 import pytest
 
-from backend.app.paper_analysis.models.authors import PaperAuthor, ReferenceAuthor
-from backend.app.paper_analysis.models.enums import CommandType, ReferenceType, SectionType
+from backend.app.paper_analysis.models.authors import Author, PaperAuthor, ReferenceAuthor
+from backend.app.paper_analysis.models.enums import ReferenceType, SectionType
 from backend.app.paper_analysis.models.latex_line import LatexLine
 from backend.app.paper_analysis.models.metadata import PaperMetadata
 from backend.app.paper_analysis.models.paper import Paper
@@ -23,6 +23,11 @@ def test_parsed_field_rejects_invalid_confidence() -> None:
 
     with pytest.raises(ValueError):
         ParsedField(value="bad", confidence=-0.1)
+
+
+def test_author_cannot_be_instantiated_directly() -> None:
+    with pytest.raises(TypeError):
+        Author(names=["Base"], surname="Author")
 
 
 def test_paper_model_construction() -> None:
