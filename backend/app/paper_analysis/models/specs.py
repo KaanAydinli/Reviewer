@@ -1,6 +1,6 @@
 from dataclasses import dataclass, field
 
-from .enums import WordCountTarget
+from .enums import CitationOrdering, WordCountTarget
 
 
 @dataclass(slots=True)
@@ -23,15 +23,32 @@ class FormatSpec:
 
 
 @dataclass(slots=True)
-class ReferenceSpec:
+class CitationStyle:
+    """
+    A recognised citation style (e.g. IEEE, APA, ACM).
+    bibliography_names holds every \bibliographystyle{} value that maps to
+    this style (e.g. ["ieee", "IEEEtran", "IEEEtranS"]).
+    Resolved by the connector from the citation_style + bibliography_name DB tables.
+    """
     id: str
-    style_id: str
+    name: str
+    bibliography_names: list[str] = field(default_factory=list)
+
+
+@dataclass(slots=True)
+class ReferenceSpec:
+    """
+    Venue-specific reference requirements.
+    accepted_styles is resolved by the connector — rules never touch the DB directly.
+
+    citation_ordering controls CitationOrderRule behaviour:
+      "numbered"    — citations must appear in order of first use (IEEE, Vancouver)
+      "author_year" — order is not checked (APA, ACM)
+      ""            — ordering check skipped entirely
+    String (not enum) so new ordering types can be added from the DB without code changes.
+    """
+    id: str
+    accepted_styles: list[CitationStyle] = field(default_factory=list)
+    citation_ordering: CitationOrdering = CitationOrdering.NONE
+    verify_via_crossref: bool = False
     description: str = ""
-    name_order: str = ""
-    punctuation_style: str = ""
-    required_fields_by_type: list[str] = field(default_factory=list)
-    capitalization_rules: list[str] = field(default_factory=list)
-    punctuation_rules: list[str] = field(default_factory=list)
-    field_order: list[str] = field(default_factory=list)
-    doi_pattern: str = ""
-    url_pattern: str = ""
