@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from ..models.citation import Citation
 from ..models.enums import CommandType
-from ..models.latex_object import LatexCommand, LatexEnvironment, LatexObject
+from ..models.latex_object import LatexCommand, LatexObject
 from ..models.parsing import ParsingIssue
 from .utils import all_nodes
 
@@ -74,4 +74,3 @@ class CitationParser:
             and node.type == CommandType.CITATION
             and bool(node.args)
         )
-

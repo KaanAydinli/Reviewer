@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
-
 from ..models.citation import Citation
 from ..models.lab import LabProfile
 from ..models.latex_object import LatexCommand, LatexEnvironment, LatexObject

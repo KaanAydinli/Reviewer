@@ -1,11 +1,10 @@
 from __future__ import annotations
 
 import re
-from typing import TYPE_CHECKING
 
 from ..models.authors import PaperAuthor
 from ..models.lab import LabProfile
-from ..models.latex_object import LatexCommand, LatexEnvironment, LatexObject, LatexText
+from ..models.latex_object import LatexCommand, LatexObject, LatexText
 from ..models.metadata import PaperMetadata
 from ..models.parsed_field import ParsedField
 from ..models.parsing import ParsingIssue

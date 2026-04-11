@@ -8,14 +8,11 @@ REPO_ROOT = Path(__file__).resolve().parents[4]
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
-from backend.app.paper_analysis.models.enums import ProjectFileType
-from backend.app.paper_analysis.models.profiles import VenueProfile
-from backend.app.paper_analysis.models.project import OverleafProject, ProjectFile
-from backend.app.paper_analysis.models.specs import FormatSpec, ReferenceSpec
-from backend.app.paper_analysis.parser.paper_parser import PaperParser
 
+def _load_project_from_fixture(fixture_name: str):
+    from backend.app.paper_analysis.models.enums import ProjectFileType
+    from backend.app.paper_analysis.models.project import OverleafProject, ProjectFile
 
-def _load_project_from_fixture(fixture_name: str) -> OverleafProject:
     fixture_dir = (
         REPO_ROOT
         / "backend"
@@ -53,6 +50,10 @@ def _load_project_from_fixture(fixture_name: str) -> OverleafProject:
 
 
 def main() -> None:
+    from backend.app.paper_analysis.models.profiles import VenueProfile
+    from backend.app.paper_analysis.models.specs import FormatSpec, ReferenceSpec
+    from backend.app.paper_analysis.parser.paper_parser import PaperParser
+
     parser = argparse.ArgumentParser(description="Run PaperParser and print page-count output.")
     parser.add_argument(
         "--fixture",

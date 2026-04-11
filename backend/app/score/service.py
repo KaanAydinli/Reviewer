@@ -1,11 +1,10 @@
-from .model import Score
 from datetime import datetime, timezone, timedelta
+import random
 from uuid import uuid4
 
-score_db = []
+from .model import Score
 
-#  MOCK DATA 
-import random
+score_db = []
 
 def seed_mock_data():
     if score_db:

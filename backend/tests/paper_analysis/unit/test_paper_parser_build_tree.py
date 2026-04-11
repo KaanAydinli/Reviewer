@@ -12,12 +12,10 @@ called here — we test _build_tree directly.
 from pathlib import Path
 
 import pytest
-from backend.app.paper_analysis.models.enums import CommandType
 from backend.app.paper_analysis.models.latex_object import (
     LatexCommand,
     LatexEnvironment,
     LatexObject,
-    LatexText,
 )
 from backend.app.paper_analysis.models.project import OverleafProject, ProjectFile
 from backend.app.paper_analysis.models.enums import ProjectFileType

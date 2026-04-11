@@ -1,5 +1,4 @@
 import os
-import pytest
 
 from backend.app.paper_analysis.models.enums import ProjectFileType
 from backend.app.paper_analysis.parser.project_loader import OverleafProjectLoader

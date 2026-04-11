@@ -12,7 +12,6 @@ import pytest
 from backend.app.paper_analysis.models.enums import (
     ProjectFileType,
     ReferenceSource,
-    ReferenceType,
     Severity,
     SectionType,
     WordCountTarget,

@@ -1,8 +1,6 @@
 from pathlib import Path
 
 import pytest
-
-from backend.app.paper_analysis.models.citation import Citation
 from backend.app.paper_analysis.models.latex_object import LatexObject
 from backend.app.paper_analysis.parser.citation_parser import CitationParser
 from backend.app.paper_analysis.parser.latex_parser import LatexParser
