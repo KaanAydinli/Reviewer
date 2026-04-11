@@ -5,7 +5,6 @@ from backend.app.paper_analysis.models.enums import CommandType, ReferenceType, 
 from backend.app.paper_analysis.models.latex_object import LatexText
 from backend.app.paper_analysis.models.authors import Author, PaperAuthor, ReferenceAuthor
 from backend.app.paper_analysis.models.enums import ReferenceType, SectionType
-from backend.app.paper_analysis.models.latex_line import LatexLine
 from backend.app.paper_analysis.models.metadata import PaperMetadata
 from backend.app.paper_analysis.models.paper import Paper
 from backend.app.paper_analysis.models.parsed_field import ParsedField
