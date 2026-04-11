@@ -1,0 +1,24 @@
+\documentclass{article}
+\begin{document}
+\begin{thebibliography}{9}
+
+% \emph wraps title — highest confidence path
+\bibitem{emph1}
+A. Kumar and B. Patel,
+\emph{Scalable Graph Neural Networks for Link Prediction},
+in Proc. Int. Conf. Machine Learning (ICML), 2021, pp.~345--356.
+
+% \textit wraps title — same confidence path
+\bibitem{textit1}
+C. Zhang, D. Wu, and E. Liu,
+\textit{Attention Is Not All You Need: Rethinking Transformers},
+Advances in Neural Information Processing Systems, vol.~35, 2022.
+
+% nested \emph inside another command — parser should still grab the first \emph
+\bibitem{nested1}
+F. Rossi,
+\emph{On the \textbf{Limits} of Self-Supervised Pretraining},
+arXiv preprint arXiv:2305.01234, 2023.
+
+\end{thebibliography}
+\end{document}

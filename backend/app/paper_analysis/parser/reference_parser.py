@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import re
+
 from ..models.enums import ReferenceSource, ReferenceType, Severity
 from ..models.latex_object import LatexCommand, LatexEnvironment, LatexObject
 from ..models.parsed_field import ParsedField
@@ -102,7 +104,7 @@ class ReferenceParser:
                 fields.get("journal") or fields.get("booktitle") or fields.get("publisher", ""), 1.0
             ),
             pages=self._field_to_parsed(fields.get("pages", ""), 1.0),
-            authors=self._parse_bib_authors(fields.get("author", "")),
+            authors=self._parse_bib_file_authors(fields.get("author", "")),
         )
 
     def _extract_bib_fields(self, body: str) -> dict[str, str]:
@@ -227,7 +229,8 @@ class ReferenceParser:
         except (ValueError, AttributeError):
             return ParsedField(value=None, confidence=0.0)
 
-    def _parse_bib_authors(self, raw: str) -> ParsedField[list[ReferenceAuthor]]:
+    def _parse_bib_file_authors(self, raw: str) -> ParsedField[list[ReferenceAuthor]]:
+        """Parse author field from a .bib entry — splits only on ' and '."""
         if not raw.strip():
             return ParsedField(value=[], confidence=0.0)
         authors = []
@@ -262,14 +265,14 @@ class ReferenceParser:
         for node in bib_env.children:
             if isinstance(node, LatexCommand) and node.name == "bibitem" and node.args:
                 if current_key is not None:
-                    references.append(self._parse_bibitem_entry(current_key, current_body))
+                    references.append(self._parse_bibitem_entry(current_key, current_body, issues))
                 current_key = node.args[0].strip()
                 current_body = []
             elif current_key is not None:
                 current_body.append(node)
 
         if current_key is not None:
-            references.append(self._parse_bibitem_entry(current_key, current_body))
+            references.append(self._parse_bibitem_entry(current_key, current_body, issues))
 
         return references
 
@@ -285,21 +288,94 @@ class ReferenceParser:
         return None
 
     def _parse_bibitem_entry(
-        self, key: str, body_nodes: list[LatexObject]
+        self, key: str, body_nodes: list[LatexObject], issues: list[ParsingIssue]
     ) -> Reference:
         """
         Build a Reference from a \\bibitem{key} and the nodes that follow it.
-        No structured fields — raw_text only, bib_item=None, confidence low.
+        DOI extraction is the priority — if found, CrossRefValidationRule can
+        fetch and validate all other fields. Year, title, authors extracted
+        as best-effort fallbacks. Emits a WARNING if nothing structured found.
         """
-        from ..models.latex_object import LatexText
-        raw = " ".join(
-            node.content for node in body_nodes
-            if isinstance(node, LatexText) and node.content
-        ).strip()
+        from ..models.latex_object import LatexCommand, LatexText
+
+        # collect visible text and emph/textit arg content
+        parts: list[str] = []
+        for node in body_nodes:
+            if isinstance(node, LatexText) and node.content:
+                parts.append(node.content)
+            elif isinstance(node, LatexCommand) and node.name in ("emph", "textit", "textbf") and node.args:
+                parts.append(node.args[0])
+        raw = " ".join(parts).strip()
+
+        doi = self._extract_doi_from_raw(raw)
+        year = self._extract_year_from_raw(raw)
+        title = self._extract_title_from_raw(raw, body_nodes)
+        authors = self._extract_authors_from_raw(raw)
+
+        if doi.value is None and year.value is None and not authors.value:
+            issues.append(ParsingIssue(
+                message=f"\\bibitem{{{key}}}: no structured content detected (no DOI, year, or authors). Consider using a .bib file for better validation.",
+                severity=Severity.WARNING,
+                source="ReferenceParser",
+            ))
 
         return Reference(
             raw_text=raw,
             citation_key=key,
             source=ReferenceSource.BIBITEM,
             bib_item=None,
+            doi=doi,
+            year=year,
+            title=title,
+            authors=authors,
         )
+
+    def _extract_doi_from_raw(self, raw: str) -> ParsedField[str]:
+        m = re.search(r"\b(10\.\d{4,}/\S+?)(?:[.,;)\s]|$)", raw)
+        if m:
+            return ParsedField(value=m.group(1), confidence=0.95)
+        return ParsedField(value=None, confidence=0.0)
+
+    def _extract_year_from_raw(self, raw: str) -> ParsedField[int]:
+        m = re.search(r"\b(19[0-9]{2}|20[0-2][0-9])\b", raw)
+        if m:
+            return ParsedField(value=int(m.group(1)), confidence=0.7)
+        return ParsedField(value=None, confidence=0.0)
+
+    def _extract_title_from_raw(
+        self, raw: str, body_nodes: list[LatexObject]
+    ) -> ParsedField[str]:
+        from ..models.latex_object import LatexCommand
+        # prefer \emph{...} or \textit{...} — titles are commonly italicised
+        for node in body_nodes:
+            if isinstance(node, LatexCommand) and node.name in ("emph", "textit") and node.args:
+                return ParsedField(value=node.args[0].strip(), confidence=0.65)
+        # fallback: double-quoted text ''...'' or "..."
+        m = re.search(r"[\"'`]{2}(.+?)[\"']{2}", raw)
+        if m:
+            return ParsedField(value=m.group(1).strip(), confidence=0.6)
+        return ParsedField(value=None, confidence=0.0)
+
+    def _extract_authors_from_raw(self, raw: str) -> ParsedField[list[ReferenceAuthor]]:
+        # Authors typically appear before the first '"', \emph, or year
+        author_section = re.split(r"[\"'`]{2}|(?=\b(?:19|20)\d{2}\b)", raw)[0].strip()
+        author_section = re.sub(r"\\[a-zA-Z]+\{[^}]*\}", "", author_section).strip(" .,")
+        if not author_section:
+            return ParsedField(value=[], confidence=0.0)
+        return self._parse_bib_authors(author_section, confidence=0.5)
+
+    def _parse_bib_authors(self, raw: str, confidence: float = 1.0) -> ParsedField[list[ReferenceAuthor]]:
+        if not raw.strip():
+            return ParsedField(value=[], confidence=0.0)
+        authors = []
+        for part in re.split(r"\s+and\s+|,\s+(?=[A-Z])", raw):
+            part = part.strip(" .,")
+            if not part:
+                continue
+            if "," in part:
+                surname, _, rest = part.partition(",")
+                authors.append(ReferenceAuthor(surname=surname.strip(), names=rest.split()))
+            else:
+                tokens = part.split()
+                authors.append(ReferenceAuthor(surname=tokens[-1], names=tokens[:-1]))
+        return ParsedField(value=authors, confidence=confidence)

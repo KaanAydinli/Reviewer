@@ -1,0 +1,21 @@
+\documentclass{article}
+\begin{document}
+\begin{thebibliography}{9}
+
+% Multiple year-like numbers — only the one in parentheses is the pub year
+\bibitem{ref1}
+A. Smith, \textit{Deep Learning in the 1990s Era},
+Proc. Workshop on AI History, vol.~42, pp.~100--120, 2019.
+
+% A year in the volume/issue info but not in the title — pub year is last
+\bibitem{ref2}
+B. Jones and C. Lee, \textit{Analysis of Space Efficiency: A Benchmark},
+IEEE Trans. Neural Netw., vol.~33, no.~2, pp.~455--467, 2023.
+
+% DOI contains year-like digits — should not confuse year extractor
+\bibitem{ref3}
+D. Müller, \textit{Robust Optimisation},
+J.~Mach.~Learn.~Res., 2022. doi:10.5555/20220001.9876543
+
+\end{thebibliography}
+\end{document}

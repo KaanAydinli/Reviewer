@@ -1,0 +1,18 @@
+\documentclass{article}
+\begin{document}
+\begin{thebibliography}{9}
+
+% DOI followed by period — regex must not swallow the dot
+\bibitem{ref1}
+A. Smith, \textit{A Paper Title}, Journal, 2020. doi:10.1145/3453483.3454
+
+% DOI followed by comma inside parenthesis
+\bibitem{ref2}
+B. Jones, \textit{Another Paper}, in Proc. Conf. (doi:10.1109/ACCESS.2021.3098765, pp.~1--10), 2021.
+
+% DOI followed by closing bracket
+\bibitem{ref3}
+C. Lee, \textit{Third Paper}, J. Comp. [10.1007/s10270-019-00735-0] 2019.
+
+\end{thebibliography}
+\end{document}
