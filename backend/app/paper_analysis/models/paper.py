@@ -68,3 +68,7 @@ class Paper:
 
     def has_section(self, section_type: SectionType) -> bool:
         return self.get_section_by_type(section_type) is not None
+
+    @property
+    def has_references(self) -> bool:
+        return bool(self.references.value)

@@ -197,7 +197,7 @@ def test_venue_profile_exposes_word_count_policy_from_format_spec() -> None:
             include_appendices_in_word_count=False,
             include_footnotes_in_word_count=True,
         ),
-        reference_spec=ReferenceSpec(id="ref-1", style_id="plain"),
+        reference_spec=ReferenceSpec(id="ref-1"),
     )
 
     assert venue.max_words == 8000

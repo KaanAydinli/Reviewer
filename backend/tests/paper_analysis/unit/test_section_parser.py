@@ -26,7 +26,7 @@ def make_venue_profile() -> VenueProfile:
     return VenueProfile(
         id="test",
         format_spec=FormatSpec(id="f", style_id="generic"),
-        reference_spec=ReferenceSpec(id="r", style_id="generic"),
+        reference_spec=ReferenceSpec(id="r"),
     )
 
 
@@ -153,7 +153,7 @@ def test_section_word_count_excludes_footnotes_when_venue_policy_disables_them(p
             style_id="generic",
             include_footnotes_in_word_count=False,
         ),
-        reference_spec=ReferenceSpec(id="r", style_id="generic"),
+        reference_spec=ReferenceSpec(id="r"),
     )
     nodes = LatexParser().parse(r"""
 \begin{document}

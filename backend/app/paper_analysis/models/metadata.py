@@ -27,3 +27,7 @@ class PaperMetadata:
     citation_style: ParsedField[str] = field(
         default_factory=lambda: ParsedField(value=None, confidence=0.0)
     )
+
+    @property
+    def has_citation_style(self) -> bool:
+        return self.citation_style.value is not None

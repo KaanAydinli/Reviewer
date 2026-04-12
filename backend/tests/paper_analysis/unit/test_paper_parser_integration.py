@@ -35,7 +35,7 @@ def make_venue() -> VenueProfile:
     return VenueProfile(
         id="test",
         format_spec=FormatSpec(id="f", style_id="generic"),
-        reference_spec=ReferenceSpec(id="r", style_id="generic"),
+        reference_spec=ReferenceSpec(id="r"),
     )
 
 
@@ -224,7 +224,7 @@ def test_parse_sets_paper_word_count_from_sections(parser, monkeypatch):
             word_count_target=WordCountTarget.BODY_PLUS_ABSTRACT,
             include_references_in_word_count=False,
         ),
-        reference_spec=ReferenceSpec(id="r", style_id="generic"),
+        reference_spec=ReferenceSpec(id="r"),
     )
 
     monkeypatch.setattr(
@@ -247,7 +247,7 @@ def test_parse_sets_paper_word_count_from_sections(parser, monkeypatch):
             word_count_target=WordCountTarget.BODY,
             include_references_in_word_count=False,
         ),
-        reference_spec=ReferenceSpec(id="r", style_id="generic"),
+        reference_spec=ReferenceSpec(id="r"),
     )
     result_body_only = parser.parse("paper-001", project, venue_body_only)
 
@@ -271,7 +271,7 @@ def test_parse_paper_word_count_includes_title_and_author_block(parser, monkeypa
             word_count_target=WordCountTarget.BODY_PLUS_ABSTRACT,
             include_references_in_word_count=False,
         ),
-        reference_spec=ReferenceSpec(id="r", style_id="generic"),
+        reference_spec=ReferenceSpec(id="r"),
     )
 
     monkeypatch.setattr(
@@ -299,7 +299,7 @@ def test_parse_sets_abstract_and_appendix_word_counts(parser, monkeypatch):
             word_count_target=WordCountTarget.BODY_PLUS_ABSTRACT,
             include_appendices_in_word_count=False,
         ),
-        reference_spec=ReferenceSpec(id="r", style_id="generic"),
+        reference_spec=ReferenceSpec(id="r"),
     )
 
     monkeypatch.setattr(
@@ -377,7 +377,7 @@ def test_parse_complex_fixture_exercises_whole_pipeline(parser, monkeypatch):
             include_appendices_in_word_count=False,
             include_footnotes_in_word_count=True,
         ),
-        reference_spec=ReferenceSpec(id="r", style_id="generic"),
+        reference_spec=ReferenceSpec(id="r"),
     )
 
     monkeypatch.setattr(

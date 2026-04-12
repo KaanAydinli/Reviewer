@@ -38,6 +38,3 @@ class VenueProfile:
     def include_footnotes_in_word_count(self) -> bool:
         return self.format_spec.include_footnotes_in_word_count
 
-    @property
-    def citation_style(self) -> str:
-        return self.reference_spec.style_id
