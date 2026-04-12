@@ -10,6 +10,7 @@ import { Leaf, Bell, X } from 'lucide-react';
 import { getAllPapers, getReviewerNotifications, dismissNotification } from '@/lib/api';
 import type { UserNotification } from '@/lib/api';
 import { NewPaperModal } from './NewPaperModal';
+import { LabCalendar } from './calendar/LabCalendar';
 
 export default function MemberLabContent({ labId }: { labId: string }) {
   const { resolvedTheme } = useTheme();
@@ -19,6 +20,7 @@ export default function MemberLabContent({ labId }: { labId: string }) {
   const [paperView, setPaperView] = useState<'reviewer' | 'author'>('reviewer');
   const [selectedPaper, setSelectedPaper] = useState<PaperData | null>(null);
   const [searchTerm, setSearchTerm] = useState('');
+  const [calendarFocusVersion, setCalendarFocusVersion] = useState(0);
 
   const [allPapers, setAllPapers] = useState<(PaperData & { authors: string[]; collaborators: string[]; lastEdited: string })[]>([]);
   const [papersLoading, setPapersLoading] = useState(false);
@@ -179,9 +181,12 @@ export default function MemberLabContent({ labId }: { labId: string }) {
           <div className="relative z-10 w-full">
             <TabNavigation
               activeTab={activeTab}
-              setActiveTab={setActiveTab}
+              setActiveTab={(tab) => {
+                if (tab === 'calendar') setCalendarFocusVersion(v => v + 1);
+                setActiveTab(tab);
+              }}
               theme={theme}
-              tabs={['papers', 'members']}
+              tabs={['papers', 'members', 'calendar']}
             />
 
             <div className="p-8">
@@ -370,6 +375,10 @@ export default function MemberLabContent({ labId }: { labId: string }) {
                     </div>
                   ))}
                 </div>
+              )}
+
+              {activeTab === 'calendar' && (
+                <LabCalendar focusVersion={calendarFocusVersion} role="reviewer" reviewerId={CURRENT_USER_ID} theme={theme} darkMode={darkMode} />
               )}
             </div>
           </div>

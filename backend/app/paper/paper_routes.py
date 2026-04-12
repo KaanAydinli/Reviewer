@@ -1,9 +1,15 @@
 from fastapi import APIRouter, Query
-from app.paper.paper_models import PaperOut, ReviewerInfo, ReviewerStats, AssignReviewerRequest, CreatePaperRequest, UpdatePaperStatusRequest, ReviewerRequestCreate, ResolveReviewerRequest, UserNotification
+from typing import Optional
+from pydantic import BaseModel
+from app.paper.paper_models import PaperOut, ReviewerInfo, ReviewerStats, AssignReviewerRequest, CreatePaperRequest, UpdatePaperStatusRequest, ReviewerRequestCreate, ResolveReviewerRequest, UserNotification, CalendarEvent, CreateCalendarEventRequest
 import app.paper.paper_service as service
 
 router = APIRouter(prefix="/papers", tags=["papers"])
 reviewer_router = APIRouter(prefix="/reviewers", tags=["reviewers"])
+calendar_router = APIRouter(prefix="/calendar", tags=["calendar"])
+
+class UpdateEventDateRequest(BaseModel):
+    date: str
 
 
 # ---------- Paper endpoints ----------
@@ -82,3 +88,29 @@ def get_reviewer_notifications(reviewer_id: str):
 def dismiss_notification(reviewer_id: str, notification_id: str):
     """Mark a notification as read/dismissed."""
     return service.dismiss_notification(reviewer_id, notification_id)
+
+
+# ---------- Calendar endpoints ----------
+
+@calendar_router.get("", response_model=list[CalendarEvent])
+def get_calendar_events(reviewer_id: str = Query(None, description="If set, filters events by reviewer id")):
+    """Get calendar events. Pass reviewer_id for attendee view; omit for host view."""
+    return service.get_calendar_events(reviewer_id)
+
+
+@calendar_router.post("", response_model=CalendarEvent, status_code=201)
+def create_calendar_event(body: CreateCalendarEventRequest):
+    """Create a custom calendar event."""
+    return service.create_calendar_event(body)
+
+
+@calendar_router.patch("/{event_id}", response_model=CalendarEvent)
+def update_calendar_event_date(event_id: str, body: UpdateEventDateRequest):
+    """Update a calendar event's date."""
+    return service.update_calendar_event_date(event_id, body.date)
+
+
+@calendar_router.delete("/{event_id}")
+def delete_calendar_event(event_id: str):
+    """Delete a calendar event by id."""
+    return service.delete_calendar_event(event_id)

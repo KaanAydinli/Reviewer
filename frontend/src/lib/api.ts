@@ -25,6 +25,17 @@ export type UserNotification = {
   read: boolean;
 };
 
+export type CalendarEvent = {
+  id: string;
+  title: string;
+  date: string; // 'YYYY-MM-DD'
+  type: 'paper_deadline' | 'review_deadline' | 'conference' | 'meeting' | 'workshop' | 'other' | 'custom';
+  color: string;
+  paper_id?: string;
+  reviewer_id?: string;
+  description?: string;
+};
+
 export type PaperOut = {
   id: string;
   title: string;
@@ -205,4 +216,46 @@ export async function logoutUser() {
   } catch (error) {
     console.error('Logout failed:', error);
   }
+}
+
+// ---- Calendar ----
+
+export async function getCalendarEvents(reviewerId?: string): Promise<CalendarEvent[]> {
+  const params = reviewerId ? `?reviewer_id=${reviewerId}` : '';
+  const res = await fetch(`${BASE_URL}/calendar${params}`);
+  if (!res.ok) throw new Error('Failed to fetch calendar events');
+  return res.json();
+}
+
+export async function createCalendarEvent(body: {
+  title: string;
+  date: string;
+  type?: 'paper_deadline' | 'review_deadline' | 'custom';
+  color?: string;
+  paper_id?: string;
+  reviewer_id?: string;
+  description?: string;
+}): Promise<CalendarEvent> {
+  const res = await fetch(`${BASE_URL}/calendar`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) throw new Error('Failed to create calendar event');
+  return res.json();
+}
+
+export async function deleteCalendarEvent(eventId: string): Promise<void> {
+  const res = await fetch(`${BASE_URL}/calendar/${eventId}`, { method: 'DELETE' });
+  if (!res.ok) throw new Error('Failed to delete calendar event');
+}
+
+export async function updateCalendarEventDate(eventId: string, date: string): Promise<CalendarEvent> {
+  const res = await fetch(`${BASE_URL}/calendar/${eventId}`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ date }),
+  });
+  if (!res.ok) throw new Error('Failed to update calendar event date');
+  return res.json();
 }

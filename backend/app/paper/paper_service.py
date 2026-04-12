@@ -2,7 +2,7 @@ import uuid
 from app.paper.paper_models import (
     ReviewerInfo, PaperOut, ReviewerStats, CreatePaperRequest, 
     UpdatePaperStatusRequest, ReviewerRequestCreate, ReviewerRequestOut,
-    UserNotification
+    UserNotification, CalendarEvent, CreateCalendarEventRequest
 )
 from fastapi import HTTPException
 from datetime import datetime
@@ -18,6 +18,26 @@ _reviewers: dict[str, dict] = {
 }
 
 _notifications: list[dict] = []
+
+# Calendar events store — seeded with demo events
+_calendar_events: list[dict] = [
+    # Paper deadlines (red)
+    {"id": "ce1", "title": "Transformer Paper Deadline", "date": "2026-05-30", "type": "paper_deadline", "color": "#ef4444", "paper_id": "p1", "reviewer_id": None, "description": "Final submission deadline for the Transformer Architectures paper."},
+    {"id": "ce2", "title": "Ethical AI Paper Deadline", "date": "2026-06-15", "type": "paper_deadline", "color": "#ef4444", "paper_id": "p2", "reviewer_id": None, "description": "Final submission deadline for the Ethical Considerations paper."},
+    {"id": "ce3", "title": "Federated Learning Paper Deadline", "date": "2026-07-01", "type": "paper_deadline", "color": "#ef4444", "paper_id": "p3", "reviewer_id": None, "description": "Final submission deadline for the Federated Learning paper."},
+    {"id": "ce4", "title": "Causal Inference Paper Deadline", "date": "2026-06-28", "type": "paper_deadline", "color": "#ef4444", "paper_id": "p4", "reviewer_id": None, "description": "Final submission deadline for the Causal Inference paper."},
+    # Review deadlines (orange)
+    {"id": "ce5", "title": "Review: Transformer Paper", "date": "2026-05-15", "type": "review_deadline", "color": "#f97316", "paper_id": "p1", "reviewer_id": "r1", "description": "Emma Wilson must complete review by this date."},
+    {"id": "ce6", "title": "Review: Transformer Paper", "date": "2026-05-18", "type": "review_deadline", "color": "#f97316", "paper_id": "p1", "reviewer_id": "r2", "description": "James Taylor must complete review by this date."},
+    {"id": "ce7", "title": "Review: Ethical AI Paper", "date": "2026-06-01", "type": "review_deadline", "color": "#f97316", "paper_id": "p2", "reviewer_id": "r3", "description": "Sarah Lee must complete review by this date."},
+    {"id": "ce8", "title": "Review: Causal Inference Paper", "date": "2026-06-20", "type": "review_deadline", "color": "#f97316", "paper_id": "p4", "reviewer_id": "r3", "description": "Sarah Lee must complete review by this date."},
+    {"id": "ce9", "title": "Review: Causal Inference Paper", "date": "2026-06-22", "type": "review_deadline", "color": "#f97316", "paper_id": "p4", "reviewer_id": "r4", "description": "Michael Park must complete review by this date."},
+    # Conferences (blue)
+    {"id": "ce10", "title": "NeurIPS 2026", "date": "2026-12-10", "type": "conference", "color": "#3b82f6", "paper_id": None, "reviewer_id": None, "description": "Annual Neural Information Processing Systems conference."},
+    {"id": "ce11", "title": "ICML Workshop", "date": "2026-07-22", "type": "workshop", "color": "#8b5cf6", "paper_id": None, "reviewer_id": None, "description": "International Conference on Machine Learning workshop day."},
+    # Meetings (green)
+    {"id": "ce12", "title": "Lab Weekly Meeting", "date": "2026-04-22", "type": "meeting", "color": "#22c55e", "paper_id": None, "reviewer_id": None, "description": "Weekly lab check-in meeting."},
+]
 
 _papers: dict[str, dict] = {
     "p1": {
@@ -222,6 +242,7 @@ def unassign_reviewer(paper_id: str, reviewer_id: str) -> PaperOut:
     paper = _papers[paper_id]
     if reviewer_id in paper["reviewer_ids"]:
         paper["reviewer_ids"].remove(reviewer_id)
+        remove_reviewer_deadline(paper_id, reviewer_id)
         # Notify the reviewer that they were unassigned
         msg = f"You have been unassigned from the paper '{paper['title']}' by the host."
         _notifications.append({
@@ -278,6 +299,7 @@ def resolve_reviewer_request(paper_id: str, reviewer_id: str, accept: bool) -> P
                 paper["declined_reviewer_ids"] = []
             if reviewer_id not in paper["declined_reviewer_ids"]:
                 paper["declined_reviewer_ids"].append(reviewer_id)
+            remove_reviewer_deadline(paper_id, reviewer_id)
         
         msg = f"Your request to {req_type} the paper '{paper['title']}' has been accepted by the host."
     else:
@@ -317,3 +339,73 @@ def dismiss_notification(reviewer_id: str, notification_id: str):
     if not found:
         raise HTTPException(status_code=404, detail="Notification not found")
     return {"status": "success"}
+
+
+# ---------- Calendar ----------
+
+def get_calendar_events(reviewer_id: str | None = None) -> list[CalendarEvent]:
+    """Return events filtered by role.
+    - reviewer_id=None  → host view: all paper_deadline + all review_deadline events
+    - reviewer_id given → attendee view: paper_deadlines + only this reviewer's review_deadlines
+    """
+    results = []
+    for ev in _calendar_events:
+        if ev["type"] == "paper_deadline":
+            results.append(ev)
+        elif ev["type"] == "review_deadline":
+            if reviewer_id is None or ev.get("reviewer_id") == reviewer_id:
+                results.append(ev)
+        elif ev["type"] == "custom":
+            if reviewer_id is None or ev.get("reviewer_id") == reviewer_id:
+                results.append(ev)
+    return [CalendarEvent(**e) for e in results]
+
+
+def create_calendar_event(req: CreateCalendarEventRequest) -> CalendarEvent:
+    event = {
+        "id": str(uuid.uuid4()),
+        "title": req.title,
+        "date": req.date,
+        "type": req.type,
+        "color": req.color,
+        "paper_id": req.paper_id,
+        "reviewer_id": req.reviewer_id,
+        "description": req.description,
+    }
+    _calendar_events.append(event)
+    return CalendarEvent(**event)
+
+
+def delete_calendar_event(event_id: str) -> dict:
+    global _calendar_events
+    original_len = len(_calendar_events)
+    _calendar_events = [e for e in _calendar_events if e["id"] != event_id]
+    if len(_calendar_events) == original_len:
+        raise HTTPException(status_code=404, detail="Calendar event not found")
+    return {"status": "deleted"}
+
+
+def update_review_deadline(paper_id: str, reviewer_id: str, new_date: str):
+    """Update or remove a reviewer's review_deadline event (called on reschedule accept)."""
+    for ev in _calendar_events:
+        if ev["type"] == "review_deadline" and ev.get("paper_id") == paper_id and ev.get("reviewer_id") == reviewer_id:
+            ev["date"] = new_date
+            return
+
+
+def remove_reviewer_deadline(paper_id: str, reviewer_id: str):
+    """Remove a reviewer's review_deadline event (called on unassign / decline accept)."""
+    global _calendar_events
+    _calendar_events = [
+        e for e in _calendar_events
+        if not (e["type"] == "review_deadline" and e.get("paper_id") == paper_id and e.get("reviewer_id") == reviewer_id)
+    ]
+
+
+def update_calendar_event_date(event_id: str, new_date: str) -> CalendarEvent:
+    """Update the date of a calendar event."""
+    for ev in _calendar_events:
+        if ev["id"] == event_id:
+            ev["date"] = new_date
+            return CalendarEvent(**ev)
+    raise HTTPException(status_code=404, detail="Calendar event not found")

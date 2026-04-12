@@ -10,6 +10,7 @@ import { PaperDetailPanel, PaperData } from './paper/PaperDetailPanel';
 import { Leaf } from 'lucide-react';
 import { getAllPapers } from '@/lib/api';
 import { NewPaperModal } from './NewPaperModal';
+import { LabCalendar } from './calendar/LabCalendar';
 
 export default function LabContent({ labId }: { labId: string }) {
   const { resolvedTheme } = useTheme();
@@ -19,6 +20,7 @@ export default function LabContent({ labId }: { labId: string }) {
   const [selectedPaper, setSelectedPaper] = useState<PaperData | null>(null);
   const [filterStatus, setFilterStatus] = useState<string>('all');
   const [searchTerm, setSearchTerm] = useState('');
+  const [calendarFocusVersion, setCalendarFocusVersion] = useState(0);
 
   const [papers, setPapers] = useState<(PaperData & { collaborators: string[]; lastEdited: string })[]>([]);
   const [papersLoading, setPapersLoading] = useState(false);
@@ -116,7 +118,15 @@ export default function LabContent({ labId }: { labId: string }) {
           <div className="absolute -bottom-40 -left-40 w-80 h-80 bg-gradient-radial from-secondary/10 via-secondary/5 to-transparent rounded-full blur-[100px] pointer-events-none z-0" />
 
           <div className="relative z-10 w-full">
-            <TabNavigation activeTab={activeTab} setActiveTab={setActiveTab} theme={theme} />
+            <TabNavigation
+              activeTab={activeTab}
+              setActiveTab={(tab) => {
+                if (tab === 'calendar') setCalendarFocusVersion(v => v + 1);
+                setActiveTab(tab);
+              }}
+              theme={theme}
+              tabs={['papers', 'members', 'calendar', 'activity', 'settings']}
+            />
 
             <div className="p-8">
               {activeTab === 'papers' && (
@@ -295,6 +305,10 @@ export default function LabContent({ labId }: { labId: string }) {
 
               {activeTab === 'activity' && (
                 <LabActivity labId={labId} />
+              )}
+
+              {activeTab === 'calendar' && (
+                <LabCalendar focusVersion={calendarFocusVersion} role="host" theme={theme} darkMode={darkMode} />
               )}
 
               {activeTab === 'settings' && (

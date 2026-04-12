@@ -81,3 +81,23 @@ class CreatePaperRequest(BaseModel):
 class UpdatePaperStatusRequest(BaseModel):
     status: str  # 'draft' | 'waiting' | 'reviewing' | 'review_done' | 'published'
 
+
+class CalendarEvent(BaseModel):
+    id: str = Field(default_factory=lambda: str(uuid.uuid4()))
+    title: str
+    date: str
+    type: Literal["paper_deadline", "review_deadline", "conference", "meeting", "workshop", "other", "custom"]
+    color: str
+    paper_id: Optional[str] = None
+    reviewer_id: Optional[str] = None
+    description: Optional[str] = None
+
+
+class CreateCalendarEventRequest(BaseModel):
+    title: str
+    date: str
+    type: Literal["paper_deadline", "review_deadline", "conference", "meeting", "workshop", "other", "custom"] = "custom"
+    color: str = "#22c55e"
+    paper_id: Optional[str] = None
+    reviewer_id: Optional[str] = None
+    description: Optional[str] = None

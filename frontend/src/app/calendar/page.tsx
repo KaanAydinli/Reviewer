@@ -146,11 +146,14 @@ function dateStr(d: Date) {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 }
 
+const MONTH_NAMES = [
+  'January','February','March','April','May','June',
+  'July','August','September','October','November','December'
+];
+const MONTH_NAMES_SHORT = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+
 function formatMonthYear(year: number, month: number) {
-  return new Intl.DateTimeFormat(undefined, {
-    month: "long",
-    year: "numeric"
-  }).format(new Date(year, month, 1));
+  return `${MONTH_NAMES[month]} ${year}`;
 }
 
 export default function CalendarPage() {
@@ -202,14 +205,9 @@ export default function CalendarPage() {
       const last = week[6];
       if (first.getMonth() === last.getMonth())
         return formatMonthYear(first.getFullYear(), first.getMonth());
-      return `${new Intl.DateTimeFormat(undefined, { month: "short" }).format(first)} – ${new Intl.DateTimeFormat(undefined, { month: "short", year: "numeric" }).format(last)}`;
+      return `${MONTH_NAMES_SHORT[first.getMonth()]} – ${MONTH_NAMES_SHORT[last.getMonth()]} ${last.getFullYear()}`;
     }
-    return new Intl.DateTimeFormat(undefined, {
-      weekday: "long",
-      month: "long",
-      day: "numeric",
-      year: "numeric"
-    }).format(anchor);
+    return `${WEEK_DAYS_FULL[anchor.getDay()]}, ${MONTH_NAMES[anchor.getMonth()]} ${anchor.getDate()}, ${anchor.getFullYear()}`;
   };
 
   const monthGrid = getMonthGrid(year, month);
@@ -258,7 +256,7 @@ export default function CalendarPage() {
           <div className="cal-mini">
             <div className="cal-mini__head">
               <span className="cal-mini__month">
-                {new Intl.DateTimeFormat(undefined, { month: "short", year: "numeric" }).format(new Date(year, month, 1))}
+                {MONTH_NAMES_SHORT[month]} {year}
               </span>
             </div>
             <div className="cal-mini__grid-head">
@@ -289,7 +287,7 @@ export default function CalendarPage() {
 
           {/* Lab list */}
           <div className="cal-lablist">
-            <div className="cal-lablist__heading">My labs</div>
+            <div className="cal-lablist__heading">My Papers</div>
             {labs.map((lab) => (
               <label key={lab.id} className="cal-lablist__item">
                 <span
