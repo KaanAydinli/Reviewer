@@ -5,7 +5,7 @@ import { X, FileText, ListChecks, CheckSquare, Square } from 'lucide-react';
 import { HostPaperView } from './HostPaperView';
 import { ReviewerPaperView } from './ReviewerPaperView';
 import { AuthorPaperView } from './AuthorPaperView';
-import type { ReviewerInfo, PaperOut } from '@/lib/api';
+import type { ReviewerInfo, PaperOut, ReviewerRequestOut } from '@/lib/api';
 
 export type PaperRole = 'host' | 'reviewer' | 'author';
 
@@ -14,7 +14,10 @@ export type PaperData = {
   title: string;
   status: 'draft' | 'waiting' | 'reviewing' | 'review_done' | 'published';
   overleafUrl: string;
+  authors: string[];
   reviewers: ReviewerInfo[];
+  declined_reviewers?: ReviewerInfo[];
+  requests?: ReviewerRequestOut[];
   role: PaperRole;
   abstract?: string;
 };
@@ -206,6 +209,9 @@ export function PaperDetailPanel({ paper, onClose, onPaperUpdated }: PaperDetail
                   overleafUrl={paper.overleafUrl}
                   status={paper.status}
                   reviewers={paper.reviewers}
+                  authors={paper.authors}
+                  declinedReviewers={paper.declined_reviewers}
+                  requests={paper.requests}
                   onPaperUpdated={onPaperUpdated}
                 />
               )}
@@ -215,6 +221,8 @@ export function PaperDetailPanel({ paper, onClose, onPaperUpdated }: PaperDetail
                   overleafUrl={paper.overleafUrl}
                   status={paper.status}
                   reviewers={paper.reviewers}
+                  requests={paper.requests}
+                  onPaperUpdated={onPaperUpdated}
                   onOpenChecklist={() => setShowChecklist((v) => !v)}
                   checklistOpen={showChecklist}
                 />

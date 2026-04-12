@@ -41,6 +41,9 @@ export default function LabContent({ labId }: { labId: string }) {
           overleafUrl: p.overleaf_url,
           abstract: p.abstract,
           reviewers: p.reviewers,
+          declined_reviewers: p.declined_reviewers,
+          requests: p.requests,
+          authors: p.authors,
           role: 'host' as const,
           collaborators: p.reviewers.map((r) => r.name),
           lastEdited: 'recently',
@@ -241,6 +244,7 @@ export default function LabContent({ labId }: { labId: string }) {
                           lastEdited={paper.lastEdited}
                           theme={theme}
                           darkMode={darkMode}
+                          pendingRequests={paper.requests?.filter((r) => r.status === 'pending').length || 0}
                           onClick={() => setSelectedPaper(paper)}
                         />
                       ))}
@@ -313,6 +317,9 @@ export default function LabContent({ labId }: { labId: string }) {
                     ...p,
                     status: updated.status as 'draft' | 'waiting' | 'reviewing' | 'review_done' | 'published',
                     reviewers: updated.reviewers,
+                    declined_reviewers: updated.declined_reviewers,
+                    requests: updated.requests,
+                    authors: updated.authors,
                     collaborators: updated.reviewers.map(r => r.name),
                   }
                 : p
@@ -324,6 +331,9 @@ export default function LabContent({ labId }: { labId: string }) {
                   ...prev,
                   status: updated.status as 'draft' | 'waiting' | 'reviewing' | 'review_done' | 'published',
                   reviewers: updated.reviewers,
+                  declined_reviewers: updated.declined_reviewers,
+                  requests: updated.requests,
+                  authors: updated.authors,
                 }
               : prev
           );
@@ -343,6 +353,9 @@ export default function LabContent({ labId }: { labId: string }) {
               overleafUrl: paper.overleaf_url,
               abstract: paper.abstract,
               reviewers: paper.reviewers,
+              declined_reviewers: paper.declined_reviewers,
+              requests: paper.requests,
+              authors: paper.authors,
               role: 'host' as const,
               collaborators: paper.authors,
               lastEdited: 'just now',

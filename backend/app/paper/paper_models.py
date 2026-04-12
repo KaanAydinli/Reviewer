@@ -1,5 +1,7 @@
-from pydantic import BaseModel, field_validator
-from typing import Optional
+from pydantic import BaseModel, Field, field_validator
+from typing import Optional, Literal
+from datetime import datetime
+import uuid
 
 
 class ReviewerInfo(BaseModel):
@@ -7,6 +9,29 @@ class ReviewerInfo(BaseModel):
     name: str
     avatar: str
     email: str
+
+
+class ReviewerRequestBase(BaseModel):
+    type: Literal["decline", "reschedule"]
+    reason: str
+
+
+class ReviewerRequestCreate(ReviewerRequestBase):
+    pass
+
+
+class ReviewerRequestOut(ReviewerRequestBase):
+    reviewer_info: ReviewerInfo
+    status: Literal["pending", "approved", "rejected"]
+
+
+class UserNotification(BaseModel):
+    id: str = Field(default_factory=lambda: str(uuid.uuid4()))
+    reviewer_id: str
+    message: str
+    paper_id: Optional[str] = None
+    created_at: datetime = Field(default_factory=datetime.utcnow)
+    read: bool = False
 
 
 class PaperOut(BaseModel):
@@ -18,6 +43,8 @@ class PaperOut(BaseModel):
     authors: list[str]        # names of the paper's authors
     reviewer_count: int
     reviewers: list[ReviewerInfo]
+    declined_reviewers: list[ReviewerInfo] = []
+    requests: list[ReviewerRequestOut] = []
 
 
 class ReviewerStats(BaseModel):
@@ -31,6 +58,10 @@ class ReviewerStats(BaseModel):
 
 class AssignReviewerRequest(BaseModel):
     reviewer_id: str
+
+
+class ResolveReviewerRequest(BaseModel):
+    accept: bool
 
 
 class CreatePaperRequest(BaseModel):

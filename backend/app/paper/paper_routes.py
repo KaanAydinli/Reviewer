@@ -1,5 +1,5 @@
 from fastapi import APIRouter, Query
-from app.paper.paper_models import PaperOut, ReviewerInfo, ReviewerStats, AssignReviewerRequest, CreatePaperRequest, UpdatePaperStatusRequest
+from app.paper.paper_models import PaperOut, ReviewerInfo, ReviewerStats, AssignReviewerRequest, CreatePaperRequest, UpdatePaperStatusRequest, ReviewerRequestCreate, ResolveReviewerRequest, UserNotification
 import app.paper.paper_service as service
 
 router = APIRouter(prefix="/papers", tags=["papers"])
@@ -52,9 +52,33 @@ def unassign_reviewer(paper_id: str, reviewer_id: str):
     return service.unassign_reviewer(paper_id, reviewer_id)
 
 
+@router.post("/{paper_id}/reviewers/{reviewer_id}/requests", response_model=PaperOut)
+def create_reviewer_request(paper_id: str, reviewer_id: str, body: ReviewerRequestCreate):
+    """Submit a decline or reschedule request for a reviewer."""
+    return service.create_reviewer_request(paper_id, reviewer_id, body)
+
+
+@router.post("/{paper_id}/reviewers/{reviewer_id}/requests/resolve", response_model=PaperOut)
+def resolve_reviewer_request(paper_id: str, reviewer_id: str, body: ResolveReviewerRequest):
+    """Resolve a reviewer's request."""
+    return service.resolve_reviewer_request(paper_id, reviewer_id, body.accept)
+
+
 # ---------- Reviewer endpoints ----------
 
 @reviewer_router.get("/{reviewer_id}/stats", response_model=ReviewerStats)
 def get_reviewer_stats(reviewer_id: str):
     """Return reviewer stats: active paper count, list of all assigned papers."""
     return service.get_reviewer_stats(reviewer_id)
+
+
+@reviewer_router.get("/{reviewer_id}/notifications", response_model=list[UserNotification])
+def get_reviewer_notifications(reviewer_id: str):
+    """Get unread notifications for a reviewer."""
+    return service.get_reviewer_notifications(reviewer_id)
+
+
+@reviewer_router.delete("/{reviewer_id}/notifications/{notification_id}")
+def dismiss_notification(reviewer_id: str, notification_id: str):
+    """Mark a notification as read/dismissed."""
+    return service.dismiss_notification(reviewer_id, notification_id)

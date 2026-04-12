@@ -9,6 +9,22 @@ export type ReviewerInfo = {
   email: string;
 };
 
+export type ReviewerRequestOut = {
+  type: 'decline' | 'reschedule';
+  reason: string;
+  status: 'pending' | 'approved' | 'rejected';
+  reviewer_info: ReviewerInfo;
+};
+
+export type UserNotification = {
+  id: string;
+  reviewer_id: string;
+  message: string;
+  paper_id?: string;
+  created_at: string;
+  read: boolean;
+};
+
 export type PaperOut = {
   id: string;
   title: string;
@@ -18,6 +34,8 @@ export type PaperOut = {
   authors: string[];
   reviewer_count: number;
   reviewers: ReviewerInfo[];
+  declined_reviewers: ReviewerInfo[];
+  requests?: ReviewerRequestOut[];
 };
 
 export type ReviewerStats = {
@@ -95,10 +113,39 @@ export const unassignReviewer = (paperId: string, reviewerId: string): Promise<P
     method: 'DELETE',
   });
 
+export const submitReviewerRequest = (
+  paperId: string,
+  reviewerId: string,
+  type: 'decline' | 'reschedule',
+  reason: string
+): Promise<PaperOut> =>
+  apiFetch<PaperOut>(`/papers/${paperId}/reviewers/${reviewerId}/requests`, {
+    method: 'POST',
+    body: JSON.stringify({ type, reason }),
+  });
+
+export const resolveReviewerRequest = (
+  paperId: string,
+  reviewerId: string,
+  accept: boolean
+): Promise<PaperOut> =>
+  apiFetch<PaperOut>(`/papers/${paperId}/reviewers/${reviewerId}/requests/resolve`, {
+    method: 'POST',
+    body: JSON.stringify({ accept }),
+  });
+
 // ---- Reviewer endpoints ----
 
 export const getReviewerStats = (reviewerId: string): Promise<ReviewerStats> =>
   apiFetch<ReviewerStats>(`/reviewers/${reviewerId}/stats`);
+
+export const getReviewerNotifications = (reviewerId: string): Promise<UserNotification[]> =>
+  apiFetch<UserNotification[]>(`/reviewers/${reviewerId}/notifications`);
+
+export const dismissNotification = (reviewerId: string, notificationId: string): Promise<void> =>
+  apiFetch<void>(`/reviewers/${reviewerId}/notifications/${notificationId}`, {
+    method: 'DELETE',
+  });
 
 // ---- Auth endpoints ----
 

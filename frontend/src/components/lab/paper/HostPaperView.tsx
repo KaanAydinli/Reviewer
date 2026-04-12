@@ -2,8 +2,8 @@
 
 import { useState } from 'react';
 import { ExternalLink, UserPlus, X, CheckCircle, Users, ChevronRight, Lock, Loader2 } from 'lucide-react';
-import { assignReviewer, unassignReviewer, updatePaperStatus } from '@/lib/api';
-import type { ReviewerInfo, PaperOut } from '@/lib/api';
+import { assignReviewer, unassignReviewer, updatePaperStatus, resolveReviewerRequest } from '@/lib/api';
+import type { ReviewerInfo, PaperOut, ReviewerRequestOut } from '@/lib/api';
 import { ReviewerProfilePanel } from './ReviewerProfilePanel';
 
 const Divider = () => <div className="border-t border-border/60 my-4" />;
@@ -13,6 +13,9 @@ type HostPaperViewProps = {
   overleafUrl: string;
   status: 'draft' | 'waiting' | 'reviewing' | 'review_done' | 'published';
   reviewers: ReviewerInfo[];
+  authors: string[];
+  declinedReviewers?: ReviewerInfo[];
+  requests?: ReviewerRequestOut[];
   onPaperUpdated?: (paper: PaperOut) => void;
 };
 
@@ -38,6 +41,9 @@ export function HostPaperView({
   overleafUrl,
   status,
   reviewers: initialReviewers,
+  authors,
+  declinedReviewers = [],
+  requests = [],
   onPaperUpdated,
 }: HostPaperViewProps) {
   const [reviewers, setReviewers] = useState<ReviewerInfo[]>(initialReviewers);
@@ -59,6 +65,14 @@ export function HostPaperView({
     if (!reviewerId) {
       setError(`No member found for "${name}". Try: Emma Wilson, James Taylor, Sarah Lee, Michael Park`);
       return;
+    }
+
+    if (declinedReviewers.some(r => r.id === reviewerId)) {
+      const confirmAssign = window.confirm(`${name} previously requested to decline reviewing this paper and was approved. Are you sure you want to re-assign them?`);
+      if (!confirmAssign) {
+        setNewReviewer('');
+        return;
+      }
     }
 
     setLoading(true);
@@ -104,6 +118,20 @@ export function HostPaperView({
       setStatusError(err instanceof Error ? err.message : 'Failed to update status');
     } finally {
       setLoadingStatus(false);
+    }
+  };
+
+  const handleResolveRequest = async (reviewerId: string, accept: boolean) => {
+    setLoading(true);
+    setError(null);
+    try {
+      const updated = await resolveReviewerRequest(paperId, reviewerId, accept);
+      setReviewers(updated.reviewers);
+      onPaperUpdated?.(updated);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to resolve request');
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -161,12 +189,18 @@ export function HostPaperView({
 
         <Divider />
 
-        {/* Draft lock notice — no reviewers can be assigned to a draft */}
         {status === 'draft' ? (
           <div className="flex items-center gap-2 px-4 py-3 rounded-xl border border-amber-200 dark:border-amber-800 bg-amber-50 dark:bg-amber-900/20 text-amber-700 dark:text-amber-400">
             <Lock size={13} className="flex-shrink-0" />
             <p className="text-xs leading-relaxed">
               <span className="font-semibold">Draft paper</span> — reviewers cannot be assigned until the paper is moved to reviewing.
+            </p>
+          </div>
+        ) : status === 'published' ? (
+          <div className="flex items-center gap-2 px-4 py-3 rounded-xl border border-green-200 dark:border-green-800 bg-green-50 dark:bg-green-900/20 text-green-700 dark:text-green-400">
+            <Lock size={13} className="flex-shrink-0" />
+            <p className="text-xs leading-relaxed">
+              <span className="font-semibold">Published paper</span> — reviewer assignments are locked.
             </p>
           </div>
         ) : (
@@ -193,7 +227,11 @@ export function HostPaperView({
                   {newReviewer && showAssign && (
                     <div className="absolute z-10 w-full mt-1 bg-white dark:bg-neutral-800 border border-neutral-300 dark:border-neutral-700 rounded-xl shadow-lg max-h-40 overflow-y-auto">
                       {Object.keys(DEMO_MEMBER_MAP)
-                        .filter((n) => n.toLowerCase().includes(newReviewer.toLowerCase()) && !reviewers.some(r => r.id === DEMO_MEMBER_MAP[n]))
+                        .filter((n) => 
+                          n.toLowerCase().includes(newReviewer.toLowerCase()) && 
+                          !reviewers.some(r => r.id === DEMO_MEMBER_MAP[n]) &&
+                          !authors.includes(n)
+                        )
                         .map((n) => (
                           <div
                             key={n}
@@ -247,37 +285,72 @@ export function HostPaperView({
         {reviewers.length === 0 ? (
           <p className="text-xs text-neutral-400 dark:text-neutral-600 italic">None assigned yet</p>
         ) : (
-          reviewers.map((r) => (
-            <div
-              key={r.id}
-              className="group flex items-center gap-2.5 bg-muted/30 border border-border rounded-xl px-3 py-2 hover:border-primary/40 hover:bg-muted/50 transition-colors cursor-pointer"
-              onClick={() => setSelectedReviewer(r)}
-              title="Click to view profile"
-            >
-              <div className="w-7 h-7 rounded-full bg-gradient-to-br from-primary to-accent-foreground dark:to-accent flex items-center justify-center text-white text-xs font-bold flex-shrink-0">
-                {r.avatar}
-              </div>
-              <div className="flex-1 min-w-0">
-                <span className="text-xs text-foreground font-medium block truncate">{r.name}</span>
-                <span className="text-[10px] text-muted-foreground">
-                  {status === 'draft' ? (
-                    <span className="text-amber-600 dark:text-amber-400 font-semibold px-1 py-0.5 bg-amber-100 dark:bg-amber-900/40 rounded-md">Suspended (Draft)</span>
-                  ) : (
-                    r.email
+          reviewers.map((r) => {
+            const activeReq = requests?.find(req => req.reviewer_info.id === r.id && req.status === 'pending');
+
+            return (
+              <div key={r.id} className="flex flex-col gap-1.5">
+                <div
+                  className="group flex items-center gap-2.5 bg-muted/30 border border-border rounded-xl px-3 py-2 hover:border-primary/40 hover:bg-muted/50 transition-colors cursor-pointer"
+                  onClick={() => setSelectedReviewer(r)}
+                  title="Click to view profile"
+                >
+                  <div className="w-7 h-7 rounded-full bg-gradient-to-br from-primary to-accent-foreground dark:to-accent flex items-center justify-center text-white text-xs font-bold flex-shrink-0">
+                    {r.avatar}
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <span className="text-xs text-foreground font-medium block truncate">{r.name}</span>
+                    <span className="text-[10px] text-muted-foreground">
+                      {status === 'draft' ? (
+                        <span className="text-amber-600 dark:text-amber-400 font-semibold px-1 py-0.5 bg-amber-100 dark:bg-amber-900/40 rounded-md">Suspended (Draft)</span>
+                      ) : (
+                        r.email
+                      )}
+                    </span>
+                  </div>
+                  <ChevronRight size={12} className="text-muted-foreground opacity-0 group-hover:opacity-100 transition-opacity flex-shrink-0" />
+                  {status !== 'published' && (
+                    <button
+                      onClick={(e) => { e.stopPropagation(); handleRemove(r); }}
+                      disabled={loading}
+                      className="text-muted-foreground hover:text-red-500 transition-colors p-0.5 rounded disabled:opacity-50"
+                    >
+                      <X size={12} />
+                    </button>
                   )}
-                </span>
+                </div>
+
+                {activeReq && (
+                  <div className="flex flex-col gap-2 ml-4 p-3 bg-blue-50/50 dark:bg-blue-900/10 border border-blue-200 dark:border-blue-800/40 rounded-xl relative">
+                    <div className="absolute -left-3 top-[-8px] bottom-6 w-px bg-border/60" />
+                    <div className="absolute -left-3 bottom-6 w-3 h-px bg-border/60" />
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-blue-600 dark:text-blue-400">
+                      Requests to {activeReq.type === 'decline' ? 'Decline' : 'Reschedule'}
+                    </span>
+                    <p className="text-xs text-foreground bg-white dark:bg-black/20 p-2 rounded-lg border border-border/50 text-wrap whitespace-pre-wrap">
+                      {activeReq.reason}
+                    </p>
+                    <div className="flex items-center gap-2 mt-1">
+                      <button
+                        onClick={() => handleResolveRequest(r.id, true)}
+                        disabled={loading}
+                        className="flex-1 text-[10px] font-semibold text-white bg-blue-600 hover:bg-blue-700 py-1.5 rounded-lg transition disabled:opacity-50"
+                      >
+                        Accept
+                      </button>
+                      <button
+                        onClick={() => handleResolveRequest(r.id, false)}
+                        disabled={loading}
+                        className="flex-1 text-[10px] font-semibold text-neutral-600 dark:text-neutral-300 bg-neutral-200 dark:bg-neutral-800 hover:bg-neutral-300 dark:hover:bg-neutral-700 py-1.5 rounded-lg transition disabled:opacity-50"
+                      >
+                        Reject
+                      </button>
+                    </div>
+                  </div>
+                )}
               </div>
-              {/* View profile hint */}
-              <ChevronRight size={12} className="text-muted-foreground opacity-0 group-hover:opacity-100 transition-opacity flex-shrink-0" />
-              <button
-                onClick={(e) => { e.stopPropagation(); handleRemove(r); }}
-                disabled={loading}
-                className="text-muted-foreground hover:text-red-500 transition-colors p-0.5 rounded disabled:opacity-50"
-              >
-                <X size={12} />
-              </button>
-            </div>
-          ))
+            );
+          })
         )}
       </div>
 

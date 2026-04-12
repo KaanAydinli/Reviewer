@@ -6,8 +6,9 @@ import { LabHeader } from './LabHeader';
 import { TabNavigation } from './TabNavigation';
 import { PaperCard } from './PaperCard';
 import { PaperDetailPanel, PaperData } from './paper/PaperDetailPanel';
-import { Leaf } from 'lucide-react';
-import { getAllPapers } from '@/lib/api';
+import { Leaf, Bell, X } from 'lucide-react';
+import { getAllPapers, getReviewerNotifications, dismissNotification } from '@/lib/api';
+import type { UserNotification } from '@/lib/api';
 import { NewPaperModal } from './NewPaperModal';
 
 export default function MemberLabContent({ labId }: { labId: string }) {
@@ -25,7 +26,11 @@ export default function MemberLabContent({ labId }: { labId: string }) {
   const [showNewPaper, setShowNewPaper] = useState(false);
 
   // Demo: current logged-in user name (replace with real auth later)
-  const CURRENT_USER = 'Lara Moon';
+  const CURRENT_USER = 'Emma Wilson';
+  // Demo ID for fetching notifications: 'Emma Wilson' -> 'r1'
+  const CURRENT_USER_ID = 'r1';
+
+  const [notifications, setNotifications] = useState<UserNotification[]>([]);
 
   useEffect(() => {
     setMounted(true);
@@ -44,6 +49,8 @@ export default function MemberLabContent({ labId }: { labId: string }) {
           overleafUrl: p.overleaf_url,
           abstract: p.abstract,
           reviewers: p.reviewers,
+          declined_reviewers: p.declined_reviewers,
+          requests: p.requests,
           authors: p.authors,
           // collaborators shown on card = the paper's actual authors
           collaborators: p.authors,
@@ -54,7 +61,21 @@ export default function MemberLabContent({ labId }: { labId: string }) {
       })
       .catch((err) => setPapersError(err.message ?? 'Failed to load papers'))
       .finally(() => setPapersLoading(false));
+      
+    // Fetch notifications
+    getReviewerNotifications(CURRENT_USER_ID)
+      .then(setNotifications)
+      .catch(console.error);
   }, [mounted]);
+
+  const handleDismissNotification = async (notifId: string) => {
+    try {
+      await dismissNotification(CURRENT_USER_ID, notifId);
+      setNotifications(prev => prev.filter(n => n.id !== notifId));
+    } catch (err) {
+      console.error(err);
+    }
+  };
 
   const darkMode = mounted ? resolvedTheme === 'dark' : false;
 
@@ -99,6 +120,11 @@ export default function MemberLabContent({ labId }: { labId: string }) {
 
   const activePapers = paperView === 'reviewer' ? reviewerPapers : authorPapers;
 
+  const globalNotifications = notifications.filter((n) => {
+    if (!n.paper_id) return true;
+    return !activePapers.some(p => p.id === n.paper_id);
+  });
+
   return (
     <div
       className="flex-1 w-full min-h-full transition-colors duration-300 relative"
@@ -116,6 +142,31 @@ export default function MemberLabContent({ labId }: { labId: string }) {
       </div>
 
       <div className="relative z-10 max-w-[90rem] mx-auto px-6 py-10 w-full h-full">
+        {globalNotifications.length > 0 && (
+          <div className="mb-6 flex flex-col gap-2">
+            {globalNotifications.map((notif) => (
+              <div
+                key={notif.id}
+                className="bg-blue-50 dark:bg-blue-900/30 border border-blue-200 dark:border-blue-800 text-blue-800 dark:text-blue-200 px-4 py-3 rounded-xl flex items-start gap-3 shadow-sm transition-all"
+              >
+                <div className="mt-0.5">
+                  <Bell size={16} />
+                </div>
+                <div className="flex-1 min-w-0">
+                  <p className="text-sm font-medium">Notification</p>
+                  <p className="text-xs opacity-90">{notif.message}</p>
+                </div>
+                <button
+                  onClick={() => handleDismissNotification(notif.id)}
+                  className="text-blue-500 hover:text-blue-700 dark:text-blue-400 dark:hover:text-blue-200 transition-colors"
+                >
+                  <X size={16} />
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
+
         <div className="mb-8">
           <LabHeader labId={labId} showNewPaper={false} theme={theme} darkMode={darkMode} paperCount={allPapers.length} />
         </div>
@@ -269,6 +320,9 @@ export default function MemberLabContent({ labId }: { labId: string }) {
                             lastEdited={paper.lastEdited}
                             theme={theme}
                             darkMode={darkMode}
+                            attendeeNotifications={notifications.filter(n => n.paper_id === paper.id)}
+                            onDismissNotification={handleDismissNotification}
+                            suspended={paper.role === 'reviewer' && paper.status === 'draft'}
                             onClick={() => setSelectedPaper(paper)}
                           />
                         ))}
@@ -333,6 +387,8 @@ export default function MemberLabContent({ labId }: { labId: string }) {
                     ...p,
                     status: updated.status as 'draft' | 'waiting' | 'reviewing' | 'review_done' | 'published',
                     reviewers: updated.reviewers,
+                    declined_reviewers: updated.declined_reviewers,
+                    requests: updated.requests,
                     authors: updated.authors,
                     collaborators: updated.authors,
                   }
@@ -345,6 +401,8 @@ export default function MemberLabContent({ labId }: { labId: string }) {
                   ...prev,
                   status: updated.status as 'draft' | 'waiting' | 'reviewing' | 'review_done' | 'published',
                   reviewers: updated.reviewers,
+                  declined_reviewers: updated.declined_reviewers,
+                  requests: updated.requests,
                 }
               : prev
           );
@@ -365,6 +423,8 @@ export default function MemberLabContent({ labId }: { labId: string }) {
               overleafUrl: paper.overleaf_url,
               abstract: paper.abstract,
               reviewers: paper.reviewers,
+              declined_reviewers: paper.declined_reviewers,
+              requests: paper.requests,
               authors: paper.authors,
               collaborators: paper.authors,
               role: 'author' as const,

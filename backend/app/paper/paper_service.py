@@ -1,6 +1,12 @@
 import uuid
-from app.paper.paper_models import ReviewerInfo, PaperOut, ReviewerStats, CreatePaperRequest, UpdatePaperStatusRequest
+from app.paper.paper_models import (
+    ReviewerInfo, PaperOut, ReviewerStats, CreatePaperRequest, 
+    UpdatePaperStatusRequest, ReviewerRequestCreate, ReviewerRequestOut,
+    UserNotification
+)
 from fastapi import HTTPException
+from datetime import datetime
+import uuid
 
 # ---------- In-memory data store ----------
 
@@ -10,6 +16,8 @@ _reviewers: dict[str, dict] = {
     "r3": {"id": "r3", "name": "Sarah Lee", "avatar": "SL", "email": "sarah@lab.com"},
     "r4": {"id": "r4", "name": "Michael Park", "avatar": "MP", "email": "michael@lab.com"},
 }
+
+_notifications: list[dict] = []
 
 _papers: dict[str, dict] = {
     "p1": {
@@ -28,7 +36,7 @@ _papers: dict[str, dict] = {
         "overleaf_url": "https://www.overleaf.com",
         "abstract": "We explore the ethical implications of autonomous decision-making systems powered by artificial intelligence.",
         "authors": ["Emma Wilson", "James Taylor"],
-        "reviewer_ids": ["r3", "r1"],
+        "reviewer_ids": ["r3"],
     },
     "p3": {
         "id": "p3",
@@ -47,6 +55,7 @@ _papers: dict[str, dict] = {
         "abstract": "Novel methods for causal inference from observational data, with applications in social science research.",
         "authors": ["Lara Moon", "Alex Chen"],
         "reviewer_ids": ["r3", "r4"],
+        "declined_reviewer_ids": [],
     },
 }
 
@@ -59,6 +68,23 @@ def _build_paper_out(paper: dict) -> PaperOut:
         for rid in paper["reviewer_ids"]
         if rid in _reviewers
     ]
+    requests = []
+    if "requests" in paper:
+        for rid, req in paper["requests"].items():
+            if rid in _reviewers:
+                requests.append(ReviewerRequestOut(
+                    type=req["type"],
+                    reason=req["reason"],
+                    status=req["status"],
+                    reviewer_info=ReviewerInfo(**_reviewers[rid])
+                ))
+
+    declined_reviewers = [
+        ReviewerInfo(**_reviewers[rid])
+        for rid in paper.get("declined_reviewer_ids", [])
+        if rid in _reviewers
+    ]
+
     return PaperOut(
         id=paper["id"],
         title=paper["title"],
@@ -68,6 +94,8 @@ def _build_paper_out(paper: dict) -> PaperOut:
         authors=paper.get("authors", []),
         reviewer_count=len(reviewers),
         reviewers=reviewers,
+        declined_reviewers=declined_reviewers,
+        requests=requests,
     )
 
 
@@ -142,8 +170,8 @@ def get_reviewer_stats(reviewer_id: str) -> ReviewerStats:
         if reviewer_id in p["reviewer_ids"]
     ]
 
-    # Active = papers with status != 'published'
-    active_count = sum(1 for p in assigned_papers if p.status != "published")
+    # Active = papers in reviewing states only (not draft/published)
+    active_count = sum(1 for p in assigned_papers if p.status in ["waiting", "reviewing", "review_done"])
 
     return ReviewerStats(
         reviewer_id=reviewer["id"],
@@ -163,14 +191,23 @@ def assign_reviewer(paper_id: str, reviewer_id: str) -> PaperOut:
 
     paper = _papers[paper_id]
 
-    # Draft papers cannot have reviewers assigned
-    if paper["status"] == "draft":
+    # Draft and published papers cannot have reviewers assigned
+    if paper["status"] in ["draft", "published"]:
         raise HTTPException(
             status_code=400,
-            detail="Cannot assign reviewers to a draft paper. Publish or move to reviewing first."
+            detail=f"Cannot assign reviewers to a {paper['status']} paper."
         )
 
-    if reviewer_id not in paper["reviewer_ids"]:
+    # An author cannot review their own paper
+    if _reviewers[reviewer_id]["name"] in paper.get("authors", []):
+        raise HTTPException(
+            status_code=400,
+            detail="An author of the paper cannot be assigned as its reviewer."
+        )
+
+    if reviewer_id not in paper.get("reviewer_ids", []):
+        if "reviewer_ids" not in paper:
+            paper["reviewer_ids"] = []
         paper["reviewer_ids"].append(reviewer_id)
 
     return _build_paper_out(paper)
@@ -185,5 +222,98 @@ def unassign_reviewer(paper_id: str, reviewer_id: str) -> PaperOut:
     paper = _papers[paper_id]
     if reviewer_id in paper["reviewer_ids"]:
         paper["reviewer_ids"].remove(reviewer_id)
+        # Notify the reviewer that they were unassigned
+        msg = f"You have been unassigned from the paper '{paper['title']}' by the host."
+        _notifications.append({
+            "id": str(uuid.uuid4()),
+            "reviewer_id": reviewer_id,
+            "message": msg,
+            "paper_id": None,
+            "created_at": datetime.utcnow(),
+            "read": False
+        })
 
     return _build_paper_out(paper)
+
+
+def create_reviewer_request(paper_id: str, reviewer_id: str, req: ReviewerRequestCreate) -> PaperOut:
+    if paper_id not in _papers:
+        raise HTTPException(status_code=404, detail=f"Paper '{paper_id}' not found")
+    if reviewer_id not in _reviewers:
+        raise HTTPException(status_code=404, detail=f"Reviewer '{reviewer_id}' not found")
+
+    paper = _papers[paper_id]
+    if reviewer_id not in paper.get("reviewer_ids", []):
+        raise HTTPException(status_code=400, detail="Reviewer is not assigned to this paper")
+
+    if "requests" not in paper:
+        paper["requests"] = {}
+
+    paper["requests"][reviewer_id] = {
+        "type": req.type,
+        "reason": req.reason,
+        "status": "pending"
+    }
+
+    return _build_paper_out(paper)
+
+
+def resolve_reviewer_request(paper_id: str, reviewer_id: str, accept: bool) -> PaperOut:
+    if paper_id not in _papers:
+        raise HTTPException(status_code=404, detail=f"Paper '{paper_id}' not found")
+
+    paper = _papers[paper_id]
+    if "requests" not in paper or reviewer_id not in paper["requests"]:
+        raise HTTPException(status_code=404, detail="No request found for this reviewer")
+
+    req = paper["requests"][reviewer_id]
+    req_type = req["type"]
+
+    if accept:
+        req["status"] = "approved"
+        if req_type == "decline":
+            if reviewer_id in paper.get("reviewer_ids", []):
+                paper["reviewer_ids"].remove(reviewer_id)
+            if "declined_reviewer_ids" not in paper:
+                paper["declined_reviewer_ids"] = []
+            if reviewer_id not in paper["declined_reviewer_ids"]:
+                paper["declined_reviewer_ids"].append(reviewer_id)
+        
+        msg = f"Your request to {req_type} the paper '{paper['title']}' has been accepted by the host."
+    else:
+        req["status"] = "rejected"
+        msg = f"Your request to {req_type} the paper '{paper['title']}' has been rejected by the host. Please continue your review or contact the host."
+
+    _notifications.append({
+        "id": str(uuid.uuid4()),
+        "reviewer_id": reviewer_id,
+        "message": msg,
+        "paper_id": paper_id,
+        "created_at": datetime.utcnow(),
+        "read": False
+    })
+
+    return _build_paper_out(paper)
+
+
+def get_reviewer_notifications(reviewer_id: str) -> list[UserNotification]:
+    if reviewer_id not in _reviewers:
+        raise HTTPException(status_code=404, detail=f"Reviewer '{reviewer_id}' not found")
+    
+    return [
+        UserNotification(**n) 
+        for n in _notifications 
+        if n["reviewer_id"] == reviewer_id and not n["read"]
+    ]
+
+
+def dismiss_notification(reviewer_id: str, notification_id: str):
+    found = False
+    for n in _notifications:
+        if n["reviewer_id"] == reviewer_id and n["id"] == notification_id:
+            n["read"] = True
+            found = True
+            break
+    if not found:
+        raise HTTPException(status_code=404, detail="Notification not found")
+    return {"status": "success"}
