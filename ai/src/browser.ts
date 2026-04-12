@@ -7,7 +7,7 @@ import { config } from "./config.js";
 let attemptedBrowserInstall = false;
 
 export async function setupBrowser(sessionFile?: string): Promise<BrowserSession> {
-  process.env.PLAYWRIGHT_BROWSERS_PATH ??= "0";
+  process.env.PLAYWRIGHT_BROWSERS_PATH ??= path.resolve(process.cwd(), ".playwright-browsers");
 
   const { chromium } = await import("playwright");
 

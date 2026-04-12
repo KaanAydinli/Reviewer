@@ -79,107 +79,46 @@ npm run build
 npm run start
 ```
 
-## Docker + Railway Deployment
+## Docker Compose
 
-This repository is structured as a monorepo with 3 deployable services:
-
-- `frontend` (Next.js)
-- `backend` (FastAPI)
-- `ai` (Node.js + Playwright)
-
-Each folder has its own `Dockerfile`, so in Railway you should create **3 services from the same repository**.
-
-Notes on image size optimization:
-
-- Frontend Docker image uses Next.js `output: "standalone"` to avoid installing full production dependencies in the runtime image.
-- Backend Docker image installs from `requirements-prod.txt` (runtime-only dependencies), excluding test/lint packages.
-
-### 1) Railway Setup
-
-Create a Railway project, then create three services:
-
-1. `ai`
-2. `backend`
-3. `frontend`
-
-For each service:
-
-- Source repo: this repository
-- Root Directory:
-  - `ai` for AI service
-  - `backend` for backend
-  - `frontend` for frontend
-- Builder: Dockerfile
-
-### 2) Railway Variables
-
-Set variables in each Railway service:
-
-**AI service**
-- `HOST=0.0.0.0`
-- `PORT=2500` (Railway may override automatically)
-- `PLAYWRIGHT_HANDSHAKE_HEADER=X-Playwright-Handshake`
-- `PLAYWRIGHT_HANDSHAKE_SECRET=<same-shared-secret-used-by-backend>`
-- `GEMINI_API_KEY=<your-key>`
-- `GEMINI_MODEL=gemini-2.5-flash`
-- `HEADLESS=true`
-
-**Backend service**
-- `PORT=8000` (Railway may override automatically)
-- `PLAYWRIGHT_BASE_URL=<private-url-of-ai-service>`
-- `PLAYWRIGHT_HANDSHAKE_HEADER=X-Playwright-Handshake`
-- `PLAYWRIGHT_HANDSHAKE_SECRET=<same-shared-secret-as-ai>`
-- `CORS_ORIGINS=<frontend-public-url>`
-- `DATABASE_URL=sqlite:///./team13_auth.db` (or your external DB URL)
-- `SECRET_KEY=<strong-random-secret>`
-- `DEBUG=false`
-- `EMAIL_USER=<email-user>`
-- `EMAIL_PASS=<email-pass>`
-
-**Frontend service**
-- `PORT=3000` (Railway may override automatically)
-- `NEXT_PUBLIC_API_URL=<backend-public-url>`
-
-### 3) Deploy Order
-
-Deploy in this order to avoid broken dependencies:
-
-1. `ai`
-2. `backend`
-3. `frontend`
-
-After deploy:
-- Open backend `/` route to verify API is up.
-- Open AI `/health` route to verify AI service is up.
-- Open frontend and test login + AI review flow.
-
-### 4) Local Docker Validation
-
-You can test the full stack locally before Railway:
+Run all three services together using Docker Compose:
 
 ```bash
-docker compose up --build
+# Build and start all services
+docker-compose up --build
+
+# Start in detached mode
+docker-compose up --build -d
+
+# View logs
+docker-compose logs -f
+
+# Stop all services
+docker-compose down
 ```
 
+Each service loads secrets from its own `.env` file (via `env_file` in `docker-compose.yml`).
+Docker-specific overrides (service URLs, ports) are set inline in `docker-compose.yml`.
+
 Services:
-- Frontend: `http://localhost:3000`
-- Backend: `http://localhost:8000`
-- AI health: `http://localhost:2500/health`
-
-### Service URLs
-
-- 🌐 **Frontend**: http://localhost:3000
-- 📡 **Backend API**: http://localhost:8000
-- 🤖 **AI Service**: http://localhost:2500
-- 📚 **API Documentation**: http://localhost:8000/docs
+- Frontend: http://localhost:3000
+- Backend API: http://localhost:8000
+- AI health: http://localhost:2500/health
+- API docs: http://localhost:8000/docs
 
 ### Environment Configuration
 
-Each service has an `.env.example` file. Copy it to `.env` and configure the required environment variables before running the services.
+Each service has an `.env.example` file. Copy it to `.env` and configure the required variables before running:
+
+```bash
+cp frontend/.env.example frontend/.env
+cp backend/.env.example backend/.env
+cp ai/.env.example ai/.env
+```
 
 ### Platform Compatibility
 
-These scripts work on both **Linux** and **macOS**. Requirements:
+The startup scripts work on both **Linux** and **macOS**. Requirements:
 
 **For Backend:**
 - Python 3.8 or higher
@@ -189,7 +128,5 @@ These scripts work on both **Linux** and **macOS**. Requirements:
 - Node.js 16 or higher
 - npm package manager
 
-**macOS Users:** If you encounter Python issues, ensure you have Python 3 installed via Homebrew:
-```bash
-brew install python3
-```
+**For Docker:**
+- Docker and docker-compose

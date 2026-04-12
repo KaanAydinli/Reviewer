@@ -5,7 +5,7 @@ WORKDIR /app
 ENV NODE_ENV=production
 ENV PORT=2500
 ENV HOST=0.0.0.0
-ENV PLAYWRIGHT_BROWSERS_PATH=/ms-playwright
+ENV PLAYWRIGHT_BROWSERS_PATH=/app/.playwright-browsers
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
     ca-certificates \
