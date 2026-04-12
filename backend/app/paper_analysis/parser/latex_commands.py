@@ -286,3 +286,14 @@ SECTION_TYPE_KEYWORDS: dict[str, SectionType] = {
     "references":   SectionType.REFERENCES,
     "bibliography": SectionType.REFERENCES,
 }
+
+# Commands typed as CITATION that are bibliography management, not in-text cite commands.
+# CitationParser uses this to skip them when building the Citation list.
+NON_CITE_CITATION_COMMANDS: frozenset[str] = frozenset({
+    "bibliography",
+    "bibliographystyle",
+    "addbibresource",
+    "printbibliography",
+    "bibitem",
+    "newblock",
+})
