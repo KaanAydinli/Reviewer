@@ -168,6 +168,10 @@ def update_paper_status(paper_id: str, req: UpdatePaperStatusRequest) -> PaperOu
         )
 
     paper["status"] = req.status
+
+    # If paper leaves active review flow, clear reviewer-specific deadline events.
+    if req.status in ["draft", "published"]:
+        remove_all_review_deadlines_for_paper(paper_id)
         
     return _build_paper_out(paper)
 
@@ -203,7 +207,7 @@ def get_reviewer_stats(reviewer_id: str) -> ReviewerStats:
     )
 
 
-def assign_reviewer(paper_id: str, reviewer_id: str) -> PaperOut:
+def assign_reviewer(paper_id: str, reviewer_id: str, deadline_date: str) -> PaperOut:
     if paper_id not in _papers:
         raise HTTPException(status_code=404, detail=f"Paper '{paper_id}' not found")
     if reviewer_id not in _reviewers:
@@ -229,6 +233,8 @@ def assign_reviewer(paper_id: str, reviewer_id: str) -> PaperOut:
         if "reviewer_ids" not in paper:
             paper["reviewer_ids"] = []
         paper["reviewer_ids"].append(reviewer_id)
+
+    upsert_reviewer_deadline(paper_id, reviewer_id, deadline_date)
 
     return _build_paper_out(paper)
 
@@ -393,12 +399,55 @@ def update_review_deadline(paper_id: str, reviewer_id: str, new_date: str):
             return
 
 
+def upsert_reviewer_deadline(paper_id: str, reviewer_id: str, deadline_date: str):
+    """Create or update a reviewer deadline event for this paper-reviewer pair."""
+    paper = _papers.get(paper_id)
+    reviewer = _reviewers.get(reviewer_id)
+    if not paper or not reviewer:
+        return
+
+    title = f"Review: {paper['title']}"
+    description = f"{reviewer['name']} must complete review by this date."
+
+    for ev in _calendar_events:
+        if (
+            ev["type"] == "review_deadline"
+            and ev.get("paper_id") == paper_id
+            and ev.get("reviewer_id") == reviewer_id
+        ):
+            ev["date"] = deadline_date
+            ev["title"] = title
+            ev["description"] = description
+            ev["color"] = "#f97316"
+            return
+
+    _calendar_events.append({
+        "id": str(uuid.uuid4()),
+        "title": title,
+        "date": deadline_date,
+        "type": "review_deadline",
+        "color": "#f97316",
+        "paper_id": paper_id,
+        "reviewer_id": reviewer_id,
+        "description": description,
+    })
+
+
 def remove_reviewer_deadline(paper_id: str, reviewer_id: str):
     """Remove a reviewer's review_deadline event (called on unassign / decline accept)."""
     global _calendar_events
     _calendar_events = [
         e for e in _calendar_events
         if not (e["type"] == "review_deadline" and e.get("paper_id") == paper_id and e.get("reviewer_id") == reviewer_id)
+    ]
+
+
+def remove_all_review_deadlines_for_paper(paper_id: str):
+    """Remove all review deadline events for a paper when it leaves review flow."""
+    global _calendar_events
+    _calendar_events = [
+        e for e in _calendar_events
+        if not (e["type"] == "review_deadline" and e.get("paper_id") == paper_id)
     ]
 
 

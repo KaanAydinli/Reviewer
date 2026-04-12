@@ -49,6 +49,7 @@ export function HostPaperView({
   const [reviewers, setReviewers] = useState<ReviewerInfo[]>(initialReviewers);
   const [showAssign, setShowAssign] = useState(false);
   const [newReviewer, setNewReviewer] = useState('');
+  const [newDeadline, setNewDeadline] = useState('');
   const [flash, setFlash] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -60,6 +61,10 @@ export function HostPaperView({
   const handleAssign = async (overrideName?: string) => {
     const name = overrideName || newReviewer.trim();
     if (!name) return;
+    if (!newDeadline) {
+      setError('Please select a review deadline date.');
+      return;
+    }
 
     const reviewerId = DEMO_MEMBER_MAP[name];
     if (!reviewerId) {
@@ -78,10 +83,11 @@ export function HostPaperView({
     setLoading(true);
     setError(null);
     try {
-      const updated = await assignReviewer(paperId, reviewerId);
+      const updated = await assignReviewer(paperId, reviewerId, newDeadline);
       setReviewers(updated.reviewers);
       onPaperUpdated?.(updated);
       setNewReviewer('');
+      setNewDeadline('');
       setShowAssign(false);
       setFlash(true);
       setTimeout(() => setFlash(false), 2000);
@@ -247,16 +253,22 @@ export function HostPaperView({
                     </div>
                   )}
                 </div>
+                <input
+                  type="date"
+                  value={newDeadline}
+                  onChange={(e) => setNewDeadline(e.target.value)}
+                  className="w-full bg-white dark:bg-neutral-800 border border-neutral-300 dark:border-neutral-600 rounded-xl px-3 py-2 text-xs text-neutral-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500 transition"
+                />
                 <div className="flex gap-2">
                   <button
                     onClick={() => handleAssign()}
-                    disabled={loading}
+                    disabled={loading || !newDeadline}
                     className="flex-1 bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold px-3 py-1.5 rounded-lg transition disabled:opacity-50"
                   >
                     {loading ? 'Assigning...' : 'Assign'}
                   </button>
                   <button
-                    onClick={() => { setShowAssign(false); setError(null); }}
+                    onClick={() => { setShowAssign(false); setError(null); setNewDeadline(''); }}
                     className="px-3 py-1.5 rounded-lg bg-neutral-200 dark:bg-neutral-700 hover:bg-neutral-300 dark:hover:bg-neutral-600 text-neutral-700 dark:text-neutral-200 text-xs transition"
                   >
                     <X size={12} />

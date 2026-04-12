@@ -113,10 +113,10 @@ export const updatePaperStatus = (
     body: JSON.stringify({ status }),
   });
 
-export const assignReviewer = (paperId: string, reviewerId: string): Promise<PaperOut> =>
+export const assignReviewer = (paperId: string, reviewerId: string, deadlineDate: string): Promise<PaperOut> =>
   apiFetch<PaperOut>(`/papers/${paperId}/reviewers`, {
     method: 'POST',
-    body: JSON.stringify({ reviewer_id: reviewerId }),
+    body: JSON.stringify({ reviewer_id: reviewerId, deadline_date: deadlineDate }),
   });
 
 export const unassignReviewer = (paperId: string, reviewerId: string): Promise<PaperOut> =>

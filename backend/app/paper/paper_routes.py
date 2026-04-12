@@ -49,7 +49,7 @@ def get_paper_reviewers(paper_id: str):
 @router.post("/{paper_id}/reviewers", response_model=PaperOut)
 def assign_reviewer(paper_id: str, body: AssignReviewerRequest):
     """Assign a reviewer to a paper."""
-    return service.assign_reviewer(paper_id, body.reviewer_id)
+    return service.assign_reviewer(paper_id, body.reviewer_id, body.deadline_date)
 
 
 @router.delete("/{paper_id}/reviewers/{reviewer_id}", response_model=PaperOut)

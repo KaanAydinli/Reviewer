@@ -58,6 +58,16 @@ class ReviewerStats(BaseModel):
 
 class AssignReviewerRequest(BaseModel):
     reviewer_id: str
+    deadline_date: str
+
+    @field_validator('deadline_date')
+    @classmethod
+    def validate_deadline_date(cls, v: str) -> str:
+        try:
+            datetime.strptime(v, "%Y-%m-%d")
+        except ValueError as exc:
+            raise ValueError("deadline_date must be in YYYY-MM-DD format") from exc
+        return v
 
 
 class ResolveReviewerRequest(BaseModel):
