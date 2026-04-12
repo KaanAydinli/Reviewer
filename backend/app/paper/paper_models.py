@@ -1,4 +1,4 @@
-from pydantic import BaseModel
+from pydantic import BaseModel, field_validator
 from typing import Optional
 
 
@@ -38,6 +38,13 @@ class CreatePaperRequest(BaseModel):
     overleaf_url: str = "https://www.overleaf.com"
     abstract: Optional[str] = None
     authors: list[str] = []
+
+    @field_validator('overleaf_url')
+    @classmethod
+    def validate_overleaf_url(cls, v: str) -> str:
+        if v and not v.startswith("https://www.overleaf.com"):
+            raise ValueError("URL must be a valid Overleaf URL starting with https://www.overleaf.com")
+        return v
 
 
 class UpdatePaperStatusRequest(BaseModel):

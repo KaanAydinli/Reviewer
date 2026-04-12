@@ -18,6 +18,7 @@ export default function LabContent({ labId }: { labId: string }) {
   const [activeTab, setActiveTab] = useState('papers');
   const [selectedPaper, setSelectedPaper] = useState<PaperData | null>(null);
   const [filterStatus, setFilterStatus] = useState<string>('all');
+  const [searchTerm, setSearchTerm] = useState('');
 
   const [papers, setPapers] = useState<(PaperData & { collaborators: string[]; lastEdited: string })[]>([]);
   const [papersLoading, setPapersLoading] = useState(false);
@@ -31,7 +32,7 @@ export default function LabContent({ labId }: { labId: string }) {
   useEffect(() => {
     if (!mounted) return;
     setPapersLoading(true);
-    getAllPapers(true) // host view: exclude drafts
+    getAllPapers(false) // host view: include drafts
       .then((data) => {
         const mapped = data.map((p) => ({
           id: p.id,
@@ -80,8 +81,9 @@ export default function LabContent({ labId }: { labId: string }) {
   if (!mounted) return null;
 
   const filteredPapers = papers.filter((p) => {
-    if (filterStatus === 'all') return true;
-    return p.status === filterStatus;
+    const matchesFilter = filterStatus === 'all' || p.status === filterStatus;
+    const matchesSearch = p.title.toLowerCase().includes(searchTerm.toLowerCase());
+    return matchesFilter && matchesSearch;
   });
 
   return (
@@ -102,7 +104,7 @@ export default function LabContent({ labId }: { labId: string }) {
 
       <div className="relative z-10 max-w-[90rem] mx-auto px-6 py-10 w-full h-full">
         <div className="mb-8">
-          <LabHeader labId={labId} theme={theme} darkMode={darkMode} showNewPaper={false} />
+          <LabHeader labId={labId} theme={theme} darkMode={darkMode} showNewPaper={false} paperCount={papers.length} />
         </div>
 
         <div className="glass-card rounded-3xl overflow-hidden relative">
@@ -149,6 +151,8 @@ export default function LabContent({ labId }: { labId: string }) {
                     {/* Search */}
                     <div className="relative w-full md:w-80">
                       <input
+                        value={searchTerm}
+                        onChange={(e) => setSearchTerm(e.target.value)}
                         placeholder="Search papers..."
                         className="border text-sm rounded-2xl pl-10 pr-4 py-2 w-full focus:outline-none focus:ring-1 transition"
                         style={{
@@ -309,7 +313,7 @@ export default function LabContent({ labId }: { labId: string }) {
                     ...p,
                     status: updated.status as 'draft' | 'waiting' | 'reviewing' | 'review_done' | 'published',
                     reviewers: updated.reviewers,
-                    collaborators: updated.authors,
+                    collaborators: updated.reviewers.map(r => r.name),
                   }
                 : p
             )

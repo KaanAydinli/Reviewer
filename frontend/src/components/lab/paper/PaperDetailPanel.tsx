@@ -99,7 +99,6 @@ function ChecklistPanel({ onClose }: { onClose: () => void }) {
 
 export function PaperDetailPanel({ paper, onClose, onPaperUpdated }: PaperDetailPanelProps) {
   const [showChecklist, setShowChecklist] = useState(false);
-  const [liveReviewers, setLiveReviewers] = useState<ReviewerInfo[]>([]);
 
   useEffect(() => {
     const handleKey = (e: KeyboardEvent) => {
@@ -113,7 +112,6 @@ export function PaperDetailPanel({ paper, onClose, onPaperUpdated }: PaperDetail
     if (paper) {
       document.body.style.overflow = 'hidden';
       setShowChecklist(false);
-      setLiveReviewers(paper.reviewers);
     } else {
       document.body.style.overflow = '';
     }
@@ -207,8 +205,7 @@ export function PaperDetailPanel({ paper, onClose, onPaperUpdated }: PaperDetail
                   paperId={paper.id}
                   overleafUrl={paper.overleafUrl}
                   status={paper.status}
-                  reviewers={liveReviewers}
-                  onReviewersChange={setLiveReviewers}
+                  reviewers={paper.reviewers}
                   onPaperUpdated={onPaperUpdated}
                 />
               )}
@@ -217,7 +214,7 @@ export function PaperDetailPanel({ paper, onClose, onPaperUpdated }: PaperDetail
                   paperId={paper.id}
                   overleafUrl={paper.overleafUrl}
                   status={paper.status}
-                  reviewers={liveReviewers}
+                  reviewers={paper.reviewers}
                   onOpenChecklist={() => setShowChecklist((v) => !v)}
                   checklistOpen={showChecklist}
                 />
@@ -228,7 +225,7 @@ export function PaperDetailPanel({ paper, onClose, onPaperUpdated }: PaperDetail
                   overleafUrl={paper.overleafUrl}
                   status={paper.status}
                   reviewers={
-                    liveReviewers as ((typeof liveReviewers)[0] & { reviewComplete: boolean })[]
+                    paper.reviewers as ((typeof paper.reviewers)[0] & { reviewComplete: boolean })[]
                   }
                   onPaperUpdated={onPaperUpdated}
                 />

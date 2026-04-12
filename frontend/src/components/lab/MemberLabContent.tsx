@@ -17,6 +17,7 @@ export default function MemberLabContent({ labId }: { labId: string }) {
   const [activeTab, setActiveTab] = useState('papers');
   const [paperView, setPaperView] = useState<'reviewer' | 'author'>('reviewer');
   const [selectedPaper, setSelectedPaper] = useState<PaperData | null>(null);
+  const [searchTerm, setSearchTerm] = useState('');
 
   const [allPapers, setAllPapers] = useState<(PaperData & { authors: string[]; collaborators: string[]; lastEdited: string })[]>([]);
   const [papersLoading, setPapersLoading] = useState(false);
@@ -89,11 +90,11 @@ export default function MemberLabContent({ labId }: { labId: string }) {
   // - Author tab: papers where current user appears in the authors list
   // - Papers where user is neither author nor reviewer are NOT shown
   const reviewerPapers = allPapers
-    .filter((p) => p.reviewers.some((r) => r.name === CURRENT_USER))
+    .filter((p) => p.reviewers.some((r) => r.name === CURRENT_USER) && p.title.toLowerCase().includes(searchTerm.toLowerCase()))
     .map((p) => ({ ...p, role: 'reviewer' as const }));
 
   const authorPapers = allPapers
-    .filter((p) => p.authors.includes(CURRENT_USER))
+    .filter((p) => p.authors.includes(CURRENT_USER) && p.title.toLowerCase().includes(searchTerm.toLowerCase()))
     .map((p) => ({ ...p, role: 'author' as const }));
 
   const activePapers = paperView === 'reviewer' ? reviewerPapers : authorPapers;
@@ -116,7 +117,7 @@ export default function MemberLabContent({ labId }: { labId: string }) {
 
       <div className="relative z-10 max-w-[90rem] mx-auto px-6 py-10 w-full h-full">
         <div className="mb-8">
-          <LabHeader labId={labId} showNewPaper={false} theme={theme} darkMode={darkMode} />
+          <LabHeader labId={labId} showNewPaper={false} theme={theme} darkMode={darkMode} paperCount={allPapers.length} />
         </div>
 
         <div className="glass-card rounded-3xl overflow-hidden relative">
@@ -173,6 +174,8 @@ export default function MemberLabContent({ labId }: { labId: string }) {
                     {/* Search */}
                     <div className="relative w-full md:w-80">
                       <input
+                        value={searchTerm}
+                        onChange={(e) => setSearchTerm(e.target.value)}
                         placeholder="Search papers..."
                         className="border text-sm rounded-2xl pl-10 pr-4 py-2 w-full focus:outline-none focus:ring-1 transition"
                         style={{
@@ -226,33 +229,34 @@ export default function MemberLabContent({ labId }: { labId: string }) {
                       </p>
 
                       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6 auto-rows-fr">
-                        {/* Always show "Create New Paper" as the first tile */}
-                        <button
-                          onClick={() => setShowNewPaper(true)}
-                          className="flex min-h-[220px] flex-col items-center justify-center rounded-2xl border border-dashed p-6 text-center shadow-sm transition duration-200 hover:-translate-y-[2px] group"
-                          style={{ borderColor: theme.border, backgroundColor: 'transparent' }}
-                          onMouseEnter={(e) => {
-                            e.currentTarget.style.backgroundColor = theme.surface;
-                            e.currentTarget.style.borderColor = theme.primary;
-                          }}
-                          onMouseLeave={(e) => {
-                            e.currentTarget.style.backgroundColor = 'transparent';
-                            e.currentTarget.style.borderColor = theme.border;
-                          }}
-                        >
-                          <div
-                            className="flex h-10 w-10 items-center justify-center rounded-full text-xl font-light mb-3 transition-colors"
-                            style={{ backgroundColor: theme.surface, color: theme.text, border: `1px solid ${theme.border}` }}
+                        {searchTerm === '' && (
+                          <button
+                            onClick={() => setShowNewPaper(true)}
+                            className="flex min-h-[220px] flex-col items-center justify-center rounded-2xl border border-dashed p-6 text-center shadow-sm transition duration-200 hover:-translate-y-[2px] group"
+                            style={{ borderColor: theme.border, backgroundColor: 'transparent' }}
+                            onMouseEnter={(e) => {
+                              e.currentTarget.style.backgroundColor = theme.surface;
+                              e.currentTarget.style.borderColor = theme.primary;
+                            }}
+                            onMouseLeave={(e) => {
+                              e.currentTarget.style.backgroundColor = 'transparent';
+                              e.currentTarget.style.borderColor = theme.border;
+                            }}
                           >
-                            +
-                          </div>
-                          <h3 className="text-base font-medium" style={{ color: theme.text }}>
-                            Create New Paper
-                          </h3>
-                          <p className="mt-1 text-xs leading-5" style={{ color: theme.muted }}>
-                            Start a new draft or import from Overleaf.
-                          </p>
-                        </button>
+                            <div
+                              className="flex h-10 w-10 items-center justify-center rounded-full text-xl font-light mb-3 transition-colors"
+                              style={{ backgroundColor: theme.surface, color: theme.text, border: `1px solid ${theme.border}` }}
+                            >
+                              +
+                            </div>
+                            <h3 className="text-base font-medium" style={{ color: theme.text }}>
+                              Create New Paper
+                            </h3>
+                            <p className="mt-1 text-xs leading-5" style={{ color: theme.muted }}>
+                              Start a new draft or import from Overleaf.
+                            </p>
+                          </button>
+                        )}
 
                         {/* Paper Cards */}
                         {activePapers.map((paper, index) => (
@@ -269,6 +273,12 @@ export default function MemberLabContent({ labId }: { labId: string }) {
                           />
                         ))}
                       </div>
+                      
+                      {activePapers.length === 0 && searchTerm !== '' && (
+                        <div className="text-center py-16" style={{ color: theme.muted }}>
+                          <p>No papers match the search term "{searchTerm}".</p>
+                        </div>
+                      )}
                     </>
                   )}
                 </>

@@ -120,9 +120,6 @@ def update_paper_status(paper_id: str, req: UpdatePaperStatusRequest) -> PaperOu
         )
 
     paper["status"] = req.status
-    
-    if req.status == "draft":
-        paper["reviewer_ids"] = []  # Clear reviewers if it becomes a draft
         
     return _build_paper_out(paper)
 

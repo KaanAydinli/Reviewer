@@ -13,7 +13,6 @@ type HostPaperViewProps = {
   overleafUrl: string;
   status: 'draft' | 'waiting' | 'reviewing' | 'review_done' | 'published';
   reviewers: ReviewerInfo[];
-  onReviewersChange?: (reviewers: ReviewerInfo[]) => void;
   onPaperUpdated?: (paper: PaperOut) => void;
 };
 
@@ -39,7 +38,6 @@ export function HostPaperView({
   overleafUrl,
   status,
   reviewers: initialReviewers,
-  onReviewersChange,
   onPaperUpdated,
 }: HostPaperViewProps) {
   const [reviewers, setReviewers] = useState<ReviewerInfo[]>(initialReviewers);
@@ -53,8 +51,8 @@ export function HostPaperView({
   const [loadingStatus, setLoadingStatus] = useState(false);
   const [statusError, setStatusError] = useState<string | null>(null);
 
-  const handleAssign = async () => {
-    const name = newReviewer.trim();
+  const handleAssign = async (overrideName?: string) => {
+    const name = overrideName || newReviewer.trim();
     if (!name) return;
 
     const reviewerId = DEMO_MEMBER_MAP[name];
@@ -68,7 +66,6 @@ export function HostPaperView({
     try {
       const updated = await assignReviewer(paperId, reviewerId);
       setReviewers(updated.reviewers);
-      onReviewersChange?.(updated.reviewers);
       onPaperUpdated?.(updated);
       setNewReviewer('');
       setShowAssign(false);
@@ -87,7 +84,6 @@ export function HostPaperView({
     try {
       const updated = await unassignReviewer(paperId, reviewer.id);
       setReviewers(updated.reviewers);
-      onReviewersChange?.(updated.reviewers);
       onPaperUpdated?.(updated);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to remove reviewer');
@@ -125,7 +121,7 @@ export function HostPaperView({
           value={status}
           onChange={(e) => handleStatusChange(e.target.value as any)}
           disabled={loadingStatus}
-          className={`capitalize text-xs font-semibold px-3 py-1.5 rounded-full w-fit outline-none cursor-pointer focus:ring-2 focus:ring-primary/40 appearance-none bg-no-repeat disabled:opacity-50 transition-colors ${statusConfig[status]}`}
+          className={`font-sans capitalize text-xs font-semibold px-3 py-1.5 rounded-full w-fit outline-none cursor-pointer focus:ring-2 focus:ring-primary/40 appearance-none bg-no-repeat disabled:opacity-50 transition-colors ${statusConfig[status]}`}
           style={{
             backgroundImage: `url("data:image/svg+xml;charset=US-ASCII,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%22292.4%22%20height%3D%22292.4%22%3E%3Cpath%20fill%3D%22currentColor%22%20d%3D%22M287%2069.4a17.6%2017.6%200%200%200-13-5.4H18.4c-5%200-9.3%201.8-12.9%205.4A17.6%2017.6%200%200%200%200%2082.2c0%205%201.8%209.3%205.4%2012.9l128%20127.9c3.6%203.6%207.8%205.4%2012.8%205.4s9.2-1.8%2012.8-5.4L287%2095c3.5-3.5%205.4-7.8%205.4-12.8%200-5-1.9-9.2-5.5-12.8z%22%2F%3E%3C%2Fsvg%3E")`,
             backgroundPosition: 'right 0.6rem top 50%',
@@ -133,11 +129,11 @@ export function HostPaperView({
             paddingRight: '1.75rem',
           }}
         >
-          <option value="draft">Draft</option>
-          <option value="waiting">Waiting Review</option>
-          <option value="reviewing">In Progress</option>
-          <option value="review_done">Review Done</option>
-          <option value="published">Published</option>
+          <option className="bg-white text-neutral-900 dark:bg-neutral-800 dark:text-neutral-100 font-sans" value="draft">Draft</option>
+          <option className="bg-white text-neutral-900 dark:bg-neutral-800 dark:text-neutral-100 font-sans" value="waiting">Waiting Review</option>
+          <option className="bg-white text-neutral-900 dark:bg-neutral-800 dark:text-neutral-100 font-sans" value="reviewing">In Progress</option>
+          <option className="bg-white text-neutral-900 dark:bg-neutral-800 dark:text-neutral-100 font-sans" value="review_done">Review Done</option>
+          <option className="bg-white text-neutral-900 dark:bg-neutral-800 dark:text-neutral-100 font-sans" value="published">Published</option>
         </select>
         {statusError && <span className="text-xs text-red-500 mt-0.5">{statusError}</span>}
       </div>
@@ -186,16 +182,36 @@ export function HostPaperView({
 
             {showAssign && (
               <div className="bg-neutral-50 dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-700 rounded-2xl p-3.5 flex flex-col gap-2.5">
-                <input
-                  value={newReviewer}
-                  onChange={(e) => setNewReviewer(e.target.value)}
-                  onKeyDown={(e) => e.key === 'Enter' && handleAssign()}
-                  placeholder="Reviewer name (e.g. Emma Wilson)..."
-                  className="bg-white dark:bg-neutral-800 border border-neutral-300 dark:border-neutral-600 rounded-xl px-3 py-2 text-xs text-neutral-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500 transition"
-                />
+                <div className="relative">
+                  <input
+                    value={newReviewer}
+                    onChange={(e) => setNewReviewer(e.target.value)}
+                    onKeyDown={(e) => e.key === 'Enter' && handleAssign()}
+                    placeholder="Reviewer name (e.g. Emma)..."
+                    className="w-full bg-white dark:bg-neutral-800 border border-neutral-300 dark:border-neutral-600 rounded-xl px-3 py-2 text-xs text-neutral-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500 transition"
+                  />
+                  {newReviewer && showAssign && (
+                    <div className="absolute z-10 w-full mt-1 bg-white dark:bg-neutral-800 border border-neutral-300 dark:border-neutral-700 rounded-xl shadow-lg max-h-40 overflow-y-auto">
+                      {Object.keys(DEMO_MEMBER_MAP)
+                        .filter((n) => n.toLowerCase().includes(newReviewer.toLowerCase()) && !reviewers.some(r => r.id === DEMO_MEMBER_MAP[n]))
+                        .map((n) => (
+                          <div
+                            key={n}
+                            className="px-3 py-2.5 text-xs font-medium text-neutral-700 dark:text-neutral-300 hover:bg-primary/10 hover:text-primary cursor-pointer transition-colors"
+                            onClick={() => {
+                              setNewReviewer(n);
+                              handleAssign(n);
+                            }}
+                          >
+                            {n}
+                          </div>
+                        ))}
+                    </div>
+                  )}
+                </div>
                 <div className="flex gap-2">
                   <button
-                    onClick={handleAssign}
+                    onClick={() => handleAssign()}
                     disabled={loading}
                     className="flex-1 bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold px-3 py-1.5 rounded-lg transition disabled:opacity-50"
                   >
@@ -243,7 +259,13 @@ export function HostPaperView({
               </div>
               <div className="flex-1 min-w-0">
                 <span className="text-xs text-foreground font-medium block truncate">{r.name}</span>
-                <span className="text-[10px] text-muted-foreground">{r.email}</span>
+                <span className="text-[10px] text-muted-foreground">
+                  {status === 'draft' ? (
+                    <span className="text-amber-600 dark:text-amber-400 font-semibold px-1 py-0.5 bg-amber-100 dark:bg-amber-900/40 rounded-md">Suspended (Draft)</span>
+                  ) : (
+                    r.email
+                  )}
+                </span>
               </div>
               {/* View profile hint */}
               <ChevronRight size={12} className="text-muted-foreground opacity-0 group-hover:opacity-100 transition-opacity flex-shrink-0" />

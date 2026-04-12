@@ -90,8 +90,13 @@ export function ReviewerPaperView({
 
         <Divider />
 
-        {/* Review action buttons */}
-        {actionState === 'idle' ? (
+        {/* Review action buttons & Checklist */}
+        {status === 'draft' ? (
+          <div className="flex flex-col gap-2 p-4 text-center bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 rounded-xl">
+            <span className="text-xs text-amber-700 dark:text-amber-400 font-medium">Review Suspended</span>
+            <span className="text-[10px] text-amber-700/80 dark:text-amber-400/80">This paper has been reverted to draft. You cannot submit a review checklist until the authors move it back to reviewing.</span>
+          </div>
+        ) : actionState === 'idle' ? (
           <>
             <button
               onClick={() => setActionState('completed')}
@@ -153,23 +158,25 @@ export function ReviewerPaperView({
           </>
         )}
 
-        <Divider />
-
-        {/* Checklist toggle */}
-        <button
-          onClick={onOpenChecklist}
-          className={`flex items-center justify-center gap-2 text-xs font-medium px-4 py-2.5 rounded-xl transition-all duration-200 border ${
-            checklistOpen
-              ? 'bg-gradient-to-r from-primary/15 to-accent/10 border-primary/30 text-primary'
-              : 'border-border bg-card hover:bg-muted/60 text-foreground'
-          }`}
-        >
-          <ListChecks
-            size={13}
-            className={checklistOpen ? 'text-primary' : 'text-muted-foreground'}
-          />
-          {checklistOpen ? 'Hide Checklist' : 'Review Checklist'}
-        </button>
+        {status !== 'draft' && (
+          <>
+            <Divider />
+            <button
+              onClick={onOpenChecklist}
+              className={`flex items-center justify-center gap-2 text-xs font-medium px-4 py-2.5 rounded-xl transition-all duration-200 border ${
+                checklistOpen
+                  ? 'bg-gradient-to-r from-primary/15 to-accent/10 border-primary/30 text-primary'
+                  : 'border-border bg-card hover:bg-muted/60 text-foreground'
+              }`}
+            >
+              <ListChecks
+                size={13}
+                className={checklistOpen ? 'text-primary' : 'text-muted-foreground'}
+              />
+              {checklistOpen ? 'Hide Checklist' : 'Review Checklist'}
+            </button>
+          </>
+        )}
       </div>
 
       {/* Reviewers */}

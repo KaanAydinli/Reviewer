@@ -38,7 +38,15 @@ async function apiFetch<T>(path: string, options?: RequestInit): Promise<T> {
   });
   if (!res.ok) {
     const error = await res.json().catch(() => ({ detail: res.statusText }));
-    throw new Error(error?.detail ?? 'API error');
+    let errorMsg = 'API error';
+    if (typeof error?.detail === 'string') {
+      errorMsg = error.detail;
+    } else if (Array.isArray(error?.detail) && error.detail.length > 0) {
+      errorMsg = error.detail[0]?.msg || 'Validation error';
+    } else if (error?.detail) {
+      errorMsg = JSON.stringify(error.detail);
+    }
+    throw new Error(errorMsg);
   }
   return res.json() as Promise<T>;
 }
