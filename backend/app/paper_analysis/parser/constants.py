@@ -1,3 +1,38 @@
+# ------------------------------------------------------------------ FormatParser lookup tables
+
+FONT_SIZE_OPTIONS: dict[str, int] = {
+    "10pt": 10,
+    "11pt": 11,
+    "12pt": 12,
+}
+
+COLUMN_OPTIONS: dict[str, int] = {
+    "twocolumn": 2,
+    "onecolumn": 1,
+}
+
+PAPER_SIZE_OPTIONS: frozenset[str] = frozenset({
+    "a4paper", "a5paper", "b5paper",
+    "letterpaper", "legalpaper", "executivepaper",
+})
+
+# \setlength arguments that indicate margin/geometry tampering
+MARGIN_LENGTHS: frozenset[str] = frozenset({
+    "textwidth", "textheight",
+    "oddsidemargin", "evensidemargin",
+    "topmargin", "marginparwidth", "marginparsep",
+    "headheight", "headsep", "footskip",
+    "hoffset", "voffset",
+})
+
+# Commands whose mere presence signals a global line-spacing override
+LINE_SPACING_COMMANDS: frozenset[str] = frozenset({
+    "linespread",       # standard LaTeX: \linespread{1.3}
+    "doublespacing",    # setspace package
+    "onehalfspacing",   # setspace package
+    "setstretch",       # setspace package: \setstretch{1.5}
+})
+
 # ------------------------------------------------------------------ CrossRef enricher
 ENRICHED_CONFIDENCE = 0.85
 ENRICHER_TIMEOUT_SECONDS = 8

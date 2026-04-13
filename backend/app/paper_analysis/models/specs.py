@@ -21,6 +21,30 @@ class FormatSpec:
     min_authors: int = 1
     style_constraints: list[str] = field(default_factory=list)
 
+    # ------------------------------------------------------------------ document class
+    # None = venue does not enforce a specific class.
+    # All populated by the connector from the DB — never hardcoded in Python.
+    required_document_class: str | None = None
+
+    # ------------------------------------------------------------------ packages
+    required_packages: list[str] = field(default_factory=list)
+    forbidden_packages: list[str] = field(default_factory=list)
+
+    # ------------------------------------------------------------------ layout constraints
+    # None = venue does not enforce this dimension.
+    required_font_size_pt: int | None = None
+    required_column_count: int | None = None
+    required_paper_size: str | None = None
+
+    # ------------------------------------------------------------------ override permissions
+    # True = the venue allows authors to use this kind of override command.
+    # False = using the override is a violation (e.g. margin hacks are forbidden).
+    allow_geometry_override: bool = True
+    allow_margin_setlength: bool = True
+    allow_line_spacing_override: bool = True
+    allow_negative_vspace: bool = True
+    allow_fontsize_override: bool = True
+
 
 @dataclass(slots=True)
 class CitationStyle:
