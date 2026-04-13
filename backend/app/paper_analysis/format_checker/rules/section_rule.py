@@ -1,6 +1,7 @@
 from __future__ import annotations
 
-from ...models.reports import RuleResult
+from ...models.enums import Severity
+from ...models.reports import RuleResult, Violation
 from ...models.rules import CheckContext, FormatRule
 
 
@@ -21,4 +22,80 @@ class SectionRule(FormatRule):
         )
 
     def check(self, context: CheckContext) -> RuleResult:
-        raise NotImplementedError
+        spec = context.venue_profile.format_spec
+        sections = context.paper.sections.value or []
+        violations: list[Violation] = []
+
+        actual_titles = [
+            (section.title.value or "").strip().lower()
+            for section in sections
+            if (section.title.value or "").strip()
+        ]
+
+        actual_title_set = set(actual_titles)
+        for required_title in spec.required_sections:
+            normalized_required = required_title.strip().lower()
+            if normalized_required and normalized_required not in actual_title_set:
+                violations.append(Violation(
+                    rule_id=self.rule_id,
+                    severity=Severity.ERROR,
+                    message=f"Required section '{normalized_required}' is missing.",
+                    suggestion=f"Add a section titled '{normalized_required}'.",
+                ))
+
+        seen_titles: set[str] = set()
+        duplicate_titles: set[str] = set()
+        for title in actual_titles:
+            if title in seen_titles:
+                duplicate_titles.add(title)
+            else:
+                seen_titles.add(title)
+
+        for title in sorted(duplicate_titles):
+            violations.append(Violation(
+                rule_id=self.rule_id,
+                severity=Severity.WARNING,
+                message=f"Duplicate section title '{title}' detected.",
+                suggestion=f"Merge or rename repeated section '{title}'.",
+            ))
+
+        violations.extend(self._check_section_order(spec.section_order, actual_titles))
+
+        passed = not any(v.severity == Severity.ERROR for v in violations)
+        return RuleResult(rule_id=self.rule_id, passed=passed, violations=violations)
+
+    def _check_section_order(
+        self,
+        expected_order: list[str],
+        actual_titles: list[str],
+    ) -> list[Violation]:
+        normalized_expected = [
+            title.strip().lower()
+            for title in expected_order
+            if title.strip()
+        ]
+        if not normalized_expected:
+            return []
+
+        positions = {title: index for index, title in enumerate(actual_titles)}
+        present_expected = [title for title in normalized_expected if title in positions]
+
+        violations: list[Violation] = []
+        for earlier_index, earlier_title in enumerate(present_expected):
+            for later_title in present_expected[earlier_index + 1:]:
+                if positions[earlier_title] > positions[later_title]:
+                    violations.append(Violation(
+                        rule_id=self.rule_id,
+                        severity=Severity.WARNING,
+                        message=(
+                            f"Section order violation: '{earlier_title}' should appear "
+                            f"before '{later_title}'."
+                        ),
+                        suggestion=(
+                            f"Reorder sections so '{earlier_title}' comes before "
+                            f"'{later_title}'."
+                        ),
+                    ))
+                    return violations
+
+        return violations
