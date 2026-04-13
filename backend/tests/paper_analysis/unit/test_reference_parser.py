@@ -221,3 +221,12 @@ def test_emits_warning_when_no_references_found(parser):
     assert refs == []
     assert any(i.severity == Severity.WARNING for i in issues)
     assert any("no references" in i.message.lower() for i in issues)
+
+
+def test_raw_inline_references_without_bibitem_are_not_parsed_as_structured_entries(parser):
+    project = make_project("raw_inline_references")
+    refs, issues = parser.parse(parse_nodes("raw_inline_references"), project)
+
+    assert refs == []
+    assert any(i.severity == Severity.WARNING for i in issues)
+    assert any("no references" in i.message.lower() for i in issues)

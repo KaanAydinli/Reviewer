@@ -174,3 +174,33 @@ def test_bibitem_optional_label_entry_count(parser):
     refs, _ = parser.parse(parse_nodes("bibitem_optional_label"), project)
 
     assert len(refs) == 2
+
+
+# ------------------------------------------------------------------ quoted and fallback .bib fields
+
+def test_quoted_bib_fields_are_parsed(parser):
+    project = make_project("bib_edge_fields", "references.bib")
+    refs, _ = parser.parse(parse_nodes("bib_edge_fields"), project)
+
+    edge = next(r for r in refs if r.citation_key == "edge2024")
+    assert edge.title.value == "Quoted Title With Comma, and Symbols"
+    assert edge.venue.value == "Transactions on Edge Cases"
+    assert edge.year.value == 2024
+    assert edge.doi.value == "10.4242/edge.2024.1"
+
+
+def test_pages_field_is_preserved_from_bib_file(parser):
+    project = make_project("bib_edge_fields", "references.bib")
+    refs, _ = parser.parse(parse_nodes("bib_edge_fields"), project)
+
+    edge = next(r for r in refs if r.citation_key == "edge2024")
+    assert edge.pages.value == "10--20"
+
+
+def test_publisher_falls_back_to_venue_when_journal_is_missing(parser):
+    project = make_project("bib_edge_fields", "references.bib")
+    refs, _ = parser.parse(parse_nodes("bib_edge_fields"), project)
+
+    book = next(r for r in refs if r.citation_key == "publisher2023")
+    assert book.type == ReferenceType.BOOK
+    assert book.venue.value == "Edge Press"

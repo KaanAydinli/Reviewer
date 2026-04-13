@@ -21,6 +21,28 @@ def parse_fixture(fixture: str) -> FormatParser:
 
 # ================================================================== document class extraction
 
+@pytest.mark.parametrize(
+    ("fixture", "expected_class", "expected_option_subset"),
+    [
+        ("fp_ieee", "IEEEtran", {"conference", "a4paper"}),
+        ("fp_acm", "acmart", {"sigconf", "review"}),
+        ("fp_lncs", "llncs", {"runningheads", "a4paper"}),
+        ("fp_neurips", "article", set()),
+        ("fp_icml", "article", set()),
+        ("fp_aaai", "aaai24", {"letterpaper"}),
+        ("fp_acl", "article", {"11pt"}),
+    ],
+)
+def test_example_venue_fixtures_extract_document_class_and_options(
+    fixture: str,
+    expected_class: str,
+    expected_option_subset: set[str],
+) -> None:
+    fmt = parse_fixture(fixture)
+
+    assert fmt.document_class.value == expected_class
+    assert expected_option_subset.issubset(set(fmt.class_options.value))
+
 def test_ieee_document_class() -> None:
     fmt = parse_fixture("fp_ieee")
     assert fmt.document_class.value == "IEEEtran"
@@ -91,7 +113,50 @@ def test_no_explicit_column_count_returns_none() -> None:
     assert fmt.column_count.value is None
 
 
+@pytest.mark.parametrize(
+    ("fixture", "expected_font_size", "expected_paper_size"),
+    [
+        ("fp_ieee", None, "a4paper"),
+        ("fp_acm", None, None),
+        ("fp_lncs", None, "a4paper"),
+        ("fp_neurips", None, None),
+        ("fp_icml", None, None),
+        ("fp_aaai", None, "letterpaper"),
+        ("fp_acl", 11, None),
+    ],
+)
+def test_example_venue_fixtures_preserve_only_explicit_layout_options(
+    fixture: str,
+    expected_font_size: int | None,
+    expected_paper_size: str | None,
+) -> None:
+    fmt = parse_fixture(fixture)
+
+    assert fmt.font_size_pt.value == expected_font_size
+    assert fmt.paper_size.value == expected_paper_size
+
+
 # ================================================================== package extraction
+
+@pytest.mark.parametrize(
+    ("fixture", "expected_packages"),
+    [
+        ("fp_ieee", {"graphicx", "amsmath", "hyperref"}),
+        ("fp_acm", {"graphicx", "hyperref", "algorithm"}),
+        ("fp_lncs", {"graphicx", "hyperref", "natbib"}),
+        ("fp_neurips", {"neurips_2023", "natbib", "algorithmic"}),
+        ("fp_icml", {"icml2024", "natbib", "algorithmic"}),
+        ("fp_aaai", {"times", "natbib", "graphicx"}),
+        ("fp_acl", {"acl", "natbib", "hyperref"}),
+    ],
+)
+def test_example_venue_fixtures_extract_expected_packages(
+    fixture: str,
+    expected_packages: set[str],
+) -> None:
+    fmt = parse_fixture(fixture)
+
+    assert expected_packages.issubset(set(fmt.packages.value))
 
 def test_ieee_packages_extracted() -> None:
     fmt = parse_fixture("fp_ieee")
@@ -128,6 +193,15 @@ def test_no_packages_returns_empty_list() -> None:
     nodes = LatexParser().parse(r"\documentclass{article}" + "\n" + r"\begin{document}Hi\end{document}")
     fmt, _ = FormatParser().parse(nodes)
     assert fmt.packages.value == []
+
+
+def test_comma_separated_usepackage_list_is_split_into_individual_packages() -> None:
+    nodes = LatexParser().parse(
+        r"\documentclass{article}" + "\n" + r"\usepackage{amsmath, amssymb, graphicx}"
+    )
+    fmt, _ = FormatParser().parse(nodes)
+
+    assert fmt.packages.value == ["amsmath", "amssymb", "graphicx"]
 
 
 # ================================================================== override detection flags
