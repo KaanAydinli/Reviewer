@@ -88,9 +88,18 @@ def test_paper_model_construction() -> None:
             raw_segment="Demir Example",
         ),
         page_count=ParsedField(value=5, confidence=1.0, raw_segment="5"),
+        front_matter_word_count=ParsedField(value=34, confidence=1.0, raw_segment="34"),
+        front_matter_footnote_word_count=ParsedField(value=2, confidence=1.0, raw_segment="2"),
+        body_word_count=ParsedField(value=1000, confidence=1.0, raw_segment="1000"),
+        body_footnote_word_count=ParsedField(value=10, confidence=1.0, raw_segment="10"),
         word_count=ParsedField(value=1234, confidence=1.0, raw_segment="1234"),
         abstract_word_count=ParsedField(value=120, confidence=1.0, raw_segment="120"),
+        abstract_footnote_word_count=ParsedField(value=4, confidence=1.0, raw_segment="4"),
+        references_word_count=ParsedField(value=0, confidence=1.0, raw_segment="0"),
+        references_footnote_word_count=ParsedField(value=0, confidence=1.0, raw_segment="0"),
         appendix_word_count=ParsedField(value=80, confidence=1.0, raw_segment="80"),
+        appendix_footnote_word_count=ParsedField(value=6, confidence=1.0, raw_segment="6"),
+        footnote_word_count=ParsedField(value=22, confidence=1.0, raw_segment="22"),
     )
 
     paper = Paper(
@@ -122,8 +131,12 @@ def test_paper_model_construction() -> None:
     assert paper.sections.value[0].type == SectionType.ABSTRACT
     assert paper.references.value[0].type == ReferenceType.JOURNAL
     assert paper.page_count.value == 5
+    assert paper.front_matter_word_count.value == 34
+    assert paper.footnote_word_count.value == 22
+    assert paper.body_word_count.value == 1000
     assert paper.word_count.value == 1234
     assert paper.abstract_word_count.value == 120
+    assert paper.references_word_count.value == 0
     assert paper.appendix_word_count.value == 80
 
 

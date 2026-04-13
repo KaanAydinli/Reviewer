@@ -145,16 +145,7 @@ Visible words here and \textbf{bold text} but not \cite{smith2020}.
     assert sections[0].word_count.value == 9
 
 
-def test_section_word_count_excludes_footnotes_when_venue_policy_disables_them(parser):
-    venue = VenueProfile(
-        id="test",
-        format_spec=FormatSpec(
-            id="f",
-            style_id="generic",
-            include_footnotes_in_word_count=False,
-        ),
-        reference_spec=ReferenceSpec(id="r"),
-    )
+def test_section_word_count_excludes_footnotes_and_tracks_them_separately(parser, venue):
     nodes = LatexParser().parse(r"""
 \begin{document}
 \section{Introduction}
@@ -165,6 +156,7 @@ Visible words\footnote{Hidden footnote words}.
     sections, _ = parser.parse(nodes, venue)
 
     assert sections[0].word_count.value == 3
+    assert sections[0].footnote_word_count.value == 3
 
 
 # ------------------------------------------------------------------ section in figure ignored
