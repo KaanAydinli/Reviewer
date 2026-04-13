@@ -177,6 +177,19 @@ def test_unknown_options_warn_even_when_allowed_list_is_empty(
     )
 
 
+def test_none_document_class_with_required_class_is_error(rule: DocumentClassRule) -> None:
+    # Parser found no \documentclass at all — value is None
+    venue = make_venue(required_document_class="IEEEtran")
+    paper = make_paper(document_class=None, class_options=[])
+
+    result = rule.check(CheckContext(paper=paper, venue_profile=venue))
+
+    assert not result.passed
+    assert len(result.violations) == 1
+    assert result.violations[0].severity == Severity.ERROR
+    assert "None" in result.violations[0].message
+
+
 def test_violations_have_correct_rule_id(rule: DocumentClassRule) -> None:
     venue = make_venue(
         required_document_class="IEEEtran",

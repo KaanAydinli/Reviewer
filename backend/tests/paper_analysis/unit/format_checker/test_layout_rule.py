@@ -165,6 +165,47 @@ def test_known_implied_mismatch_is_error(rule: LayoutRule) -> None:
     )
 
 
+def test_llncs_implied_defaults_are_used(rule: LayoutRule) -> None:
+    venue = make_venue(
+        required_font_size_pt=10,
+        required_column_count=1,
+        required_paper_size="a4paper",
+    )
+    paper = make_paper(document_class="llncs")
+
+    result = rule.check(CheckContext(paper=paper, venue_profile=venue))
+
+    assert result.passed
+    assert result.violations == []
+
+
+def test_aaai24_implied_defaults_are_used(rule: LayoutRule) -> None:
+    venue = make_venue(
+        required_font_size_pt=10,
+        required_column_count=2,
+        required_paper_size="letterpaper",
+    )
+    paper = make_paper(document_class="aaai24")
+
+    result = rule.check(CheckContext(paper=paper, venue_profile=venue))
+
+    assert result.passed
+    assert result.violations == []
+
+
+def test_acmart_without_format_option_has_no_implied_column_count(rule: LayoutRule) -> None:
+    # acmart without sigconf or manuscript → column_count is unresolvable → WARNING
+    venue = make_venue(required_column_count=2)
+    paper = make_paper(document_class="acmart", class_options=[])
+
+    result = rule.check(CheckContext(paper=paper, venue_profile=venue))
+
+    assert result.passed
+    warnings = [v for v in result.violations if v.severity == Severity.WARNING]
+    assert len(warnings) == 1
+    assert "column count" in warnings[0].message
+
+
 def test_violations_have_correct_rule_id(rule: LayoutRule) -> None:
     venue = make_venue(required_column_count=2)
     paper = make_paper(document_class="acmart")

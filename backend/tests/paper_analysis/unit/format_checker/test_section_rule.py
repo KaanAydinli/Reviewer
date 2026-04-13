@@ -147,6 +147,33 @@ def test_missing_section_and_order_warning_can_coexist(rule: SectionRule) -> Non
     ]
 
 
+def test_empty_section_list_with_required_sections_emits_errors(rule: SectionRule) -> None:
+    venue = make_venue(required_sections=["abstract", "introduction"])
+    paper = make_paper([])
+
+    result = rule.check(CheckContext(paper=paper, venue_profile=venue))
+
+    assert not result.passed
+    errors = [v for v in result.violations if v.severity == Severity.ERROR]
+    assert len(errors) == 2
+    assert {v.message for v in errors} == {
+        "Required section 'abstract' is missing.",
+        "Required section 'introduction' is missing.",
+    }
+
+
+def test_section_order_skips_sections_not_in_paper(rule: SectionRule) -> None:
+    # Venue orders abstract → methods → conclusion, but paper has no "methods".
+    # The rule should skip the missing section and not flag a violation.
+    venue = make_venue(section_order=["abstract", "methods", "conclusion"])
+    paper = make_paper(["Abstract", "Conclusion"])
+
+    result = rule.check(CheckContext(paper=paper, venue_profile=venue))
+
+    assert result.passed
+    assert result.violations == []
+
+
 def test_violations_have_correct_rule_id(rule: SectionRule) -> None:
     venue = make_venue(required_sections=["abstract"])
     paper = make_paper(["Introduction"])
