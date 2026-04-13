@@ -20,7 +20,7 @@ from .latex_parser import LatexParser
 from .metadata_parser import MetadataParser
 from .reference_parser import ReferenceParser
 from .section_parser import SectionParser
-from .utils import count_visible_words_in_fragment
+from .utils import count_footnote_words_in_fragment, count_visible_words_in_fragment
 
 class PaperParser:
 
@@ -44,13 +44,18 @@ class PaperParser:
 
         sections, section_issues = self._parse_sections(tree, venue_profile)
         issues.extend(section_issues)
-        metadata.word_count = self._calculate_word_count(
-            metadata,
-            sections,
-            venue_profile,
-        )
+        metadata.front_matter_word_count = self._calculate_front_matter_word_count(metadata)
+        metadata.front_matter_footnote_word_count = self._calculate_front_matter_footnote_word_count(metadata)
+        metadata.body_word_count = self._calculate_body_word_count(sections)
+        metadata.body_footnote_word_count = self._calculate_body_footnote_word_count(sections)
         metadata.abstract_word_count = self._calculate_abstract_word_count(sections)
+        metadata.abstract_footnote_word_count = self._calculate_abstract_footnote_word_count(sections)
+        metadata.references_word_count = self._calculate_references_word_count(sections)
+        metadata.references_footnote_word_count = self._calculate_references_footnote_word_count(sections)
         metadata.appendix_word_count = self._calculate_appendix_word_count(sections)
+        metadata.appendix_footnote_word_count = self._calculate_appendix_footnote_word_count(sections)
+        metadata.footnote_word_count = self._calculate_footnote_word_count(metadata)
+        metadata.word_count = self._calculate_total_word_count(metadata)
 
         references, reference_issues = self._parse_references(tree, project)
         issues.extend(reference_issues)
@@ -219,37 +224,52 @@ class PaperParser:
     ) -> tuple[object, list[ParsingIssue]]:
         return FormatParser().parse(nodes)
 
-    def _calculate_word_count(
+    def _calculate_front_matter_word_count(
         self,
         metadata: PaperMetadata,
-        sections: list[Section],
-        venue_profile: VenueProfile,
     ) -> ParsedField[int]:
         total = self._count_front_matter_words(metadata)
+        return ParsedField(value=total, confidence=1.0, raw_segment=str(total))
 
-        for section in sections:
-            if (
-                not venue_profile.include_references_in_word_count
-                and section.type == SectionType.REFERENCES
-            ):
-                continue
-            if (
-                venue_profile.word_count_target == WordCountTarget.BODY
-                and section.type == SectionType.ABSTRACT
-            ):
-                continue
-            if (
-                not venue_profile.include_appendices_in_word_count
-                and self._is_appendix_section(section)
-            ):
-                continue
-
-            total += section.word_count.value or 0
-
+    def _calculate_front_matter_footnote_word_count(
+        self,
+        metadata: PaperMetadata,
+    ) -> ParsedField[int]:
+        total = self._count_front_matter_footnote_words(metadata)
         return ParsedField(value=total, confidence=1.0, raw_segment=str(total))
 
     def _is_appendix_section(self, section: Section) -> bool:
         return section.is_appendix
+
+    def _calculate_body_word_count(
+        self,
+        sections: list[Section],
+    ) -> ParsedField[int]:
+        total = sum(
+            section.word_count.value or 0
+            for section in sections
+            if (
+                section.type != SectionType.ABSTRACT
+                and section.type != SectionType.REFERENCES
+                and not section.is_appendix
+            )
+        )
+        return ParsedField(value=total, confidence=1.0, raw_segment=str(total))
+
+    def _calculate_body_footnote_word_count(
+        self,
+        sections: list[Section],
+    ) -> ParsedField[int]:
+        total = sum(
+            section.footnote_word_count.value or 0
+            for section in sections
+            if (
+                section.type != SectionType.ABSTRACT
+                and section.type != SectionType.REFERENCES
+                and not section.is_appendix
+            )
+        )
+        return ParsedField(value=total, confidence=1.0, raw_segment=str(total))
 
     def _calculate_abstract_word_count(
         self,
@@ -259,6 +279,39 @@ class PaperParser:
             section.word_count.value or 0
             for section in sections
             if section.type == SectionType.ABSTRACT
+        )
+        return ParsedField(value=total, confidence=1.0, raw_segment=str(total))
+
+    def _calculate_abstract_footnote_word_count(
+        self,
+        sections: list[Section],
+    ) -> ParsedField[int]:
+        total = sum(
+            section.footnote_word_count.value or 0
+            for section in sections
+            if section.type == SectionType.ABSTRACT
+        )
+        return ParsedField(value=total, confidence=1.0, raw_segment=str(total))
+
+    def _calculate_references_word_count(
+        self,
+        sections: list[Section],
+    ) -> ParsedField[int]:
+        total = sum(
+            section.word_count.value or 0
+            for section in sections
+            if section.type == SectionType.REFERENCES
+        )
+        return ParsedField(value=total, confidence=1.0, raw_segment=str(total))
+
+    def _calculate_references_footnote_word_count(
+        self,
+        sections: list[Section],
+    ) -> ParsedField[int]:
+        total = sum(
+            section.footnote_word_count.value or 0
+            for section in sections
+            if section.type == SectionType.REFERENCES
         )
         return ParsedField(value=total, confidence=1.0, raw_segment=str(total))
 
@@ -273,10 +326,56 @@ class PaperParser:
         )
         return ParsedField(value=total, confidence=1.0, raw_segment=str(total))
 
+    def _calculate_appendix_footnote_word_count(
+        self,
+        sections: list[Section],
+    ) -> ParsedField[int]:
+        total = sum(
+            section.footnote_word_count.value or 0
+            for section in sections
+            if section.is_appendix
+        )
+        return ParsedField(value=total, confidence=1.0, raw_segment=str(total))
+
+    def _calculate_footnote_word_count(
+        self,
+        metadata: PaperMetadata,
+    ) -> ParsedField[int]:
+        total = (
+            (metadata.front_matter_footnote_word_count.value or 0)
+            + (metadata.body_footnote_word_count.value or 0)
+            + (metadata.abstract_footnote_word_count.value or 0)
+            + (metadata.references_footnote_word_count.value or 0)
+            + (metadata.appendix_footnote_word_count.value or 0)
+        )
+        return ParsedField(value=total, confidence=1.0, raw_segment=str(total))
+
+    def _calculate_total_word_count(
+        self,
+        metadata: PaperMetadata,
+    ) -> ParsedField[int]:
+        total = (
+            (metadata.front_matter_word_count.value or 0)
+            + (metadata.body_word_count.value or 0)
+            + (metadata.abstract_word_count.value or 0)
+            + (metadata.references_word_count.value or 0)
+            + (metadata.appendix_word_count.value or 0)
+            + (metadata.footnote_word_count.value or 0)
+        )
+        return ParsedField(value=total, confidence=1.0, raw_segment=str(total))
+
     def _count_front_matter_words(self, metadata: PaperMetadata) -> int:
         title_source = metadata.title.raw_segment or metadata.title.value
         authors_source = metadata.authors.raw_segment
 
-        total = count_visible_words_in_fragment(title_source)
-        total += count_visible_words_in_fragment(authors_source)
+        total = count_visible_words_in_fragment(title_source, include_footnotes=False)
+        total += count_visible_words_in_fragment(authors_source, include_footnotes=False)
+        return total
+
+    def _count_front_matter_footnote_words(self, metadata: PaperMetadata) -> int:
+        title_source = metadata.title.raw_segment or metadata.title.value
+        authors_source = metadata.authors.raw_segment
+
+        total = count_footnote_words_in_fragment(title_source)
+        total += count_footnote_words_in_fragment(authors_source)
         return total

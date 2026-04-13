@@ -9,7 +9,12 @@ from ..models.parsing import ParsingIssue
 from ..models.profiles import VenueProfile
 from ..models.section import Section
 from .latex_commands import SECTION_COMMAND_LEVELS, SECTION_TYPE_KEYWORDS
-from .utils import count_visible_words, count_visible_words_in_fragment
+from .utils import (
+    count_footnote_words,
+    count_footnote_words_in_fragment,
+    count_visible_words,
+    count_visible_words_in_fragment,
+)
 
 
 class SectionParser:
@@ -169,11 +174,15 @@ class SectionParser:
         end_line = body[-1].end_line if body else command.end_line
         body_word_count = count_visible_words(
             body,
-            include_footnotes=venue_profile.include_footnotes_in_word_count,
+            include_footnotes=False,
         ).value or 0
+        body_footnote_word_count = count_footnote_words(body).value or 0
         total_word_count = body_word_count + count_visible_words_in_fragment(
             title,
-            include_footnotes=venue_profile.include_footnotes_in_word_count,
+            include_footnotes=False,
+        )
+        total_footnote_word_count = body_footnote_word_count + count_footnote_words_in_fragment(
+            title,
         )
         return Section(
             id=str(uuid.uuid4()),
@@ -182,6 +191,7 @@ class SectionParser:
             level=SECTION_COMMAND_LEVELS[command.name],
             body=ParsedField(value=body, confidence=1.0),
             word_count=ParsedField(value=total_word_count, confidence=1.0),
+            footnote_word_count=ParsedField(value=total_footnote_word_count, confidence=1.0),
             is_appendix=in_appendix,
             order=order,
             start_line=command.start_line,
@@ -196,8 +206,9 @@ class SectionParser:
     ) -> Section:
         body_word_count = count_visible_words(
             env.children,
-            include_footnotes=venue_profile.include_footnotes_in_word_count,
+            include_footnotes=False,
         ).value or 0
+        body_footnote_word_count = count_footnote_words(env.children).value or 0
         return Section(
             id=str(uuid.uuid4()),
             title=ParsedField(value="Abstract", confidence=1.0),
@@ -205,9 +216,10 @@ class SectionParser:
             level=1,
             body=ParsedField(value=env.children, confidence=1.0),
             word_count=ParsedField(
-                value=body_word_count + count_visible_words_in_fragment("Abstract"),
+                value=body_word_count + count_visible_words_in_fragment("Abstract", include_footnotes=False),
                 confidence=1.0,
             ),
+            footnote_word_count=ParsedField(value=body_footnote_word_count, confidence=1.0),
             order=order,
             start_line=env.start_line,
             end_line=env.end_line,
@@ -224,8 +236,9 @@ class SectionParser:
         end_line = body[-1].end_line if body else start_line
         word_count = count_visible_words(
             body,
-            include_footnotes=venue_profile.include_footnotes_in_word_count,
+            include_footnotes=False,
         ).value or 0
+        footnote_word_count = count_footnote_words(body).value or 0
 
         return Section(
             id=str(uuid.uuid4()),
@@ -234,6 +247,7 @@ class SectionParser:
             level=0,
             body=ParsedField(value=body, confidence=1.0),
             word_count=ParsedField(value=word_count, confidence=1.0),
+            footnote_word_count=ParsedField(value=footnote_word_count, confidence=1.0),
             is_appendix=in_appendix,
             order=order,
             start_line=start_line,

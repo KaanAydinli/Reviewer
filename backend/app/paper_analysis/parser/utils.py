@@ -110,6 +110,13 @@ def count_visible_words(
     )
 
 
+def count_footnote_words(nodes: list[LatexObject]) -> ParsedField[int]:
+    return ParsedField(
+        value=_count_footnote_words(nodes),
+        confidence=1.0,
+    )
+
+
 def count_visible_words_in_fragment(
     fragment: str | None,
     *,
@@ -127,6 +134,18 @@ def count_visible_words_in_fragment(
         LatexParser().parse(fragment),
         include_footnotes=include_footnotes,
     )
+
+
+def count_footnote_words_in_fragment(fragment: str | None) -> int:
+    if not fragment:
+        return 0
+
+    if "\\" not in fragment and "{" not in fragment and "}" not in fragment:
+        return 0
+
+    from .latex_parser import LatexParser
+
+    return _count_footnote_words(LatexParser().parse(fragment))
 
 
 def _count_visible_words(
@@ -172,5 +191,31 @@ def _count_visible_words(
                         node.args[index],
                         include_footnotes=include_footnotes,
                     )
+
+    return total
+
+
+def _count_footnote_words(nodes: list[LatexObject]) -> int:
+    total = 0
+
+    for node in nodes:
+        if isinstance(node, LatexEnvironment):
+            if node.name in _SKIPPED_ENVIRONMENTS:
+                continue
+            total += _count_footnote_words(node.children)
+            continue
+
+        if isinstance(node, LatexCommand):
+            if node.name == "footnote":
+                total += sum(
+                    count_visible_words_in_fragment(arg, include_footnotes=True)
+                    for arg in node.args
+                )
+                continue
+
+            visible_indexes = _VISIBLE_COMMAND_ARG_INDEXES.get(node.name, ())
+            for index in visible_indexes:
+                if index < len(node.args):
+                    total += count_footnote_words_in_fragment(node.args[index])
 
     return total

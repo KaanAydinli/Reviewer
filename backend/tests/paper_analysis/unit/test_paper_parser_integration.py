@@ -214,7 +214,7 @@ def test_parse_keeps_fallback_page_count_warning(parser, venue, monkeypatch):
     )
 
 
-def test_parse_sets_paper_word_count_from_sections(parser, monkeypatch):
+def test_parse_sets_total_paper_word_count_independent_of_venue_policy(parser, monkeypatch):
     project = load_project("minimal_paper", "references.bib")
     venue_with_abstract = VenueProfile(
         id="test",
@@ -253,12 +253,8 @@ def test_parse_sets_paper_word_count_from_sections(parser, monkeypatch):
 
     assert result_with_abstract.paper.word_count.value is not None
     assert result_body_only.paper.word_count.value is not None
-    assert result_with_abstract.paper.word_count.value > result_body_only.paper.word_count.value
-    assert (
-        result_with_abstract.paper.word_count.value
-        - result_body_only.paper.word_count.value
-        == abstract_section.word_count.value
-    )
+    assert result_with_abstract.paper.word_count.value == result_body_only.paper.word_count.value
+    assert result_with_abstract.paper.abstract_word_count.value == abstract_section.word_count.value
 
 
 def test_parse_paper_word_count_includes_title_and_author_block(parser, monkeypatch):
@@ -286,6 +282,7 @@ def test_parse_paper_word_count_includes_title_and_author_block(parser, monkeypa
     section_words = sum(section.word_count.value or 0 for section in result.paper.sections.value)
 
     assert front_matter_words == 7
+    assert result.paper.front_matter_word_count.value == front_matter_words
     assert result.paper.word_count.value == section_words + front_matter_words
 
 
@@ -315,7 +312,7 @@ def test_parse_sets_abstract_and_appendix_word_counts(parser, monkeypatch):
         section.word_count.value or 0 for section in appendix_sections
     )
     assert result.paper.appendix_word_count.value > 0
-    assert result.paper.word_count.value < (
+    assert result.paper.word_count.value == (
         sum(section.word_count.value or 0 for section in result.paper.sections.value)
         + count_visible_words_in_fragment(result.paper.title.raw_segment)
         + count_visible_words_in_fragment(result.paper.authors.raw_segment)
@@ -411,9 +408,12 @@ def test_parse_complex_fixture_exercises_whole_pipeline(parser, monkeypatch):
     assert result.paper.word_count.value > 0
     assert result.paper.abstract_word_count.value is not None
     assert result.paper.abstract_word_count.value > 0
+    assert result.paper.footnote_word_count.value is not None
+    assert result.paper.footnote_word_count.value > 0
     assert result.paper.appendix_word_count.value == appendix_section.word_count.value
-    assert result.paper.word_count.value < (
+    assert result.paper.word_count.value == (
         sum(section.word_count.value or 0 for section in sections)
+        + sum(section.footnote_word_count.value or 0 for section in sections)
         + count_visible_words_in_fragment(result.paper.title.raw_segment)
         + count_visible_words_in_fragment(result.paper.authors.raw_segment)
     )
