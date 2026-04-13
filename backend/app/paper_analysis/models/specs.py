@@ -11,7 +11,9 @@ class FormatSpec:
     required_elements: list[str] = field(default_factory=list)
     required_sections: list[str] = field(default_factory=list)
     section_order: list[str] = field(default_factory=list)
+    min_pages: int | None = 0
     max_pages: int | None = None
+    min_words: int | None = 0
     max_words: int | None = None
     word_count_target: WordCountTarget = WordCountTarget.BODY
     include_references_in_word_count: bool = False
