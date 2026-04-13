@@ -25,6 +25,11 @@ class FormatSpec:
     # None = venue does not enforce a specific class.
     # All populated by the connector from the DB — never hardcoded in Python.
     required_document_class: str | None = None
+    required_class_options: list[str] = field(default_factory=list)
+    forbidden_class_options: list[str] = field(default_factory=list)
+    # Empty = venue hasn't restricted options, skip unknown-option warnings.
+    # Populated = only these options are permitted; anything else → WARNING.
+    allowed_class_options: list[str] = field(default_factory=list)
 
     # ------------------------------------------------------------------ packages
     required_packages: list[str] = field(default_factory=list)
