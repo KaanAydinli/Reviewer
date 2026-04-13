@@ -1,6 +1,7 @@
 from __future__ import annotations
 
-from ...models.reports import RuleResult
+from ...models.enums import Severity
+from ...models.reports import RuleResult, Violation
 from ...models.rules import CheckContext, FormatRule
 
 
@@ -26,4 +27,51 @@ class OverrideRule(FormatRule):
         )
 
     def check(self, context: CheckContext) -> RuleResult:
-        raise NotImplementedError
+        spec = context.venue_profile.format_spec
+        fmt = context.paper.paper_format
+        violations: list[Violation] = []
+
+        override_pairs = [
+            (
+                "has_geometry_override",
+                "allow_geometry_override",
+                r"\geometry",
+                r"Remove the \geometry override from the document.",
+            ),
+            (
+                "has_margin_setlength",
+                "allow_margin_setlength",
+                r"\setlength on margin lengths",
+                r"Remove \setlength overrides that modify margin-related lengths.",
+            ),
+            (
+                "has_line_spacing_override",
+                "allow_line_spacing_override",
+                "line spacing commands",
+                "Remove line spacing override commands from the document.",
+            ),
+            (
+                "has_negative_vspace",
+                "allow_negative_vspace",
+                r"\vspace with negative value",
+                r"Remove negative \vspace commands from the document.",
+            ),
+            (
+                "has_fontsize_override",
+                "allow_fontsize_override",
+                r"\fontsize or \renewcommand{\normalsize}",
+                r"Remove explicit font size override commands from the document.",
+            ),
+        ]
+
+        for has_attr, allow_attr, label, suggestion in override_pairs:
+            if getattr(fmt, has_attr) and not getattr(spec, allow_attr):
+                violations.append(Violation(
+                    rule_id=self.rule_id,
+                    severity=Severity.ERROR,
+                    message=f"Forbidden layout override detected: {label}.",
+                    suggestion=suggestion,
+                ))
+
+        passed = not any(v.severity == Severity.ERROR for v in violations)
+        return RuleResult(rule_id=self.rule_id, passed=passed, violations=violations)
