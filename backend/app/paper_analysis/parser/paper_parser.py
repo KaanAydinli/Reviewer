@@ -13,6 +13,7 @@ from ..models.reference import Reference
 from ..models.enums import SectionType, WordCountTarget
 from ..models.section import Section
 from .citation_parser import CitationParser
+from .crossref_enricher import CrossRefEnricher
 from .latex_compiler import LatexCompiler
 from .latex_parser import LatexParser
 from .metadata_parser import MetadataParser
@@ -52,6 +53,10 @@ class PaperParser:
 
         references, reference_issues = self._parse_references(tree, project)
         issues.extend(reference_issues)
+
+        if venue_profile.reference_spec.verify_via_crossref:
+            enrich_issues = self._enrich_references(references)
+            issues.extend(enrich_issues)
 
         citations, citation_issues = self._parse_citations(tree)
         issues.extend(citation_issues)
@@ -193,6 +198,11 @@ class PaperParser:
         2. \\bibitem   — found inside thebibliography environment in nodes; fallback
         """
         return ReferenceParser().parse(nodes, project)
+
+    def _enrich_references(
+        self, references: list[Reference]
+    ) -> list[ParsingIssue]:
+        return CrossRefEnricher().enrich(references)
 
     def _parse_citations(
         self, nodes: list[LatexObject]
