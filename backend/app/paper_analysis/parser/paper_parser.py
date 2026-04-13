@@ -14,6 +14,7 @@ from ..models.enums import SectionType, WordCountTarget
 from ..models.section import Section
 from .citation_parser import CitationParser
 from .crossref_enricher import CrossRefEnricher
+from .format_parser import FormatParser
 from .latex_compiler import LatexCompiler
 from .latex_parser import LatexParser
 from .metadata_parser import MetadataParser
@@ -61,6 +62,9 @@ class PaperParser:
         citations, citation_issues = self._parse_citations(tree)
         issues.extend(citation_issues)
 
+        paper_format, format_issues = self._parse_format(tree)
+        issues.extend(format_issues)
+
         paper = Paper(
             id=paper_id,
             source_project_name=project.main_tex_file.name,
@@ -69,6 +73,7 @@ class PaperParser:
             references=ParsedField(value=references, confidence=1.0),
             citations=ParsedField(value=citations, confidence=1.0),
             tree=ParsedField(value=tree, confidence=1.0),
+            paper_format=paper_format,
         )
 
         return ParseResult(
@@ -208,6 +213,11 @@ class PaperParser:
         self, nodes: list[LatexObject]
     ) -> tuple[list[Citation], list[ParsingIssue]]:
         return CitationParser().parse(nodes)
+
+    def _parse_format(
+        self, nodes: list[LatexObject]
+    ) -> tuple[object, list[ParsingIssue]]:
+        return FormatParser().parse(nodes)
 
     def _calculate_word_count(
         self,

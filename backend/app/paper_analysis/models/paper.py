@@ -6,6 +6,7 @@ from .citation import Citation
 from .enums import SectionType
 from .latex_object import LatexObject
 from .metadata import PaperMetadata
+from .paper_format import PaperFormat
 from .parsed_field import ParsedField
 from .reference import Reference
 from .section import Section
@@ -31,6 +32,7 @@ class Paper:
     tree: ParsedField[list[LatexObject]] = field(
         default_factory=lambda: ParsedField(value=[], confidence=0.0)
     )
+    paper_format: PaperFormat = field(default_factory=PaperFormat)
 
     @property
     def title(self) -> ParsedField[str]:
