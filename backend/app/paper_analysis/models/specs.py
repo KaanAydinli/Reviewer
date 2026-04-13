@@ -27,8 +27,9 @@ class FormatSpec:
     required_document_class: str | None = None
     required_class_options: list[str] = field(default_factory=list)
     forbidden_class_options: list[str] = field(default_factory=list)
-    # Empty = venue hasn't restricted options, skip unknown-option warnings.
-    # Populated = only these options are permitted; anything else → WARNING.
+    # Venue admins should explicitly whitelist safe extra options.
+    # If this is empty, options not listed in required_class_options still warn.
+    # If populated, only required + allowed options are treated as known.
     allowed_class_options: list[str] = field(default_factory=list)
 
     # ------------------------------------------------------------------ packages
