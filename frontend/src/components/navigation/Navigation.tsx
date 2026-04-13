@@ -48,6 +48,8 @@ export default function Navigation() {
   const [showChat, setShowChat] = useState(false);
   const [showNotifications, setShowNotifications] = useState(false);
   const breadcrumb = useBreadcrumb();
+  const pathname = usePathname();
+  const calendarHref = pathname?.startsWith('/calendar') ? '/dashboard' : '/calendar';
 
   const iconBtn =
     'hover:bg-neutral-100 dark:hover:bg-neutral-800 p-2 rounded-xl transition text-neutral-600 dark:text-neutral-300 hover:text-neutral-900 dark:hover:text-white';
@@ -88,7 +90,7 @@ export default function Navigation() {
             <ListTodo size={20} />
           </Link>
 
-          <Link href="/calendar" className={iconBtn}>
+          <Link href={calendarHref} className={iconBtn}>
             <CalendarFold size={20} />
           </Link>
 

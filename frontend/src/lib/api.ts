@@ -12,6 +12,7 @@ export type ReviewerInfo = {
 export type ReviewerRequestOut = {
   type: 'decline' | 'reschedule';
   reason: string;
+  requested_date?: string;
   status: 'pending' | 'approved' | 'rejected';
   reviewer_info: ReviewerInfo;
 };
@@ -29,11 +30,12 @@ export type CalendarEvent = {
   id: string;
   title: string;
   date: string; // 'YYYY-MM-DD'
-  type: 'paper_deadline' | 'review_deadline' | 'conference' | 'meeting' | 'workshop' | 'other' | 'custom';
+  type: 'paper_deadline' | 'review_deadline' | 'review_start' | 'conference' | 'meeting' | 'workshop' | 'other' | 'custom';
   color: string;
   paper_id?: string;
   reviewer_id?: string;
   description?: string;
+  range_start?: string;
 };
 
 export type PaperOut = {
@@ -47,6 +49,7 @@ export type PaperOut = {
   reviewers: ReviewerInfo[];
   declined_reviewers: ReviewerInfo[];
   requests?: ReviewerRequestOut[];
+  deadline_date?: string;
 };
 
 export type ReviewerStats = {
@@ -128,11 +131,12 @@ export const submitReviewerRequest = (
   paperId: string,
   reviewerId: string,
   type: 'decline' | 'reschedule',
-  reason: string
+  reason: string,
+  requestedDate?: string
 ): Promise<PaperOut> =>
   apiFetch<PaperOut>(`/papers/${paperId}/reviewers/${reviewerId}/requests`, {
     method: 'POST',
-    body: JSON.stringify({ type, reason }),
+    body: JSON.stringify({ type, reason, requested_date: requestedDate }),
   });
 
 export const resolveReviewerRequest = (
@@ -220,8 +224,11 @@ export async function logoutUser() {
 
 // ---- Calendar ----
 
-export async function getCalendarEvents(reviewerId?: string): Promise<CalendarEvent[]> {
-  const params = reviewerId ? `?reviewer_id=${reviewerId}` : '';
+export async function getCalendarEvents(reviewerId?: string, userName?: string): Promise<CalendarEvent[]> {
+  const query = new URLSearchParams();
+  if (reviewerId) query.set('reviewer_id', reviewerId);
+  if (userName) query.set('user_name', userName);
+  const params = query.toString() ? `?${query.toString()}` : '';
   const res = await fetch(`${BASE_URL}/calendar${params}`);
   if (!res.ok) throw new Error('Failed to fetch calendar events');
   return res.json();
@@ -230,11 +237,12 @@ export async function getCalendarEvents(reviewerId?: string): Promise<CalendarEv
 export async function createCalendarEvent(body: {
   title: string;
   date: string;
-  type?: 'paper_deadline' | 'review_deadline' | 'custom';
+  type?: 'paper_deadline' | 'review_deadline' | 'review_start' | 'conference' | 'meeting' | 'workshop' | 'other' | 'custom';
   color?: string;
   paper_id?: string;
   reviewer_id?: string;
   description?: string;
+  range_start?: string;
 }): Promise<CalendarEvent> {
   const res = await fetch(`${BASE_URL}/calendar`, {
     method: 'POST',

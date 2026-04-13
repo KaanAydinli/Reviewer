@@ -11,6 +11,7 @@ type OccasionType = CalendarEvent['type'];
 const OCCASIONS: { type: OccasionType; label: string; color: string; emoji: string }[] = [
   { type: 'paper_deadline',  label: 'Paper Deadline',  color: '#ef4444', emoji: '📄' },
   { type: 'review_deadline', label: 'Review Deadline', color: '#f97316', emoji: '🔍' },
+  { type: 'review_start',    label: 'Review Started',  color: '#0ea5e9', emoji: '🚀' },
   { type: 'conference',      label: 'Conference',      color: '#3b82f6', emoji: '🎤' },
   { type: 'meeting',         label: 'Meeting',         color: '#22c55e', emoji: '💬' },
   { type: 'workshop',        label: 'Workshop',        color: '#8b5cf6', emoji: '🛠' },
@@ -23,13 +24,25 @@ const oEmoji = (t: OccasionType) => OCCASIONS.find(o => o.type === t)?.emoji ?? 
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 type ViewMode = 'month' | 'week' | 'day';
+type TimelineRange = {
+  id: string;
+  title: string;
+  color: string;
+  start: string;
+  end: string;
+  paperId?: string;
+};
 
 type Props = {
   role: 'host' | 'reviewer';
   reviewerId?: string;
+  userName?: string;
+  authorPaperIds?: string[];
+  reviewerPaperIds?: string[];
   theme: any;
   darkMode: boolean;
   focusVersion?: number;
+  showCategoryFilters?: boolean;
 };
 
 // ─── Constants ────────────────────────────────────────────────────────────────
@@ -51,7 +64,7 @@ function buildMonthGrid(year: number, month: number) {
     cells.push({ date: new Date(year, month, -first.getDay()+i+1), isCurrentMonth: false });
   for (let d = 1; d <= last.getDate(); d++)
     cells.push({ date: new Date(year, month, d), isCurrentMonth: true });
-  const rem = 42 - cells.length;
+  const rem = (7 - (cells.length % 7)) % 7;
   for (let i = 1; i <= rem; i++)
     cells.push({ date: new Date(year, month+1, i), isCurrentMonth: false });
   return cells;
@@ -64,6 +77,88 @@ function getWeekDates(anchor: Date): Date[] {
     d.setDate(anchor.getDate() - day + i);
     return d;
   });
+}
+
+function parseDateStr(dateStr: string): Date {
+  const [y, m, d] = dateStr.split('-').map(Number);
+  return new Date(y, m - 1, d);
+}
+
+function isDateInRange(dayStr: string, startStr: string, endStr: string): boolean {
+  const day = parseDateStr(dayStr).getTime();
+  const start = parseDateStr(startStr).getTime();
+  const end = parseDateStr(endStr).getTime();
+  return day >= Math.min(start, end) && day <= Math.max(start, end);
+}
+
+const PAPER_RANGE_COLORS = [
+  '#ef4444', '#f97316', '#eab308', '#22c55e', '#14b8a6', '#3b82f6', '#6366f1', '#ec4899',
+];
+const TOOLTIP_ALPHA_HEX = 'e9';
+
+function hashString(value: string): number {
+  let hash = 0;
+  for (let i = 0; i < value.length; i++) {
+    hash = (hash << 5) - hash + value.charCodeAt(i);
+    hash |= 0;
+  }
+  return Math.abs(hash);
+}
+
+function rangeColorForPaperId(paperId?: string, fallbackKey?: string): string {
+  const key = paperId || fallbackKey || 'default';
+  return PAPER_RANGE_COLORS[hashString(key) % PAPER_RANGE_COLORS.length];
+}
+
+function textColorForBg(hexColor: string): string {
+  const hex = hexColor.replace('#', '');
+  if (hex.length !== 6) return '#111827';
+  const r = parseInt(hex.slice(0, 2), 16);
+  const g = parseInt(hex.slice(2, 4), 16);
+  const b = parseInt(hex.slice(4, 6), 16);
+  const luminance = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+  return luminance > 0.62 ? '#111827' : '#ffffff';
+}
+
+function eventTooltipText(ev: CalendarEvent): string {
+  const typeText = oLabel(ev.type);
+  if (ev.type === 'review_deadline') {
+    return ev.description
+      ? `${typeText} - ${ev.title} - ${ev.description}`
+      : `${typeText} - ${ev.title}`;
+  }
+  if (ev.type === 'paper_deadline') {
+    return `${typeText} - ${ev.title}`;
+  }
+  return ev.description
+    ? `${typeText} - ${ev.description}`
+    : `${typeText} - ${ev.title}`;
+}
+
+function tooltipAlignClass(colIndex: number): string {
+  if (colIndex <= 1) return 'left-0 translate-x-0';
+  if (colIndex >= 5) return 'right-0 translate-x-0';
+  return 'left-1/2 -translate-x-1/2';
+}
+
+function paperNameFromEventTitle(title: string): string {
+  if (title.startsWith('Review Started: ')) return title.replace(/^Review Started:\s*/, '').trim();
+  if (title.startsWith('Review: ')) return title.replace(/^Review:\s*/, '').trim();
+  if (title.endsWith(' Paper Deadline')) return title.replace(/\s*Paper Deadline$/, '').trim();
+  return title.trim();
+}
+
+function fullPaperNameForEvent(ev: CalendarEvent, allEvents: CalendarEvent[]): string {
+  const normalize = (title: string) => paperNameFromEventTitle(title);
+  if (!ev.paper_id) return normalize(ev.title);
+
+  const candidates = allEvents
+    .filter((other) => other.paper_id === ev.paper_id)
+    .map((other) => normalize(other.title))
+    .filter((name) => !!name);
+
+  if (candidates.length === 0) return normalize(ev.title);
+  return candidates.sort((a, b) => b.length - a.length)[0];
 }
 
 // ─── AddEventForm (shared) ────────────────────────────────────────────────────
@@ -131,7 +226,17 @@ function AddEventForm({
 }
 
 // ─── Main component ───────────────────────────────────────────────────────────
-export function LabCalendar({ role, reviewerId, theme, darkMode, focusVersion }: Props) {
+export function LabCalendar({
+  role,
+  reviewerId,
+  userName,
+  authorPaperIds,
+  reviewerPaperIds,
+  theme,
+  darkMode,
+  focusVersion,
+  showCategoryFilters = false,
+}: Props) {
   const todayFull = new Date();
   const todayStr  = toDateStr(todayFull);
 
@@ -150,6 +255,14 @@ export function LabCalendar({ role, reviewerId, theme, darkMode, focusVersion }:
   const [newType,     setNewType]     = useState<OccasionType>('meeting');
   const [newDesc,     setNewDesc]     = useState('');
   const [addLoading,  setAddLoading]  = useState(false);
+  const [showTimelineRanges, setShowTimelineRanges] = useState(true);
+  const [hiddenTypes, setHiddenTypes] = useState<Set<OccasionType>>(new Set());
+  const [showAuthorTracks, setShowAuthorTracks] = useState(true);
+  const [showReviewerTracks, setShowReviewerTracks] = useState(true);
+
+  const authorPaperSet = new Set(authorPaperIds ?? []);
+  const reviewerPaperSet = new Set(reviewerPaperIds ?? []);
+  const showParticipationFilters = role === 'reviewer' && (authorPaperSet.size > 0 || reviewerPaperSet.size > 0);
 
   // Reset to today's month on tab re-focus (without remounting)
   useEffect(() => {
@@ -162,18 +275,35 @@ export function LabCalendar({ role, reviewerId, theme, darkMode, focusVersion }:
   const fetchEvents = useCallback(async () => {
     setLoading(true);
     try {
-      const data = await getCalendarEvents(role === 'reviewer' ? reviewerId : undefined);
+      const data = await getCalendarEvents(
+        role === 'reviewer' ? reviewerId : undefined,
+        role === 'reviewer' ? userName : undefined,
+      );
       setEvents(data);
     } catch (e) { console.error(e); }
     finally { setLoading(false); }
-  }, [role, reviewerId]);
+  }, [role, reviewerId, userName]);
 
   useEffect(() => { fetchEvents(); }, [fetchEvents]);
 
   const year  = anchor.getFullYear();
   const month = anchor.getMonth();
 
-  const eventsOn = (ds: string) => events.filter(e => e.date === ds);
+  const filteredEvents = events
+    .filter((e) => !hiddenTypes.has(e.type))
+    .filter((ev) => {
+      if (role !== 'reviewer') return true;
+
+      const isPaperEvent = ev.type === 'paper_deadline' || ev.type === 'review_deadline' || ev.type === 'review_start';
+      if (!isPaperEvent || !ev.paper_id) return true;
+
+      const isAuthorPaper = authorPaperSet.has(ev.paper_id);
+      const isReviewerPaper = reviewerPaperSet.has(ev.paper_id);
+      if (!isAuthorPaper && !isReviewerPaper) return false;
+
+      return (isAuthorPaper && showAuthorTracks) || (isReviewerPaper && showReviewerTracks);
+    });
+  const eventsOn = (ds: string) => filteredEvents.filter(e => e.date === ds);
 
   // --- Navigation ---
   const navPrev = () => {
@@ -197,7 +327,10 @@ export function LabCalendar({ role, reviewerId, theme, darkMode, focusVersion }:
     if (v !== viewMode && (v === 'week' || v === 'day')) {
       setAnchor(new Date(year, month, 1));
     }
+    setSelectedDay(null);
     setShowAddForm(false);
+    setExpandedEv(null);
+    setEditingEv(null);
     setViewMode(v);
   };
 
@@ -227,7 +360,7 @@ export function LabCalendar({ role, reviewerId, theme, darkMode, focusVersion }:
       const occ = OCCASIONS.find(o => o.type === newType)!;
       const created = await createCalendarEvent({
         title: newTitle.trim(), date: newDate,
-        type: newType as 'paper_deadline' | 'review_deadline' | 'custom',
+        type: newType,
         color: occ.color,
         reviewer_id: role === 'reviewer' ? reviewerId : undefined,
         description: newDesc.trim() || undefined,
@@ -263,16 +396,85 @@ export function LabCalendar({ role, reviewerId, theme, darkMode, focusVersion }:
 
   const selectedDayEvents = selectedDay ? eventsOn(selectedDay) : [];
 
+  const timelineRanges: TimelineRange[] = (() => {
+    if (role === 'host') {
+      return filteredEvents
+        .filter((ev) => ev.type === 'paper_deadline' && !!ev.range_start)
+        .map((ev) => ({
+          id: ev.id,
+          title: fullPaperNameForEvent(ev, events),
+          color: rangeColorForPaperId(ev.paper_id, ev.title),
+          start: ev.range_start as string,
+          end: ev.date,
+          paperId: ev.paper_id,
+        }));
+    }
+
+    const uniqueByPaper = new Map<string, TimelineRange>();
+    filteredEvents
+      .filter((ev) => ev.type === 'review_deadline' && !!ev.range_start)
+      .filter((ev) => ev.reviewer_id === reviewerId)
+      .forEach((ev) => {
+        const paperKey = ev.paper_id || ev.id;
+        if (!uniqueByPaper.has(paperKey)) {
+          uniqueByPaper.set(paperKey, {
+            id: ev.id,
+            title: fullPaperNameForEvent(ev, events),
+            color: rangeColorForPaperId(ev.paper_id, ev.title),
+            start: ev.range_start as string,
+            end: ev.date,
+            paperId: ev.paper_id,
+          });
+        }
+      });
+    return Array.from(uniqueByPaper.values());
+  })();
+
+  const rangesOn = (ds: string) => timelineRanges.filter((r) => isDateInRange(ds, r.start, r.end));
+
+  const toggleType = (type: OccasionType) => {
+    setHiddenTypes((prev) => {
+      const next = new Set(prev);
+      if (next.has(type)) next.delete(type);
+      else next.add(type);
+      return next;
+    });
+  };
+
   // --- Shared event chip ---
-  const EventChip = ({ ev, onClick }: { ev: CalendarEvent; onClick: () => void }) => {
+  const EventChip = ({
+    ev,
+    onClick,
+    alignClass = 'left-1/2 -translate-x-1/2',
+    placeBelow = false,
+  }: {
+    ev: CalendarEvent;
+    onClick: () => void;
+    alignClass?: string;
+    placeBelow?: boolean;
+  }) => {
     const color = oColor(ev.type);
+    const tooltipTextColor = textColorForBg(color);
+    const tooltipText = eventTooltipText(ev);
     return (
       <div
         onClick={e => { e.stopPropagation(); onClick(); }}
-        className="flex items-center px-1.5 py-[2px] rounded text-[9px] font-semibold truncate cursor-pointer hover:opacity-75 transition-opacity"
+        className="relative group flex items-center px-1.5 py-[2px] rounded text-[9px] font-semibold cursor-pointer transition-colors"
         style={{ backgroundColor: color+'1a', color, borderLeft: `2px solid ${color}` }}
-        title={ev.title}
-      >{ev.title}</div>
+        aria-label={tooltipText}
+      >
+        <span
+          className={`absolute ${placeBelow ? 'top-full mt-1' : 'bottom-full mb-1'} ${alignClass} w-max max-w-[220px] whitespace-normal break-words text-left leading-tight px-2 py-1 rounded-md text-[10px] opacity-0 group-hover:opacity-100 pointer-events-none transition-opacity duration-75 z-20`}
+          style={{
+            backgroundColor: color + TOOLTIP_ALPHA_HEX,
+            border: `1px solid ${color}`,
+            color: tooltipTextColor,
+          }}
+        >
+          {tooltipText}
+        </span>
+        <span className="truncate block w-full">{ev.title}</span>
+      </div>
     );
   };
 
@@ -280,13 +482,15 @@ export function LabCalendar({ role, reviewerId, theme, darkMode, focusVersion }:
   const MonthGrid = () => {
     const grid = buildMonthGrid(year, month);
     return (
-      <div className="grid grid-cols-7 flex-1 rounded-2xl overflow-hidden border" style={{ borderColor: theme.border }}>
+      <div className="grid grid-cols-7 flex-1 rounded-2xl overflow-visible border" style={{ borderColor: theme.border }}>
         {grid.map((cell, i) => {
           const ds = toDateStr(cell.date);
           const dayEvs = eventsOn(ds);
           const isToday = ds === todayStr;
           const isSel   = selectedDay === ds;
           const isWE    = cell.date.getDay() === 0 || cell.date.getDay() === 6;
+          const colIndex = i % 7;
+          const rowIndex = Math.floor(i / 7);
           return (
             <div key={i} onClick={() => openDay(ds)}
               className="border-r border-b p-1.5 cursor-pointer transition-colors min-h-[86px] flex flex-col gap-0.5"
@@ -307,8 +511,35 @@ export function LabCalendar({ role, reviewerId, theme, darkMode, focusVersion }:
                     fontWeight: isToday ? 700 : undefined,
                   }}>{cell.date.getDate()}</span>
               </div>
+              {showTimelineRanges && rangesOn(ds).slice(0, 2).map(range => {
+                const placeBelow = rowIndex === 0;
+                return (
+                <div
+                  key={`range-${range.id}`}
+                  className="h-1.5 rounded-full relative group"
+                  style={{ backgroundColor: range.color+'99' }}
+                >
+                  <span
+                    className={`absolute ${placeBelow ? 'top-full mt-1' : 'bottom-full mb-1'} ${tooltipAlignClass(colIndex)} w-max max-w-[320px] whitespace-normal break-words px-2 py-1 rounded-md text-[9px] border opacity-0 group-hover:opacity-100 pointer-events-none transition z-10`}
+                    style={{
+                      backgroundColor: range.color + TOOLTIP_ALPHA_HEX,
+                      borderColor: range.color,
+                      color: textColorForBg(range.color),
+                    }}
+                  >
+                    {range.title}
+                  </span>
+                </div>
+                );
+              })}
               {dayEvs.slice(0,3).map(ev => (
-                <EventChip key={ev.id} ev={ev} onClick={() => { openDay(ds); setExpandedEv(ev.id); }} />
+                <EventChip
+                  key={ev.id}
+                  ev={ev}
+                  alignClass={tooltipAlignClass(colIndex)}
+                  placeBelow={rowIndex === 0}
+                  onClick={() => { openDay(ds); setExpandedEv(ev.id); }}
+                />
               ))}
               {dayEvs.length > 3 && (
                 <span className="text-[9px] pl-1.5 font-medium" style={{ color: theme.muted }}>+{dayEvs.length - 3} more</span>
@@ -324,7 +555,7 @@ export function LabCalendar({ role, reviewerId, theme, darkMode, focusVersion }:
   const WeekGrid = () => {
     const week = getWeekDates(anchor);
     return (
-      <div className="flex-1 flex flex-col rounded-2xl overflow-hidden border" style={{ borderColor: theme.border }}>
+      <div className="flex-1 flex flex-col rounded-2xl overflow-visible border" style={{ borderColor: theme.border }}>
         <div className="grid grid-cols-7 border-b" style={{ borderColor: theme.border }}>
           {week.map((d, i) => {
             const ds = toDateStr(d);
@@ -349,14 +580,38 @@ export function LabCalendar({ role, reviewerId, theme, darkMode, focusVersion }:
             const dayEvs = eventsOn(ds);
             return (
               <div key={i} onClick={() => openDay(ds)}
-                className="border-r last:border-r-0 p-1.5 flex flex-col gap-1 cursor-pointer transition-colors overflow-y-auto"
+                className="border-r last:border-r-0 p-1.5 flex flex-col gap-1 cursor-pointer transition-colors overflow-y-auto overflow-x-visible"
                 style={{
                   borderColor: theme.border,
                   backgroundColor: selectedDay === ds ? (darkMode ? 'rgba(255,255,255,0.03)' : 'rgba(0,0,0,0.02)') : undefined,
                   maxHeight: '420px',
                 }}>
+                {showTimelineRanges && rangesOn(ds).slice(0, 2).map(range => (
+                  <div
+                    key={`week-range-${range.id}`}
+                    className="h-1.5 rounded-full relative group"
+                    style={{ backgroundColor: range.color+'99' }}
+                  >
+                    <span
+                      className={`absolute bottom-full mb-1 ${tooltipAlignClass(i)} w-max max-w-[320px] whitespace-normal break-words px-2 py-1 rounded-md text-[9px] border opacity-0 group-hover:opacity-100 pointer-events-none transition z-10`}
+                      style={{
+                        backgroundColor: range.color + TOOLTIP_ALPHA_HEX,
+                        borderColor: range.color,
+                        color: textColorForBg(range.color),
+                      }}
+                    >
+                      {range.title}
+                    </span>
+                  </div>
+                ))}
                 {dayEvs.map(ev => (
-                  <EventChip key={ev.id} ev={ev} onClick={() => { openDay(ds); setExpandedEv(ev.id); }} />
+                  <EventChip
+                    key={ev.id}
+                    ev={ev}
+                    alignClass={tooltipAlignClass(i)}
+                    placeBelow
+                    onClick={() => { openDay(ds); setExpandedEv(ev.id); }}
+                  />
                 ))}
               </div>
             );
@@ -370,6 +625,7 @@ export function LabCalendar({ role, reviewerId, theme, darkMode, focusVersion }:
   const DayView = () => {
     const ds = toDateStr(anchor);
     const dayEvs = eventsOn(ds);
+    const dayRanges = rangesOn(ds);
     return (
       <div className="flex-1 rounded-2xl overflow-hidden border flex flex-col" style={{ borderColor: theme.border, backgroundColor: theme.surface }}>
         <div className="flex items-center gap-3 px-5 py-3 border-b" style={{ borderColor: theme.border }}>
@@ -386,6 +642,23 @@ export function LabCalendar({ role, reviewerId, theme, darkMode, focusVersion }:
           </span>
         </div>
         <div className="flex-1 overflow-y-auto px-4 py-4 flex flex-col gap-2">
+
+          {showTimelineRanges && dayRanges.length > 0 && (
+            <div className="rounded-xl border p-3 flex flex-col gap-2" style={{ borderColor: theme.border, backgroundColor: theme.bg }}>
+              <p className="text-[11px] font-semibold" style={{ color: theme.text }}>Active Review Windows</p>
+              {dayRanges.map(range => (
+                <div
+                  key={`day-range-${range.id}`}
+                  className="rounded-lg px-2 py-1.5"
+                  style={{ backgroundColor: range.color+'15' }}
+                >
+                  <div className="h-1.5 rounded-full mb-1" style={{ backgroundColor: range.color }} />
+                  <p className="text-[11px] font-medium truncate" style={{ color: range.color }}>{range.title}</p>
+                  <p className="text-[10px]" style={{ color: theme.muted }}>{range.start} - {range.end}</p>
+                </div>
+              ))}
+            </div>
+          )}
 
           {/* Empty state */}
           {dayEvs.length === 0 && !showAddForm && (
@@ -471,7 +744,7 @@ export function LabCalendar({ role, reviewerId, theme, darkMode, focusVersion }:
               addLoading={addLoading}
               onAdd={handleAdd}
               onCancel={() => setShowAddForm(false)}
-              theme={theme} darkMode={darkMode}
+              theme={theme} darkMode={darkMode} compact
             />
           )}
         </div>
@@ -481,10 +754,84 @@ export function LabCalendar({ role, reviewerId, theme, darkMode, focusVersion }:
 
   // ─── Render ───────────────────────────────────────────────────────────────
   return (
-    <div className="flex gap-5 h-full min-h-[600px]">
+    <div className="flex flex-col xl:flex-row gap-4 xl:gap-5 h-full min-h-[600px]">
+
+      {(showCategoryFilters || showParticipationFilters) && (
+        <aside
+          className="w-full xl:w-56 xl:flex-shrink-0 rounded-2xl border p-4 flex flex-col gap-3 h-fit"
+          style={{ backgroundColor: theme.surface, borderColor: theme.border }}
+        >
+          <p
+            className="text-[14px] font-semibold tracking-wide uppercase px-2 py-1 rounded-lg border"
+            style={{
+              color: theme.text,
+              borderColor: theme.border,
+              backgroundColor: darkMode ? 'rgba(255,255,255,0.03)' : 'rgba(0,0,0,0.03)',
+            }}
+          >
+            Calendar Filters
+          </p>
+
+          <label className="inline-flex items-center gap-3 text-[13px] cursor-pointer" style={{ color: showTimelineRanges ? theme.text : theme.muted }}>
+            <input
+              type="checkbox"
+              checked={showTimelineRanges}
+              onChange={(e) => setShowTimelineRanges(e.target.checked)}
+              className="h-5 w-5 rounded"
+              style={{ accentColor: theme.primary }}
+            />
+            Paper spans
+          </label>
+
+          {showParticipationFilters && (
+            <>
+              <label className="inline-flex items-center gap-3 text-[13px] cursor-pointer" style={{ color: showAuthorTracks ? theme.text : theme.muted }}>
+                <input
+                  type="checkbox"
+                  checked={showAuthorTracks}
+                  onChange={(e) => setShowAuthorTracks(e.target.checked)}
+                  className="h-5 w-5 rounded"
+                  style={{ accentColor: theme.primary }}
+                />
+                Author papers
+              </label>
+              <label className="inline-flex items-center gap-3 text-[13px] cursor-pointer" style={{ color: showReviewerTracks ? theme.text : theme.muted }}>
+                <input
+                  type="checkbox"
+                  checked={showReviewerTracks}
+                  onChange={(e) => setShowReviewerTracks(e.target.checked)}
+                  className="h-5 w-5 rounded"
+                  style={{ accentColor: theme.primary }}
+                />
+                Reviewer papers
+              </label>
+            </>
+          )}
+
+          {showCategoryFilters && OCCASIONS.map(({ type, label, color }) => {
+            const active = !hiddenTypes.has(type);
+            return (
+              <label
+                key={`filter-${type}`}
+                className="inline-flex items-center gap-3 text-[13px] cursor-pointer"
+                style={{ color: active ? color : theme.muted }}
+              >
+                <input
+                  type="checkbox"
+                  checked={active}
+                  onChange={() => toggleType(type)}
+                  className="h-5 w-5 rounded"
+                  style={{ accentColor: color }}
+                />
+                {label}
+              </label>
+            );
+          })}
+        </aside>
+      )}
 
       {/* Main calendar area */}
-      <div className="flex-1 flex flex-col min-w-0 gap-3">
+      <div className="flex-1 flex flex-col min-w-0 gap-3 relative">
 
         {/* Top navigation */}
         <div className="flex items-center justify-between">
@@ -553,11 +900,12 @@ export function LabCalendar({ role, reviewerId, theme, darkMode, focusVersion }:
             ))}
           </div>
         )}
+
       </div>
 
       {/* Side panel (month + week only) */}
       {viewMode !== 'day' && selectedDay && (
-        <div className="w-64 flex-shrink-0 rounded-2xl border flex flex-col overflow-hidden"
+        <div className="w-full xl:w-64 xl:flex-shrink-0 rounded-2xl border flex flex-col overflow-hidden max-h-[50vh] xl:max-h-none"
           style={{ backgroundColor: theme.surface, borderColor: theme.border }}>
 
           {/* Header */}

@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { ExternalLink, UserPlus, X, CheckCircle, Users, ChevronRight, Lock, Loader2 } from 'lucide-react';
 import { assignReviewer, unassignReviewer, updatePaperStatus, resolveReviewerRequest } from '@/lib/api';
 import type { ReviewerInfo, PaperOut, ReviewerRequestOut } from '@/lib/api';
@@ -46,14 +46,24 @@ export function HostPaperView({
   requests = [],
   onPaperUpdated,
 }: HostPaperViewProps) {
+  const todayLocalStr = (() => {
+    const now = new Date();
+    const y = now.getFullYear();
+    const m = String(now.getMonth() + 1).padStart(2, '0');
+    const d = String(now.getDate()).padStart(2, '0');
+    return `${y}-${m}-${d}`;
+  })();
+
   const [reviewers, setReviewers] = useState<ReviewerInfo[]>(initialReviewers);
   const [showAssign, setShowAssign] = useState(false);
   const [newReviewer, setNewReviewer] = useState('');
   const [newDeadline, setNewDeadline] = useState('');
+  const [showReviewerSuggestions, setShowReviewerSuggestions] = useState(false);
   const [flash, setFlash] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [selectedReviewer, setSelectedReviewer] = useState<ReviewerInfo | null>(null);
+  const deadlineInputRef = useRef<HTMLInputElement>(null);
   
   const [loadingStatus, setLoadingStatus] = useState(false);
   const [statusError, setStatusError] = useState<string | null>(null);
@@ -63,6 +73,10 @@ export function HostPaperView({
     if (!name) return;
     if (!newDeadline) {
       setError('Please select a review deadline date.');
+      return;
+    }
+    if (newDeadline < todayLocalStr) {
+      setError('Review deadline cannot be earlier than today.');
       return;
     }
 
@@ -88,6 +102,7 @@ export function HostPaperView({
       onPaperUpdated?.(updated);
       setNewReviewer('');
       setNewDeadline('');
+      setShowReviewerSuggestions(false);
       setShowAssign(false);
       setFlash(true);
       setTimeout(() => setFlash(false), 2000);
@@ -212,7 +227,13 @@ export function HostPaperView({
         ) : (
           <>
             <button
-              onClick={() => setShowAssign((v) => !v)}
+              onClick={() => {
+                setShowAssign((v) => {
+                  const next = !v;
+                  setShowReviewerSuggestions(next);
+                  return next;
+                });
+              }}
               disabled={loading}
               className="flex items-center justify-center gap-2 border border-border bg-card hover:bg-muted/60 text-foreground text-xs font-medium px-4 py-2.5 rounded-xl transition-all duration-200 disabled:opacity-50"
             >
@@ -225,16 +246,32 @@ export function HostPaperView({
                 <div className="relative">
                   <input
                     value={newReviewer}
-                    onChange={(e) => setNewReviewer(e.target.value)}
-                    onKeyDown={(e) => e.key === 'Enter' && handleAssign()}
+                    onChange={(e) => {
+                      setNewReviewer(e.target.value);
+                      setShowReviewerSuggestions(true);
+                    }}
+                    onFocus={() => {
+                      setShowReviewerSuggestions(true);
+                    }}
+                    onBlur={() => {
+                      // Let suggestion click run first.
+                      setTimeout(() => setShowReviewerSuggestions(false), 120);
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        setShowReviewerSuggestions(false);
+                        deadlineInputRef.current?.focus();
+                      }
+                    }}
                     placeholder="Reviewer name (e.g. Emma)..."
                     className="w-full bg-white dark:bg-neutral-800 border border-neutral-300 dark:border-neutral-600 rounded-xl px-3 py-2 text-xs text-neutral-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500 transition"
                   />
-                  {newReviewer && showAssign && (
+                  {showAssign && showReviewerSuggestions && (
                     <div className="absolute z-10 w-full mt-1 bg-white dark:bg-neutral-800 border border-neutral-300 dark:border-neutral-700 rounded-xl shadow-lg max-h-40 overflow-y-auto">
                       {Object.keys(DEMO_MEMBER_MAP)
                         .filter((n) => 
-                          n.toLowerCase().includes(newReviewer.toLowerCase()) && 
+                          (newReviewer.trim() === '' || n.toLowerCase().includes(newReviewer.toLowerCase())) && 
                           !reviewers.some(r => r.id === DEMO_MEMBER_MAP[n]) &&
                           !authors.includes(n)
                         )
@@ -244,7 +281,8 @@ export function HostPaperView({
                             className="px-3 py-2.5 text-xs font-medium text-neutral-700 dark:text-neutral-300 hover:bg-primary/10 hover:text-primary cursor-pointer transition-colors"
                             onClick={() => {
                               setNewReviewer(n);
-                              handleAssign(n);
+                              setShowReviewerSuggestions(false);
+                              deadlineInputRef.current?.focus();
                             }}
                           >
                             {n}
@@ -254,9 +292,17 @@ export function HostPaperView({
                   )}
                 </div>
                 <input
+                  ref={deadlineInputRef}
                   type="date"
+                  min={todayLocalStr}
                   value={newDeadline}
                   onChange={(e) => setNewDeadline(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      (e.currentTarget as HTMLInputElement).blur();
+                    }
+                  }}
                   className="w-full bg-white dark:bg-neutral-800 border border-neutral-300 dark:border-neutral-600 rounded-xl px-3 py-2 text-xs text-neutral-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500 transition"
                 />
                 <div className="flex gap-2">

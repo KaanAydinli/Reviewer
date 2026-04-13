@@ -120,6 +120,14 @@ export default function MemberLabContent({ labId }: { labId: string }) {
     .filter((p) => p.authors.includes(CURRENT_USER) && p.title.toLowerCase().includes(searchTerm.toLowerCase()))
     .map((p) => ({ ...p, role: 'author' as const }));
 
+  const reviewerPaperIds = allPapers
+    .filter((p) => p.reviewers.some((r) => r.name === CURRENT_USER))
+    .map((p) => p.id);
+
+  const authorPaperIds = allPapers
+    .filter((p) => p.authors.includes(CURRENT_USER))
+    .map((p) => p.id);
+
   const activePapers = paperView === 'reviewer' ? reviewerPapers : authorPapers;
 
   const globalNotifications = notifications.filter((n) => {
@@ -378,7 +386,16 @@ export default function MemberLabContent({ labId }: { labId: string }) {
               )}
 
               {activeTab === 'calendar' && (
-                <LabCalendar focusVersion={calendarFocusVersion} role="reviewer" reviewerId={CURRENT_USER_ID} theme={theme} darkMode={darkMode} />
+                <LabCalendar
+                  focusVersion={calendarFocusVersion}
+                  role="reviewer"
+                  reviewerId={CURRENT_USER_ID}
+                  userName={CURRENT_USER}
+                  authorPaperIds={authorPaperIds}
+                  reviewerPaperIds={reviewerPaperIds}
+                  theme={theme}
+                  darkMode={darkMode}
+                />
               )}
             </div>
           </div>

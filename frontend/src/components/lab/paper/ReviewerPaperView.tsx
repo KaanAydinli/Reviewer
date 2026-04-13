@@ -46,6 +46,7 @@ export function ReviewerPaperView({
 
   const [modalType, setModalType] = useState<'decline' | 'reschedule' | null>(null);
   const [modalReason, setModalReason] = useState('');
+  const [requestedDate, setRequestedDate] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [requestError, setRequestError] = useState<string | null>(null);
 
@@ -54,16 +55,27 @@ export function ReviewerPaperView({
 
   const handleSubmitRequest = async () => {
     if (!modalType || !modalReason.trim()) return;
+    if (modalType === 'reschedule' && !requestedDate) {
+      setRequestError('Please select a requested new review date.');
+      return;
+    }
     setIsSubmitting(true);
     setRequestError(null);
     try {
-      const updated = await submitReviewerRequest(_paperId, currentReviewerId, modalType, modalReason.trim());
+      const updated = await submitReviewerRequest(
+        _paperId,
+        currentReviewerId,
+        modalType,
+        modalReason.trim(),
+        modalType === 'reschedule' ? requestedDate : undefined,
+      );
       // Re-trigger a fetch indirectly, or just trust the parent will refresh.
       // But we can locally override action state for immediate feedback.
       if (modalType === 'decline') setActionState('declined');
       else setActionState('rescheduled');
       setModalType(null);
       setModalReason('');
+      setRequestedDate('');
       onPaperUpdated?.(updated);
     } catch (err) {
       setRequestError(err instanceof Error ? err.message : 'Failed to submit request');
@@ -243,6 +255,14 @@ export function ReviewerPaperView({
               </p>
             </div>
             <div className="p-5 flex flex-col gap-4">
+              {modalType === 'reschedule' && (
+                <input
+                  type="date"
+                  value={requestedDate}
+                  onChange={e => setRequestedDate(e.target.value)}
+                  className="w-full bg-muted/30 border border-border rounded-xl px-3 py-2.5 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-primary"
+                />
+              )}
               <textarea
                 value={modalReason}
                 onChange={e => setModalReason(e.target.value)}
@@ -253,7 +273,7 @@ export function ReviewerPaperView({
             </div>
             <div className="p-4 border-t border-border bg-muted/10 flex justify-end gap-2">
               <button
-                onClick={() => { setModalType(null); setModalReason(''); setRequestError(null); }}
+                onClick={() => { setModalType(null); setModalReason(''); setRequestedDate(''); setRequestError(null); }}
                 className="px-4 py-2 text-xs font-medium text-muted-foreground hover:bg-muted/50 rounded-lg transition"
                 disabled={isSubmitting}
               >

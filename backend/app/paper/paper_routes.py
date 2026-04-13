@@ -93,9 +93,12 @@ def dismiss_notification(reviewer_id: str, notification_id: str):
 # ---------- Calendar endpoints ----------
 
 @calendar_router.get("", response_model=list[CalendarEvent])
-def get_calendar_events(reviewer_id: str = Query(None, description="If set, filters events by reviewer id")):
-    """Get calendar events. Pass reviewer_id for attendee view; omit for host view."""
-    return service.get_calendar_events(reviewer_id)
+def get_calendar_events(
+    reviewer_id: Optional[str] = Query(None, description="If set, filters events by reviewer id"),
+    user_name: Optional[str] = Query(None, description="If set with reviewer_id, includes papers authored by this user"),
+):
+    """Get calendar events. Pass reviewer_id (and optionally user_name) for attendee view; omit for host view."""
+    return service.get_calendar_events(reviewer_id, user_name)
 
 
 @calendar_router.post("", response_model=CalendarEvent, status_code=201)
