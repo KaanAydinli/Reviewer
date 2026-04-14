@@ -12,7 +12,7 @@
     "dev": "PLAYWRIGHT_BROWSERS_PATH=0 tsx watch src/server.ts"
   },
   "dependencies": {
-    "@google/genai": "^1.42.0",
+    "@anthropic-ai/sdk": "^0.39.0",
     "dotenv": "^17.3.1",
     "playwright": "^1.58.2"
   },

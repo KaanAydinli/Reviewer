@@ -1,25 +1,19 @@
-import { GoogleGenAI, type Tool } from "@google/genai";
+import Anthropic from "@anthropic-ai/sdk";
 import { tools as toolDefinitions } from "../tools";
 import { SYSTEM_PROMPT } from "./systemprompt";
 
 type ToolExecutor = (name: string, args: string | undefined) => Promise<string>;
 
-interface LlmFunctionCall {
+interface ClaudeContentBlock {
+  type: string;
+  id?: string;
   name?: string;
-  args?: Record<string, unknown>;
-}
-
-interface ChatResponse {
   text?: string;
-  functionCalls?: LlmFunctionCall[];
-}
-
-interface ChatSession {
-  sendMessage(payload: { message: unknown }): Promise<ChatResponse>;
+  input?: unknown;
 }
 
 interface OverleafAgentOptions {
-  chatSession?: ChatSession;
+  client?: Anthropic;
   toolExecutor?: ToolExecutor;
   model?: string;
 }
@@ -30,8 +24,8 @@ export interface AgentReviewResult {
 }
 
 export class OverleafAgent {
-  private ai: GoogleGenAI;
-  private chatSession: ChatSession;
+  private readonly client: Anthropic;
+  private readonly model: string;
   private readonly toolExecutor: ToolExecutor;
 
   constructor(options: OverleafAgentOptions = {}) {
@@ -39,33 +33,17 @@ export class OverleafAgent {
       options.toolExecutor ??
       (async () => "Error: Tool executor is not configured for this session.");
 
-    if (options.chatSession) {
-      this.ai = {} as GoogleGenAI;
-      this.chatSession = options.chatSession;
-      return;
+    const apiKey = process.env.ANTHROPIC_API_KEY;
+    if (!options.client && !apiKey) {
+      throw new Error("ANTHROPIC_API_KEY is missing in environment.");
     }
 
-    if (!process.env.GEMINI_API_KEY) {
-      throw new Error("GEMINI_API_KEY is missing in environment.");
-    }
-
-    this.ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
-
-    const geminiTools: Tool[] = [
-      {
-        functionDeclarations: toolDefinitions,
-      },
-    ];
-
-    const model = options.model || process.env.GEMINI_MODEL || "gemini-2.5-flash";
-
-    this.chatSession = this.ai.chats.create({
-      model,
-      config: {
-        tools: geminiTools,
-        systemInstruction: SYSTEM_PROMPT,
-      },
-    });
+    this.client = options.client ?? new Anthropic({ apiKey });
+    this.model =
+      options.model ??
+      process.env.CLAUDE_MODEL ??
+      process.env.ANTHROPIC_MODEL ??
+      "claude-sonnet-4-5";
   }
 
   async processReview(
@@ -80,45 +58,77 @@ ${paperText}
 === EXISTING COMMENTS ===
 ${commentsText}`;
 
-    let response = await this.chatSession.sendMessage({ message: instruction });
+    const messages: unknown[] = [{ role: "user", content: instruction }];
     let toolCallCount = 0;
-    let finalText = response.text ?? "";
+    let finalText = "";
 
-    while (response.functionCalls && response.functionCalls.length > 0) {
-      const calls = response.functionCalls;
-      const functionResponses: Array<{
-        functionResponse: {
-          name: string;
-          response: { result: string };
-        };
+    while (true) {
+      const response = await this.client.messages.create({
+        model: this.model,
+        max_tokens: 1200,
+        system: SYSTEM_PROMPT,
+        tools: toolDefinitions as any,
+        messages: messages as Anthropic.MessageParam[],
+      });
+
+      const blocks = response.content as ClaudeContentBlock[];
+      const responseText = blocks
+        .filter((block) => block.type === "text" && typeof block.text === "string")
+        .map((block) => block.text as string)
+        .join("\n")
+        .trim();
+
+      if (responseText) {
+        finalText = responseText;
+      }
+
+      const toolUses = blocks.filter(
+        (block) =>
+          block.type === "tool_use" &&
+          typeof block.id === "string" &&
+          typeof block.name === "string",
+      );
+      if (toolUses.length === 0) {
+        break;
+      }
+
+      toolCallCount += toolUses.length;
+      messages.push({ role: "assistant", content: response.content });
+
+      const toolResults: Array<{
+        type: "tool_result";
+        tool_use_id: string;
+        content: string;
+        is_error?: boolean;
       }> = [];
 
-      for (const call of calls) {
-        const callName = call.name;
-        if (!callName) {
+      for (const toolUse of toolUses) {
+        let resultData: string;
+
+        try {
+          const argsStr = toolUse.input ? JSON.stringify(toolUse.input) : undefined;
+          resultData = await this.toolExecutor(toolUse.name as string, argsStr);
+        } catch (error) {
+          resultData = `Error executing ${toolUse.name as string}: ${String(error)}`;
+
+          toolResults.push({
+            type: "tool_result",
+            tool_use_id: toolUse.id as string,
+            content: resultData,
+            is_error: true,
+          });
+
           continue;
         }
 
-        toolCallCount += 1;
-
-        const argsStr = call.args ? JSON.stringify(call.args) : undefined;
-        const resultData = await this.toolExecutor(callName, argsStr);
-
-        functionResponses.push({
-          functionResponse: {
-            name: callName,
-            response: { result: resultData },
-          },
+        toolResults.push({
+          type: "tool_result",
+          tool_use_id: toolUse.id as string,
+          content: resultData,
         });
       }
 
-      response = await this.chatSession.sendMessage({
-        message: functionResponses,
-      });
-
-      if (response.text) {
-        finalText = response.text;
-      }
+      messages.push({ role: "user", content: toolResults });
     }
 
     return {
