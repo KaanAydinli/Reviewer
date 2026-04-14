@@ -30,6 +30,8 @@ class LabRecord(BaseModel):
     host_id: str
     host_display_name: str
     invite_code: str
+    member_count: int = 0
+    paper_count: int = 0
     created_at: datetime = Field(default_factory=datetime.utcnow)
 
 
@@ -40,6 +42,8 @@ class LabRecordPublic(BaseModel):
     name: str
     definition: str
     host_id: str
+    member_count: int = 0
+    paper_count: int = 0
     created_at: datetime
 
     @classmethod
@@ -100,6 +104,7 @@ class LabMember(BaseModel):
     name: str
     role: Literal["host", "attendee"]
     joined_at: datetime
+    is_me: bool = False
 
 
 class MyLabsResponse(BaseModel):
@@ -115,6 +120,8 @@ class CurrentLabResponse(BaseModel):
     members: list[LabMember]
     can_manage: bool
     member_count: int
+    paper_count: int = 0
+    active_projects: int = 0
 
 
 class InviteCodeResponse(BaseModel):

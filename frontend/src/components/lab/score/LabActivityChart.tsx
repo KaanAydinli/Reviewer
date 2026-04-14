@@ -18,7 +18,8 @@ export default function LabActivityChart({ labId }: { labId: string }) {
 
   // 🔹 kullanıcıları al
   useEffect(() => {
-    fetch(`http://127.0.0.1:8000/score/lab/${labId}`)
+    const API_BASE = process.env.NEXT_PUBLIC_API_BASE_URL ?? 'http://localhost:8000';
+    fetch(`${API_BASE}/score/lab/${labId}`, { credentials: 'include' })
       .then(res => res.json())
       .then(res => {
         const all = [
@@ -36,8 +37,10 @@ export default function LabActivityChart({ labId }: { labId: string }) {
     if (!selectedUser) return;
 
     const fetchData = () => {
+      const API_BASE = process.env.NEXT_PUBLIC_API_BASE_URL ?? 'http://localhost:8000';
       fetch(
-        `http://127.0.0.1:8000/score/lab/${labId}/user/${selectedUser}/timeseries-role`
+        `${API_BASE}/score/lab/${labId}/user/${selectedUser}/timeseries-role`,
+        { credentials: 'include' }
       )
         .then(res => res.json())
         .then(setData);

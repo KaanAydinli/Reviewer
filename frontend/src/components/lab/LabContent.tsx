@@ -5,7 +5,6 @@ import { useTheme } from 'next-themes';
 import { LabHeader } from './LabHeader';
 import { TabNavigation } from './TabNavigation';
 import { PaperCard } from './PaperCard';
-import LabActivity from "./score/LabActivity";
 import { PaperDetailPanel, PaperData } from './paper/PaperDetailPanel';
 import { Leaf } from 'lucide-react';
 
@@ -17,12 +16,18 @@ export default function LabContent({
   labDefinition,
   members: membersProp,
   onUpdateDefinition,
+  inviteCode,
+  onBack,
+  memberCount = 0,
 }: {
   labId: string;
   labName?: string;
   labDefinition?: string;
-  members?: MemberItem[];
+  members?: (MemberItem & { is_me?: boolean })[];
   onUpdateDefinition?: (nextDefinition: string) => Promise<void>;
+  inviteCode?: string;
+  onBack?: () => void;
+  memberCount?: number;
 }) {
   const { resolvedTheme } = useTheme();
   const [mounted, setMounted] = useState(false);
@@ -54,6 +59,7 @@ export default function LabContent({
     primary: darkMode ? '#4ade80' : '#2f7d32',
     secondary: '#059669',
     tertiary: '#0f766e',
+    innerBg: darkMode ? 'rgba(255,255,255,0.03)' : 'rgba(0,0,0,0.02)',
     deepLeaf: '#1c451c',
     chipBgHost: darkMode ? 'rgba(74,222,128,0.12)' : 'rgba(5,150,105,0.08)',
     chipBgAttendee: darkMode ? 'rgba(15,118,110,0.18)' : 'rgba(15,118,110,0.08)',
@@ -102,10 +108,10 @@ export default function LabContent({
   ];
 
   const fallbackMembers = [
-    { name: 'Lara Moon', role: 'Lab Lead' },
-    { name: 'Emma Wilson', role: 'Researcher' },
-    { name: 'James Taylor', role: 'ML Engineer' },
-    { name: 'Michael Park', role: 'PhD Student' },
+    { name: 'Lara Moon', role: 'Lab Lead', is_me: false },
+    { name: 'Emma Wilson', role: 'Researcher', is_me: false },
+    { name: 'James Taylor', role: 'ML Engineer', is_me: false },
+    { name: 'Michael Park', role: 'PhD Student', is_me: false },
   ];
 
   const members = membersProp && membersProp.length > 0 ? membersProp : fallbackMembers;
@@ -120,20 +126,9 @@ export default function LabContent({
   return (
     <div
       className="flex-1 w-full min-h-full transition-colors duration-300 relative"
-      style={{ color: theme.text, backgroundColor: theme.bg }}
+      style={{ color: theme.text }}
     >
-      {/* Dynamic Background Elements */}
-      <div className="fixed top-0 left-0 w-full h-[100vh] overflow-hidden pointer-events-none z-0">
-        <div className="absolute top-[-10%] left-[-10%] w-[40%] h-[40%] bg-primary/20 rounded-full blur-[120px] mix-blend-screen opacity-50 dark:opacity-30"></div>
-        <div className="absolute bottom-[-10%] right-[-10%] w-[50%] h-[50%] bg-accent/20 rounded-full blur-[150px] mix-blend-screen opacity-50 dark:opacity-30"></div>
-
-        {/* Subtle Background Leaf Icon */}
-        <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 opacity-[0.03] dark:opacity-[0.01]">
-          <Leaf className="w-[800px] h-[800px] text-foreground" strokeWidth={0.5} />
-        </div>
-      </div>
-
-      <div className="relative z-10 max-w-[90rem] mx-auto px-6 py-10 w-full h-full">
+      <div className="max-w-[90rem] mx-auto px-6 py-10 w-full h-full">
         <div className="mb-8">
           <LabHeader
             labId={labId}
@@ -142,6 +137,10 @@ export default function LabContent({
             theme={theme}
             darkMode={darkMode}
             showNewPaper={false}
+            inviteCode={inviteCode}
+            onBack={onBack}
+            memberCount={members.length}
+            paperCount={papers.length}
           />
         </div>
 
@@ -320,7 +319,7 @@ export default function LabContent({
                       </div>
                       <div>
                         <p className="font-medium" style={{ color: theme.text }}>
-                          {member.name}
+                          {member.name} {member.is_me && <span className="text-xs opacity-60 ml-1">(Me)</span>}
                         </p>
                         <p className="text-sm" style={{ color: theme.muted }}>
                           {member.role}
@@ -332,7 +331,7 @@ export default function LabContent({
               )}
 
               {activeTab === 'activity' && (
-                <LabActivity labId={labId} />
+                <div style={{ color: theme.muted }}>Activity timeline coming soon...</div>
               )}
 
               {activeTab === 'settings' && (
@@ -379,7 +378,6 @@ export default function LabContent({
                 </div>
               )}
             </div>
-           
           </div>
         </div>
       </div>

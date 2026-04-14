@@ -12,6 +12,8 @@ export interface LabRecord {
   definition: string;
   host_id: string;
   invite_code: string; // only present on LabRecord (host view)
+  member_count?: number;
+  paper_count?: number;
   created_at: string;
 }
 
@@ -20,6 +22,8 @@ export interface LabRecordPublic {
   name: string;
   definition: string;
   host_id: string;
+  member_count?: number;
+  paper_count?: number;
   created_at: string;
 }
 
@@ -28,6 +32,7 @@ export interface LabMember {
   name: string;
   role: 'host' | 'attendee';
   joined_at: string;
+  is_me: boolean;
 }
 
 export interface MyLabsResponse {

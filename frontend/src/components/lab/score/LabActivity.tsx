@@ -34,16 +34,20 @@ export default function LabActivity({ labId }: { labId: string }) {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
+    const API_BASE = process.env.NEXT_PUBLIC_API_BASE_URL ?? 'http://localhost:8000';
+    const fetchOptions = { credentials: 'include' as const };
+
+    setLoading(true);
     Promise.all([
-      fetch(`http://127.0.0.1:8000/score/lab/${labId}`).then(res => res.json()),
-      fetch(`http://127.0.0.1:8000/score/lab/${labId}/activity`).then(res => res.json()),
-      fetch(`http://127.0.0.1:8000/score/lab/${labId}/totals`).then(res => res.json()),
+      fetch(`${API_BASE}/score/lab/${labId}`, fetchOptions).then(res => res.json()),
+      fetch(`${API_BASE}/score/lab/${labId}/activity`, fetchOptions).then(res => res.json()),
+      fetch(`${API_BASE}/score/lab/${labId}/totals`, fetchOptions).then(res => res.json()),
     ]).then(([leaderboardData, activityData, totalsData]) => {
       setLeaderboard(leaderboardData);
       setActivity(activityData);
       setTotals(totalsData);
       setLoading(false);
-    });
+    }).catch(() => setLoading(false));
   }, [labId]);
 
   if (loading) {

@@ -180,11 +180,10 @@ def join_lab_route(payload: JoinLabRequest, request: Request, response: Response
 
 @router.post("/dev-login")
 def dev_login_route(response: Response):
-    """Development helper: sets a demo user cookie when the auth system is absent."""
+    """Development helper: sets a stable demo user cookie when the auth system is absent."""
     if not _settings.DEBUG:
         raise HTTPException(status_code=404, detail="Not available in production")
-    import uuid
-    user_id = f"demo-{uuid.uuid4().hex[:6]}"
+    user_id = "dev-bypass-user"
     _set_session_cookie(response, user_id, None)
     return {"user_id": user_id, "message": "Dev session created"}
 

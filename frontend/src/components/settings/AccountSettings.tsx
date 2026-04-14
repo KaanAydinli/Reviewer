@@ -40,6 +40,9 @@ type AccountSettingsPageProps = {
   onGenerateInviteCode?: () => Promise<void>;
   onRemoveMember?: (attendeeUserId: string) => Promise<void>;
   onLeaveLab?: () => Promise<void>;
+  initialFullName?: string;
+  initialEmail?: string;
+  initialInstitution?: string;
 };
 
 export default function AccountSettingsPage({
@@ -49,6 +52,9 @@ export default function AccountSettingsPage({
   onGenerateInviteCode,
   onRemoveMember,
   onLeaveLab,
+  initialFullName = "",
+  initialEmail = "",
+  initialInstitution = "",
 }: AccountSettingsPageProps) {
   const [activeSection, setActiveSection] = useState("account");
 
@@ -141,6 +147,10 @@ export default function AccountSettingsPage({
     </div>
   );
 
+  const [fullName, setFullName] = useState(initialFullName);
+  const [email, setEmail] = useState(initialEmail);
+  const [institution, setInstitution] = useState(initialInstitution);
+
   const renderContent = () => {
     switch (activeSection) {
       case "account":
@@ -150,11 +160,20 @@ export default function AccountSettingsPage({
             description="Manage your academic identity, primary email, and connected Google account."
           >
             <div className="grid md:grid-cols-2 gap-6">
-              <Input placeholder="Full Name" />
-              <Input placeholder="Primary Email" />
-              <Input placeholder="Institution / Research Lab" />
+              <div className="space-y-2">
+                 <p className="text-xs font-medium text-neutral-500 ml-1">Full Name</p>
+                 <Input value={fullName} onChange={(e: any) => setFullName(e.target.value)} placeholder="Full Name" />
+              </div>
+              <div className="space-y-2">
+                 <p className="text-xs font-medium text-neutral-500 ml-1">Primary Email</p>
+                 <Input value={email} onChange={(e: any) => setEmail(e.target.value)} placeholder="Primary Email" />
+              </div>
+              <div className="space-y-2">
+                 <p className="text-xs font-medium text-neutral-500 ml-1">Institution</p>
+                 <Input value={institution} onChange={(e: any) => setInstitution(e.target.value)} placeholder="Institution / Research Lab" />
+              </div>
 
-              <div className="flex items-center justify-between rounded-xl border border-neutral-200 dark:border-neutral-800 px-4 py-3">
+              <div className="flex items-center justify-between rounded-xl border border-neutral-200 dark:border-neutral-800 px-4 py-3 h-[52px] mt-auto">
                 <div className="flex items-center gap-3 text-sm">
                   <Mail size={16} />
                   Connected Google Account

@@ -18,36 +18,46 @@ import ChatPanel from '@/components/chat/ChatPanel';
 import NotificationPanel from '@/components/notifications/NotificationPanel';
 import { ThemeToggle } from '@/components/ThemeToggle';
 import MailPanel from '../mail/MailPanel';
-
-// Temporary static map until labs come from API
-const LAB_NAMES: Record<string, string> = {
-  test: 'Bilsen',
-  r: 'Kadeh',
-};
+import { useLab } from '@/context/LabContext';
 
 function useBreadcrumb(): { label: string; href: string } | null {
   const pathname = usePathname();
+  const { role } = useLab();
 
   if (!pathname) return null;
 
   const labMatch = pathname.match(/^\/dashboard\/labs\/([^/]+)/);
   if (labMatch) {
     const labId = labMatch[1];
-    const labName = LAB_NAMES[labId] ?? labId;
-    return { label: labName, href: pathname };
+    return { label: 'Lab Dashboard', href: pathname };
   }
 
-  if (pathname.startsWith('/dashboard')) {
-    return { label: 'Dashboard', href: '/dashboard' };
+  if (pathname === '/dashboard') {
+    return { label: 'My Labs', href: '/dashboard' };
+  }
+
+  if (pathname === '/dashboard/settings') {
+    return { label: 'Settings', href: '/dashboard/settings' };
+  }
+
+  if (pathname.startsWith('/dashboard/lab/')) {
+    return { label: 'Lab Dashboard', href: pathname };
   }
 
   return null;
 }
 
 export default function Navigation() {
+  const { role, selectedLabId } = useLab();
   const [showChat, setShowChat] = useState(false);
   const [showNotifications, setShowNotifications] = useState(false);
+  const pathname = usePathname();
   const breadcrumb = useBreadcrumb();
+
+  // Dynamic dashboard link
+  const dashboardHref = role === 'host' 
+    ? '/dashboard/lab/host' 
+    : '/dashboard?view=selector';
 
   const iconBtn =
     'hover:bg-neutral-100 dark:hover:bg-neutral-800 p-2 rounded-xl transition text-neutral-600 dark:text-neutral-300 hover:text-neutral-900 dark:hover:text-white';
@@ -57,7 +67,7 @@ export default function Navigation() {
 
   return (
     <>
-      <nav className="h-16 bg-white dark:bg-neutral-950 border-b border-neutral-200 dark:border-neutral-800 px-8 flex items-center justify-between transition">
+      <nav className="h-16 bg-white/60 dark:bg-black/40 backdrop-blur-xl border-b border-neutral-200 dark:border-neutral-800/50 px-8 flex items-center justify-between transition sticky top-0 z-50">
         {/* LEFT */}
         <div className="flex items-center gap-1">
           <Link href="/" className="flex items-center gap-2 hover:opacity-80 transition-opacity">
@@ -84,6 +94,30 @@ export default function Navigation() {
 
         {/* RIGHT */}
         <div className="flex items-center gap-6">
+          {/* Main Dashboard / Selector — only for attendees who can switch labs */}
+          {role === 'attendee' && (
+            <Link 
+              href="/dashboard?view=selector" 
+              className={`text-sm font-semibold transition hover:text-primary ${
+                pathname === '/dashboard' ? 'text-primary' : 'text-neutral-500'
+              }`}
+            >
+              My Labs
+            </Link>
+          )}
+          
+          {/* Active Lab Link */}
+          {(role === 'host' || (role === 'attendee' && selectedLabId)) && (
+            <Link 
+              href={role === 'host' ? '/dashboard/lab/host' : '/dashboard/lab/attendee'} 
+              className={`text-sm font-semibold transition hover:text-primary ${
+                pathname.startsWith('/dashboard/lab/') ? 'text-primary' : 'text-neutral-500'
+              }`}
+            >
+              Lab Dashboard
+            </Link>
+          )}
+
           <Link href="/todo_list" className={iconBtn}>
             <ListTodo size={20} />
           </Link>

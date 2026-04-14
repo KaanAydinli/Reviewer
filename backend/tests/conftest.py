@@ -10,15 +10,22 @@ if str(BACKEND_ROOT) not in sys.path:
 
 # Wait to import app until sys.path is updated
 from app.main import app
-from app.lab.lab_service import labs, memberships
+from app.db import get_db_connection
 
 @pytest.fixture(autouse=True)
-def clear_lab_sessions():
-    labs.clear()
-    memberships.clear()
+def clear_lab_database():
+    conn = get_db_connection()
+    conn.execute("DELETE FROM labs")
+    conn.execute("DELETE FROM memberships")
+    conn.commit()
+    conn.close()
     yield
-    labs.clear()
-    memberships.clear()
+    # Optional: also clear after
+    conn = get_db_connection()
+    conn.execute("DELETE FROM labs")
+    conn.execute("DELETE FROM memberships")
+    conn.commit()
+    conn.close()
 
 @pytest.fixture
 def client():

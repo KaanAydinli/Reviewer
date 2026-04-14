@@ -112,10 +112,23 @@ export function AuthCard() {
             </div>
 
             <button
-              onClick={() => router.push("/dashboard")}
-              className="w-full py-3.5 rounded-xl font-semibold bg-gradient-to-r from-primary via-primary to-primary/90 text-primary-foreground shadow-lg shadow-primary/25 hover:shadow-xl hover:shadow-primary/35 transition-all hover:-translate-y-0.5"
+              onClick={() => {
+                setIsLoading(true);
+                router.push("/dashboard");
+              }}
+              disabled={isLoading}
+              className={`w-full py-3.5 rounded-xl font-semibold transition-all hover:-translate-y-0.5 flex items-center justify-center gap-2 ${
+                isLoading 
+                  ? "bg-secondary text-muted-foreground cursor-not-allowed" 
+                  : "bg-gradient-to-r from-primary via-primary to-primary/90 text-primary-foreground shadow-lg shadow-primary/25 hover:shadow-xl hover:shadow-primary/35"
+              }`}
             >
-              Continue to Dashboard
+              {isLoading && (
+                <motion.div animate={{ rotate: 360 }} transition={{ duration: 1, repeat: Infinity, ease: "linear" }}>
+                  <Leaf className="w-4 h-4" />
+                </motion.div>
+              )}
+              {isLoading ? "Entering Dashboard..." : "Continue to Dashboard"}
             </button>
 
             <button

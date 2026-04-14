@@ -52,6 +52,7 @@ export default function HostLabPage() {
   const members = current.members.map((m) => ({
     name: m.name,
     role: m.role === 'host' ? 'Host' : 'Attendee',
+    is_me: m.is_me,
   }));
 
   return (
@@ -61,6 +62,8 @@ export default function HostLabPage() {
       labDefinition={current.lab.definition}
       members={members}
       onUpdateDefinition={handleUpdateDefinition}
+      inviteCode={(current.lab as any).invite_code}
+      memberCount={current.member_count}
     />
   );
 }

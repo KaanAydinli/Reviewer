@@ -55,6 +55,7 @@ export default function AttendeeLabPage() {
   const members = current.members.map((m) => ({
     name: m.name,
     role: m.role === 'host' ? 'Host' : 'Attendee',
+    is_me: m.is_me,
   }));
 
   return (
@@ -64,6 +65,7 @@ export default function AttendeeLabPage() {
       labDefinition={current.lab.definition}
       members={members}
       onLeaveLab={handleLeaveLab}
+      memberCount={current.member_count}
     />
   );
 }

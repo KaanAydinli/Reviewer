@@ -22,8 +22,8 @@ class Settings:
 
     # Auth cookie written by the auth system (JWT / session token).
     # The lab layer reads this to resolve the current user's identity.
-    # When you integrate the real auth system, adjust this name to match.
-    AUTH_COOKIE: str = "auth_session"
+    # Standardizing on 'access_token' as it's already used in many places.
+    AUTH_COOKIE: str = "access_token"
 
     # Frontend base URL (used for invite link generation)
     FRONTEND_BASE_URL: str = os.getenv("FRONTEND_BASE_URL", "http://localhost:3000")

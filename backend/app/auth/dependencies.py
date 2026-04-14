@@ -1,4 +1,5 @@
 import os
+from datetime import datetime
 from fastapi import Depends, HTTPException, status, Request
 from fastapi.security import OAuth2PasswordBearer
 from jose import jwt, JWTError
@@ -6,6 +7,10 @@ from jose import jwt, JWTError
 from .security import SECRET_KEY, ALGORITHM
 from .auth_model import User
 
+from app.config import get_settings
+from .auth_service import get_user_by_id
+
+_settings = get_settings()
 
 # Custom Hybrid OAuth2 Scanner (Checks Headers AND Cookies secretly)
 class OAuth2PasswordBearerWithCookie(OAuth2PasswordBearer):
@@ -18,7 +23,7 @@ class OAuth2PasswordBearerWithCookie(OAuth2PasswordBearer):
                 return param
                 
         # Completely fallback to checking HttpOnly Cookies (for our Next.js frontend UI)
-        return request.cookies.get("access_token")
+        return request.cookies.get(_settings.AUTH_COOKIE)
 
 # This tells FastAPI where the login endpoints are located
 oauth2_scheme = OAuth2PasswordBearerWithCookie(tokenUrl="/auth/login", auto_error=False)
@@ -26,12 +31,17 @@ oauth2_scheme = OAuth2PasswordBearerWithCookie(tokenUrl="/auth/login", auto_erro
 # Decode JWT token and return the authenticated user.
 def get_current_user(token: str | None = Depends(oauth2_scheme)) -> User:
 
-    DEBUG_MODE = os.environ.get("DEBUG", "False").lower() == "true"
+    DEBUG_MODE = _settings.DEBUG
     is_testing = "PYTEST_CURRENT_TEST" in os.environ
 
     def debug_bypass() -> User:
-        """Returns the shared developer bypass user for dev mode."""
-        return User.create(email="developer@localhost.com", password_hash="bypass")
+        """Returns the stable developer bypass user for dev mode."""
+        return User(
+            id="dev-bypass-user",
+            email="developer@localhost.com",
+            password_hash="bypass",
+            created_at=datetime.fromisoformat("2026-01-01T00:00:00")
+        )
 
     # ── No token at all ──────────────────────────────────────────────────────
     if not token:
@@ -62,11 +72,11 @@ def get_current_user(token: str | None = Depends(oauth2_scheme)) -> User:
         )
 
     # ── Look up the user in the database ─────────────────────────────────────
-    for user in get_all_users():
-        if user.id == user_id:
-            return user  # Real authenticated user
+    user = get_user_by_id(user_id)
+    if user:
+        return user  # Real authenticated user
 
-    # User not found (e.g. in-memory DB was cleared after a server restart)
+    # User not found (e.g. database was cleared or user deleted)
     if DEBUG_MODE and not is_testing:
         return debug_bypass()  # Graceful fallback — don't block development
 
@@ -75,9 +85,3 @@ def get_current_user(token: str | None = Depends(oauth2_scheme)) -> User:
         detail="User not found",
         headers={"WWW-Authenticate": "Bearer"},
     )
-
-# Temporary helper to access in-memory users.
-def get_all_users():
-
-    from .auth_service import users_db
-    return users_db

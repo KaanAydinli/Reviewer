@@ -7,6 +7,7 @@ import { CheckCircle, Sparkles, ArrowRight, Leaf } from "lucide-react";
 interface CompletionStepProps {
   userData?: {
     fullName?: string;
+    email?: string;
     institution?: string;
     researchArea?: string;
     profilePhoto?: File | null;
@@ -22,6 +23,12 @@ export function CompletionStep({ userData, onComplete }: CompletionStepProps) {
     setTimeout(() => {
       if (userData?.fullName) {
         localStorage.setItem('user:displayName', userData.fullName);
+      }
+      if (userData?.institution) {
+        localStorage.setItem('user:institution', userData.institution);
+      }
+      if (userData?.email) {
+        localStorage.setItem('user:email', userData.email);
       }
       
       if (onComplete) {

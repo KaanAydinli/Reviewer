@@ -13,7 +13,15 @@ import {
 export default function Settings() {
   const [currentData, setCurrentData] = useState<CurrentLabResponse | null>(null);
 
+  const [initialProfile, setInitialProfile] = useState({ name: '', email: '', institution: '' });
+
   useEffect(() => {
+    // Read from localStorage (saved during onboarding)
+    const name = localStorage.getItem('user:displayName') || '';
+    const inst = localStorage.getItem('user:institution') || '';
+    const email = localStorage.getItem('user:email') || '';
+    setInitialProfile({ name, email, institution: inst });
+
     const loadRoleContext = async () => {
       try {
         const data = await fetchCurrentLab();
@@ -75,7 +83,14 @@ export default function Settings() {
   };
 
   if (!currentData) {
-    return <AccountSettingsPage onLeaveLab={handleLeaveLab} />;
+    return (
+      <AccountSettingsPage 
+        initialFullName={initialProfile.name}
+        initialEmail={initialProfile.email}
+        initialInstitution={initialProfile.institution}
+        onLeaveLab={handleLeaveLab} 
+      />
+    );
   }
 
   // invite_code is only present on the full LabRecord (returned for hosts)
@@ -94,6 +109,9 @@ export default function Settings() {
           : undefined
       }
       attendeeLab={!isHost ? { name: currentData.lab.name } : undefined}
+      initialFullName={initialProfile.name}
+      initialEmail={initialProfile.email}
+      initialInstitution={initialProfile.institution}
       onGenerateInviteCode={handleGenerateInviteCode}
       onRemoveMember={handleRemoveMember}
       onLeaveLab={handleLeaveLab}

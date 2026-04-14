@@ -7,6 +7,9 @@ from .dependencies import get_current_user
 from .auth_model import User
 
 
+from app.config import get_settings
+
+_settings = get_settings()
 router = APIRouter(prefix="/auth", tags=["auth"])
 
 # Register a new user and auto-login (sets auth cookie immediately)
@@ -21,12 +24,12 @@ def register(data: RegisterRequest, response: Response):
         # so they can navigate to /dashboard after completing onboarding.
         token = login_user(LoginRequest(email=data.email, password=data.password))
         response.set_cookie(
-            key="access_token",
+            key=_settings.AUTH_COOKIE,
             value=token,
             httponly=True,
-            secure=False,  # Change to True in production with HTTPS
-            samesite="lax",
-            max_age=3600
+            secure=_settings.COOKIE_SECURE,
+            samesite=_settings.COOKIE_SAMESITE,
+            max_age=_settings.COOKIE_MAX_AGE
         )
 
         return {
@@ -47,12 +50,12 @@ def login(data: LoginRequest, response: Response):
 
         # Set strict HttpOnly Cookie so Frontend JS never touch it
         response.set_cookie(
-            key="access_token",
+            key=_settings.AUTH_COOKIE,
             value=token,
             httponly=True,
-            secure=False, # Wait until HTTPS Production
-            samesite="lax",
-            max_age=3600
+            secure=_settings.COOKIE_SECURE,
+            samesite=_settings.COOKIE_SAMESITE,
+            max_age=_settings.COOKIE_MAX_AGE
         )
 
         return {

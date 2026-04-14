@@ -10,12 +10,13 @@ from app.auth.auth_routes import router as auth_router
 from app.lab.lab_routes import router as lab_router
 
 
+from app.db import init_db
+
 app = FastAPI()
 
+init_db()
 seed_mock_data()
 load_dotenv(override=True)
-
-
 
 # Load CORS origins from environment variable and configure CORS middleware.
 origins_env = os.environ.get("CORS_ORIGINS", "http://localhost:3000")
