@@ -1,7 +1,9 @@
 import os
 from fastapi import APIRouter, HTTPException, status, Depends, Response
+import requests
+from requests.exceptions import HTTPError, RequestException
 
-from .auth_schema import RegisterRequest, LoginRequest, TokenResponse
+from .auth_schema import RegisterRequest, LoginRequest, TokenResponse, GoogleLoginRequest
 from .auth_service import register_user, login_user
 from .dependencies import get_current_user
 from .auth_model import User
@@ -66,7 +68,80 @@ def login(data: LoginRequest, response: Response):
             detail=str(e),
             headers={"WWW-Authenticate": "Bearer"},
         )
-    
+
+
+@router.post("/google", response_model=TokenResponse)
+def google_login(data: GoogleLoginRequest, response: Response):
+    """
+    Verifies the Google access token sent from the frontend.
+    If the user doesn't exist in our DB, they are registered safely.
+    If they do exist, we log them in and issue our own HttpOnly cookie.
+    """
+    try:
+        # 1. Fetch user info from Google
+        try:
+            google_res = requests.get(
+                "https://www.googleapis.com/oauth2/v3/userinfo",
+                headers={"Authorization": f"Bearer {data.access_token}"},
+                timeout=10,
+            )
+            google_res.raise_for_status()
+        except HTTPError as e:
+            error_body = e.response.text if e.response is not None else str(e)
+            raise ValueError(f"Google API rejected token: {error_body}") from e
+        except RequestException as e:
+            raise ValueError(f"Failed to reach Google API: {e}") from e
+
+        idinfo = google_res.json()
+        email = idinfo.get("email")
+        if not email:
+            raise ValueError("Google token did not contain an email address.")
+
+        # 2. Check if user exists, if not, create them
+        try:
+            # Attempt to login using a mock flow or check DB
+            # We don't have a direct DB lookup in auth_service yet without a password, 
+            # so we will bypass password Auth and mint a token directly.
+            # But wait, auth_service might require standard login. Let's do a secure bypass:
+            pass # Handled below
+        except Exception:
+            pass
+
+        from .auth_service import get_user_by_email, users_db
+        from .security import hash_password, create_access_token
+        
+        user = get_user_by_email(email)
+        is_new_user = False
+        
+        if not user:
+            is_new_user = True
+            # Register them automatically with a strong random password they'll never use
+            import secrets
+            random_password = secrets.token_urlsafe(32)
+            user = User.create(
+                email=email,
+                password_hash=hash_password(random_password)
+            )
+            users_db.append(user)
+
+        # 3. Generate OUR secure access token
+        access_token = create_access_token(data={"sub": user.id})
+
+        # 4. Set HttpOnly Cookie
+        response.set_cookie(
+            key="access_token",
+            value=access_token,
+            httponly=True,
+            secure=os.environ.get("DEBUG", "False").lower() != "true",
+            samesite="lax",
+            max_age=3600
+        )
+
+        return {"access_token": access_token, "token_type": "bearer", "is_new_user": is_new_user}
+
+    except ValueError as e:
+        raise HTTPException(status_code=401, detail=f"Invalid Google token: {str(e)}")
+
 # Get Current User
 @router.get("/me")
 def get_my_profile(current_user: User = Depends(get_current_user)):
