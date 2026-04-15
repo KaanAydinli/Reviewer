@@ -1,16 +1,16 @@
 from __future__ import annotations
 
 import os
+import re
 import shutil
 import subprocess
+import tempfile
 
 from ..models.enums import Severity
 from ..models.issues import Issue
-from .constants import GIT_CLONE_TIMEOUT_SECONDS
-
 from ..models.project import ProjectLoadResult
 from ..parser.project_loader import OverleafProjectLoader
-
+from .constants import GIT_CLONE_TIMEOUT_SECONDS
 
 class GitProjectLoader:
     """
@@ -42,7 +42,33 @@ class GitProjectLoader:
             Optional relative path to the main .tex file. Forwarded to
             OverleafProjectLoader when the main file cannot be auto-detected.
         """
-        raise NotImplementedError
+      
+
+        creds = self._read_credentials()
+        if creds is None:
+            return ProjectLoadResult(
+                success=False,
+                issues=[Issue(
+                    message=(
+                        "OVERLEAF_BOT_EMAIL and OVERLEAF_BOT_TOKEN must be set "
+                        "in the environment before cloning a project."
+                    ),
+                    severity=Severity.ERROR,
+                )],
+            )
+
+        temp_dir = tempfile.mkdtemp(prefix="overleaf_")
+        try:
+            clone_error = self._clone(project_id, creds, temp_dir)
+            if clone_error is not None:
+                return clone_error
+            return OverleafProjectLoader().load(
+                temp_dir,
+                main_file=main_file,
+                project_name=project_id,
+            )
+        finally:
+            self._cleanup(temp_dir)
 
     def _read_credentials(self) -> tuple[str, str] | None:
         """
@@ -74,8 +100,8 @@ class GitProjectLoader:
         - clone timeout (60s)
         - non-zero exit code (401/403 = not invited, not found = bad project id)
         """
-        email, token = creds
-        authenticated_url = f"https://{email}:{token}@git.overleaf.com/{project_id}"
+        _, token = creds
+        authenticated_url = f"https://git:{token}@git.overleaf.com/{project_id}"
 
         try:
             result = subprocess.run(
@@ -136,6 +162,36 @@ class GitProjectLoader:
             success=False,
             issues=[Issue(message=message, severity=Severity.ERROR)],
         )
+
+    @staticmethod
+    def extract_project_id(raw: str) -> str | None:
+        """
+        Extract the Overleaf project ID from a URL or git clone command.
+
+        Accepts any of:
+          - 000000000000000000000001
+          - https://git.overleaf.com/000000000000000000000001
+          - https://git@git.overleaf.com/000000000000000000000001
+          - git clone https://git@git.overleaf.com/000000000000000000000001
+
+        Returns the project ID string, or None if the input does not contain
+        a recognised Overleaf project ID.
+        """
+        # Strip optional "git clone " prefix and whitespace
+        url = raw.strip()
+        if url.startswith("git clone "):
+            url = url[len("git clone "):].strip()
+
+        # If it looks like a plain hex ID already, return it directly
+        if re.fullmatch(r"[0-9a-f]{24}", url):
+            return url
+
+        # Extract last path segment from an Overleaf URL
+        match = re.search(r"git\.overleaf\.com/([0-9a-f]{24})", url)
+        if match:
+            return match.group(1)
+
+        return None
 
     def _cleanup(self, temp_dir: str) -> None:
         """
