@@ -7,8 +7,19 @@ import { useState, useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { Leaf, Eye, EyeOff } from "lucide-react";
 import { useRouter } from "next/navigation";
+import { GoogleOAuthProvider, useGoogleLogin, type TokenResponse } from "@react-oauth/google";
 
 export function AuthCard() {
+  const clientId = process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID?.trim() || "";
+  const isGoogleConfigured = clientId.length > 0;
+  return (
+    <GoogleOAuthProvider clientId={clientId}>
+      <AuthCardInner isGoogleConfigured={isGoogleConfigured} />
+    </GoogleOAuthProvider>
+  );
+}
+
+function AuthCardInner({ isGoogleConfigured }: { isGoogleConfigured: boolean }) {
   const [activeTab, setActiveTab] = useState<"signin" | "signup">("signin");
   const [showPassword, setShowPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
@@ -78,6 +89,51 @@ export function AuthCard() {
       setIsLoading(false);
     }
   };
+
+  const loginWithGoogle = useGoogleLogin({
+    onSuccess: async (tokenResponse: TokenResponse) => {
+      setIsLoading(true);
+      setErrorMsg(null);
+      try {
+        const API_BASE = process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:8000";
+        console.log("Sending Google token to backend:", API_BASE);
+        
+        const res = await fetch(`${API_BASE}/auth/google`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          credentials: "include",
+          body: JSON.stringify({ access_token: tokenResponse.access_token })
+        });
+        
+        if (!res.ok) {
+          const err = await res.json();
+          throw new Error(err.detail || "Google login failed");
+        }
+        
+        const data = await res.json();
+
+        // If they are a brand new user, skip email verification and go straight to the name setup!
+        // If they are an existing user, take them to the dashboard.
+        if (data.is_new_user) {
+          window.location.href = "/onboarding/profile";
+        } else {
+          window.location.href = "/dashboard";
+        }
+      } catch (e: any) {
+        console.error("Google Fetch Error ->", e);
+        setErrorMsg("Failed to connect to the backend server. Please check the console.");
+        setIsLoading(false);
+      }
+    },
+    onError: () => setErrorMsg("Google login was canceled or failed."),
+    onNonOAuthError: (nonOAuthError) => {
+      if (nonOAuthError.type === "popup_failed_to_open") {
+        setErrorMsg("Popup was blocked. Please allow popups for this site and try again.");
+        return;
+      }
+      setErrorMsg("Google login popup failed. Please try again.");
+    }
+  });
 
   return (
     <motion.div
@@ -286,7 +342,18 @@ export function AuthCard() {
             </motion.div>
 
             <motion.div layout className="flex flex-col gap-3">
-              <button className="w-full py-3 px-4 rounded-xl bg-gradient-to-br from-secondary/50 via-secondary/70 to-secondary/60 hover:from-secondary/70 hover:via-secondary/90 hover:to-secondary/80 text-foreground font-medium shadow-sm transition-all flex items-center justify-center gap-3 border border-border/50 hover:-translate-y-0.5 hover:shadow-lg hover:shadow-secondary/20 relative overflow-hidden group">
+              <button
+                onClick={() => {
+                  if (!isGoogleConfigured) {
+                    setErrorMsg("Google Sign-In is not configured. Add NEXT_PUBLIC_GOOGLE_CLIENT_ID to your frontend .env file.");
+                    return;
+                  }
+                  loginWithGoogle();
+                }}
+                type="button"
+                disabled={isLoading}
+                className="w-full py-3 px-4 rounded-xl bg-gradient-to-br from-secondary/50 via-secondary/70 to-secondary/60 hover:from-secondary/70 hover:via-secondary/90 hover:to-secondary/80 text-foreground font-medium shadow-sm transition-all flex items-center justify-center gap-3 border border-border/50 hover:-translate-y-0.5 hover:shadow-lg hover:shadow-secondary/20 relative overflow-hidden group disabled:opacity-60 disabled:cursor-not-allowed disabled:hover:translate-y-0"
+              >
                 <div className="absolute inset-0 bg-gradient-to-r from-transparent via-white/5 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300" />
                 <svg
                   width="20"
