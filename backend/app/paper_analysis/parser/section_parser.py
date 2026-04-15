@@ -5,7 +5,7 @@ import uuid
 from ..models.enums import SectionType
 from ..models.latex_object import LatexCommand, LatexEnvironment, LatexObject
 from ..models.parsed_field import ParsedField
-from ..models.parsing import ParsingIssue
+from ..models.issues import Issue
 from ..models.profiles import VenueProfile
 from ..models.section import Section
 from .latex_commands import SECTION_COMMAND_LEVELS, SECTION_TYPE_KEYWORDS
@@ -23,8 +23,8 @@ class SectionParser:
         self,
         nodes: list[LatexObject],
         venue_profile: VenueProfile,
-    ) -> tuple[list[Section], list[ParsingIssue]]:
-        issues: list[ParsingIssue] = []
+    ) -> tuple[list[Section], list[Issue]]:
+        issues: list[Issue] = []
         sections = self._build_sections(nodes, issues, venue_profile)
         return sections, issues
 
@@ -35,7 +35,7 @@ class SectionParser:
     def _build_sections(
         self,
         nodes: list[LatexObject],
-        issues: list[ParsingIssue],
+        issues: list[Issue],
         venue_profile: VenueProfile,
     ) -> list[Section]:
         # Walk only direct children of \begin{document} so that section

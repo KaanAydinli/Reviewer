@@ -7,7 +7,7 @@ from ..models.lab import LabProfile
 from ..models.latex_object import LatexCommand, LatexObject, LatexText
 from ..models.metadata import PaperMetadata
 from ..models.parsed_field import ParsedField
-from ..models.parsing import ParsingIssue
+from ..models.issues import Issue
 from .utils import all_nodes
 
 
@@ -18,8 +18,8 @@ class MetadataParser:
         nodes: list[LatexObject],
         project_name: str = "",
         lab_profile: LabProfile | None = None,
-    ) -> tuple[PaperMetadata, list[ParsingIssue]]:
-        issues: list[ParsingIssue] = []
+    ) -> tuple[PaperMetadata, list[Issue]]:
+        issues: list[Issue] = []
 
         title = self._extract_title(nodes, project_name)
         authors = self._extract_authors(nodes, lab_profile)

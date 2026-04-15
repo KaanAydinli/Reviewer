@@ -3,7 +3,7 @@ from __future__ import annotations
 from ..models.citation import Citation
 from ..models.enums import CommandType
 from ..models.latex_object import LatexCommand, LatexObject
-from ..models.parsing import ParsingIssue
+from ..models.issues import Issue
 from .latex_commands import NON_CITE_CITATION_COMMANDS
 from .utils import all_nodes
 
@@ -13,8 +13,8 @@ class CitationParser:
     def parse(
         self,
         nodes: list[LatexObject],
-    ) -> tuple[list[Citation], list[ParsingIssue]]:
-        issues: list[ParsingIssue] = []
+    ) -> tuple[list[Citation], list[Issue]]:
+        issues: list[Issue] = []
         citations = self._extract_citations(nodes)
         return citations, issues
 

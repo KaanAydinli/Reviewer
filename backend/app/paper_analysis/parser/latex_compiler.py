@@ -8,7 +8,7 @@ from pathlib import Path
 
 from ..models.enums import Severity
 from ..models.parsed_field import ParsedField
-from ..models.parsing import ParsingIssue
+from ..models.issues import Issue
 from ..models.project import OverleafProject, ProjectFile
 
 
@@ -16,7 +16,7 @@ class LatexCompiler:
     def get_page_count(
         self,
         project: OverleafProject,
-    ) -> tuple[ParsedField[int], list[ParsingIssue]]:
+    ) -> tuple[ParsedField[int], list[Issue]]:
         if shutil.which("tectonic") is None:
             return self._missing_page_count(
                 "Skipping page count: 'tectonic' is not installed."
@@ -94,11 +94,11 @@ class LatexCompiler:
     def _missing_page_count(
         self,
         message: str,
-    ) -> tuple[ParsedField[int], list[ParsingIssue]]:
+    ) -> tuple[ParsedField[int], list[Issue]]:
         return (
             ParsedField(value=None, confidence=0.0),
             [
-                ParsingIssue(
+                Issue(
                     message=message,
                     severity=Severity.WARNING,
                     source="LatexCompiler",

@@ -6,7 +6,7 @@ from ..models.latex_object import LatexCommand, LatexEnvironment, LatexObject
 from ..models.metadata import PaperMetadata
 from ..models.paper import Paper
 from ..models.parsed_field import ParsedField
-from ..models.parsing import ParseResult, ParsingIssue
+from ..models.issues import ParseResult, Issue
 from ..models.profiles import VenueProfile
 from ..models.project import OverleafProject
 from ..models.reference import Reference
@@ -31,7 +31,7 @@ class PaperParser:
         venue_profile: VenueProfile,
         lab_profile: LabProfile | None = None,
     ) -> ParseResult:
-        issues: list[ParsingIssue] = []
+        issues: list[Issue] = []
 
         tree = self._build_tree(project)
 
@@ -185,23 +185,23 @@ class PaperParser:
         nodes: list[LatexObject],
         project_name: str = "",
         lab_profile: LabProfile | None = None,
-    ) -> tuple[PaperMetadata, list[ParsingIssue]]:
+    ) -> tuple[PaperMetadata, list[Issue]]:
  
         return MetadataParser().parse(nodes, project_name, lab_profile)
 
     def _parse_sections(
         self, nodes: list[LatexObject], venue_profile: VenueProfile
-    ) -> tuple[list[Section], list[ParsingIssue]]:
+    ) -> tuple[list[Section], list[Issue]]:
         return SectionParser().parse(nodes, venue_profile)
 
     def _parse_page_count(
         self, project: OverleafProject
-    ) -> tuple[ParsedField[int], list[ParsingIssue]]:
+    ) -> tuple[ParsedField[int], list[Issue]]:
         return LatexCompiler().get_page_count(project)
 
     def _parse_references(
         self, nodes: list[LatexObject], project: OverleafProject
-    ) -> tuple[list[Reference], list[ParsingIssue]]:
+    ) -> tuple[list[Reference], list[Issue]]:
         """
         Handles two input formats (all papers are assumed to be LaTeX/Overleaf):
         1. .bib files  — located via project.project_files (type == BIB); preferred
@@ -211,17 +211,17 @@ class PaperParser:
 
     def _enrich_references(
         self, references: list[Reference]
-    ) -> list[ParsingIssue]:
+    ) -> list[Issue]:
         return CrossRefEnricher().enrich(references)
 
     def _parse_citations(
         self, nodes: list[LatexObject]
-    ) -> tuple[list[Citation], list[ParsingIssue]]:
+    ) -> tuple[list[Citation], list[Issue]]:
         return CitationParser().parse(nodes)
 
     def _parse_format(
         self, nodes: list[LatexObject]
-    ) -> tuple[object, list[ParsingIssue]]:
+    ) -> tuple[object, list[Issue]]:
         return FormatParser().parse(nodes)
 
     def _calculate_front_matter_word_count(

@@ -8,7 +8,7 @@ import urllib.request
 from ..models.authors import ReferenceAuthor
 from ..models.enums import ReferenceSource, Severity
 from ..models.parsed_field import ParsedField
-from ..models.parsing import ParsingIssue
+from ..models.issues import Issue
 from ..models.reference import Reference
 from .constants import (
     CROSSREF_API,
@@ -32,13 +32,13 @@ class CrossRefEnricher:
       - confidence = 0.85
       - raw_segment = "enriched:<source>" (e.g. "enriched:semantic_scholar")
 
-    A ParsingIssue (INFO) is emitted per enriched reference listing which fields
+    A Issue (INFO) is emitted per enriched reference listing which fields
     were filled in, prompting the author to update their \\bibitem explicitly.
-    A ParsingIssue (WARNING) is emitted when a DOI lookup fails.
+    A Issue (WARNING) is emitted when a DOI lookup fails.
     """
 
-    def enrich(self, references: list[Reference]) -> list[ParsingIssue]:
-        issues: list[ParsingIssue] = []
+    def enrich(self, references: list[Reference]) -> list[Issue]:
+        issues: list[Issue] = []
 
         for ref in references:
             if ref.source != ReferenceSource.BIBITEM:
@@ -69,11 +69,11 @@ class CrossRefEnricher:
 
     # ------------------------------------------------------------------ per-reference
 
-    def _enrich_reference(self, ref: Reference, doi: str) -> list[ParsingIssue]:
+    def _enrich_reference(self, ref: Reference, doi: str) -> list[Issue]:
         record, source = self._fetch(doi)
 
         if record is None:
-            return [ParsingIssue(
+            return [Issue(
                 message=(
                     f"Could not enrich reference '{ref.citation_key}' "
                     f"(DOI: {doi}): lookup failed on Semantic Scholar and CrossRef."
@@ -113,7 +113,7 @@ class CrossRefEnricher:
         if not filled:
             return []
 
-        return [ParsingIssue(
+        return [Issue(
             message=(
                 f"Reference '{ref.citation_key}': {', '.join(filled)} "
                 f"filled from {source.replace('_', ' ').title()}. "

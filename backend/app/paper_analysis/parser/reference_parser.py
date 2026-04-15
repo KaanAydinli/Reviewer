@@ -5,7 +5,7 @@ import re
 from ..models.enums import ReferenceSource, ReferenceType, Severity
 from ..models.latex_object import LatexCommand, LatexEnvironment, LatexObject
 from ..models.parsed_field import ParsedField
-from ..models.parsing import ParsingIssue
+from ..models.issues import Issue
 from ..models.project import OverleafProject, ProjectFile
 from ..models.authors import ReferenceAuthor
 from ..models.reference import Reference
@@ -17,8 +17,8 @@ class ReferenceParser:
         self,
         nodes: list[LatexObject],
         project: OverleafProject,
-    ) -> tuple[list[Reference], list[ParsingIssue]]:
-        issues: list[ParsingIssue] = []
+    ) -> tuple[list[Reference], list[Issue]]:
+        issues: list[Issue] = []
 
         bib_files = self._find_bib_files(project)
         if bib_files:
@@ -29,7 +29,7 @@ class ReferenceParser:
         if references:
             return references, issues
 
-        issues.append(ParsingIssue(
+        issues.append(Issue(
             message="No references found: no .bib files and no \\bibitem entries detected.",
             severity=Severity.WARNING,
         ))
@@ -251,7 +251,7 @@ class ReferenceParser:
     # ------------------------------------------------------------------
 
     def _parse_bibitems(
-        self, nodes: list[LatexObject], issues: list[ParsingIssue]
+        self, nodes: list[LatexObject], issues: list[Issue]
     ) -> list[Reference]:
         """Find thebibliography environment and parse each \\bibitem entry."""
         bib_env = self._find_thebibliography(nodes)
@@ -288,7 +288,7 @@ class ReferenceParser:
         return None
 
     def _parse_bibitem_entry(
-        self, key: str, body_nodes: list[LatexObject], issues: list[ParsingIssue]
+        self, key: str, body_nodes: list[LatexObject], issues: list[Issue]
     ) -> Reference:
         """
         Build a Reference from a \\bibitem{key} and the nodes that follow it.
@@ -313,7 +313,7 @@ class ReferenceParser:
         authors = self._extract_authors_from_raw(raw)
 
         if doi.value is None and year.value is None and not authors.value:
-            issues.append(ParsingIssue(
+            issues.append(Issue(
                 message=f"\\bibitem{{{key}}}: no structured content detected (no DOI, year, or authors). Consider using a .bib file for better validation.",
                 severity=Severity.WARNING,
                 source="ReferenceParser",
