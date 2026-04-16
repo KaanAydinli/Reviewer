@@ -85,6 +85,7 @@ class PaperParser:
             paper=paper,
             issues=issues,
             success=True,
+            combined_tex=self._build_combined_tex(project),
         )
 
     # ------------------------------------------------------------------
@@ -175,6 +176,35 @@ class PaperParser:
                 return project_file.content
 
         return ""
+
+    def _build_combined_tex(self, project: OverleafProject) -> str:
+        """
+        Produces a single combined .tex string with all \\input / \\include
+        references replaced by the content of the referenced files (recursively).
+        Used by the paper converter to send the full source to the LLM in one shot.
+        """
+        return self._inline_tex(project.main_tex_file.content, project)
+
+    def _inline_tex(self, content: str, project: OverleafProject) -> str:
+        """
+        Walks the raw text line by line. When a line contains \\input{...} or
+        \\include{...} as the only meaningful content, replaces it with the
+        inlined content of the referenced file (recursively). All other lines
+        are copied verbatim — comments, whitespace, and formatting are preserved.
+        """
+        import re
+        lines: list[str] = []
+        pattern = re.compile(r"^\s*\\(?:input|include)\{([^}]+)\}\s*$")
+        for line in content.splitlines(keepends=True):
+            match = pattern.match(line)
+            if match:
+                file_content = self._resolve_input(match.group(1), project)
+                if file_content:
+                    lines.append(self._inline_tex(file_content, project))
+                # if file not found — skip the \input line silently
+            else:
+                lines.append(line)
+        return "".join(lines)
 
     # ------------------------------------------------------------------
     # Step 2 — sub-parsers (each receives the full document tree)

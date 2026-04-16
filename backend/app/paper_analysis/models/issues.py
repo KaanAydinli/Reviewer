@@ -18,3 +18,4 @@ class ParseResult:
     paper: Paper
     issues: list[Issue] = field(default_factory=list)
     success: bool = True
+    combined_tex: str = ""
