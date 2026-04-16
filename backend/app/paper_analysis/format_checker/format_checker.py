@@ -3,9 +3,11 @@ from __future__ import annotations
 from ..models.enums import Severity
 from ..models.paper import Paper
 from ..models.profiles import VenueProfile
+from ..models.project import OverleafProject
 from ..models.reports import FormatReport, RuleResult, Violation
 from ..models.rules import CheckContext
 from .rules.citation_style_rule import CitationStyleRule
+from .rules.compilation_rule import CompilationRule
 from .rules.document_class_rule import DocumentClassRule
 from .rules.layout_rule import LayoutRule
 from .rules.override_rule import OverrideRule
@@ -19,21 +21,28 @@ class FormatChecker:
     Orchestrates all format rules and produces a FormatReport.
 
     Execution order:
-      1. DocumentClassRule  — class name and options
-      2. PackageRule        — required / forbidden packages
-      3. LayoutRule         — font size, column count, paper size
-      4. OverrideRule       — forbidden layout override commands
-      5. PaperLengthRule    — page and word count limits
-      6. SectionRule        — required sections and order
-      7. CitationStyleRule  — bibliography style vs accepted styles
+      1. CompilationRule    — tectonic compilation check (skipped if project not provided)
+      2. DocumentClassRule  — class name and options
+      3. PackageRule        — required / forbidden packages
+      4. LayoutRule         — font size, column count, paper size
+      5. OverrideRule       — forbidden layout override commands
+      6. PaperLengthRule    — page and word count limits
+      7. SectionRule        — required sections and order
+      8. CitationStyleRule  — bibliography style vs accepted styles
 
     is_compliant = True when no ERROR or WARNING violations exist.
     """
 
-    def run_check(self, paper: Paper, venue_profile: VenueProfile) -> FormatReport:
-        context = CheckContext(paper=paper, venue_profile=venue_profile)
+    def run_check(
+        self,
+        paper: Paper,
+        venue_profile: VenueProfile,
+        project: OverleafProject | None = None,
+    ) -> FormatReport:
+        context = CheckContext(paper=paper, venue_profile=venue_profile, project=project)
 
         rules = [
+            CompilationRule(),
             DocumentClassRule(),
             PackageRule(),
             LayoutRule(),
