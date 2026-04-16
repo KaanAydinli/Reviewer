@@ -1,103 +1,132 @@
 from __future__ import annotations
 
-from .constants import SIMILARITY_THRESHOLD
-from .models import SectionSimilarity
+import re
+
+from ..models.latex_object import LatexEnvironment, LatexObject, LatexText
+from ..models.paper import Paper
+from ..parser.latex_parser import LatexParser
 
 
 class SimilarityChecker:
     """
-    Compares the textual content of the original and converted .tex files
-    to detect sections where the LLM may have dropped or significantly
-    altered content during conversion.
+    Computes a document-level word-overlap similarity score between the
+    original paper and a converted .tex string.
 
     Strategy:
-      1. Split both documents into sections at \\section / \\subsection boundaries
-      2. For each section pair, compute word-overlap ratio (intersection / union)
-      3. Flag sections below SIMILARITY_THRESHOLD
-      4. Compute an overall score as a weighted average by section word count
+      1. Extract all LatexText nodes from the original paper's section bodies
+         (already parsed — no re-parsing needed)
+      2. Parse the converted .tex, find the document body, extract all
+         LatexText nodes
+      3. Tokenise both into lowercase word sets
+      4. Return Jaccard similarity: |intersection| / |union|
 
-    Only plain text is compared — all LaTeX commands and environments are
-    stripped before comparison so structural changes (new \\usepackage,
-    different \\begin{} wrappers) do not affect the score.
+    Only LatexText nodes are compared — LaTeX commands, environments, and
+    argument syntax are excluded. This ensures structural changes required
+    by the target venue (new \\documentclass, different \\begin{} wrappers)
+    do not affect the score. The score reflects prose content integrity only.
     """
 
-    def __init__(self, threshold: float = SIMILARITY_THRESHOLD) -> None:
-        self.threshold = threshold
-
-    def check(
-        self,
-        original_tex: str,
-        converted_tex: str,
-    ) -> tuple[list[SectionSimilarity], float]:
+    def check(self, paper: Paper, converted_tex: str) -> float:
         """
-        Entry point. Compares original_tex and converted_tex section by section.
+        Entry point. Returns a document-level similarity score (0.0–1.0).
 
-        Returns (section_similarities, overall_score).
-        overall_score is a word-count-weighted average across all sections.
+        1.0 means the converted document contains exactly the same words as
+        the original. 0.0 means no words in common.
         """
-        ...
+        original_words = self._words_from_paper(paper)
+        converted_words = self._words_from_tex(converted_tex)
+        return self._jaccard(original_words, converted_words)
 
     # ------------------------------------------------------------------
-    # Section splitting
+    # Word extraction — original paper
     # ------------------------------------------------------------------
 
-    def _split_into_sections(self, tex: str) -> list[tuple[str, str]]:
+    def _words_from_paper(self, paper: Paper) -> set[str]:
         """
-        Splits a .tex string into (title, content) pairs at \\section and
-        \\subsection boundaries. The preamble (everything before \\begin{document})
-        is excluded — structural changes there are expected and handled separately
-        by ReviewAnnotator.
-
-        Returns a list of (section_title, section_body) tuples in document order.
-        If no sections are found, returns a single ("__body__", full_body) tuple
-        so the checker always has something to compare.
+        Collects words from all section bodies in the parsed paper.
+        Uses Section.body.value (list[LatexObject]) directly — no re-parsing.
         """
-        ...
+        nodes: list[LatexObject] = []
+        for section in paper.sections.value:
+            nodes.extend(section.body.value or [])
+        return self._tokenize_nodes(nodes)
 
     # ------------------------------------------------------------------
-    # Text extraction
+    # Word extraction — converted .tex
     # ------------------------------------------------------------------
 
-    def _extract_words(self, tex: str) -> set[str]:
+    def _words_from_tex(self, tex: str) -> set[str]:
         """
-        Strips all LaTeX commands (\\command), environment markers (\\begin / \\end),
-        and argument braces from tex, then tokenises the remaining text into
-        lowercase words (alpha characters only, length >= 2).
+        Parses converted_tex with LatexParser, extracts the document body
+        (inside \\begin{document} ... \\end{document}), and collects words
+        from all LatexText nodes in that body.
+        """
+        tree = LatexParser().parse(tex)
+        body = self._document_body(tree)
+        return self._tokenize_nodes(body)
 
-        Returns a set of unique words — order does not matter for overlap scoring.
+    def _document_body(self, nodes: list[LatexObject]) -> list[LatexObject]:
         """
-        ...
+        Returns the children of the \\begin{document} environment.
+        Falls back to the full node list if no document environment is found.
+        """
+        for node in nodes:
+            if isinstance(node, LatexEnvironment) and node.name == "document":
+                return node.children
+        return nodes
 
-    def _extract_words_list(self, tex: str) -> list[str]:
+    # ------------------------------------------------------------------
+    # LatexText collection
+    # ------------------------------------------------------------------
+
+    def _collect_text_nodes(self, nodes: list[LatexObject]) -> list[LatexText]:
         """
-        Same as _extract_words but returns a list (with duplicates) so that
-        the weighted overall score can account for section length.
+        Recursively walks a LatexObject tree and returns all LatexText nodes.
+        Descends into LatexEnvironment children so text inside figures,
+        equations, and other environments is included.
         """
-        ...
+        result: list[LatexText] = []
+        for node in nodes:
+            if isinstance(node, LatexText):
+                result.append(node)
+            elif isinstance(node, LatexEnvironment):
+                result.extend(self._collect_text_nodes(node.children))
+        return result
+
+    def _tokenize_nodes(self, nodes: list[LatexObject]) -> set[str]:
+        """
+        Collects all LatexText nodes from the tree and tokenises their
+        content into a set of lowercase words (alpha only, length >= 2).
+        """
+        words: set[str] = set()
+        for text_node in self._collect_text_nodes(nodes):
+            words.update(self._tokenize(text_node.content))
+        return words
+
+    # ------------------------------------------------------------------
+    # Tokenisation
+    # ------------------------------------------------------------------
+
+    def _tokenize(self, text: str) -> list[str]:
+        """
+        Splits text into lowercase alphabetic words of length >= 2.
+        Strips punctuation and numbers — only prose words are compared.
+        """
+        return [w for w in re.findall(r"[a-zA-Z]{2,}", text.lower())]
 
     # ------------------------------------------------------------------
     # Scoring
     # ------------------------------------------------------------------
 
-    def _word_overlap(self, original: str, converted: str) -> float:
+    def _jaccard(self, a: set[str], b: set[str]) -> float:
         """
-        Computes Jaccard similarity between the word sets of original and converted:
-            score = |intersection| / |union|
-
-        Returns 1.0 when both texts are empty (nothing to compare → no change).
-        Returns 0.0 when one side is empty and the other is not.
+        Jaccard similarity: |a ∩ b| / |a ∪ b|.
+        Returns 1.0 when both sets are empty (nothing to compare → no change).
+        Returns 0.0 when one set is empty and the other is not.
         """
-        ...
-
-    def _overall_score(
-        self,
-        section_similarities: list[SectionSimilarity],
-        original_sections: list[tuple[str, str]],
-    ) -> float:
-        """
-        Computes a word-count-weighted average similarity score across all sections.
-        Sections with more words contribute more to the overall score.
-
-        Returns 1.0 when section_similarities is empty.
-        """
-        ...
+        if not a and not b:
+            return 1.0
+        union = a | b
+        if not union:
+            return 1.0
+        return len(a & b) / len(union)
