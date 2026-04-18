@@ -141,7 +141,8 @@ def build_anonymization_prompt(
     information while preserving every other part of the document verbatim.
 
     Targeted fields (structural):
-      - \\author / \\IEEEauthorblockN / \\IEEEauthorblockA blocks
+      - \\author / \\IEEEauthorblockN / \\IEEEauthorblockA blocks — each author
+        replaced with 'Anonymous' (count preserved, no numbering, identical labels)
       - \\affiliation / \\institution / \\department / \\city / \\country / \\orcid
       - \\email, \\thanks
 
@@ -166,9 +167,20 @@ def build_anonymization_prompt(
         "You are a LaTeX anonymization expert. Anonymize the paper below by removing "
         "ALL author-identifying information — both structural and implied.\n\n"
         "STRUCTURAL author fields to handle:\n"
-        "- Replace every \\author{...} block (including ACM/IEEE variants such as "
-        "\\IEEEauthorblockN, \\IEEEauthorblockA) with a single \\author{Anonymous}\n"
-        "- Remove ALL \\affiliation{...}, \\email{...}, \\thanks{...} blocks entirely\n"
+        "- Preserve the number of authors exactly — do NOT collapse multiple authors into one\n"
+        "- All author positions use the identical label 'Anonymous' — do NOT number them "
+        "(not 'Anonymous 1', 'Anonymous 2') as ordering hints could reveal identity\n"
+        "- For standard \\author{Name}: replace each name with 'Anonymous', "
+        "keep \\and separators between authors\n"
+        "- For IEEE blocks (\\IEEEauthorblockN / \\IEEEauthorblockA): replace each "
+        "\\IEEEauthorblockN{Name} with \\IEEEauthorblockN{Anonymous} and replace "
+        "the entire \\IEEEauthorblockA{...} content with "
+        "\\IEEEauthorblockA{Anonymous Institution}\n"
+        "- For ACM blocks (separate \\author / \\affiliation / \\email per author): "
+        "replace each \\author{Name} with \\author{Anonymous}, "
+        "replace \\institution with Anonymous Institution, "
+        "remove \\department, \\city, \\country, \\email, \\orcid\n"
+        "- Remove ALL standalone \\affiliation{...}, \\email{...}, \\thanks{...} blocks\n"
         "- Remove \\institution, \\department, \\city, \\country, \\orcid commands\n\n"
         "WHEN STANDARD AUTHOR COMMANDS ARE ABSENT:\n"
         "- Some papers embed author info as plain text or in custom environments "
