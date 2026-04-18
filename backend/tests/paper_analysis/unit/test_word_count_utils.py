@@ -1,6 +1,8 @@
 from backend.app.paper_analysis.models.enums import CommandType
 from backend.app.paper_analysis.models.latex_object import LatexCommand, LatexEnvironment, LatexText
 from backend.app.paper_analysis.parser.utils import (
+    count_footnote_words,
+    count_footnote_words_in_fragment,
     count_visible_words,
     count_visible_words_in_fragment,
     count_words_in_text,
@@ -97,6 +99,27 @@ def test_count_visible_words_can_exclude_footnotes() -> None:
 
     assert count_visible_words(nodes, include_footnotes=True).value == 4
     assert count_visible_words(nodes, include_footnotes=False).value == 2
+
+
+def test_count_footnote_words_counts_only_footnote_content() -> None:
+    nodes = [
+        LatexText(start_line=1, end_line=1, raw_text="Body text", content="Body text"),
+        LatexCommand(
+            start_line=1,
+            end_line=1,
+            raw_text=r"\footnote{Footnote words}",
+            name="footnote",
+            type=CommandType.OTHER,
+            args=["Footnote words"],
+        ),
+    ]
+
+    assert count_footnote_words(nodes).value == 2
+
+
+def test_count_footnote_words_in_fragment_handles_nested_commands() -> None:
+    fragment = r"text \footnote{Footnote \textbf{visible} words}"
+    assert count_footnote_words_in_fragment(fragment) == 3
 
 
 def test_count_visible_words_counts_caption_but_skips_tabular_text() -> None:

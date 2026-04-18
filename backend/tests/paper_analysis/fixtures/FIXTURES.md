@@ -20,11 +20,11 @@ They are used by `test_project_loader.py`.
 
 ### no_main_tex
 **Covers:** Project with no `\documentclass` in any file.
-**Expected:** `success=False`, `ParsingIssue` — no main tex found.
+**Expected:** For a single `.tex` project, loader falls back to that file as main, returns `success=True`, and emits one `WARNING`.
 
 ### multiple_main_tex
 **Covers:** Two files both containing `\documentclass` — ambiguous main.
-**Expected:** Loader warns, returns candidates list, picks `main.tex` by convention.
+**Expected:** Auto-detection returns `success=False` with multiple main-file candidates; explicit `main_file="main.tex"` succeeds.
 
 ### empty_paper
 **Covers:** Valid `\documentclass` + `\begin{document}` but empty body.
@@ -223,9 +223,17 @@ Used by `test_reference_parser.py` and `test_reference_parser_advanced.py`.
 **Covers:** `@phdthesis`, `@mastersthesis`, `@misc` (with URL/note), `@online` entry types.
 **Expected:** Thesis entries → `THESIS`; online/misc entries → `WEBSITE`; raw `url`/`note` fields preserved in `bib_item.fields`.
 
+### bib_edge_fields
+**Covers:** Quoted BibTeX field values, `pages` extraction, and venue fallback to `publisher` when no `journal` or `booktitle` exists.
+**Expected:** Quoted fields parse normally; `pages.value == "10--20"`; a book entry without journal/booktitle uses `publisher` as venue.
+
 ### bibitem_optional_label
 **Covers:** `\bibitem[optional label]{key}` — optional display label before citation key.
 **Expected:** Citation key correctly extracted from `args[0]` (required arg); optional label not used as key; 2 references.
+
+### raw_inline_references
+**Covers:** Plain-text entries inside `thebibliography` with no `\bibitem` markers.
+**Expected:** No structured references are extracted; parser emits a `WARNING` that no references were found.
 
 ---
 
@@ -264,3 +272,14 @@ These fixtures test structural validation rules against a `VenueProfile`.
 ### empty_paper *(shared)*
 **Covers:** All format rules fail — nothing is present.
 **Expected:** Title missing, authors missing, all required sections missing.
+
+---
+
+## Group 5 — Reference Checker Integration (`ReferenceChecker`)
+
+These fixtures exercise end-to-end parsing plus reference validation.
+Used by `integration/test_reference_checker_integration.py`.
+
+### rc_bibitem_structured
+**Covers:** Well-structured `\bibitem` entries with citation style declared and all cited keys present.
+**Expected:** Report is compliant; 2 references are checked; no missing-key or citation-style violations.

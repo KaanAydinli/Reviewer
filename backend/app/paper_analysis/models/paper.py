@@ -6,6 +6,7 @@ from .citation import Citation
 from .enums import SectionType
 from .latex_object import LatexObject
 from .metadata import PaperMetadata
+from .paper_format import PaperFormat
 from .parsed_field import ParsedField
 from .reference import Reference
 from .section import Section
@@ -31,6 +32,7 @@ class Paper:
     tree: ParsedField[list[LatexObject]] = field(
         default_factory=lambda: ParsedField(value=[], confidence=0.0)
     )
+    paper_format: PaperFormat = field(default_factory=PaperFormat)
 
     @property
     def title(self) -> ParsedField[str]:
@@ -45,12 +47,28 @@ class Paper:
         return self.metadata.page_count
 
     @property
+    def front_matter_word_count(self) -> ParsedField[int]:
+        return self.metadata.front_matter_word_count
+
+    @property
+    def footnote_word_count(self) -> ParsedField[int]:
+        return self.metadata.footnote_word_count
+
+    @property
+    def body_word_count(self) -> ParsedField[int]:
+        return self.metadata.body_word_count
+
+    @property
     def word_count(self) -> ParsedField[int]:
         return self.metadata.word_count
 
     @property
     def abstract_word_count(self) -> ParsedField[int]:
         return self.metadata.abstract_word_count
+
+    @property
+    def references_word_count(self) -> ParsedField[int]:
+        return self.metadata.references_word_count
 
     @property
     def appendix_word_count(self) -> ParsedField[int]:

@@ -1,7 +1,14 @@
-from pathlib import Path
 import sys
+from pathlib import Path
 
-# Ensure backend root is on sys.path so imports like `from app.main import app` work in tests.
-BACKEND_ROOT = Path(__file__).resolve().parents[1]
-if str(BACKEND_ROOT) not in sys.path:
-    sys.path.insert(0, str(BACKEND_ROOT))
+# Support both import styles used across the repo:
+# - `from app.main import app`
+# - `from backend.app.paper_analysis...`
+TESTS_DIR = Path(__file__).resolve().parent
+BACKEND_ROOT = TESTS_DIR.parent
+REPO_ROOT = BACKEND_ROOT.parent
+
+for path in (REPO_ROOT, BACKEND_ROOT):
+    path_str = str(path)
+    if path_str not in sys.path:
+        sys.path.insert(0, path_str)

@@ -51,6 +51,10 @@ def run(fixture: str, ordering: CitationOrdering = CitationOrdering.NONE) -> tup
     return parse_result.paper, report
 
 
+def _violations_by_severity(report, severity: Severity):
+    return [v for v in report.violations if v.severity == severity]
+
+
 # ================================================================== Group 1: Compliant
 
 def test_bib_all_cited_numbered_is_compliant() -> None:
@@ -88,37 +92,51 @@ def test_bib_single_ref_is_compliant() -> None:
 def test_bib_missing_key_is_non_compliant() -> None:
     _, report = run("rc_bib_missing_key")
     assert not report.is_compliant
-    errors = [v for v in report.violations if v.severity == Severity.ERROR]
-    assert any("brown2019" in v.message for v in errors)
+    errors = _violations_by_severity(report, Severity.ERROR)
+    assert len(errors) == 1
+    assert errors[0].rule_id == "CitationExistenceRule"
+    assert "brown2019" in errors[0].message
 
 
 def test_bib_orphaned_entries_is_compliant() -> None:
     # Orphaned entry → INFO only → still compliant
     _, report = run("rc_bib_orphaned_entries")
     assert report.is_compliant
-    infos = [v for v in report.violations if v.severity == Severity.INFO]
-    assert any("brown2019" in v.message for v in infos)
+    infos = _violations_by_severity(report, Severity.INFO)
+    assert len(infos) == 1
+    assert infos[0].rule_id == "CitationExistenceRule"
+    assert "brown2019" in infos[0].message
 
 
 def test_bib_no_citations_in_text_is_non_compliant() -> None:
     _, report = run("rc_bib_no_citations_in_text")
     assert not report.is_compliant
-    warnings = [v for v in report.violations if v.severity == Severity.WARNING]
-    assert any("in-text citations" in v.message.lower() for v in warnings)
+    warnings = _violations_by_severity(report, Severity.WARNING)
+    assert len(warnings) == 1
+    assert warnings[0].rule_id == "CitationExistenceRule"
+    assert "in-text citations" in warnings[0].message.lower()
 
 
 def test_bibitem_missing_key_is_non_compliant() -> None:
     _, report = run("rc_bibitem_missing_key")
     assert not report.is_compliant
-    errors = [v for v in report.violations if v.severity == Severity.ERROR]
-    assert len(errors) >= 1
+    errors = _violations_by_severity(report, Severity.ERROR)
+    assert len(errors) == 1
+    assert errors[0].rule_id == "CitationExistenceRule"
+    assert "brown2019" in errors[0].message
 
 
 def test_bib_multiple_missing_keys_produces_one_error_per_key() -> None:
     _, report = run("rc_bib_multiple_missing_keys")
     assert not report.is_compliant
-    errors = [v for v in report.violations if v.severity == Severity.ERROR]
-    assert len(errors) >= 3
+    errors = _violations_by_severity(report, Severity.ERROR)
+    assert len(errors) == 3
+    assert {v.rule_id for v in errors} == {"CitationExistenceRule"}
+    assert {key for v in errors for key in ("brown2019", "clarke2022", "jones2021") if key in v.message} == {
+        "brown2019",
+        "clarke2022",
+        "jones2021",
+    }
 
 
 # ================================================================== Group 3: Order violations
@@ -126,20 +144,30 @@ def test_bib_multiple_missing_keys_produces_one_error_per_key() -> None:
 def test_bib_citation_out_of_order_is_non_compliant() -> None:
     _, report = run("rc_bib_citation_out_of_order", CitationOrdering.NUMBERED)
     assert not report.is_compliant
-    errors = [v for v in report.violations if v.severity == Severity.ERROR]
-    assert len(errors) >= 1
+    errors = _violations_by_severity(report, Severity.ERROR)
+    assert len(errors) == 2
+    assert {v.rule_id for v in errors} == {"CitationOrderRule", "ReferenceListOrderRule"}
+    assert any(v.rule_id == "CitationOrderRule" and "smith2020" in v.message for v in errors)
+    assert any(v.rule_id == "ReferenceListOrderRule" and "jones2021" in v.message for v in errors)
 
 
 def test_bib_list_out_of_order_numbered_is_non_compliant() -> None:
     _, report = run("rc_bib_list_out_of_order_numbered", CitationOrdering.NUMBERED)
     assert not report.is_compliant
+    errors = _violations_by_severity(report, Severity.ERROR)
+    assert len(errors) == 2
+    assert {v.rule_id for v in errors} == {"CitationOrderRule", "ReferenceListOrderRule"}
+    assert any(v.rule_id == "CitationOrderRule" and "jones2021" in v.message for v in errors)
+    assert any(v.rule_id == "ReferenceListOrderRule" and "smith2020" in v.message for v in errors)
 
 
 def test_bib_list_out_of_order_author_year_is_non_compliant() -> None:
     _, report = run("rc_bib_list_out_of_order_author_year", CitationOrdering.AUTHOR_YEAR)
     assert not report.is_compliant
-    errors = [v for v in report.violations if v.severity == Severity.ERROR]
-    assert len(errors) >= 1
+    errors = _violations_by_severity(report, Severity.ERROR)
+    assert len(errors) == 1
+    assert errors[0].rule_id == "ReferenceListOrderRule"
+    assert "adams2018" in errors[0].message
 
 
 def test_bib_citation_order_ignored_for_author_year() -> None:
@@ -160,8 +188,10 @@ def test_no_bibliography_short_circuits() -> None:
 def test_no_citation_style_produces_warning() -> None:
     _, report = run("rc_no_citation_style")
     assert not report.is_compliant
-    warnings = [v for v in report.violations if v.severity == Severity.WARNING]
-    assert any("citation style" in v.message.lower() for v in warnings)
+    warnings = _violations_by_severity(report, Severity.WARNING)
+    assert len(warnings) == 1
+    assert warnings[0].rule_id == "ReferenceDetectionRule"
+    assert "citation style" in warnings[0].message.lower()
 
 
 def test_empty_bibliography_short_circuits() -> None:
@@ -182,8 +212,13 @@ def test_bib_duplicate_cite_no_duplicate_violations() -> None:
 def test_bib_orphan_info_only_is_compliant() -> None:
     _, report = run("rc_bib_orphan_info_only")
     assert report.is_compliant
-    infos = [v for v in report.violations if v.severity == Severity.INFO]
-    assert len(infos) >= 2
+    infos = _violations_by_severity(report, Severity.INFO)
+    assert len(infos) == 2
+    assert {v.rule_id for v in infos} == {"CitationExistenceRule"}
+    assert {key for v in infos for key in ("brown2019", "jones2021") if key in v.message} == {
+        "brown2019",
+        "jones2021",
+    }
 
 
 def test_bibitem_no_doi_is_compliant() -> None:
@@ -208,28 +243,40 @@ def test_bibitem_orphan_is_compliant() -> None:
     # brown2019 is orphan → INFO only → compliant
     _, report = run("rc_bibitem_orphan")
     assert report.is_compliant
-    infos = [v for v in report.violations if v.severity == Severity.INFO]
-    assert any("brown2019" in v.message for v in infos)
+    infos = _violations_by_severity(report, Severity.INFO)
+    assert len(infos) == 1
+    assert infos[0].rule_id == "CitationExistenceRule"
+    assert "brown2019" in infos[0].message
 
 
 def test_bibitem_no_citations_in_text_is_non_compliant() -> None:
     _, report = run("rc_bibitem_no_citations_in_text")
     assert not report.is_compliant
-    warnings = [v for v in report.violations if v.severity == Severity.WARNING]
-    assert any("in-text citations" in v.message.lower() for v in warnings)
+    warnings = _violations_by_severity(report, Severity.WARNING)
+    assert len(warnings) == 1
+    assert warnings[0].rule_id == "CitationExistenceRule"
+    assert "in-text citations" in warnings[0].message.lower()
 
 
 def test_bibitem_multiple_missing_keys_is_non_compliant() -> None:
     _, report = run("rc_bibitem_multiple_missing_keys")
     assert not report.is_compliant
-    errors = [v for v in report.violations if v.severity == Severity.ERROR]
-    assert len(errors) >= 3
+    errors = _violations_by_severity(report, Severity.ERROR)
+    assert len(errors) == 3
+    assert {v.rule_id for v in errors} == {"CitationExistenceRule"}
+    assert {key for v in errors for key in ("ghost2022", "missing2021", "phantom2023") if key in v.message} == {
+        "ghost2022",
+        "missing2021",
+        "phantom2023",
+    }
 
 
 def test_bibitem_no_style_warns_on_citation_style() -> None:
     _, report = run("rc_bibitem_no_style")
-    warnings = [v for v in report.violations if v.severity == Severity.WARNING]
-    assert any("citation style" in v.message.lower() for v in warnings)
+    warnings = _violations_by_severity(report, Severity.WARNING)
+    assert len(warnings) == 1
+    assert warnings[0].rule_id == "ReferenceDetectionRule"
+    assert "citation style" in warnings[0].message.lower()
 
 
 def test_bibitem_duplicate_cite_no_duplicate_violations() -> None:
@@ -242,3 +289,10 @@ def test_bibitem_duplicate_cite_no_duplicate_violations() -> None:
 def test_bibitem_with_doi_is_compliant() -> None:
     _, report = run("rc_bibitem_with_doi")
     assert report.is_compliant
+
+
+def test_bibitem_structured_is_compliant() -> None:
+    _, report = run("rc_bibitem_structured")
+    assert report.is_compliant
+    assert report.total_references_checked == 2
+    assert report.violations == []
