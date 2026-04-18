@@ -3,6 +3,7 @@ from dotenv import load_dotenv
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from app.email.email_routes import router as email_router
+from app.paper.paper_routes import router as paper_router, reviewer_router, calendar_router
 from app.notifications.router import router as notification_router
 from app.score.router import router as score_router
 from app.score.service import seed_mock_data
@@ -30,9 +31,12 @@ app.add_middleware(
 )
 
 app.include_router(email_router)
+app.include_router(paper_router)
+app.include_router(reviewer_router)
 app.include_router(notification_router)
 app.include_router(score_router)
 app.include_router(auth_router)
+app.include_router(calendar_router)
 
 @app.get("/")
 def root():

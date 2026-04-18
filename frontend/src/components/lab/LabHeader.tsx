@@ -3,11 +3,13 @@ export function LabHeader({
   showNewPaper = true,
   theme,
   darkMode,
+  paperCount,
 }: {
   labId: string;
   showNewPaper?: boolean;
   theme: any;
   darkMode: boolean;
+  paperCount?: number;
 }) {
   return (
     <div className="glass-card rounded-3xl p-8 transition relative overflow-hidden">
@@ -27,7 +29,7 @@ export function LabHeader({
           <div className="flex gap-8 mt-6 text-sm">
             <div>
               <span className="text-xl font-semibold" style={{ color: theme.text }}>
-                {labId === 'test' ? '24' : '3'}
+                {paperCount !== undefined ? paperCount : (labId === 'test' ? '24' : '3')}
               </span>
               <p style={{ color: theme.muted }}>Papers</p>
             </div>
