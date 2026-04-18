@@ -70,6 +70,7 @@ def login(data: LoginRequest, response: Response):
         )
 
 
+
 @router.post("/google", response_model=TokenResponse)
 def google_login(data: GoogleLoginRequest, response: Response):
     """
@@ -99,23 +100,18 @@ def google_login(data: GoogleLoginRequest, response: Response):
 
         # 2. Check if user exists, if not, create them
         try:
-            # Attempt to login using a mock flow or check DB
-            # We don't have a direct DB lookup in auth_service yet without a password, 
-            # so we will bypass password Auth and mint a token directly.
-            # But wait, auth_service might require standard login. Let's do a secure bypass:
             pass # Handled below
         except Exception:
             pass
 
         from .auth_service import get_user_by_email, users_db
         from .security import hash_password, create_access_token
-        
+
         user = get_user_by_email(email)
         is_new_user = False
-        
+
         if not user:
             is_new_user = True
-            # Register them automatically with a strong random password they'll never use
             import secrets
             random_password = secrets.token_urlsafe(32)
             user = User.create(
@@ -141,6 +137,7 @@ def google_login(data: GoogleLoginRequest, response: Response):
 
     except ValueError as e:
         raise HTTPException(status_code=401, detail=f"Invalid Google token: {str(e)}")
+
 
 # Get Current User
 @router.get("/me")

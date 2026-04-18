@@ -175,12 +175,12 @@ def test_google_login_is_new_user():
             "email": "brandnew@google.com",
             "name": "Brand New"
         }
-        
+
         response = client.post(
             "/auth/google",
             json={"access_token": "fake_google_access_token"}
         )
-        
+
         assert response.status_code == 200
         data = response.json()
         assert "access_token" in data
@@ -201,12 +201,12 @@ def test_google_login_existing_user():
             "email": "existing@google.com",
             "name": "Existing User"
         }
-        
+
         response = client.post(
             "/auth/google",
             json={"access_token": "fake_google_access_token"}
         )
-        
+
         assert response.status_code == 200
         data = response.json()
         assert data["is_new_user"] is False
