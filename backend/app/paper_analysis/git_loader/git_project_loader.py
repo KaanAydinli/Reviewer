@@ -26,6 +26,7 @@ class GitProjectLoader:
         self,
         project_id: str,
         main_file: str | None = None,
+        include_md: bool = False,
     ) -> ProjectLoadResult:
         """
         Clone the Overleaf project identified by project_id and return a ProjectLoadResult.
@@ -62,10 +63,12 @@ class GitProjectLoader:
             clone_error = self._clone(project_id, creds, temp_dir)
             if clone_error is not None:
                 return clone_error
+            extra = frozenset({".md"}) if include_md else frozenset()
             return OverleafProjectLoader().load(
                 temp_dir,
                 main_file=main_file,
                 project_name=project_id,
+                extra_extensions=extra,
             )
         finally:
             self._cleanup(temp_dir)

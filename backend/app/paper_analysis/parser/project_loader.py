@@ -13,8 +13,9 @@ class OverleafProjectLoader:
         project_path: str,
         main_file: str | None = None,
         project_name: str = "",
+        extra_extensions: frozenset[str] = frozenset(),
     ) -> ProjectLoadResult:
-        files = self._scan_files(project_path, main_file)
+        files = self._scan_files(project_path, main_file, extra_extensions)
 
         if main_file:
             main = next((f for f in files if f.type == ProjectFileType.MAIN_TEX), None)
@@ -83,7 +84,13 @@ class OverleafProjectLoader:
             )
         )
 
-    def _scan_files(self, project_path: str, main_file: str | None = None) -> list[ProjectFile]:
+    def _scan_files(
+        self,
+        project_path: str,
+        main_file: str | None = None,
+        extra_extensions: frozenset[str] = frozenset(),
+    ) -> list[ProjectFile]:
+        extensions = RELEVANT_EXTENSIONS | extra_extensions
         project_files = []
 
         for dirpath, dirnames, filenames in os.walk(project_path):
@@ -91,7 +98,7 @@ class OverleafProjectLoader:
 
             for filename in filenames:
                 _, ext = os.path.splitext(filename)
-                if ext.lower() not in RELEVANT_EXTENSIONS:
+                if ext.lower() not in extensions:
                     continue
 
                 full_path = os.path.join(dirpath, filename)

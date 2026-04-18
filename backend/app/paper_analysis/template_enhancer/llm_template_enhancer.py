@@ -1,11 +1,22 @@
 from __future__ import annotations
 
+import json
+
+from ..git_loader.git_project_loader import GitProjectLoader
 from ..llm_client import LLMClient, make_llm_client
+from ..models.enums import ProjectFileType
 from ..models.project import OverleafProject
 from ..parser.template_spec_extractor import TemplateSpecExtractor
+from .constants import (
+    ENHANCEMENT_MAX_ATTEMPTS,
+    ENHANCEMENT_MAX_OUTPUT_TOKENS,
+    ENHANCEMENT_REQUIRED_KEYS,
+    PROSE_ONLY_FIELDS,
+    STRUCTURAL_FIELDS,
+    STYLE_FILE_CHAR_LIMIT,
+)
 from .enhancer_prompts import build_enhancement_prompt
 from .models import SpecDraft
-from .template_loader import TemplateLoader
 
 
 class LLMTemplateEnhancer:
@@ -33,7 +44,7 @@ class LLMTemplateEnhancer:
         """
         Full pipeline entry point.
 
-        1. TemplateLoader   — clones the Overleaf template project
+        1. GitProjectLoader — clones the Overleaf template project (include_md=True)
         2. TemplateSpecExtractor — deterministic extraction (documentclass, packages,
                                    column count, font size, paper size)
         3. enhance()        — LLM fills in the unresolvable fields
@@ -45,7 +56,24 @@ class LLMTemplateEnhancer:
         style_id:
             Short identifier written into FormatSpec.style_id.
         """
-        raise NotImplementedError
+        project_id = GitProjectLoader.extract_project_id(overleaf_url)
+        if project_id is None:
+            raise ValueError(f"Could not extract a valid Overleaf project ID from: {overleaf_url!r}")
+
+        load_result = GitProjectLoader().load(project_id, include_md=True)
+        if not load_result.success:
+            messages = "; ".join(i.message for i in load_result.issues)
+            raise RuntimeError(f"Failed to clone template project '{project_id}': {messages}")
+
+        project = load_result.project
+        extractor_draft = TemplateSpecExtractor().extract(
+            project.main_tex_file.content, style_id=style_id
+        )
+        draft = SpecDraft(
+            spec=extractor_draft.spec,
+            unresolvable=extractor_draft.unresolvable,
+        )
+        return self.enhance(draft, project)
 
     def enhance(self, draft: SpecDraft, project: OverleafProject) -> SpecDraft:
         """
@@ -62,7 +90,9 @@ class LLMTemplateEnhancer:
         project:
             The loaded OverleafProject whose files are used as LLM context.
         """
-        raise NotImplementedError
+        context = self._collect_context(project)
+        response = self._call_llm(context, draft)
+        return self._apply_response(draft, response)
 
     # ------------------------------------------------------------------
     # Helpers
@@ -81,26 +111,90 @@ class LLMTemplateEnhancer:
           ### FILE: <filename> ###
         so the LLM can cite which file a constraint came from in its notes.
         """
-        raise NotImplementedError
+
+
+        parts: list[str] = []
+
+        parts.append(self._file_block(project.main_tex_file.name, project.main_tex_file.content))
+
+        for f in project.project_files:
+            if f.type == ProjectFileType.STYLE:
+                parts.append(self._file_block(f.name, f.content[:STYLE_FILE_CHAR_LIMIT]))
+            elif f.name.lower() in {"readme.md", "readme"}:
+                parts.append(self._file_block(f.name, f.content))
+
+        return "\n\n".join(parts)
+
+    @staticmethod
+    def _file_block(name: str, content: str) -> str:
+        return f"### FILE: {name} ###\n{content}"
 
     def _call_llm(self, context: str, draft: SpecDraft) -> dict:
         """
         Call the LLM with the enhancement prompt and parse the JSON response.
 
-        Returns the parsed JSON dict. Raises ValueError if the response
-        is not valid JSON or is missing required keys.
+        Attempts up to 3 times. Returns the first valid JSON dict that contains
+        all required keys. Raises ValueError if all attempts fail.
         """
-        raise NotImplementedError
+        prompt = build_enhancement_prompt(context, draft)
+        max_tokens = min(ENHANCEMENT_MAX_OUTPUT_TOKENS, self._client.max_output_tokens)
+        last_error: Exception | None = None
+
+        for _ in range(ENHANCEMENT_MAX_ATTEMPTS):
+            raw = self._client.complete(prompt, max_tokens=max_tokens)
+            try:
+                parsed = json.loads(raw.strip())
+                if not ENHANCEMENT_REQUIRED_KEYS.issubset(parsed.keys()):
+                    missing = ENHANCEMENT_REQUIRED_KEYS - parsed.keys()
+                    raise ValueError(f"Response missing keys: {missing}")
+                return parsed
+            except (json.JSONDecodeError, ValueError) as exc:
+                last_error = exc
+
+        raise ValueError(f"LLM returned invalid JSON after {ENHANCEMENT_MAX_ATTEMPTS} attempts: {last_error}")
 
     def _apply_response(self, draft: SpecDraft, response: dict) -> SpecDraft:
         """
         Merge the LLM JSON response into the draft.
 
-        For each non-null field in the response:
-          - Write the value into draft.spec
-          - Move the field name from draft.unresolvable → draft.llm_inferred
+        Structural fields (already filled by deterministic extractor):
+          - If LLM agrees → append a confirmation note, no change to spec
+          - If LLM disagrees → append a discrepancy note for human review, no change to spec
+          - If LLM returns null → skip silently
+
+        Prose-only fields (LLM is primary source):
+          - If non-null → write to draft.spec, move from unresolvable → llm_inferred
+          - If null → leave in unresolvable unchanged
 
         Appends response["notes"] to draft.llm_notes.
-        Fields that are null in the response stay in draft.unresolvable unchanged.
         """
-        raise NotImplementedError
+        for field in STRUCTURAL_FIELDS:
+            llm_val = response.get(field)
+            if llm_val is None:
+                continue
+            det_val = getattr(draft.spec, field)
+            if self._values_agree(det_val, llm_val):
+                draft.llm_notes.append(f"LLM confirmed {field}: {llm_val!r}")
+            else:
+                draft.llm_notes.append(
+                    f"DISCREPANCY in {field}: "
+                    f"deterministic={det_val!r}, LLM={llm_val!r} — needs human review"
+                )
+
+        for field in PROSE_ONLY_FIELDS:
+            llm_val = response.get(field)
+            if llm_val is None:
+                continue
+            setattr(draft.spec, field, llm_val)
+            if field in draft.unresolvable:
+                draft.unresolvable.remove(field)
+            draft.llm_inferred.append(field)
+
+        draft.llm_notes.extend(response.get("notes", []))
+        return draft
+
+    @staticmethod
+    def _values_agree(deterministic: object, llm: object) -> bool:
+        if isinstance(deterministic, list) and isinstance(llm, list):
+            return set(deterministic) == set(llm)
+        return deterministic == llm
