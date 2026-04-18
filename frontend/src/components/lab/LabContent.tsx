@@ -5,6 +5,7 @@ import { useTheme } from 'next-themes';
 import { LabHeader } from './LabHeader';
 import { TabNavigation } from './TabNavigation';
 import { PaperCard } from './PaperCard';
+import LabActivity from "./score/LabActivity";
 import { PaperDetailPanel, PaperData } from './paper/PaperDetailPanel';
 import { Leaf } from 'lucide-react';
 import { getAllPapers } from '@/lib/api';
@@ -332,7 +333,7 @@ export default function LabContent({
               )}
 
               {activeTab === 'activity' && (
-                <div style={{ color: theme.muted }}>Activity timeline coming soon...</div>
+                <LabActivity labId={labId} />
               )}
 
               {activeTab === 'calendar' && (
@@ -383,6 +384,7 @@ export default function LabContent({
                 </div>
               )}
             </div>
+           
           </div>
         </div>
       </div>
