@@ -35,16 +35,19 @@ export default function LabActivity({ labId }: { labId: string }) {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
+    const fetchOptions = { credentials: 'include' as const };
+
+    setLoading(true);
     Promise.all([
-      fetch(apiUrl(`/score/lab/${labId}`)).then(res => res.json()),
-      fetch(apiUrl(`/score/lab/${labId}/activity`)).then(res => res.json()),
-      fetch(apiUrl(`/score/lab/${labId}/totals`)).then(res => res.json()),
+      fetch(apiUrl(`/score/lab/${labId}`), fetchOptions).then(res => res.json()),
+      fetch(apiUrl(`/score/lab/${labId}/activity`), fetchOptions).then(res => res.json()),
+      fetch(apiUrl(`/score/lab/${labId}/totals`), fetchOptions).then(res => res.json()),
     ]).then(([leaderboardData, activityData, totalsData]) => {
       setLeaderboard(leaderboardData);
       setActivity(activityData);
       setTotals(totalsData);
       setLoading(false);
-    });
+    }).catch(() => setLoading(false));
   }, [labId]);
 
   if (loading) {

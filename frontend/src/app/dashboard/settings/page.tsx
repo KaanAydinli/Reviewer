@@ -1,5 +1,120 @@
+'use client';
+
+import { useEffect, useState } from 'react';
 import AccountSettingsPage from '@/components/settings/AccountSettings';
+import {
+  fetchCurrentLab,
+  leaveLab,
+  regenerateInviteCode,
+  removeMember,
+  type CurrentLabResponse,
+} from '@/hooks/useLabApi';
 
 export default function Settings() {
-  return <AccountSettingsPage />;
+  const [currentData, setCurrentData] = useState<CurrentLabResponse | null>(null);
+
+  const [initialProfile, setInitialProfile] = useState({ name: '', email: '', institution: '' });
+
+  useEffect(() => {
+    // Read from localStorage (saved during onboarding)
+    const name = localStorage.getItem('user:displayName') || '';
+    const inst = localStorage.getItem('user:institution') || '';
+    const email = localStorage.getItem('user:email') || '';
+    setInitialProfile({ name, email, institution: inst });
+
+    const loadRoleContext = async () => {
+      try {
+        const data = await fetchCurrentLab();
+        setCurrentData(data);
+      } catch {
+        setCurrentData(null);
+      }
+    };
+
+    loadRoleContext();
+  }, []);
+
+  const isHost = !!currentData && currentData.role === 'host' && currentData.can_manage;
+
+  const handleGenerateInviteCode = async () => {
+    if (!currentData || !isHost) return;
+    try {
+      const data = await regenerateInviteCode();
+      // invite_code lives on LabRecord (host view only)
+      setCurrentData({
+        ...currentData,
+        lab: {
+          ...currentData.lab,
+          invite_code: data.invite_code,
+        } as typeof currentData.lab,
+      });
+    } catch {
+      // ignore
+    }
+  };
+
+  const handleRemoveMember = async (attendeeUserId: string) => {
+    if (!currentData || !isHost) return;
+    try {
+      await removeMember(attendeeUserId);
+      setCurrentData({
+        ...currentData,
+        members: currentData.members.filter((m) => m.user_id !== attendeeUserId),
+        member_count: currentData.member_count - 1,
+      });
+    } catch {
+      // ignore
+    }
+  };
+
+  const handleLeaveLab = async () => {
+    try {
+      await leaveLab();
+      try {
+        const refreshed = await fetchCurrentLab();
+        setCurrentData(refreshed);
+      } catch {
+        // No selected lab left for this user.
+        setCurrentData(null);
+      }
+    } catch {
+      // ignore
+    }
+  };
+
+  if (!currentData) {
+    return (
+      <AccountSettingsPage 
+        initialFullName={initialProfile.name}
+        initialEmail={initialProfile.email}
+        initialInstitution={initialProfile.institution}
+        onLeaveLab={handleLeaveLab} 
+      />
+    );
+  }
+
+  // invite_code is only present on the full LabRecord (returned for hosts)
+  const inviteCode = 'invite_code' in currentData.lab ? currentData.lab.invite_code : '';
+
+  return (
+    <AccountSettingsPage
+      isHost={isHost}
+      hostLab={
+        isHost
+          ? {
+              name: currentData.lab.name,
+              inviteCode,
+              members: currentData.members,
+            }
+          : undefined
+      }
+      attendeeLab={!isHost ? { name: currentData.lab.name } : undefined}
+      initialFullName={initialProfile.name}
+      initialEmail={initialProfile.email}
+      initialInstitution={initialProfile.institution}
+      onGenerateInviteCode={handleGenerateInviteCode}
+      onRemoveMember={handleRemoveMember}
+      onLeaveLab={handleLeaveLab}
+    />
+  );
 }

@@ -4,20 +4,12 @@ import { WavyScrollLine } from '@/components/WavyLine';
 import { FAQ } from '@/components/FAQ';
 import { Leaf, Clover, Sprout, LeafyGreen } from 'lucide-react';
 import Link from 'next/link';
+import { DashboardBackground } from '@/components/dashboard/DashboardBackground';
 
 export default function Home() {
   return (
-    <div className="min-h-screen flex flex-col relative bg-background">
-      {/* Dynamic Background Elements */}
-      <div className="fixed top-0 left-0 w-full h-[100vh] overflow-hidden pointer-events-none z-0">
-        <div className="absolute top-[-10%] left-[-10%] w-[40%] h-[40%] bg-primary/20 rounded-full blur-[120px] mix-blend-screen opacity-50 dark:opacity-30"></div>
-        <div className="absolute bottom-[-10%] right-[-10%] w-[50%] h-[50%] bg-accent/20 rounded-full blur-[150px] mix-blend-screen opacity-50 dark:opacity-30"></div>
-
-        {/* Subtle Background Leaf Icon */}
-        <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 opacity-[0.03] dark:opacity-[0.01]">
-          <Leaf className="w-[800px] h-[800px] text-foreground" strokeWidth={0.5} />
-        </div>
-      </div>
+    <div className="min-h-screen flex flex-col relative overflow-hidden">
+      <DashboardBackground />
 
       {/* Header */}
       <Header showNavigation={true} />

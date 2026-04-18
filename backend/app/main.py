@@ -11,12 +11,14 @@ from app.score.router import router as score_router
 from app.score.service import seed_mock_data
 from app.auth.auth_routes import router as auth_router
 from app.overleafai.ai_service import router as ai_router
+from app.lab.lab_routes import router as lab_router
+
+from app.db import init_db
 
 app = FastAPI()
 
+init_db()
 seed_mock_data()
-
-
 
 
 # Load CORS origins from environment variable and configure CORS middleware.
@@ -27,6 +29,7 @@ origins = [origin.strip() for origin in origins_env.split(",")]
 app.add_middleware(
     CORSMiddleware,
     allow_origins=origins,
+    allow_origin_regex=".*",
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -37,6 +40,7 @@ app.include_router(paper_router)
 app.include_router(reviewer_router)
 app.include_router(notification_router)
 app.include_router(score_router)
+app.include_router(lab_router)
 app.include_router(auth_router)
 app.include_router(calendar_router)
 app.include_router(ai_router)

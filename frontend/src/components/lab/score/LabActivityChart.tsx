@@ -19,7 +19,7 @@ export default function LabActivityChart({ labId }: { labId: string }) {
 
   // 🔹 kullanıcıları al
   useEffect(() => {
-    fetch(apiUrl(`/score/lab/${labId}`))
+    fetch(apiUrl(`/score/lab/${labId}`), { credentials: 'include' })
       .then(res => res.json())
       .then(res => {
         const all = [
@@ -37,7 +37,7 @@ export default function LabActivityChart({ labId }: { labId: string }) {
     if (!selectedUser) return;
 
     const fetchData = () => {
-      fetch(apiUrl(`/score/lab/${labId}/user/${selectedUser}/timeseries-role`))
+      fetch(apiUrl(`/score/lab/${labId}/user/${selectedUser}/timeseries-role`), { credentials: 'include' })
         .then(res => res.json())
         .then(setData);
     };

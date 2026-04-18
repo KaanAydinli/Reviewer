@@ -1,51 +1,90 @@
+import React from 'react';
+import { ArrowLeft } from 'lucide-react';
+import InviteCodeBadge from '../ui/InviteCodeBadge';
+
 export function LabHeader({
   labId,
+  labName,
+  labDefinition,
   showNewPaper = true,
   theme,
   darkMode,
-  paperCount,
+  inviteCode,
+  onBack,
+  paperCount = 0,
+  memberCount = 0,
+  projectCount = 0,
 }: {
   labId: string;
+  labName?: string;
+  labDefinition?: string;
   showNewPaper?: boolean;
   theme: any;
   darkMode: boolean;
+  inviteCode?: string;
+  onBack?: () => void;
   paperCount?: number;
+  memberCount?: number;
+  projectCount?: number;
 }) {
+  const resolvedLabName = labName || (labId === 'test' ? 'Test Lab' : 'Research Lab');
+  const resolvedDefinition = labDefinition || 'No description provided.';
+
+  const [justCopied, setJustCopied] = React.useState(false);
+
   return (
     <div className="glass-card rounded-3xl p-8 transition relative overflow-hidden">
+      {onBack && (
+        <button
+          onClick={onBack}
+          className="mb-6 flex items-center gap-2 text-xs font-semibold uppercase tracking-widest transition-all hover:opacity-70 group"
+          style={{ color: theme.muted }}
+        >
+          <ArrowLeft size={14} className="transition-transform group-hover:-translate-x-1" />
+          Back to Dashboard
+        </button>
+      )}
       <div className="absolute top-0 left-0 w-full h-[2px] bg-gradient-to-r from-transparent via-primary/20 to-transparent opacity-80 shadow-sm" />
       <div className="flex w-full justify-between items-center relative z-10">
         <div>
           <h1 className="text-3xl font-semibold" style={{ color: theme.text }}>
-            {labId === 'test' ? 'Bilsen AI Lab' : labId === 'r' ? 'Kadeh' : 'AI Lab'}
+            {resolvedLabName}
           </h1>
 
           <p className="mt-2" style={{ color: theme.muted }}>
-            Leading research in artificial intelligence, machine learning, and computational
-            linguistics.
+            {resolvedDefinition}
           </p>
 
-          {/* Stats */}
-          <div className="flex gap-8 mt-6 text-sm">
-            <div>
-              <span className="text-xl font-semibold" style={{ color: theme.text }}>
-                {paperCount !== undefined ? paperCount : (labId === 'test' ? '24' : '3')}
+          {/* Stats Cards */}
+          <div className="flex flex-wrap gap-4 mt-8">
+            <div
+              className="px-5 py-3 rounded-2xl border transition-all hover:scale-[1.02]"
+              style={{ backgroundColor: theme.innerBg, borderColor: theme.border }}
+            >
+              <span className="text-xl font-bold block" style={{ color: theme.primary }}>
+                {paperCount}
               </span>
-              <p style={{ color: theme.muted }}>Papers</p>
+              <p className="text-[10px] uppercase font-bold tracking-widest opacity-50">Papers</p>
             </div>
 
-            <div>
-              <span className="text-xl font-semibold" style={{ color: theme.text }}>
-                {labId === 'test' ? '12' : '8'}
+            <div 
+              className="px-5 py-3 rounded-2xl border transition-all hover:scale-[1.02]"
+              style={{ backgroundColor: theme.innerBg, borderColor: theme.border }}
+            >
+              <span className="text-xl font-bold block" style={{ color: theme.text }}>
+                {memberCount}
               </span>
-              <p style={{ color: theme.muted }}>Members</p>
+              <p className="text-[10px] uppercase font-bold tracking-widest opacity-50">Researchers</p>
             </div>
 
-            <div>
-              <span className="text-xl font-semibold" style={{ color: theme.text }}>
-                {labId === 'test' ? '8' : '2'}
+            <div 
+              className="px-5 py-3 rounded-2xl border transition-all hover:scale-[1.02]"
+              style={{ backgroundColor: theme.innerBg, borderColor: theme.border }}
+            >
+              <span className="text-xl font-bold block" style={{ color: theme.secondary }}>
+                {projectCount}
               </span>
-              <p style={{ color: theme.muted }}>Active Projects</p>
+              <p className="text-[10px] uppercase font-bold tracking-widest opacity-50">Active Projects</p>
             </div>
           </div>
 
@@ -67,14 +106,20 @@ export function LabHeader({
           )}
         </div>
 
-        {/* Avatar */}
-        <div
-          className="w-24 h-24 rounded-2xl flex items-center justify-center text-white font-bold text-2xl shadow-lg"
-          style={{
-            background: `linear-gradient(135deg, ${theme.primary}, ${theme.secondary})`,
-          }}
-        >
-          {labId === 'test' ? 'BA' : labId === 'r' ? 'KA' : 'AL'}
+        {/* Right side: Invite code and Avatar */}
+        <div className="flex flex-col items-end gap-6">
+          <div
+            className="w-24 h-24 rounded-2xl flex items-center justify-center text-white font-bold text-2xl shadow-lg"
+            style={{
+              background: `linear-gradient(135deg, ${theme.primary}, ${theme.secondary})`,
+            }}
+          >
+            {labName ? labName.substring(0, 2).toUpperCase() : 'AL'}
+          </div>
+
+          {inviteCode && (
+            <InviteCodeBadge text={inviteCode} theme={theme} />
+          )}
         </div>
       </div>
     </div>

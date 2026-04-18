@@ -12,7 +12,25 @@ import type { UserNotification } from '@/lib/api';
 import { NewPaperModal } from './NewPaperModal';
 import { LabCalendar } from './calendar/LabCalendar';
 
-export default function MemberLabContent({ labId }: { labId: string }) {
+type MemberItem = { name: string; role: string; is_me?: boolean };
+
+export default function MemberLabContent({
+  labId,
+  labName,
+  labDefinition,
+  members: membersProp,
+  onLeaveLab,
+  onBack,
+  memberCount = 0,
+}: {
+  labId: string;
+  labName?: string;
+  labDefinition?: string;
+  members?: MemberItem[];
+  onLeaveLab?: () => void | Promise<void>;
+  onBack?: () => void;
+  memberCount?: number;
+}) {
   const { resolvedTheme } = useTheme();
   const [mounted, setMounted] = useState(false);
 
@@ -91,6 +109,7 @@ export default function MemberLabContent({ labId }: { labId: string }) {
     primary: darkMode ? '#4ade80' : '#2f7d32',
     secondary: '#059669',
     tertiary: '#0f766e',
+    innerBg: darkMode ? 'rgba(255,255,255,0.03)' : 'rgba(0,0,0,0.02)',
     deepLeaf: '#1c451c',
     chipBgHost: darkMode ? 'rgba(74,222,128,0.12)' : 'rgba(5,150,105,0.08)',
     chipBgAttendee: darkMode ? 'rgba(15,118,110,0.18)' : 'rgba(15,118,110,0.08)',
@@ -99,12 +118,14 @@ export default function MemberLabContent({ labId }: { labId: string }) {
     danger: '#ef4444',
   };
 
-  const members = [
-    { name: 'Lara Moon', role: 'Lab Lead' },
-    { name: 'Emma Wilson', role: 'Researcher' },
-    { name: 'James Taylor', role: 'ML Engineer' },
-    { name: 'Michael Park', role: 'PhD Student' },
+  const fallbackMembers = [
+    { name: 'Lara Moon', role: 'Lab Lead', is_me: false },
+    { name: 'Emma Wilson', role: 'Researcher', is_me: false },
+    { name: 'James Taylor', role: 'ML Engineer', is_me: false },
+    { name: 'Michael Park', role: 'PhD Student', is_me: false },
   ];
+
+  const members = membersProp && membersProp.length > 0 ? membersProp : fallbackMembers;
 
   if (!mounted) return null;
 
@@ -138,7 +159,7 @@ export default function MemberLabContent({ labId }: { labId: string }) {
   return (
     <div
       className="flex-1 w-full min-h-full transition-colors duration-300 relative"
-      style={{ color: theme.text, backgroundColor: theme.bg }}
+      style={{ color: theme.text }}
     >
       {/* Dynamic Background Elements */}
       <div className="fixed top-0 left-0 w-full h-[100vh] overflow-hidden pointer-events-none z-0">
@@ -178,7 +199,17 @@ export default function MemberLabContent({ labId }: { labId: string }) {
         )}
 
         <div className="mb-8">
-          <LabHeader labId={labId} showNewPaper={false} theme={theme} darkMode={darkMode} paperCount={allPapers.length} />
+          <LabHeader
+            labId={labId}
+            labName={labName}
+            labDefinition={labDefinition}
+            showNewPaper={false}
+            theme={theme}
+            darkMode={darkMode}
+            onBack={onBack}
+            memberCount={members.length}
+            paperCount={allPapers.length}
+          />
         </div>
 
         <div className="glass-card rounded-3xl overflow-hidden relative">
@@ -352,36 +383,55 @@ export default function MemberLabContent({ labId }: { labId: string }) {
               )}
 
               {activeTab === 'members' && (
-                <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6">
-                  {members.map((member, index) => (
-                    <div
-                      key={index}
-                      className="border rounded-2xl p-6 flex items-center gap-4 shadow-sm transition hover:-translate-y-[2px]"
-                      style={{ backgroundColor: theme.surface, borderColor: theme.border }}
-                    >
+                <div className="space-y-6">
+                  <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6">
+                    {members.map((member, index) => (
                       <div
-                        className="w-12 h-12 rounded-full flex items-center justify-center text-sm font-semibold"
+                        key={index}
+                        className="border rounded-2xl p-6 flex items-center gap-4 shadow-sm transition hover:-translate-y-[2px]"
+                        style={{ backgroundColor: theme.surface, borderColor: theme.border }}
+                      >
+                        <div
+                          className="w-12 h-12 rounded-full flex items-center justify-center text-sm font-semibold"
+                          style={{
+                            backgroundColor: theme.bg,
+                            color: theme.text,
+                            border: `1px solid ${theme.border}`,
+                          }}
+                        >
+                          {member.name
+                            .split(' ')
+                            .map((n) => n[0])
+                            .join('')}
+                        </div>
+                        <div>
+                          <p className="font-medium" style={{ color: theme.text }}>
+                            {member.name} {member.is_me && <span className="text-xs opacity-60 ml-1">(Me)</span>}
+                          </p>
+                          <p className="text-sm" style={{ color: theme.muted }}>
+                            {member.role}
+                          </p>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+
+                  {/* Leave lab button — only shown if onLeaveLab is provided */}
+                  {onLeaveLab && (
+                    <div className="pt-2 flex justify-end">
+                      <button
+                        onClick={onLeaveLab}
+                        className="rounded-xl border px-4 py-2 text-sm font-medium transition hover:opacity-80"
                         style={{
-                          backgroundColor: theme.bg,
-                          color: theme.text,
-                          border: `1px solid ${theme.border}`,
+                          borderColor: theme.danger,
+                          color: theme.danger,
+                          backgroundColor: 'transparent',
                         }}
                       >
-                        {member.name
-                          .split(' ')
-                          .map((n) => n[0])
-                          .join('')}
-                      </div>
-                      <div>
-                        <p className="font-medium" style={{ color: theme.text }}>
-                          {member.name}
-                        </p>
-                        <p className="text-sm" style={{ color: theme.muted }}>
-                          {member.role}
-                        </p>
-                      </div>
+                        Leave Lab
+                      </button>
                     </div>
-                  ))}
+                  )}
                 </div>
               )}
 
