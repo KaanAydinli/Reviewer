@@ -2,7 +2,7 @@ import * as dotenv from "dotenv";
 import {
 	runReviewPipeline,
 	type ReviewPipelineResult,
-} from "./aireviewer/reviewPipeline";
+} from "./aireviewer/reviewPipeline.js";
 
 dotenv.config();
 

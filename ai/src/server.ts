@@ -1,7 +1,7 @@
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { timingSafeEqual } from "node:crypto";
 import * as dotenv from "dotenv";
-import { runAIReview } from "./index";
+import { runAIReview } from "./index.js";
 
 dotenv.config({ path: process.env.DOTENV_CONFIG_PATH ?? ".env" });
 
@@ -120,6 +120,11 @@ function getStringValue(value: unknown): string | undefined {
 const server = createServer(async (req, res) => {
   const requestPath = req.url ?? "";
   const requestMethod = req.method ?? "";
+
+  if (requestPath === "/health" && requestMethod === "GET") {
+    sendJson(res, 200, { status: "ok" });
+    return;
+  }
 
   if (requestPath !== "/api/review/run" || requestMethod !== "POST") {
     sendJson(res, 404, { error: "Not found" });

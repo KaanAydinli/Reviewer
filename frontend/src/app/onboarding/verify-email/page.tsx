@@ -1,9 +1,11 @@
 "use client";
 
 import { OnboardingWizard } from "@/components/OnboardingWizard";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
+import { Suspense } from "react";
 
-export default function VerifyEmailPage() {
+function VerifyEmailContent() {
+  const router = useRouter();
   const searchParams = useSearchParams();
   const email = searchParams.get("email") || "user@example.com";
 
@@ -12,9 +14,16 @@ export default function VerifyEmailPage() {
       initialStep="email-verification"
       userEmail={email}
       onComplete={() => {
-        // Redirect to dashboard or handle completion
-        window.location.href = "/dashboard";
+        router.push("/dashboard");
       }}
     />
+  );
+}
+
+export default function VerifyEmailPage() {
+  return (
+    <Suspense fallback={null}>
+      <VerifyEmailContent />
+    </Suspense>
   );
 }

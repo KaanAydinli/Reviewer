@@ -31,7 +31,7 @@ Team13/
 Use the provided startup scripts to run the services:
 
 ```bash
-# Run both frontend and backend
+# Run frontend + backend + AI service (default)
 ./start.sh
 
 # Run only frontend
@@ -39,6 +39,12 @@ Use the provided startup scripts to run the services:
 
 # Run only backend
 ./start.sh backend
+
+# Run only AI service
+./start.sh ai
+
+# Run frontend and backend only
+./start.sh both
 
 # Show help
 ./start.sh help
@@ -64,19 +70,55 @@ cp .env.example .env  # Configure your environment
 npm run dev
 ```
 
-### Service URLs
+#### AI Service (TypeScript + Playwright)
+```bash
+cd ai
+npm install
+cp .env.example .env  # Configure your environment
+npm run build
+npm run start
+```
 
-- 🌐 **Frontend**: http://localhost:3000
-- 📡 **Backend API**: http://localhost:8000
-- 📚 **API Documentation**: http://localhost:8000/docs
+## Docker Compose
+
+Run all three services together using Docker Compose:
+
+```bash
+# Build and start all services
+docker-compose up --build
+
+# Start in detached mode
+docker-compose up --build -d
+
+# View logs
+docker-compose logs -f
+
+# Stop all services
+docker-compose down
+```
+
+Each service loads secrets from its own `.env` file (via `env_file` in `docker-compose.yml`).
+Docker-specific overrides (service URLs, ports) are set inline in `docker-compose.yml`.
+
+Services:
+- Frontend: http://localhost:3000
+- Backend API: http://localhost:8000
+- AI health: http://localhost:2500/health
+- API docs: http://localhost:8000/docs
 
 ### Environment Configuration
 
-Each service has an `.env.example` file. Copy it to `.env` and configure the required environment variables before running the services.
+Each service has an `.env.example` file. Copy it to `.env` and configure the required variables before running:
+
+```bash
+cp frontend/.env.example frontend/.env
+cp backend/.env.example backend/.env
+cp ai/.env.example ai/.env
+```
 
 ### Platform Compatibility
 
-These scripts work on both **Linux** and **macOS**. Requirements:
+The startup scripts work on both **Linux** and **macOS**. Requirements:
 
 **For Backend:**
 - Python 3.8 or higher
@@ -86,7 +128,5 @@ These scripts work on both **Linux** and **macOS**. Requirements:
 - Node.js 16 or higher
 - npm package manager
 
-**macOS Users:** If you encounter Python issues, ensure you have Python 3 installed via Homebrew:
-```bash
-brew install python3
-```
+**For Docker:**
+- Docker and docker-compose

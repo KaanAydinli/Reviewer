@@ -10,6 +10,7 @@ import {
   Tooltip,
   Legend,
 } from "recharts";
+import { apiUrl } from "@/lib/api";
 
 export default function LabActivityChart({ labId }: { labId: string }) {
   const [data, setData] = useState<any[]>([]);
@@ -18,7 +19,7 @@ export default function LabActivityChart({ labId }: { labId: string }) {
 
   // 🔹 kullanıcıları al
   useEffect(() => {
-    fetch(`http://127.0.0.1:8000/score/lab/${labId}`)
+    fetch(apiUrl(`/score/lab/${labId}`))
       .then(res => res.json())
       .then(res => {
         const all = [
@@ -36,9 +37,7 @@ export default function LabActivityChart({ labId }: { labId: string }) {
     if (!selectedUser) return;
 
     const fetchData = () => {
-      fetch(
-        `http://127.0.0.1:8000/score/lab/${labId}/user/${selectedUser}/timeseries-role`
-      )
+      fetch(apiUrl(`/score/lab/${labId}/user/${selectedUser}/timeseries-role`))
         .then(res => res.json())
         .then(setData);
     };
