@@ -113,7 +113,7 @@ def test_after_enrichment_wrong_alphabetical_order_fails() -> None:
 
 
 def test_enrichment_issues_are_info_not_violations() -> None:
-    """Enrichment ParsingIssues are separate from ReferenceReport violations."""
+    """Enrichment Issues are separate from ReferenceReport violations."""
     refs = [doi_only_bibitem("jones2021", "10.1/j")]
     paper = make_paper(refs, ["jones2021"])
     venue = make_venue(CitationOrdering.NONE)
@@ -124,7 +124,7 @@ def test_enrichment_issues_are_info_not_violations() -> None:
 
     report = ReferenceChecker().run_check(paper, venue)
 
-    # Enrichment issues are ParsingIssue, not Violation — they don't appear in report
+    # Enrichment issues are Issue, not Violation — they don't appear in report
     assert all(v.severity != Severity.INFO or "enriched" not in v.message
                for v in report.violations)
     # The enrichment issue IS in the parsing issues list

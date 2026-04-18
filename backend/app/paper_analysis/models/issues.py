@@ -5,7 +5,7 @@ from .paper import Paper
 
 
 @dataclass(slots=True)
-class ParsingIssue:
+class Issue:
     message: str
     severity: Severity
     id: str = ""
@@ -16,5 +16,5 @@ class ParsingIssue:
 @dataclass(slots=True)
 class ParseResult:
     paper: Paper
-    issues: list[ParsingIssue] = field(default_factory=list)
+    issues: list[Issue] = field(default_factory=list)
     success: bool = True

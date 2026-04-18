@@ -19,7 +19,7 @@ from .latex_object import (
 from .metadata import PaperMetadata as PaperMetadata
 from .paper import Paper as Paper
 from .parsed_field import ParsedField as ParsedField
-from .parsing import ParseResult as ParseResult, ParsingIssue as ParsingIssue
+from .issues import ParseResult as ParseResult, Issue as Issue
 from .profiles import VenueProfile as VenueProfile
 from .specs import FormatSpec as FormatSpec, ReferenceSpec as ReferenceSpec
 from .project import (
@@ -60,7 +60,7 @@ __all__ = [
     "Paper",
     "ParsedField",
     "ParseResult",
-    "ParsingIssue",
+    "Issue",
     "VenueProfile",
     "FormatSpec",
     "ReferenceSpec",

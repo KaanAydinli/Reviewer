@@ -1,7 +1,7 @@
 import os
 
 from ..models.enums import ProjectFileType, Severity
-from ..models.parsing import ParsingIssue
+from ..models.issues import Issue
 from ..models.project import OverleafProject, ProjectFile, ProjectLoadResult
 from .constants import RELEVANT_EXTENSIONS, SKIP_DIRS
 
@@ -21,7 +21,7 @@ class OverleafProjectLoader:
             if main is None:
                 return ProjectLoadResult(
                     success=False,
-                    issues=[ParsingIssue(
+                    issues=[Issue(
                         message=f"Specified main file '{main_file}' not found in project.",
                         severity=Severity.ERROR,
                     )]
@@ -45,14 +45,14 @@ class OverleafProjectLoader:
                             project_files=[f for f in files if f.path != main.path],
                             name=project_name,
                         ),
-                        issues=[ParsingIssue(
+                        issues=[Issue(
                             message=f"'{main.name}' has no \\documentclass — used as main tex by default.",
                             severity=Severity.WARNING,
                         )]
                     )
                 return ProjectLoadResult(
                     success=False,
-                    issues=[ParsingIssue(
+                    issues=[Issue(
                         message="No main tex file found. No file contains \\documentclass.",
                         severity=Severity.ERROR,
                     )]
@@ -61,7 +61,7 @@ class OverleafProjectLoader:
                 return ProjectLoadResult(
                     success=False,
                     candidates=[f.path for f in candidates],
-                    issues=[ParsingIssue(
+                    issues=[Issue(
                         message="Multiple main tex candidates found. Please specify main_file.",
                         severity=Severity.ERROR,
                     )]

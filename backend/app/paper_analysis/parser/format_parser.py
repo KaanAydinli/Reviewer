@@ -3,7 +3,7 @@ from __future__ import annotations
 from ..models.latex_object import LatexCommand, LatexObject
 from ..models.paper_format import PaperFormat
 from ..models.parsed_field import ParsedField
-from ..models.parsing import ParsingIssue
+from ..models.issues import Issue
 from .constants import (
     COLUMN_OPTIONS,
     FONT_SIZE_OPTIONS,
@@ -33,7 +33,7 @@ class FormatParser:
     commands set has_fontsize_override.
     """
 
-    def parse(self, nodes: list[LatexObject]) -> tuple[PaperFormat, list[ParsingIssue]]:
+    def parse(self, nodes: list[LatexObject]) -> tuple[PaperFormat, list[Issue]]:
         fmt = PaperFormat()
 
         document_class, class_options = self._extract_document_class(nodes)

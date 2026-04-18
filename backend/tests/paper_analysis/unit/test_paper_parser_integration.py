@@ -17,7 +17,7 @@ from backend.app.paper_analysis.models.enums import (
     WordCountTarget,
 )
 from backend.app.paper_analysis.models.parsed_field import ParsedField
-from backend.app.paper_analysis.models.parsing import ParsingIssue
+from backend.app.paper_analysis.models.issues import Issue
 from backend.app.paper_analysis.models.profiles import VenueProfile
 from backend.app.paper_analysis.models.project import OverleafProject, ProjectFile
 from backend.app.paper_analysis.models.specs import FormatSpec, ReferenceSpec
@@ -193,7 +193,7 @@ def test_parse_keeps_fallback_page_count_warning(parser, venue, monkeypatch):
         lambda self, project: (
             ParsedField(value=None, confidence=0.0),
             [
-                ParsingIssue(
+                Issue(
                     message="Failed to compile LaTeX project for page count.",
                     severity=Severity.WARNING,
                     source="LatexCompiler",
