@@ -19,51 +19,74 @@ What's complete vs what's next, in priority order.
 | `ReferenceChecker` + all rules | COMPLETE |
 | `FormatChecker` + all 7 rules | COMPLETE |
 | `TemplateSpecExtractor` | COMPLETE |
+| `GitProjectLoader` | COMPLETE |
 
 ---
 
-## Module 1 — Git / Overleaf Project Loader
+## Module 1 — Paper Converter
 
-**Branch:** `feature/git-project-loader`
+**Branch:** `feature/paper-converter`
 
-**What:** Allow the system to fetch a LaTeX project from a Git remote (Overleaf Git sync URL or GitHub repo) instead of only from a local path or uploaded zip.
+**What:** Convert a user's LaTeX paper from one venue format to another (e.g. ACM → IEEE).
+The converter takes the parsed `Paper` + a target `VenueProfile` and rewrites the `.tex` files
+to conform to the target venue's `FormatSpec` — document class, options, packages, citation style,
+section structure.
 
-**Why now:** The frontend testUI branches depend on paper downloading being in place. This is the backend side of that.
+**Inputs:** `Paper` (already parsed via `GitProjectLoader`) + target `VenueProfile`
 
-**Inputs:** Git remote URL + optional branch name + optional auth token
+**Outputs:** `ConvertedPaper` — the rewritten `.tex` file(s)
 
-**Outputs:** `OverleafProject` — same shape as what `ProjectLoader` already produces, so the rest of the pipeline is unchanged
+**Delivery options (user picks one):**
+- **Push to same project** — adds the converted file (e.g. `main_ieee.tex`) to the user's existing
+  Overleaf project via `git push`
+- **Open in Overleaf link** — hosts the converted file temporarily and generates a
+  `https://www.overleaf.com/docs?snip_uri=<url>` link that opens a brand new Overleaf project
+
+**Conversion approach:**
+1. LLM receives: source `.tex` + source `VenueProfile` + target `VenueProfile`
+2. LLM rewrites the paper to match the target venue
+3. **Validation pass 1** — compile the LLM output with tectonic; reject and retry if it fails
+4. **Validation pass 2** — second LLM reviews the conversion for correctness and consistency
+5. If both pass → return `ConvertedPaper`
 
 **Key decisions to make before building:**
-- Overleaf Git only, or also GitHub?
-- Clone to a temp directory and delete after parsing, or keep a local cache?
-- Auth: personal access token passed at request time vs stored per-user in DB?
+- Which LLM provider? (Direct Claude API or OpenAI — NOT the port 2500 AI agent service)
+- Retry strategy if tectonic compilation fails — how many attempts?
+- How long to host the converted file for the "Open in Overleaf" link?
 
 **Files to create:**
-- `parser/git_project_loader.py` — `GitProjectLoader`
-- Tests against a fixture bare Git repo
+- `paper_converter/paper_converter.py` — `PaperConverter` orchestrator
+- `paper_converter/llm_rewriter.py` — LLM call + prompt builder
+- `paper_converter/converter_validator.py` — tectonic + second LLM validation
+- `paper_converter/output_delivery.py` — `GitPusher` + `OverleafLinkGenerator`
+- `paper_converter/models.py` — `ConvertedPaper`, `ConversionResult`
+- Tests
 
 ---
 
-## Module 2 — Auto Venue Generation
+## Module 2 — Auto Venue Spec Population
 
-**Branch:** `feature/auto-venue-generation`
+**Branch:** `feature/venue-spec-population`
 
-**What:** Given a venue name (e.g. "NeurIPS 2024"), automatically:
-1. Find the official LaTeX template (from a known source or user-supplied URL)
-2. Run `TemplateSpecExtractor` on it
-3. Return a `SpecDraft` for a human to review and save to DB
+**What:** Given a venue's official LaTeX template URL, use an LLM to intelligently populate
+a `FormatSpec` draft — including fields that `TemplateSpecExtractor` cannot get
+(required_sections, max_pages, max_words, forbidden options).
 
-**Why now:** `TemplateSpecExtractor` is already built — this module is the layer that drives it end-to-end and exposes it via an API endpoint.
+**Flow:**
+1. Fetch the template `.tex` from the provided URL
+2. Build a prompt: template content + `FormatSpec` field descriptions
+3. LLM fills in all `FormatSpec` fields it can infer
+4. Second LLM validates the output for consistency
+5. Return `SpecDraft` for human review before saving to DB
 
-**Inputs:** Venue name / template URL
-
-**Outputs:** `SpecDraft` (partial `FormatSpec` + list of unresolvable fields)
+**Differs from `TemplateSpecExtractor`:** Uses LLM reasoning instead of regex — can extract
+intent and constraints that are not machine-readable from syntax alone.
 
 **Files to create:**
-- `parser/venue_template_fetcher.py` — fetches template `.tex` from a URL or known registry
-- `routes/venue_routes.py` — POST `/venues/generate-spec` endpoint
-- A small static registry mapping known venue names → template URLs (seeded manually, grown over time)
+- `venue_spec/venue_template_fetcher.py` — fetches `.tex` from URL
+- `venue_spec/spec_populator.py` — LLM prompt builder + caller
+- `venue_spec/spec_validator.py` — second LLM validation pass
+- Tests
 
 ---
 
@@ -71,14 +94,15 @@ What's complete vs what's next, in priority order.
 
 **Branch:** `feature/api-routes`
 
-**What:** Wire the full parse + check pipeline to FastAPI endpoints so the frontend can call it.
+**What:** Wire the full pipeline to FastAPI endpoints so the frontend can call it.
 
 **Endpoints needed:**
 
 | Method | Path | Input | Output |
 |---|---|---|---|
-| `POST` | `/papers/analyse` | Git URL or project zip + venue id | `FormatReport` + `ReferenceReport` |
-| `POST` | `/venues/generate-spec` | Template URL | `SpecDraft` |
+| `POST` | `/papers/analyse` | Overleaf Git URL + venue id | `FormatReport` + `ReferenceReport` |
+| `POST` | `/papers/convert` | Overleaf Git URL + target venue id | `ConversionResult` |
+| `POST` | `/venues/populate-spec` | Template URL | `SpecDraft` |
 | `GET` | `/venues/{id}` | venue id | `VenueProfile` |
 | `POST` | `/venues/{id}` | `SpecDraft` (confirmed) | saved `VenueProfile` |
 
@@ -88,24 +112,25 @@ What's complete vs what's next, in priority order.
 
 ## Module 4 — Frontend Integration
 
-**Branch:** `feature/frontend-paper-analysis`  (or wire into existing testUI branches)
+**Branch:** `feature/frontend-paper-analysis`
 
-**What:** Connect the Next.js frontend to the API layer above.
+**What:** Connect the Next.js frontend to the API layer.
 
-**Key pages / flows:**
-- Upload paper (zip or Git URL) → select venue → run analysis → show report
-- Venue admin: paste template URL → review auto-generated spec → confirm + save
+**Key flows:**
+- Paste Overleaf Git URL → select venue → run analysis → show report
+- Convert paper → pick target venue → choose delivery (push or Open in Overleaf link)
+- Venue admin: paste template URL → review LLM-populated spec → confirm + save
 
-**Depends on:** Module 3 (API layer) being complete and merged
+**Depends on:** Module 3 being complete and merged
 
 ---
 
 ## Order of Work
 
 ```
-Module 1 (Git Loader)
+Module 1 (Paper Converter)
       ↓
-Module 2 (Auto Venue)
+Module 2 (Auto Venue Spec Population)
       ↓
 Module 3 (API Routes)       ← merge testUI branches here
       ↓

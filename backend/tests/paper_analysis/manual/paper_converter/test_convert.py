@@ -13,6 +13,8 @@ HOW TO ADD A PAPER
    }
    - source_venue / target_venue : keys from venues.py
    - template                    : filename (without .tex) from templates/
+   - anonymize (optional)        : set to true + add "venue" key to also run
+                                   test_anonymize.py on the same paper
 
 3. Run:
    pytest backend/tests/paper_analysis/manual/ --manual -s -v

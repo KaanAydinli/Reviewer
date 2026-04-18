@@ -307,3 +307,43 @@ def test_rewrite_passes_previous_attempts(rewriter: LLMRewriter, mock_client) ->
     with patch.object(rewriter, "_single_pass", return_value="result") as mock_single:
         rewriter.rewrite("tex", "template", attempts)
         mock_single.assert_called_once_with("tex", "template", attempts)
+
+
+# ------------------------------------------------------------------ anonymize()
+
+def test_anonymize_calls_call_llm(rewriter: LLMRewriter, mock_client) -> None:
+    with patch.object(rewriter, "_call_llm", return_value="anon tex") as mock_call:
+        result = rewriter.anonymize("tex", [])
+        mock_call.assert_called_once()
+        assert result == "anon tex"
+
+
+def test_anonymize_never_uses_chunked_pass(rewriter: LLMRewriter, mock_client) -> None:
+    # Even when token count exceeds threshold, anonymize stays single-pass
+    mock_client.count_tokens.return_value = CHUNKED_MODE_TOKEN_THRESHOLD + 9999
+    with patch.object(rewriter, "_chunked_pass", return_value="chunked") as mock_chunked:
+        rewriter.anonymize("tex", [])
+        mock_chunked.assert_not_called()
+
+
+def test_anonymize_does_not_require_target_template(rewriter: LLMRewriter) -> None:
+    # anonymize() signature takes no target_template — verify it accepts just tex + attempts
+    result = rewriter.anonymize("some tex", [])
+    assert isinstance(result, str)
+
+
+def test_anonymize_passes_previous_attempts_to_prompt(rewriter: LLMRewriter) -> None:
+    attempts = [ConversionAttempt(attempt_number=1, output_tex="leaked", error="still has author")]
+    with patch(
+        "backend.app.paper_analysis.paper_converter.llm_rewriter.build_anonymization_prompt",
+        return_value="built prompt",
+    ) as mock_build:
+        with patch.object(rewriter, "_call_llm", return_value="result"):
+            rewriter.anonymize("tex", attempts)
+            mock_build.assert_called_once_with("tex", attempts)
+
+
+def test_anonymize_returns_extracted_tex(rewriter: LLMRewriter, mock_client) -> None:
+    mock_client.complete.return_value = "```latex\n\\documentclass{article}\n\\author{Anonymous}\n```"
+    result = rewriter.anonymize("original tex", [])
+    assert result == "\\documentclass{article}\n\\author{Anonymous}"

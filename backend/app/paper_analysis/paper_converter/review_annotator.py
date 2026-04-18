@@ -117,8 +117,8 @@ class ReviewAnnotator:
           2. Match sections by normalised title
           3. Paragraph-level diff only within matched sections
           4. Pre-section content (author blocks, abstract, \\maketitle) is
-             skipped entirely — it is structural/venue-specific and already
-             covered by the preamble % CHANGED comments
+             diffed at paragraph level so changes like author removal appear
+             as % WAS: markers in the review output
 
         Unmatched converted sections (added by conversion) pass through unchanged.
         """
@@ -135,14 +135,15 @@ class ReviewAnnotator:
             for header, body in original_sections
         }
 
-        # Preserve pre-section content from the converted document verbatim
-        # (title, author blocks, abstract, maketitle — venue-specific boilerplate
-        # already rewritten by the LLM; preamble % CHANGED comments cover the
-        # structural shift, so no further annotation is needed here)
+        # Diff pre-section content (title, author blocks, abstract, maketitle)
+        # so that changes like author removal show up as % WAS: markers.
         result: list[str] = []
         conv_presection = self._extract_presection(converted_body)
-        if conv_presection:
-            result.append(conv_presection)
+        orig_presection = self._extract_presection(original_body)
+        if conv_presection or orig_presection:
+            annotated_presection = self._annotate_paragraphs(conv_presection, orig_presection)
+            if annotated_presection:
+                result.append(annotated_presection)
 
         for header, conv_body in converted_sections:
             title_key = self._section_title_key(header)
