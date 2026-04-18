@@ -1,0 +1,160 @@
+from __future__ import annotations
+
+from ..format_checker.format_checker import FormatChecker
+from ..models.enums import ProjectFileType, Severity
+from ..models.issues import ParseResult
+from ..models.profiles import VenueProfile
+from ..models.project import OverleafProject, ProjectFile
+from ..parser.paper_parser import PaperParser
+from ..reference_checker.reference_checker import ReferenceChecker
+from .constants import MAX_RETRIES, SIMILARITY_THRESHOLD
+from .llm_rewriter import LLMRewriter
+from .models import ConversionAttempt, ConversionResult
+from .review_annotator import ReviewAnnotator
+from .similarity_checker import SimilarityChecker
+
+
+class PaperConverter:
+    """
+    Orchestrates the full conversion pipeline:
+
+      1. LLMRewriter      — rewrites combined_tex to match the target venue
+      2. PaperParser      — parses the converted .tex into a Paper + project
+      3. FormatChecker    — validates format rules including tectonic compilation
+      4. ReferenceChecker — validates bibliography and citation rules
+      5. SimilarityChecker— checks that content was preserved (document-level Jaccard)
+         All three checks must pass; any failure feeds the full error context back
+         to the LLM for the next retry (up to MAX_RETRIES attempts).
+      6. ReviewAnnotator  — produces review_tex with % CHANGED preamble comments
+                            and \\replaced{}{} paragraph-level diff markers
+      7. Returns ConversionResult with converted_tex, review_tex, similarity_score
+
+    Usage:
+        result = PaperConverter().convert(parse_result, source_venue, target_venue, target_template)
+    """
+
+    def convert(
+        self,
+        parse_result: ParseResult,
+        source_venue: VenueProfile,
+        target_venue: VenueProfile,
+        target_template: str,
+        max_retries: int = MAX_RETRIES,
+        similarity_threshold: float = SIMILARITY_THRESHOLD,
+    ) -> ConversionResult:
+        """
+        Entry point. Runs the full pipeline and returns a ConversionResult.
+
+        Returns ConversionResult.failed(...) if all three checks never pass
+        together after all retry attempts.
+        """
+        rewriter = LLMRewriter()
+        format_checker = FormatChecker()
+        reference_checker = ReferenceChecker()
+        similarity_checker = SimilarityChecker()
+
+        attempts: list[ConversionAttempt] = []
+
+        for attempt_num in range(1, max_retries + 1):
+            converted_tex = rewriter.rewrite(
+                parse_result.combined_tex, target_template, list(attempts)
+            )
+
+            project = self._make_temp_project(converted_tex)
+            converted_parse = PaperParser().parse("converted", project, target_venue)
+
+            format_report = format_checker.run_check(
+                converted_parse.paper, target_venue, project
+            )
+            reference_report = reference_checker.run_check(
+                converted_parse.paper, target_venue
+            )
+            similarity_score = similarity_checker.check(
+                parse_result.paper, converted_tex
+            )
+
+            error_str = self._build_error_string(
+                format_report, reference_report, similarity_score, similarity_threshold
+            )
+
+            if not error_str:
+                review_tex = ReviewAnnotator().annotate(
+                    converted_tex, parse_result.combined_tex
+                )
+                return ConversionResult(
+                    converted_tex=converted_tex,
+                    review_tex=review_tex,
+                    similarity_score=similarity_score,
+                    success=True,
+                    attempts=attempt_num,
+                    errors=[],
+                )
+
+            attempts.append(ConversionAttempt(
+                attempt_number=attempt_num,
+                output_tex=converted_tex,
+                error=error_str,
+            ))
+
+        return ConversionResult.failed(
+            errors=[a.error for a in attempts],
+            attempts=len(attempts),
+        )
+
+    # ------------------------------------------------------------------
+    # Helpers
+    # ------------------------------------------------------------------
+
+    def _make_temp_project(self, tex: str) -> OverleafProject:
+        """
+        Wraps a raw .tex string into a minimal OverleafProject so it can be
+        passed to PaperParser and FormatChecker (which expect a project, not a string).
+        """
+        main_file = ProjectFile(
+            name="main.tex",
+            path="main.tex",
+            content=tex,
+            type=ProjectFileType.MAIN_TEX,
+        )
+        return OverleafProject(main_tex_file=main_file, name="converted")
+
+    @staticmethod
+    def _build_error_string(
+        format_report,
+        reference_report,
+        similarity_score: float,
+        similarity_threshold: float,
+    ) -> str:
+        """
+        Formats all ERROR/WARNING violations from format and reference checkers,
+        plus a similarity failure if below threshold, into a single string.
+
+        Returns an empty string when everything passed — used as the success signal.
+        """
+        parts: list[str] = []
+
+        format_violations = [
+            f"  - {v.message}"
+            for v in format_report.violations
+            if v.severity in (Severity.ERROR, Severity.WARNING)
+        ]
+        if format_violations:
+            parts.append("FORMAT VIOLATIONS:\n" + "\n".join(format_violations))
+
+        ref_violations = [
+            f"  - {v.message}"
+            for v in reference_report.violations
+            if v.severity in (Severity.ERROR, Severity.WARNING)
+        ]
+        if ref_violations:
+            parts.append("REFERENCE VIOLATIONS:\n" + "\n".join(ref_violations))
+
+        if similarity_score < similarity_threshold:
+            parts.append(
+                f"CONTENT SIMILARITY TOO LOW:\n"
+                f"  - Similarity score: {similarity_score:.2f} "
+                f"(threshold: {similarity_threshold:.2f}). "
+                f"Too much content was changed or lost — preserve the original text."
+            )
+
+        return "\n\n".join(parts)

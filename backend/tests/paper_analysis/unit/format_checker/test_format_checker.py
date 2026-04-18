@@ -89,11 +89,11 @@ def test_run_check_returns_compliant_report_for_clean_paper() -> None:
     report = checker.run_check(paper, venue)
 
     assert report.is_compliant is True
-    assert report.total_rules_checked == 7
-    assert report.passed_rules_count == 7
+    assert report.total_rules_checked == 8
+    assert report.passed_rules_count == 8
     assert report.failed_rules_count == 0
     assert report.violations == []
-    assert report.summary == "7/7 rules passed — compliant."
+    assert report.summary == "8/8 rules passed — compliant."
 
 
 def test_run_check_marks_warning_only_report_as_non_compliant() -> None:
@@ -109,14 +109,14 @@ def test_run_check_marks_warning_only_report_as_non_compliant() -> None:
     report = checker.run_check(paper, venue)
 
     assert report.is_compliant is False
-    assert report.total_rules_checked == 7
-    assert report.passed_rules_count == 7
+    assert report.total_rules_checked == 8
+    assert report.passed_rules_count == 8
     assert report.failed_rules_count == 0
     assert len(report.violations) == 1
     assert report.violations[0].message == (
         "Document class option 'draftcls' is not explicitly allowed by the venue."
     )
-    assert report.summary == "7/7 rules passed — non-compliant."
+    assert report.summary == "8/8 rules passed — non-compliant."
 
 
 def test_run_check_counts_error_rule_as_failed() -> None:
@@ -129,11 +129,11 @@ def test_run_check_counts_error_rule_as_failed() -> None:
     report = checker.run_check(paper, venue)
 
     assert report.is_compliant is False
-    assert report.total_rules_checked == 7
-    assert report.passed_rules_count == 6
+    assert report.total_rules_checked == 8
+    assert report.passed_rules_count == 7
     assert report.failed_rules_count == 1
     assert any(
         violation.message == "Document class 'article' does not match required 'IEEEtran'."
         for violation in report.violations
     )
-    assert report.summary == "6/7 rules passed — non-compliant."
+    assert report.summary == "7/8 rules passed — non-compliant."
