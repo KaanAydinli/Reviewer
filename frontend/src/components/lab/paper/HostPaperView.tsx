@@ -8,6 +8,9 @@ import { ReviewerProfilePanel } from './ReviewerProfilePanel';
 
 const Divider = () => <div className="border-t border-border/60 my-4" />;
 
+import { PaperStatusType } from './PaperDetailPanel';
+
+
 type HostPaperViewProps = {
   paperId: string;
   overleafUrl: string;
@@ -19,7 +22,7 @@ type HostPaperViewProps = {
   onPaperUpdated?: (paper: PaperOut) => void;
 };
 
-const statusConfig = {
+const statusConfig: Record<PaperStatusType, string> = {
   draft: 'bg-neutral-200 text-neutral-700 dark:bg-neutral-700 dark:text-neutral-300',
   waiting: 'bg-blue-100 text-blue-700 dark:bg-blue-900/40 dark:text-blue-400',
   reviewing: 'bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-400',
@@ -64,7 +67,7 @@ export function HostPaperView({
   const [error, setError] = useState<string | null>(null);
   const [selectedReviewer, setSelectedReviewer] = useState<ReviewerInfo | null>(null);
   const deadlineInputRef = useRef<HTMLInputElement>(null);
-  
+
   const [loadingStatus, setLoadingStatus] = useState(false);
   const [statusError, setStatusError] = useState<string | null>(null);
 

@@ -7,6 +7,8 @@ import type { ReviewerInfo, PaperOut } from '@/lib/api';
 
 type ReviewerWithCompletion = ReviewerInfo & { reviewComplete?: boolean };
 
+import { PaperStatusType } from './PaperDetailPanel';
+
 type AuthorPaperViewProps = {
   paperId: string;
   overleafUrl: string;
@@ -15,7 +17,7 @@ type AuthorPaperViewProps = {
   onPaperUpdated?: (paper: PaperOut) => void;
 };
 
-const statusConfig = {
+const statusConfig: Record<PaperStatusType, string> = {
   draft: 'bg-neutral-200 text-neutral-700 dark:bg-neutral-700 dark:text-neutral-300',
   waiting: 'bg-blue-100 text-blue-700 dark:bg-blue-900/40 dark:text-blue-400',
   reviewing: 'bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-400',
@@ -183,6 +185,45 @@ export function AuthorPaperView({ paperId, overleafUrl, status, reviewers, onPap
             </div>
           ))
         )}
+      </div>
+
+      {/* Author Actions */}
+      <div className="flex flex-col gap-2 mt-2">
+        <span className="text-xs text-neutral-500 dark:text-neutral-400 uppercase tracking-wider font-medium">
+          Actions
+        </span>
+        <div className="flex flex-col gap-2">
+          {status === 'review_done' && (
+            <>
+              <button
+                 onClick={() => handleStatusChange('published')}
+                 className="flex items-center justify-center gap-2 bg-gradient-to-r from-green-600 to-green-500 hover:opacity-90 text-white text-xs font-medium px-4 py-2.5 rounded-xl transition-all shadow-sm"
+              >
+                Mark as Published
+              </button>
+              <button
+                 onClick={() => handleStatusChange('reviewing')}
+                 className="flex items-center justify-center gap-2 bg-neutral-200 dark:bg-neutral-800 hover:bg-neutral-300 dark:hover:bg-neutral-700 text-neutral-800 dark:text-neutral-200 text-xs font-medium px-4 py-2.5 rounded-xl transition-all shadow-sm"
+              >
+                Return to In Progress
+              </button>
+            </>
+          )}
+          {status === 'published' && (
+            <p className="text-xs text-neutral-400 italic">This paper is published and final.</p>
+          )}
+          {status === 'draft' && (
+            <button
+               onClick={() => handleStatusChange('waiting')}
+               className="flex items-center justify-center gap-2 bg-gradient-to-r from-blue-600 to-blue-500 hover:opacity-90 text-white text-xs font-medium px-4 py-2.5 rounded-xl transition-all shadow-sm"
+            >
+              Submit for Review
+            </button>
+          )}
+          {(['waiting', 'reviewing'] as string[]).includes(status) && (
+            <p className="text-xs text-neutral-400 italic">Paper will progress automatically.</p>
+          )}
+        </div>
       </div>
     </div>
   );

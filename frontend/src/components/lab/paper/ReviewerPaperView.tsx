@@ -5,6 +5,8 @@ import { ExternalLink, CheckCircle2, XCircle, Clock, ListChecks, BookOpen } from
 import { getReviewerStats, submitReviewerRequest } from '@/lib/api';
 import type { ReviewerInfo, ReviewerRequestOut, PaperOut } from '@/lib/api';
 
+import { PaperStatusType } from './PaperDetailPanel';
+
 type ReviewerPaperViewProps = {
   paperId: string;
   overleafUrl: string;
@@ -18,7 +20,7 @@ type ReviewerPaperViewProps = {
   currentReviewerId?: string;
 };
 
-const statusConfig = {
+const statusConfig: Record<PaperStatusType, string> = {
   draft: 'bg-neutral-200 text-neutral-700 dark:bg-neutral-700 dark:text-neutral-300',
   waiting: 'bg-blue-100 text-blue-700 dark:bg-blue-900/40 dark:text-blue-400',
   reviewing: 'bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-400',
@@ -104,7 +106,7 @@ export function ReviewerPaperView({
         <span
           className={`capitalize text-xs font-semibold px-3 py-1 rounded-full w-fit ${statusConfig[status]}`}
         >
-          {status}
+          {status.replace('_', ' ')}
         </span>
       </div>
 

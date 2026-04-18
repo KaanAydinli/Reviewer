@@ -7,6 +7,8 @@ import { ReviewerPaperView } from './ReviewerPaperView';
 import { AuthorPaperView } from './AuthorPaperView';
 import type { ReviewerInfo, PaperOut, ReviewerRequestOut } from '@/lib/api';
 
+export type PaperStatusType = 'draft' | 'waiting' | 'reviewing' | 'review_done' | 'published';
+
 export type PaperRole = 'host' | 'reviewer' | 'author';
 
 export type PaperData = {
