@@ -43,9 +43,14 @@ class SectionRule(FormatRule):
                     suggestion=f"Add a section titled '{normalized_required}'.",
                 ))
 
+        # "unsectioned content" is a synthetic name assigned by the parser to
+        # pre-section content — it is never a real author-chosen title, so
+        # duplicates of it are not meaningful violations.
         seen_titles: set[str] = set()
         duplicate_titles: set[str] = set()
         for title in actual_titles:
+            if title == "unsectioned content":
+                continue
             if title in seen_titles:
                 duplicate_titles.add(title)
             else:

@@ -6,15 +6,12 @@ Covers:
   - _extract_documentclass               : documentclass line detection
   - _extract_packages                    : usepackage parsing
   - _annotate_preamble                   : % CHANGED comment injection
-  - _inject_changes_package              : usepackage[draft]{changes} injection
   - _split_paragraphs / _normalize       : paragraph splitting and normalization
-  - _wrap_replaced                       : replaced{}{} formatting
+  - _wrap_replaced                       : % CHANGED comment formatting
   - _annotate_body                       : paragraph-level diff and annotation
   - annotate()                           : full end-to-end output
 """
 from __future__ import annotations
-
-import pytest
 
 from backend.app.paper_analysis.paper_converter.review_annotator import ReviewAnnotator
 
@@ -118,23 +115,6 @@ def test_annotate_preamble_preserves_converted_content(annotator: ReviewAnnotato
     assert "\\usepackage{cite}" in result
 
 
-# ------------------------------------------------------------------ _inject_changes_package
-
-def test_inject_changes_package_added(annotator: ReviewAnnotator) -> None:
-    result = annotator._inject_changes_package("\\documentclass{article}\n\\usepackage{graphicx}")
-    assert "\\usepackage[draft]{changes}" in result
-
-
-def test_inject_changes_package_not_duplicated(annotator: ReviewAnnotator) -> None:
-    preamble = "\\documentclass{article}\n\\usepackage[draft]{changes}"
-    assert annotator._inject_changes_package(preamble).count("changes") == 1
-
-
-def test_inject_changes_package_at_end(annotator: ReviewAnnotator) -> None:
-    result = annotator._inject_changes_package("\\documentclass{article}")
-    assert "changes" in result.strip().splitlines()[-1]
-
-
 # ------------------------------------------------------------------ _split_paragraphs / _normalize
 
 def test_split_paragraphs_basic(annotator: ReviewAnnotator) -> None:
@@ -173,7 +153,12 @@ def test_wrap_replaced_contains_both_texts(annotator: ReviewAnnotator) -> None:
     result = annotator._wrap_replaced("new text", "old text")
     assert "new text" in result
     assert "old text" in result
-    assert "\\replaced" in result
+    assert "% CHANGED" in result
+
+
+def test_wrap_replaced_was_comment_for_original(annotator: ReviewAnnotator) -> None:
+    result = annotator._wrap_replaced("new text", "old text")
+    assert "% WAS: old text" in result
 
 
 def test_wrap_replaced_empty_converted_placeholder(annotator: ReviewAnnotator) -> None:
@@ -184,46 +169,54 @@ def test_wrap_replaced_empty_original_placeholder(annotator: ReviewAnnotator) ->
     assert "~" in annotator._wrap_replaced("new text", "")
 
 
-def test_wrap_replaced_valid_structure(annotator: ReviewAnnotator) -> None:
+def test_wrap_replaced_no_replaced_command(annotator: ReviewAnnotator) -> None:
     result = annotator._wrap_replaced("new", "old")
-    assert result.startswith("\\replaced{")
-    assert "}{" in result
+    assert "\\replaced" not in result
+
+
+def test_wrap_replaced_environment_content_also_uses_comments(annotator: ReviewAnnotator) -> None:
+    result = annotator._wrap_replaced(
+        "\\begin{itemize}\n\\item new\n\\end{itemize}",
+        "\\begin{itemize}\n\\item old\n\\end{itemize}",
+    )
+    assert "% CHANGED" in result
+    assert "\\replaced" not in result
 
 
 # ------------------------------------------------------------------ _annotate_body
 
-def test_annotate_body_identical_no_replaced(annotator: ReviewAnnotator) -> None:
+def test_annotate_body_identical_no_markers(annotator: ReviewAnnotator) -> None:
     body = "First paragraph.\n\nSecond paragraph."
     result = annotator._annotate_body(body, body)
-    assert "\\replaced" not in result
+    assert "% CHANGED" not in result
     assert "First paragraph." in result
 
 
-def test_annotate_body_changed_paragraph_wrapped(annotator: ReviewAnnotator) -> None:
+def test_annotate_body_changed_paragraph_annotated(annotator: ReviewAnnotator) -> None:
     original = "First paragraph.\n\nSecond paragraph."
     converted = "First paragraph.\n\nCompletely different content here."
     result = annotator._annotate_body(converted, original)
-    assert "\\replaced" in result
-    assert "Second paragraph." in result
+    assert "% CHANGED" in result
+    assert "% WAS: Second paragraph." in result
     assert "Completely different content here." in result
 
 
-def test_annotate_body_added_paragraph_wrapped(annotator: ReviewAnnotator) -> None:
+def test_annotate_body_added_paragraph_annotated(annotator: ReviewAnnotator) -> None:
     result = annotator._annotate_body(
         "First paragraph.\n\nNew added paragraph.",
         "First paragraph.",
     )
-    assert "\\replaced" in result
+    assert "% CHANGED" in result
     assert "New added paragraph." in result
 
 
-def test_annotate_body_removed_paragraph_wrapped(annotator: ReviewAnnotator) -> None:
+def test_annotate_body_removed_paragraph_annotated(annotator: ReviewAnnotator) -> None:
     result = annotator._annotate_body(
         "First paragraph.",
         "First paragraph.\n\nRemoved paragraph.",
     )
-    assert "\\replaced" in result
-    assert "Removed paragraph." in result
+    assert "% CHANGED" in result
+    assert "% WAS: Removed paragraph." in result
 
 
 def test_annotate_body_whitespace_differences_not_flagged(annotator: ReviewAnnotator) -> None:
@@ -231,7 +224,7 @@ def test_annotate_body_whitespace_differences_not_flagged(annotator: ReviewAnnot
         "  This   is   a   paragraph.  ",
         "This is a paragraph.",
     )
-    assert "\\replaced" not in result
+    assert "% CHANGED" not in result
 
 
 def test_annotate_body_multiple_changed_paragraphs(annotator: ReviewAnnotator) -> None:
@@ -239,16 +232,10 @@ def test_annotate_body_multiple_changed_paragraphs(annotator: ReviewAnnotator) -
         "Changed one.\n\nPara two.\n\nChanged three.",
         "Para one.\n\nPara two.\n\nPara three.",
     )
-    assert result.count("\\replaced") == 2
+    assert result.count("% CHANGED") == 2
 
 
 # ------------------------------------------------------------------ annotate() end-to-end
-
-def test_annotate_contains_changes_package(
-    annotator: ReviewAnnotator, acm_tex, ieee_tex
-) -> None:
-    assert "\\usepackage[draft]{changes}" in annotator.annotate(ieee_tex, acm_tex)
-
 
 def test_annotate_contains_changed_documentclass_comment(
     annotator: ReviewAnnotator, acm_tex, ieee_tex
@@ -266,6 +253,13 @@ def test_annotate_preserves_document_markers(
     assert "\\end{document}" in result
 
 
+def test_annotate_no_changes_package_injected(
+    annotator: ReviewAnnotator, acm_tex, ieee_tex
+) -> None:
+    result = annotator.annotate(ieee_tex, acm_tex)
+    assert "\\usepackage[draft]{changes}" not in result
+
+
 def test_annotate_identical_documents_no_markers(
     annotator: ReviewAnnotator, identical_tex
 ) -> None:
@@ -274,12 +268,14 @@ def test_annotate_identical_documents_no_markers(
     assert "% CHANGED" not in result
 
 
-def test_annotate_changed_body_adds_replaced(
+def test_annotate_changed_body_adds_comments(
     annotator: ReviewAnnotator, make_tex
 ) -> None:
     original = make_tex("\\documentclass{article}", "Original paragraph content.\n\nSecond paragraph.")
     converted = make_tex("\\documentclass{article}", "Completely rewritten paragraph.\n\nSecond paragraph.")
-    assert "\\replaced" in annotator.annotate(converted, original)
+    result = annotator.annotate(converted, original)
+    assert "% CHANGED" in result
+    assert "\\replaced" not in result
 
 
 def test_annotate_references_section_is_annotated(
@@ -293,4 +289,6 @@ def test_annotate_references_section_is_annotated(
         "\\documentclass{article}",
         "Body text.\n\n\\bibliographystyle{IEEEtran}\n\\bibliography{references}",
     )
-    assert "\\replaced" in annotator.annotate(converted, original)
+    result = annotator.annotate(converted, original)
+    assert "% CHANGED" in result
+    assert "\\replaced" not in result

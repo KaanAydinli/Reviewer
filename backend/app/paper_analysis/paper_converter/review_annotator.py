@@ -7,23 +7,21 @@ import re
 class ReviewAnnotator:
     """
     Produces the review_tex file from a clean converted_tex by injecting
-    two layers of annotations:
+    two layers of comment-based annotations:
 
     Layer 1 — Structural changes (preamble only, always added):
         % CHANGED: \\documentclass[sigconf]{acmart}  →  \\documentclass[conference]{IEEEtran}
         % CHANGED: removed \\usepackage{acmart}
         % CHANGED: added \\usepackage{cite}
 
-    Layer 2 — Content changes (body paragraphs, paragraph-level granularity):
-        \\usepackage[draft]{changes}  injected into preamble
-        \\replaced{%
+    Layer 2 — Content changes (body paragraphs, section-level matching):
+        % CHANGED: block below differs from original
+        % WAS: original paragraph text
         new paragraph text
-        }{%
-        original paragraph text
-        }
 
-    The user can switch \\usepackage[draft]{changes} → [final] to hide all
-    content markers and produce a clean PDF instantly.
+    Comment-based annotation is used throughout — no LaTeX package required,
+    no brace-counting issues with environments, and the markers are easy to
+    parse programmatically for further processing.
     """
 
     def annotate(
@@ -37,10 +35,9 @@ class ReviewAnnotator:
         Steps:
           1. Extract preambles and bodies from both documents
           2. Diff preambles → inject % CHANGED comments into converted preamble
-          3. Inject \\usepackage[draft]{changes} before \\begin{document}
-          4. Diff bodies paragraph by paragraph → wrap changed paragraphs
-             with \\replaced{converted}{original}
-          5. Reassemble: annotated preamble + annotated body + \\end{document}
+          3. Diff bodies at section granularity → inject % CHANGED / % WAS comments
+             around changed paragraph blocks
+          4. Reassemble: annotated preamble + annotated body + \\end{document}
         """
         original_preamble = self._extract_preamble(original_tex)
         converted_preamble = self._extract_preamble(converted_tex)
@@ -48,7 +45,6 @@ class ReviewAnnotator:
         converted_body = self._extract_body(converted_tex)
 
         annotated_preamble = self._annotate_preamble(converted_preamble, original_preamble)
-        annotated_preamble = self._inject_changes_package(annotated_preamble)
         annotated_body = self._annotate_body(converted_body, original_body)
 
         return f"{annotated_preamble}\n\\begin{{document}}\n{annotated_body}\n\\end{{document}}\n"
@@ -106,21 +102,6 @@ class ReviewAnnotator:
 
         return "".join(result)
 
-    def _inject_changes_package(self, preamble: str) -> str:
-        """
-        Inserts \\usepackage[draft]{changes} into the preamble immediately
-        before the last line (so it ends up just before \\begin{document}
-        is appended by the caller). If the changes package is already present,
-        leaves it untouched.
-        """
-        if "\\usepackage" in preamble and "changes" in preamble:
-            return preamble
-        return (
-            preamble.rstrip()
-            + "\n\\usepackage[draft]{changes}"
-            + "  % remove [draft] → [final] to accept all changes\n"
-        )
-
     # ------------------------------------------------------------------
     # Body annotation (Layer 2)
     # ------------------------------------------------------------------
@@ -131,12 +112,58 @@ class ReviewAnnotator:
         original_body: str,
     ) -> str:
         """
-        Splits both bodies into paragraphs (blocks separated by blank lines),
-        normalises each paragraph for comparison, then uses
-        difflib.SequenceMatcher to find changed blocks.
+        Annotates the document body at section granularity:
+          1. Split both bodies at \\section boundaries
+          2. Match sections by normalised title
+          3. Paragraph-level diff only within matched sections
+          4. Pre-section content (author blocks, abstract, \\maketitle) is
+             skipped entirely — it is structural/venue-specific and already
+             covered by the preamble % CHANGED comments
 
-        Equal paragraphs are kept verbatim from the converted body.
-        Changed paragraphs are wrapped with \\replaced{converted}{original}.
+        Unmatched converted sections (added by conversion) pass through unchanged.
+        """
+        converted_sections = self._split_into_sections(converted_body)
+        original_sections = self._split_into_sections(original_body)
+
+        # Fallback: no \section commands in either document — diff the whole
+        # body at paragraph level (handles short papers and unit-test fixtures)
+        if not converted_sections and not original_sections:
+            return self._annotate_paragraphs(converted_body, original_body)
+
+        original_by_title = {
+            self._section_title_key(header): body
+            for header, body in original_sections
+        }
+
+        # Preserve pre-section content from the converted document verbatim
+        # (title, author blocks, abstract, maketitle — venue-specific boilerplate
+        # already rewritten by the LLM; preamble % CHANGED comments cover the
+        # structural shift, so no further annotation is needed here)
+        result: list[str] = []
+        conv_presection = self._extract_presection(converted_body)
+        if conv_presection:
+            result.append(conv_presection)
+
+        for header, conv_body in converted_sections:
+            title_key = self._section_title_key(header)
+            orig_body = original_by_title.get(title_key)
+            if orig_body is not None:
+                annotated = self._annotate_paragraphs(conv_body, orig_body)
+            else:
+                annotated = conv_body
+            result.append(f"{header}\n\n{annotated}" if annotated else header)
+
+        return "\n\n".join(result)
+
+    def _annotate_paragraphs(
+        self,
+        converted_body: str,
+        original_body: str,
+    ) -> str:
+        """
+        Paragraph-level diff between two section bodies.
+        Equal paragraphs kept verbatim; changed paragraphs wrapped with
+        \\replaced{converted}{original}.
         """
         converted_paras = self._split_paragraphs(converted_body)
         original_paras = self._split_paragraphs(original_body)
@@ -158,17 +185,58 @@ class ReviewAnnotator:
 
         return "\n\n".join(result)
 
+    def _extract_presection(self, body: str) -> str:
+        """
+        Returns the content before the first \\section command (e.g. title,
+        author blocks, abstract, maketitle). Returns an empty string if the
+        body starts with a \\section immediately.
+        """
+        match = re.search(r"\\section\*?\{[^}]+\}", body.strip())
+        if match:
+            return body[:match.start()].strip()
+        return ""
+
+    def _split_into_sections(self, body: str) -> list[tuple[str, str]]:
+        """
+        Splits a document body at \\section (and \\section*) boundaries.
+        Returns a list of (header, body) tuples in document order.
+        Pre-section content (before the first \\section) is discarded —
+        it is structural/venue-specific, not prose content.
+        """
+        pattern = re.compile(r"(\\section\*?\{[^}]+\})")
+        parts = pattern.split(body.strip())
+        # parts = [pre-section-content, header1, body1, header2, body2, ...]
+        # Skip parts[0] (pre-section content)
+        sections: list[tuple[str, str]] = []
+        i = 1
+        while i < len(parts) - 1:
+            header = parts[i].strip()
+            section_body = parts[i + 1].strip()
+            sections.append((header, section_body))
+            i += 2
+        return sections
+
+    def _section_title_key(self, header: str) -> str:
+        """
+        Extracts and normalises the title from a \\section{...} header line
+        so sections can be matched between converted and original regardless
+        of minor whitespace or case differences.
+        """
+        match = re.search(r"\\section\*?\{([^}]+)\}", header)
+        return self._normalize(match.group(1)) if match else self._normalize(header)
+
     def _wrap_replaced(self, converted: str, original: str) -> str:
         """
-        Wraps converted and original text in a \\replaced{}{} command.
-        Uses the multi-line form so long paragraphs remain readable.
-        Empty strings are replaced with a placeholder so the command
-        remains valid LaTeX (\\replaced{} and \\deleted{} need non-empty args
-        for some versions of the changes package).
+        Annotates a changed block with % CHANGED comment markers.
+
+        Uses comment-based annotation throughout — no LaTeX package required,
+        no brace-counting issues with environments, and markers are easy to
+        parse programmatically for further processing.
         """
         new = converted.strip() or "~"
         old = original.strip() or "~"
-        return f"\\replaced{{%\n{new}\n}}{{%\n{old}\n}}"
+        old_commented = "\n".join(f"% WAS: {line}" for line in old.splitlines())
+        return f"% CHANGED: block below differs from original\n{old_commented}\n{new}"
 
     # ------------------------------------------------------------------
     # Paragraph splitting
