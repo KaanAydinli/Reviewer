@@ -1,6 +1,6 @@
 import Anthropic from "@anthropic-ai/sdk";
-import { tools as toolDefinitions } from "../tools";
-import { SYSTEM_PROMPT } from "./systemprompt";
+import { tools as toolDefinitions } from "../tools/index.js";
+import { SYSTEM_PROMPT } from "./systemprompt.js";
 
 type ToolExecutor = (name: string, args: string | undefined) => Promise<string>;
 

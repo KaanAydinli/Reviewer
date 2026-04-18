@@ -53,7 +53,6 @@ export default function Navigation() {
   const [showNotifications, setShowNotifications] = useState(false);
   const pathname = usePathname();
   const breadcrumb = useBreadcrumb();
-  const pathname = usePathname();
   const calendarHref = pathname?.startsWith('/calendar') ? '/dashboard' : '/calendar';
 
   // Dynamic dashboard link
