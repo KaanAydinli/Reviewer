@@ -10,7 +10,7 @@ from .constants import (
     OUTPUT_TOKEN_SAFETY_MARGIN,
 )
 from .models import ConversionAttempt
-from .prompts import build_chunk_prompt, build_conversion_prompt, build_preamble_prompt
+from .prompts import build_anonymization_prompt, build_chunk_prompt, build_conversion_prompt, build_preamble_prompt
 
 
 class LLMRewriter:
@@ -55,6 +55,20 @@ class LLMRewriter:
         if self._needs_chunking(combined_tex):
             return self._chunked_pass(combined_tex, target_template, previous_attempts)
         return self._single_pass(combined_tex, target_template, previous_attempts)
+
+    def anonymize(
+        self,
+        combined_tex: str,
+        previous_attempts: list[ConversionAttempt],
+    ) -> str:
+        """
+        Performs one anonymization attempt and returns the LLM output as a .tex string.
+
+        Always runs single-pass — anonymization only touches pre-section author
+        blocks, so chunked mode is not needed regardless of document size.
+        """
+        prompt = build_anonymization_prompt(combined_tex, previous_attempts)
+        return self._call_llm(prompt, expected_output_tex=combined_tex)
 
     # ------------------------------------------------------------------
     # Mode selection

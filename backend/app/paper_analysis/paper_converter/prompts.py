@@ -131,6 +131,72 @@ def build_chunk_prompt(
     return "".join(parts)
 
 
+def build_anonymization_prompt(
+    combined_tex: str,
+    previous_attempts: list[ConversionAttempt],
+) -> str:
+    """
+    Anonymization prompt: instructs the LLM to strip all author-identifying
+    information while preserving every other part of the document verbatim.
+
+    Targeted fields:
+      - \\author / \\IEEEauthorblockN / \\IEEEauthorblockA blocks
+      - \\affiliation / \\institution / \\department / \\city / \\country
+      - \\email
+      - \\thanks containing author/institution info
+      - Any named acknowledgement of specific individuals or institutions
+
+    Replacement rules:
+      - Replace each \\author{...} block with \\author{Anonymous}
+      - Remove \\affiliation, \\email, \\thanks blocks entirely
+      - Keep \\title, all sections, equations, figures, tables, and bibliography
+    """
+    parts: list[str] = []
+
+    parts.append(
+        "You are a LaTeX anonymization expert. Anonymize the paper below by removing "
+        "all author-identifying information.\n\n"
+        "Rules:\n"
+        "- Replace every \\author{...} block (including ACM/IEEE author block variants) "
+        "with a single \\author{Anonymous}\n"
+        "- Remove ALL \\affiliation{...}, \\email{...}, \\thanks{...}, "
+        "\\IEEEauthorblockA{...}, \\IEEEauthorblockN{...} blocks entirely\n"
+        "- Remove \\institution, \\department, \\city, \\country commands\n"
+        "- Remove any named acknowledgements of specific people or institutions "
+        "from the \\begin{acks}...\\end{acks} or acknowledgements section\n"
+        "- Preserve EVERYTHING else exactly: documentclass, packages, title, abstract, "
+        "keywords, all sections, equations, figures, tables, and bibliography\n"
+        "- Do NOT paraphrase, add, or remove any content outside of author info\n"
+        "- The output must compile cleanly with Overleaf\n\n"
+        "Output ONLY the anonymized .tex wrapped in a fenced code block:\n"
+        "```latex\n"
+        "<anonymized .tex here>\n"
+        "```\n"
+        "No explanation, no commentary outside the fence."
+    )
+
+    parts.append(
+        "\n\n---\n"
+        "## SOURCE PAPER\n\n"
+        f"{combined_tex}"
+    )
+
+    if previous_attempts:
+        retry_section = "\n\n---\n## PREVIOUS FAILED ATTEMPTS\n"
+        for attempt in previous_attempts:
+            retry_section += (
+                f"\n### Attempt {attempt.attempt_number}\n"
+                f"**Your output:**\n```latex\n{attempt.output_tex}\n```\n\n"
+                f"**Errors:**\n{attempt.error}\n"
+            )
+        retry_section += (
+            "\nStudy these errors carefully and fix ALL of them in your next output."
+        )
+        parts.append(retry_section)
+
+    return "".join(parts)
+
+
 def build_preamble_prompt(
     preamble: str,
     target_template: str,
