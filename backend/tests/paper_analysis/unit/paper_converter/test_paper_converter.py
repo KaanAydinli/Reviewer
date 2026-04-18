@@ -173,7 +173,7 @@ def test_convert_success_on_first_attempt(
 
     assert result.success is True
     assert result.attempts == 1
-    assert result.converted_tex == "\\documentclass{IEEEtran}"
+    assert result.review_tex == "review tex"
     assert result.review_tex == "review tex"
     assert result.similarity_score == 0.95
     assert result.errors == []
@@ -288,7 +288,7 @@ def test_convert_fails_after_max_retries(
 
     assert result.success is False
     assert result.attempts == 3
-    assert result.converted_tex == ""
+    assert result.review_tex == ""
     assert result.review_tex == ""
     assert len(result.errors) == 3
 
@@ -491,7 +491,7 @@ def test_anonymize_fails_after_max_retries(
 
     assert result.success is False
     assert result.attempts == 3
-    assert result.converted_tex == ""
+    assert result.review_tex == ""
     assert result.review_tex == ""
     assert len(result.errors) == 3
 

@@ -82,7 +82,6 @@ class PaperConverter:
                     converted_tex, parse_result.combined_tex
                 )
                 return ConversionResult(
-                    converted_tex=converted_tex,
                     review_tex=review_tex,
                     similarity_score=similarity_score,
                     success=True,
@@ -154,7 +153,6 @@ class PaperConverter:
                     anonymized_tex, parse_result.combined_tex
                 )
                 return ConversionResult(
-                    converted_tex=anonymized_tex,
                     review_tex=review_tex,
                     similarity_score=similarity_score,
                     success=True,

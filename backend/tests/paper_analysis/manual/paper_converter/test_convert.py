@@ -78,11 +78,10 @@ def _load_template(template_name: str) -> str:
     return path.read_text()
 
 
-def _write_outputs(paper_name: str, converted_tex: str, review_tex: str) -> Path:
+def _write_outputs(paper_name: str, review_tex: str) -> Path:
     out_dir = OUTPUTS_DIR / paper_name
     out_dir.mkdir(parents=True, exist_ok=True)
-    (out_dir / "converted.tex").write_text(converted_tex)
-    (out_dir / "review.tex").write_text(review_tex)
+    (out_dir / "converted.tex").write_text(review_tex)
     return out_dir
 
 
@@ -119,7 +118,7 @@ def test_convert_paper(paper_name, paper_path, config) -> None:
         target_template=target_template,
     )
 
-    out_dir = _write_outputs(paper_name, result.converted_tex, result.review_tex)
+    out_dir = _write_outputs(paper_name, result.review_tex)
 
     print(f"\n--- {paper_name} ---")
     print(f"  success          : {result.success}")
