@@ -303,6 +303,34 @@ def test_apply_response_structural_null_skipped_silently() -> None:
     assert not any("required_document_class" in note for note in result.llm_notes)
 
 
+def test_apply_response_structural_det_none_llm_value_writes_to_spec() -> None:
+    # Deterministic extractor found nothing — LLM infers from class defaults
+    spec = _make_spec(required_font_size_pt=None)
+    draft = _make_draft(spec=spec)
+    response = _valid_response(required_font_size_pt=10)
+    enhancer = LLMTemplateEnhancer(client=_mock_client())
+    result = enhancer._apply_response(draft, response)
+    assert result.spec.required_font_size_pt == 10
+
+
+def test_apply_response_structural_det_none_llm_value_added_to_llm_inferred() -> None:
+    spec = _make_spec(required_font_size_pt=None)
+    draft = _make_draft(spec=spec)
+    response = _valid_response(required_font_size_pt=10)
+    enhancer = LLMTemplateEnhancer(client=_mock_client())
+    result = enhancer._apply_response(draft, response)
+    assert "required_font_size_pt" in result.llm_inferred
+
+
+def test_apply_response_structural_det_none_llm_value_adds_inferred_note() -> None:
+    spec = _make_spec(required_column_count=None)
+    draft = _make_draft(spec=spec)
+    response = _valid_response(required_column_count=2)
+    enhancer = LLMTemplateEnhancer(client=_mock_client())
+    result = enhancer._apply_response(draft, response)
+    assert any("inferred" in note and "required_column_count" in note for note in result.llm_notes)
+
+
 def test_apply_response_prose_field_written_to_spec() -> None:
     draft = _make_draft()
     response = _valid_response(max_pages=8)

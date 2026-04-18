@@ -173,7 +173,12 @@ class LLMTemplateEnhancer:
             if llm_val is None:
                 continue
             det_val = getattr(draft.spec, field)
-            if self._values_agree(det_val, llm_val):
+            if det_val is None:
+                # Deterministic extractor couldn't find it — trust the LLM
+                setattr(draft.spec, field, llm_val)
+                draft.llm_inferred.append(field)
+                draft.llm_notes.append(f"LLM inferred {field} from class defaults: {llm_val!r}")
+            elif self._values_agree(det_val, llm_val):
                 draft.llm_notes.append(f"LLM confirmed {field}: {llm_val!r}")
             else:
                 draft.llm_notes.append(

@@ -1,0 +1,78 @@
+{
+  "spec": {
+    "id": "draft",
+    "style_id": "ieee_conference",
+    "description": "",
+    "required_elements": [],
+    "required_sections": [
+      "Abstract",
+      "References"
+    ],
+    "section_order": [],
+    "min_pages": 0,
+    "max_pages": null,
+    "min_words": 0,
+    "max_words": null,
+    "word_count_target": "BODY",
+    "include_references_in_word_count": false,
+    "include_appendices_in_word_count": false,
+    "include_footnotes_in_word_count": true,
+    "title_required": true,
+    "min_authors": 1,
+    "style_constraints": [],
+    "required_document_class": "IEEEtran",
+    "required_class_options": [
+      "conference"
+    ],
+    "forbidden_class_options": [],
+    "allowed_class_options": [],
+    "required_packages": [
+      "cite",
+      "amsmath",
+      "amssymb",
+      "amsfonts",
+      "algorithmic",
+      "graphicx",
+      "textcomp",
+      "xcolor"
+    ],
+    "forbidden_packages": [],
+    "required_font_size_pt": 10,
+    "required_column_count": 2,
+    "required_paper_size": "letterpaper",
+    "allow_geometry_override": true,
+    "allow_margin_setlength": true,
+    "allow_line_spacing_override": true,
+    "allow_negative_vspace": true,
+    "allow_fontsize_override": true
+  },
+  "llm_inferred": [
+    "required_column_count",
+    "required_paper_size",
+    "required_font_size_pt",
+    "required_sections"
+  ],
+  "unresolvable": [
+    "forbidden_class_options",
+    "forbidden_packages",
+    "max_pages",
+    "max_words",
+    "section_order"
+  ],
+  "llm_notes": [
+    "LLM inferred required_column_count from class defaults: 2",
+    "LLM confirmed required_packages: ['cite', 'amsmath', 'amssymb', 'amsfonts', 'algorithmic', 'graphicx', 'textcomp', 'xcolor']",
+    "LLM confirmed required_class_options: ['conference']",
+    "LLM inferred required_paper_size from class defaults: 'letterpaper'",
+    "LLM confirmed required_document_class: 'IEEEtran'",
+    "LLM inferred required_font_size_pt from class defaults: 10",
+    "conference_101719.tex line 1: document class is IEEEtran with option 'conference'",
+    "conference_101719.tex line 1: required class option is 'conference'",
+    "conference_101719.tex lines 3-9: packages cite, amsmath, amssymb, amsfonts, algorithmic, graphicx, textcomp, xcolor are loaded via \\usepackage",
+    "IEEEtran.cls lines ~60-65: default font size is 10pt ('Sets normal font size. The default is 10pt.')",
+    "IEEEtran.cls lines ~85-88: default column mode is twocolumn ('The default is twocolumn.')",
+    "IEEEtran.cls lines ~70-75: default paper size is letterpaper ('The default is letterpaper.')",
+    "conference_101719.tex lines 17-20: abstract environment is present, indicating Abstract is a required structural element",
+    "conference_101719.tex lines ~130-135: References section is present as a required structural element (\\section*{References})"
+  ]
+}
