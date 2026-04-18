@@ -13,6 +13,10 @@ ENHANCEMENT_MAX_OUTPUT_TOKENS = 2048
 # Number of LLM call attempts before giving up on JSON parsing
 ENHANCEMENT_MAX_ATTEMPTS = 3
 
+# Multi-candidate thresholds: if ≤ MAX candidates, run all; if > MAX, pick top SELECT by file size
+MULTI_CANDIDATE_MAX = 7
+MULTI_CANDIDATE_SELECT = 3
+
 # Fields the deterministic extractor fills — LLM answers are cross-checked against these
 STRUCTURAL_FIELDS: frozenset[str] = frozenset({
     "required_document_class",

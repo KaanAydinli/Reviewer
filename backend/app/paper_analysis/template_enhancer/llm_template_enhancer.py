@@ -1,16 +1,20 @@
 from __future__ import annotations
 
 import json
+from collections import Counter
 
 from ..git_loader.git_project_loader import GitProjectLoader
 from ..llm_client import LLMClient, make_llm_client
 from ..models.enums import ProjectFileType
 from ..models.project import OverleafProject
+from ..models.specs import FormatSpec
 from ..parser.template_spec_extractor import TemplateSpecExtractor
 from .constants import (
     ENHANCEMENT_MAX_ATTEMPTS,
     ENHANCEMENT_MAX_OUTPUT_TOKENS,
     ENHANCEMENT_REQUIRED_KEYS,
+    MULTI_CANDIDATE_MAX,
+    MULTI_CANDIDATE_SELECT,
     PROSE_ONLY_FIELDS,
     STRUCTURAL_FIELDS,
     STYLE_FILE_CHAR_LIMIT,
@@ -40,7 +44,7 @@ class LLMTemplateEnhancer:
     def __init__(self, client: LLMClient | None = None) -> None:
         self._client = client or make_llm_client()
 
-    def enhance_from_url(self, overleaf_url: str, style_id: str = "extracted") -> SpecDraft:
+    def enhance_from_url(self, overleaf_url: str, style_id: str = "extracted", main_file: str | None = None) -> SpecDraft:
         """
         Full pipeline entry point.
 
@@ -60,8 +64,10 @@ class LLMTemplateEnhancer:
         if project_id is None:
             raise ValueError(f"Could not extract a valid Overleaf project ID from: {overleaf_url!r}")
 
-        load_result = GitProjectLoader().load(project_id, include_md=True)
+        load_result = GitProjectLoader().load(project_id, main_file=main_file, include_md=True)
         if not load_result.success:
+            if load_result.candidates:
+                return self._enhance_multi_candidate(project_id, load_result.candidates, style_id)
             messages = "; ".join(i.message for i in load_result.issues)
             raise RuntimeError(f"Failed to clone template project '{project_id}': {messages}")
 
@@ -125,6 +131,128 @@ class LLMTemplateEnhancer:
 
         return "\n\n".join(parts)
 
+    def _enhance_multi_candidate(
+        self, project_id: str, candidates: list[str], style_id: str
+    ) -> SpecDraft:
+        """
+        Run enhancement on each candidate main file and merge results by consensus.
+
+        If ≤ MULTI_CANDIDATE_MAX candidates, runs all.
+        If > MULTI_CANDIDATE_MAX, picks the top MULTI_CANDIDATE_SELECT by file size
+        and records the truncation in llm_notes.
+        """
+        truncated = len(candidates) > MULTI_CANDIDATE_MAX
+        selected = candidates[:MULTI_CANDIDATE_SELECT] if truncated else candidates
+
+        pairs = GitProjectLoader().load_all_for_candidates(project_id, selected, include_md=True)
+
+        drafts: list[tuple[str, SpecDraft]] = []
+        skipped_errors: list[str] = []
+        for candidate, load_result in pairs:
+            if not load_result.success:
+                skipped_errors.append(f"{candidate}: load failed")
+                continue
+            project = load_result.project
+            extractor_draft = TemplateSpecExtractor().extract(
+                project.main_tex_file.content, style_id=style_id
+            )
+            draft = SpecDraft(
+                spec=extractor_draft.spec,
+                unresolvable=extractor_draft.unresolvable,
+            )
+            try:
+                drafts.append((candidate, self.enhance(draft, project)))
+            except (ValueError, RuntimeError) as exc:
+                skipped_errors.append(f"{candidate}: LLM failed ({exc})")
+
+        if not drafts:
+            raise RuntimeError(f"All candidate main files failed to load for project '{project_id}'.")
+
+        merged = self._merge_drafts(drafts, style_id)
+
+        if skipped_errors:
+            merged.llm_notes.append(
+                f"Skipped {len(skipped_errors)} candidate(s): " + "; ".join(skipped_errors)
+            )
+
+        if truncated:
+            skipped = candidates[MULTI_CANDIDATE_SELECT:]
+            merged.llm_notes.append(
+                f"WARNING: {len(candidates)} main tex candidates found — only "
+                f"{MULTI_CANDIDATE_SELECT} were processed ({', '.join(selected)}). "
+                f"Skipped: {', '.join(skipped)}. Review skipped files manually."
+            )
+
+        return merged
+
+    def _merge_drafts(self, drafts: list[tuple[str, SpecDraft]], style_id: str) -> SpecDraft:
+        """
+        Merge multiple SpecDrafts into one by majority vote per field.
+
+        For each field across STRUCTURAL_FIELDS ∪ PROSE_ONLY_FIELDS:
+          - Collect all non-None values from all drafts
+          - If all non-None values agree → write to merged spec, add to llm_inferred
+          - If they disagree → leave as None/default, add discrepancy note listing each draft's value
+          - If all drafts returned None → leave in unresolvable
+
+        llm_notes from all drafts are aggregated into the merged draft.
+        """
+        all_fields = STRUCTURAL_FIELDS | PROSE_ONLY_FIELDS
+
+        base_spec = drafts[0][1].spec
+        merged_spec = FormatSpec(id="draft", style_id=style_id)
+        merged_spec.required_document_class = base_spec.required_document_class
+        merged_spec.required_class_options = list(base_spec.required_class_options)
+        merged_spec.required_packages = list(base_spec.required_packages)
+
+        llm_inferred: list[str] = []
+        unresolvable: list[str] = []
+        llm_notes: list[str] = []
+
+        for field in all_fields:
+            values_by_candidate: list[tuple[str, object]] = []
+            for candidate, draft in drafts:
+                val = getattr(draft.spec, field)
+                if val is not None and val != [] and val != "":
+                    values_by_candidate.append((candidate, val))
+
+            if not values_by_candidate:
+                unresolvable.append(field)
+                continue
+
+            # Normalise lists to frozensets for comparison
+            def _key(v: object) -> object:
+                return frozenset(v) if isinstance(v, list) else v
+
+            keys = [_key(v) for _, v in values_by_candidate]
+            _, count = Counter(keys).most_common(1)[0]
+
+            if count == len(values_by_candidate):
+                # All non-None values agree
+                val_to_write = values_by_candidate[0][1]
+                setattr(merged_spec, field, val_to_write)
+                llm_inferred.append(field)
+            else:
+                # Disagreement — report each candidate's value
+                details = "; ".join(
+                    f"{c}: {v!r}" for c, v in values_by_candidate
+                )
+                llm_notes.append(
+                    f"MULTI-CANDIDATE DISAGREEMENT in {field}: {details} — needs human review"
+                )
+                unresolvable.append(field)
+
+        for candidate, draft in drafts:
+            for note in draft.llm_notes:
+                llm_notes.append(f"[{candidate}] {note}")
+
+        return SpecDraft(
+            spec=merged_spec,
+            llm_inferred=llm_inferred,
+            unresolvable=unresolvable,
+            llm_notes=llm_notes,
+        )
+
     @staticmethod
     def _file_block(name: str, content: str) -> str:
         return f"### FILE: {name} ###\n{content}"
@@ -143,7 +271,13 @@ class LLMTemplateEnhancer:
         for _ in range(ENHANCEMENT_MAX_ATTEMPTS):
             raw = self._client.complete(prompt, max_tokens=max_tokens)
             try:
-                parsed = json.loads(raw.strip())
+                cleaned = raw.strip()
+                if cleaned.startswith("```"):
+                    cleaned = cleaned.split("```", 2)[1]
+                    if cleaned.startswith("json"):
+                        cleaned = cleaned[4:]
+                    cleaned = cleaned.strip()
+                parsed = json.loads(cleaned)
                 if not ENHANCEMENT_REQUIRED_KEYS.issubset(parsed.keys()):
                     missing = ENHANCEMENT_REQUIRED_KEYS - parsed.keys()
                     raise ValueError(f"Response missing keys: {missing}")

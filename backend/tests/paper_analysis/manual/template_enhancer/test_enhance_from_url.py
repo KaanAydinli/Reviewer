@@ -92,8 +92,9 @@ def test_enhance_from_url(template: dict) -> None:
     name = template["name"]
     url = template["url"]
     style_id = template["style_id"]
+    main_file = template.get("main_file")
 
-    draft = LLMTemplateEnhancer().enhance_from_url(url, style_id=style_id)
+    draft = LLMTemplateEnhancer().enhance_from_url(url, style_id=style_id, main_file=main_file)
     draft_dict = _draft_to_dict(draft)
     out_path = _write_output(name, draft_dict)
 

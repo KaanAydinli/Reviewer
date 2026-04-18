@@ -166,6 +166,49 @@ class GitProjectLoader:
             issues=[Issue(message=message, severity=Severity.ERROR)],
         )
 
+    def load_all_for_candidates(
+        self,
+        project_id: str,
+        candidates: list[str],
+        include_md: bool = False,
+    ) -> list[tuple[str, ProjectLoadResult]]:
+        """
+        Clone the project once and load it with each candidate path as main file.
+
+        Returns a list of (candidate_path, ProjectLoadResult) pairs.
+        All results share a single clone — the temp directory is cleaned up after
+        all candidates are loaded.
+        """
+        creds = self._read_credentials()
+        if creds is None:
+            err = ProjectLoadResult(
+                success=False,
+                issues=[Issue(
+                    message="OVERLEAF_BOT_EMAIL and OVERLEAF_BOT_TOKEN must be set.",
+                    severity=Severity.ERROR,
+                )],
+            )
+            return [(c, err) for c in candidates]
+
+        temp_dir = tempfile.mkdtemp(prefix="overleaf_")
+        try:
+            clone_error = self._clone(project_id, creds, temp_dir)
+            if clone_error is not None:
+                return [(c, clone_error) for c in candidates]
+
+            extra = frozenset({".md"}) if include_md else frozenset()
+            return [
+                (candidate, OverleafProjectLoader().load(
+                    temp_dir,
+                    main_file=candidate,
+                    project_name=project_id,
+                    extra_extensions=extra,
+                ))
+                for candidate in candidates
+            ]
+        finally:
+            self._cleanup(temp_dir)
+
     @staticmethod
     def extract_project_id(raw: str) -> str | None:
         """

@@ -17,6 +17,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
+from backend.app.paper_analysis.git_loader.git_project_loader import GitProjectLoader
 from backend.app.paper_analysis.models.enums import ProjectFileType
 from backend.app.paper_analysis.models.project import OverleafProject, ProjectFile
 from backend.app.paper_analysis.models.specs import FormatSpec
@@ -373,6 +374,160 @@ def test_apply_response_multiple_prose_fields_all_written() -> None:
     assert result.spec.max_pages == 8
     assert result.spec.max_words == 5000
     assert result.spec.required_sections == ["Abstract", "Introduction"]
+
+
+# ------------------------------------------------------------------ _merge_drafts
+
+def _make_enhanced_draft(max_pages=None, font_size=None, column_count=None, doc_class="article") -> SpecDraft:
+    spec = _make_spec(
+        required_document_class=doc_class,
+        required_font_size_pt=font_size,
+        required_column_count=column_count,
+        max_pages=max_pages,
+    )
+    draft = _make_draft(spec=spec)
+    if max_pages is not None:
+        draft.llm_inferred.append("max_pages")
+        draft.unresolvable.remove("max_pages")
+    if font_size is not None:
+        draft.llm_inferred.append("required_font_size_pt")
+    return draft
+
+
+def test_merge_drafts_agreement_writes_field_to_spec() -> None:
+    drafts = [
+        ("a.tex", _make_enhanced_draft(max_pages=8)),
+        ("b.tex", _make_enhanced_draft(max_pages=8)),
+    ]
+    enhancer = LLMTemplateEnhancer(client=_mock_client())
+    merged = enhancer._merge_drafts(drafts, style_id="test")
+    assert merged.spec.max_pages == 8
+
+
+def test_merge_drafts_agreement_adds_field_to_llm_inferred() -> None:
+    drafts = [
+        ("a.tex", _make_enhanced_draft(max_pages=8)),
+        ("b.tex", _make_enhanced_draft(max_pages=8)),
+    ]
+    enhancer = LLMTemplateEnhancer(client=_mock_client())
+    merged = enhancer._merge_drafts(drafts, style_id="test")
+    assert "max_pages" in merged.llm_inferred
+
+
+def test_merge_drafts_disagreement_adds_discrepancy_note() -> None:
+    drafts = [
+        ("a.tex", _make_enhanced_draft(max_pages=8)),
+        ("b.tex", _make_enhanced_draft(max_pages=10)),
+    ]
+    enhancer = LLMTemplateEnhancer(client=_mock_client())
+    merged = enhancer._merge_drafts(drafts, style_id="test")
+    assert any("MULTI-CANDIDATE DISAGREEMENT" in note and "max_pages" in note for note in merged.llm_notes)
+
+
+def test_merge_drafts_disagreement_field_goes_to_unresolvable() -> None:
+    drafts = [
+        ("a.tex", _make_enhanced_draft(max_pages=8)),
+        ("b.tex", _make_enhanced_draft(max_pages=10)),
+    ]
+    enhancer = LLMTemplateEnhancer(client=_mock_client())
+    merged = enhancer._merge_drafts(drafts, style_id="test")
+    assert "max_pages" in merged.unresolvable
+    assert "max_pages" not in merged.llm_inferred
+
+
+def test_merge_drafts_all_none_field_stays_unresolvable() -> None:
+    drafts = [
+        ("a.tex", _make_enhanced_draft(max_pages=None)),
+        ("b.tex", _make_enhanced_draft(max_pages=None)),
+    ]
+    enhancer = LLMTemplateEnhancer(client=_mock_client())
+    merged = enhancer._merge_drafts(drafts, style_id="test")
+    assert "max_pages" in merged.unresolvable
+
+
+def test_merge_drafts_aggregates_llm_notes_with_candidate_prefix() -> None:
+    draft_a = _make_enhanced_draft()
+    draft_a.llm_notes.append("note from a")
+    draft_b = _make_enhanced_draft()
+    draft_b.llm_notes.append("note from b")
+    enhancer = LLMTemplateEnhancer(client=_mock_client())
+    merged = enhancer._merge_drafts([("a.tex", draft_a), ("b.tex", draft_b)], style_id="test")
+    assert any("[a.tex] note from a" in note for note in merged.llm_notes)
+    assert any("[b.tex] note from b" in note for note in merged.llm_notes)
+
+
+def test_merge_drafts_single_candidate_uses_its_values() -> None:
+    drafts = [("a.tex", _make_enhanced_draft(max_pages=5))]
+    enhancer = LLMTemplateEnhancer(client=_mock_client())
+    merged = enhancer._merge_drafts(drafts, style_id="test")
+    assert merged.spec.max_pages == 5
+
+
+# ------------------------------------------------------------------ _enhance_multi_candidate
+
+def test_enhance_multi_candidate_skips_failed_load_results() -> None:
+    enhancer = LLMTemplateEnhancer(client=_mock_client(_valid_response(max_pages=8)))
+    good_draft = _make_enhanced_draft(max_pages=8)
+
+    with patch.object(GitProjectLoader, "load_all_for_candidates") as mock_load, \
+         patch.object(enhancer, "enhance", return_value=good_draft):
+        from backend.app.paper_analysis.models.enums import Severity
+        from backend.app.paper_analysis.models.issues import Issue
+        from backend.app.paper_analysis.models.project import ProjectLoadResult
+        mock_load.return_value = [
+            ("fail.tex", ProjectLoadResult(success=False, issues=[Issue(message="err", severity=Severity.ERROR)])),
+            ("ok.tex", ProjectLoadResult(success=True, project=_make_project())),
+        ]
+        result = enhancer._enhance_multi_candidate("abc123", ["fail.tex", "ok.tex"], "test")
+        assert result.spec.max_pages == 8
+
+
+def test_enhance_multi_candidate_skips_llm_failures_and_notes_them() -> None:
+    enhancer = LLMTemplateEnhancer(client=_mock_client())
+    good_draft = _make_enhanced_draft(max_pages=8)
+
+    with patch.object(GitProjectLoader, "load_all_for_candidates") as mock_load, \
+         patch.object(enhancer, "enhance", side_effect=[ValueError("bad json"), good_draft]):
+        from backend.app.paper_analysis.models.project import ProjectLoadResult
+        mock_load.return_value = [
+            ("bad.tex", ProjectLoadResult(success=True, project=_make_project())),
+            ("ok.tex", ProjectLoadResult(success=True, project=_make_project())),
+        ]
+        result = enhancer._enhance_multi_candidate("abc123", ["bad.tex", "ok.tex"], "test")
+        assert any("Skipped" in note for note in result.llm_notes)
+
+
+def test_enhance_multi_candidate_raises_if_all_fail() -> None:
+    enhancer = LLMTemplateEnhancer(client=_mock_client())
+    with patch.object(GitProjectLoader, "load_all_for_candidates") as mock_load:
+        from backend.app.paper_analysis.models.project import ProjectLoadResult
+        from backend.app.paper_analysis.models.enums import Severity
+        from backend.app.paper_analysis.models.issues import Issue
+        mock_load.return_value = [
+            ("a.tex", ProjectLoadResult(success=False, issues=[Issue(message="err", severity=Severity.ERROR)])),
+        ]
+        with pytest.raises(RuntimeError, match="All candidate"):
+            enhancer._enhance_multi_candidate("abc123", ["a.tex"], "test")
+
+
+def test_enhance_multi_candidate_truncation_noted_when_over_max() -> None:
+    from backend.app.paper_analysis.template_enhancer.constants import MULTI_CANDIDATE_MAX, MULTI_CANDIDATE_SELECT
+    enhancer = LLMTemplateEnhancer(client=_mock_client())
+    good_draft = _make_enhanced_draft()
+    candidates = [f"f{i}.tex" for i in range(MULTI_CANDIDATE_MAX + 1)]
+
+    with patch.object(GitProjectLoader, "load_all_for_candidates") as mock_load, \
+         patch.object(enhancer, "enhance", return_value=good_draft):
+        from backend.app.paper_analysis.models.project import ProjectLoadResult
+        mock_load.return_value = [
+            (c, ProjectLoadResult(success=True, project=_make_project()))
+            for c in candidates[:MULTI_CANDIDATE_SELECT]
+        ]
+        result = enhancer._enhance_multi_candidate("abc123", candidates, "test")
+        assert any("WARNING" in note and "candidates" in note for note in result.llm_notes)
+        # Only MULTI_CANDIDATE_SELECT candidates were passed to load_all_for_candidates
+        actual_candidates = mock_load.call_args[0][1]
+        assert len(actual_candidates) == MULTI_CANDIDATE_SELECT
 
 
 # ------------------------------------------------------------------ enhance
