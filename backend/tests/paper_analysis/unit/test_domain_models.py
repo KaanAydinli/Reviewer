@@ -1,13 +1,15 @@
 import pytest
 
 from backend.app.paper_analysis.models.authors import Author, PaperAuthor, ReferenceAuthor
-from backend.app.paper_analysis.models.enums import ReferenceType, SectionType
-from backend.app.paper_analysis.models.latex_line import LatexLine
+from backend.app.paper_analysis.models.enums import ReferenceType, SectionType, WordCountTarget
+from backend.app.paper_analysis.models.latex_object import LatexText
 from backend.app.paper_analysis.models.metadata import PaperMetadata
 from backend.app.paper_analysis.models.paper import Paper
 from backend.app.paper_analysis.models.parsed_field import ParsedField
+from backend.app.paper_analysis.models.profiles import VenueProfile
 from backend.app.paper_analysis.models.reference import Reference
 from backend.app.paper_analysis.models.section import Section
+from backend.app.paper_analysis.models.specs import FormatSpec, ReferenceSpec
 
 
 def test_parsed_field_accepts_valid_confidence() -> None:
@@ -42,8 +44,8 @@ def test_paper_model_construction() -> None:
             confidence=0.90,
             raw_segment="This is the abstract.",
         ),
-        lines=ParsedField(
-            value=[LatexLine(line_number=1, raw_text="This is the abstract.")],
+        body=ParsedField(
+            value=[LatexText(start_line=1, end_line=1, raw_text="This is the abstract.", content="This is the abstract.")],
             confidence=0.90,
             raw_segment="This is the abstract.",
         ),
@@ -86,6 +88,9 @@ def test_paper_model_construction() -> None:
             raw_segment="Demir Example",
         ),
         page_count=ParsedField(value=5, confidence=1.0, raw_segment="5"),
+        word_count=ParsedField(value=1234, confidence=1.0, raw_segment="1234"),
+        abstract_word_count=ParsedField(value=120, confidence=1.0, raw_segment="120"),
+        appendix_word_count=ParsedField(value=80, confidence=1.0, raw_segment="80"),
     )
 
     paper = Paper(
@@ -101,11 +106,11 @@ def test_paper_model_construction() -> None:
             raw_segment="References section",
         ),
         citations=ParsedField(value=[], confidence=0.0, raw_segment=None),
-        full_lines=ParsedField(
+        tree=ParsedField(
             value=[
-                LatexLine(line_number=1, raw_text="Test Paper"),
-                LatexLine(line_number=2, raw_text="Abstract"),
-                LatexLine(line_number=3, raw_text="This is the abstract."),
+                LatexText(start_line=1, end_line=1, raw_text="Test Paper", content="Test Paper"),
+                LatexText(start_line=2, end_line=2, raw_text="Abstract", content="Abstract"),
+                LatexText(start_line=3, end_line=3, raw_text="This is the abstract.", content="This is the abstract."),
             ],
             confidence=0.80,
             raw_segment="full content",
@@ -117,6 +122,9 @@ def test_paper_model_construction() -> None:
     assert paper.sections.value[0].type == SectionType.ABSTRACT
     assert paper.references.value[0].type == ReferenceType.JOURNAL
     assert paper.page_count.value == 5
+    assert paper.word_count.value == 1234
+    assert paper.abstract_word_count.value == 120
+    assert paper.appendix_word_count.value == 80
 
 
 def test_paper_has_section_returns_true_when_section_exists() -> None:
@@ -124,7 +132,7 @@ def test_paper_has_section_returns_true_when_section_exists() -> None:
         title=ParsedField(value="Abstract", confidence=0.95, raw_segment="Abstract"),
         type=SectionType.ABSTRACT,
         content=ParsedField(value="Body", confidence=0.80, raw_segment="Body"),
-        lines=ParsedField(value=[LatexLine(line_number=1, raw_text="Body")], confidence=0.80, raw_segment="Body"),
+        body=ParsedField(value=[LatexText(start_line=1, end_line=1, raw_text="Body", content="Body")], confidence=0.80, raw_segment="Body"),
         order=1,
     )
 
@@ -140,7 +148,7 @@ def test_get_section_by_type_returns_matching_section() -> None:
         title=ParsedField(value="Abstract", confidence=0.95, raw_segment="Abstract"),
         type=SectionType.ABSTRACT,
         content=ParsedField(value="Abstract body", confidence=0.80, raw_segment="Abstract body"),
-        lines=ParsedField(value=[LatexLine(line_number=1, raw_text="Abstract body")], confidence=0.80, raw_segment="Abstract body"),
+        body=ParsedField(value=[LatexText(start_line=1, end_line=1, raw_text="Abstract body", content="Abstract body")], confidence=0.80, raw_segment="Abstract body"),
         order=1,
     )
 
@@ -148,7 +156,7 @@ def test_get_section_by_type_returns_matching_section() -> None:
         title=ParsedField(value="Introduction", confidence=0.95, raw_segment="Introduction"),
         type=SectionType.INTRODUCTION,
         content=ParsedField(value="Intro body", confidence=0.80, raw_segment="Intro body"),
-        lines=ParsedField(value=[LatexLine(line_number=1, raw_text="Intro body")], confidence=0.80, raw_segment="Intro body"),
+        body=ParsedField(value=[LatexText(start_line=1, end_line=1, raw_text="Intro body", content="Intro body")], confidence=0.80, raw_segment="Intro body"),
         order=2,
     )
 
@@ -175,3 +183,25 @@ def test_get_section_by_type_returns_none_when_missing() -> None:
 
     assert result is None
     assert paper.has_section(SectionType.REFERENCES) is False
+
+
+def test_venue_profile_exposes_word_count_policy_from_format_spec() -> None:
+    venue = VenueProfile(
+        id="venue-1",
+        format_spec=FormatSpec(
+            id="format-1",
+            style_id="generic",
+            max_words=8000,
+            word_count_target=WordCountTarget.BODY_PLUS_ABSTRACT,
+            include_references_in_word_count=False,
+            include_appendices_in_word_count=False,
+            include_footnotes_in_word_count=True,
+        ),
+        reference_spec=ReferenceSpec(id="ref-1"),
+    )
+
+    assert venue.max_words == 8000
+    assert venue.word_count_target == WordCountTarget.BODY_PLUS_ABSTRACT
+    assert venue.include_references_in_word_count is False
+    assert venue.include_appendices_in_word_count is False
+    assert venue.include_footnotes_in_word_count is True

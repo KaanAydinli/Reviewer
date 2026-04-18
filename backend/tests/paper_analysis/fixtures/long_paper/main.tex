@@ -1,0 +1,91 @@
+\documentclass[12pt]{article}
+
+\title{A Longer Paper}
+\author{Jane Doe \and John Smith}
+\date{2024}
+
+\newcommand{\fillerparagraph}{
+This paragraph exists to exercise multi-page compilation in the page-count
+pipeline. It repeats ordinary prose with enough variety to avoid unusual TeX
+behavior while still remaining easy to read and maintain in a fixture. The
+paper discusses parser architecture, confidence propagation, citation handling,
+section boundary detection, and venue-driven validation in a deliberately verbose
+style so that the rendered document spans multiple pages without relying on
+external packages or generated filler text. We cite prior work where useful
+to keep the bibliography path active~\cite{smith2020,jones2019}.
+}
+
+\begin{document}
+
+\maketitle
+
+\begin{abstract}
+This fixture is intentionally long enough to compile into multiple pages so the
+page-count extractor can be exercised against more realistic output.
+\end{abstract}
+
+\section{Introduction}
+\fillerparagraph
+\fillerparagraph
+\fillerparagraph
+\fillerparagraph
+\fillerparagraph
+\fillerparagraph
+\fillerparagraph
+\fillerparagraph
+\fillerparagraph
+\fillerparagraph
+\fillerparagraph
+\fillerparagraph
+
+\section{Background}
+\fillerparagraph
+\fillerparagraph
+\fillerparagraph
+\fillerparagraph
+\fillerparagraph
+\fillerparagraph
+\fillerparagraph
+\fillerparagraph
+\fillerparagraph
+\fillerparagraph
+\fillerparagraph
+\fillerparagraph
+
+\section{Method}
+\fillerparagraph
+\fillerparagraph
+\fillerparagraph
+\fillerparagraph
+\fillerparagraph
+\fillerparagraph
+\fillerparagraph
+\fillerparagraph
+\fillerparagraph
+\fillerparagraph
+\fillerparagraph
+\fillerparagraph
+
+\section{Evaluation}
+\fillerparagraph
+\fillerparagraph
+\fillerparagraph
+\fillerparagraph
+\fillerparagraph
+\fillerparagraph
+\fillerparagraph
+\fillerparagraph
+\fillerparagraph
+\fillerparagraph
+\fillerparagraph
+\fillerparagraph
+
+\section{Conclusion}
+\fillerparagraph
+\fillerparagraph
+\fillerparagraph
+
+\bibliographystyle{plain}
+\bibliography{references}
+
+\end{document}

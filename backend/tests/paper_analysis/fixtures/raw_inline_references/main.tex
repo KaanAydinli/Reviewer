@@ -1,0 +1,33 @@
+\documentclass[12pt]{article}
+
+\title{Paper With Raw Inline References}
+\author{Jane Doe}
+\date{2024}
+
+\begin{document}
+
+\maketitle
+
+\begin{abstract}
+This paper tests parsing of a references section with no \texttt{\bibitem} markers —
+just raw text entries inside \texttt{thebibliography}.
+\end{abstract}
+
+\section{Introduction}
+Some authors write references as plain text without any markers [1].
+Others follow a loose format [2, 3].
+
+\section{Conclusion}
+Parsing raw reference blocks is a hard problem.
+
+\begin{thebibliography}{}
+
+J. Smith, A Study on Something Important, Journal of Important Studies, vol. 10, pp. 1--15, 2020.
+
+A. Jones and B. Williams, Conference Paper on Related Work, Proc. of Some Conference, pp. 100--110, 2019.
+
+C. Brown, A Book on LaTeX Parsing, Academic Press, 2021.
+
+\end{thebibliography}
+
+\end{document}

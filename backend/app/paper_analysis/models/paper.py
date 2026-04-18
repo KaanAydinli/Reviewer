@@ -4,7 +4,7 @@ from typing import Optional
 from .authors import PaperAuthor
 from .citation import Citation
 from .enums import SectionType
-from .latex_line import LatexLine
+from .latex_object import LatexObject
 from .metadata import PaperMetadata
 from .parsed_field import ParsedField
 from .reference import Reference
@@ -25,7 +25,10 @@ class Paper:
     citations: ParsedField[list[Citation]] = field(
         default_factory=lambda: ParsedField(value=[], confidence=0.0)
     )
-    full_lines: ParsedField[list[LatexLine]] = field(
+    # "tree" — the full nested LatexObject parse tree of the entire document,
+    # built by inlining all \input/\include files into one rooted structure.
+    # Sub-parsers read from this; raw text is never re-read after this point.
+    tree: ParsedField[list[LatexObject]] = field(
         default_factory=lambda: ParsedField(value=[], confidence=0.0)
     )
 
@@ -41,6 +44,22 @@ class Paper:
     def page_count(self) -> ParsedField[int]:
         return self.metadata.page_count
 
+    @property
+    def word_count(self) -> ParsedField[int]:
+        return self.metadata.word_count
+
+    @property
+    def abstract_word_count(self) -> ParsedField[int]:
+        return self.metadata.abstract_word_count
+
+    @property
+    def appendix_word_count(self) -> ParsedField[int]:
+        return self.metadata.appendix_word_count
+
+    @property
+    def citation_style(self) -> ParsedField[str]:
+        return self.metadata.citation_style
+
     def get_section_by_type(self, section_type: SectionType) -> Optional[Section]:
         for section in self.sections.value or []:
             if section.type == section_type:
@@ -49,3 +68,7 @@ class Paper:
 
     def has_section(self, section_type: SectionType) -> bool:
         return self.get_section_by_type(section_type) is not None
+
+    @property
+    def has_references(self) -> bool:
+        return bool(self.references.value)

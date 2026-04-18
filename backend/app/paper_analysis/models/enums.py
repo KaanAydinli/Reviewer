@@ -37,6 +37,23 @@ class RuleCategory(str, Enum):
     REFERENCE = "REFERENCE"
 
 
+class WordCountTarget(str, Enum):
+    BODY = "BODY"
+    BODY_PLUS_ABSTRACT = "BODY_PLUS_ABSTRACT"
+    FULL_TEXT = "FULL_TEXT"
+
+
+class ReferenceSource(str, Enum):
+    BIB_FILE = "BIB_FILE"   # parsed from a .bib file
+    BIBITEM  = "BIBITEM"    # parsed from \bibitem inside thebibliography
+
+
+class CitationOrdering(str, Enum):
+    NONE        = "NONE"         # skip ordering checks entirely
+    NUMBERED    = "NUMBERED"     # citations in order of first appearance (IEEE, Vancouver)
+    AUTHOR_YEAR = "AUTHOR_YEAR"  # reference list alphabetical by author surname (APA, ACM)
+
+
 class CommandType(str, Enum):
     STRUCTURAL = "STRUCTURAL"   # \section, \subsection, \begin, \end
     METADATA = "METADATA"       # \title, \author, \maketitle, \documentclass
