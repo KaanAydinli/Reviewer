@@ -1,12 +1,19 @@
 import uuid
 from app.paper.paper_models import (
-    ReviewerInfo, PaperOut, ReviewerStats, CreatePaperRequest, 
+    ReviewerInfo, PaperOut, ReviewerStats, CreatePaperRequest,
     UpdatePaperStatusRequest, ReviewerRequestCreate, ReviewerRequestOut,
-    UserNotification, CalendarEvent, CreateCalendarEventRequest
+    AuthorSubmissionRequestOut,
+    UserNotification, CalendarEvent, CreateCalendarEventRequest,
+    PaperPipelineStep, PaperPipelineState, UpdatePaperPipelineRequest,
+    MarkPipelineStepRequest, PaperPipelineBranch,
+    CreateVenueBranchRequest, UpdatePipelineBranchRequest,
+    ClosePipelineBranchRequest, SwitchPipelineBranchRequest,
+    ReviewerCompletionRequest,
 )
 from fastapi import HTTPException
 from datetime import datetime
-import uuid
+from app.lab.lab_service import get_user_role
+from app.db import get_db_connection
 
 
 def _today_str() -> str:
@@ -49,6 +56,357 @@ def _validate_deadline_not_before_today(candidate_date: str):
             status_code=400,
             detail="Reviewer deadline cannot be earlier than today.",
         )
+
+
+def _default_pipeline_steps() -> list[dict]:
+    return [
+        {
+            "id": "draft",
+            "label": "Draft",
+            "kind": "base",
+            "enabled": True,
+            "allow_reorder": False,
+            "allow_skip": False,
+            "requires_confirmation_on_repeat": False,
+        },
+        {
+            "id": "waiting",
+            "label": "Waiting Review",
+            "kind": "base",
+            "enabled": True,
+            "allow_reorder": False,
+            "allow_skip": False,
+            "requires_confirmation_on_repeat": False,
+        },
+        {
+            "id": "reference_format_check",
+            "label": "Reference & Format Checker",
+            "kind": "custom",
+            "enabled": True,
+            "allow_reorder": True,
+            "allow_skip": True,
+            "requires_confirmation_on_repeat": True,
+        },
+        {
+            "id": "ai_review",
+            "label": "AI Review",
+            "kind": "custom",
+            "enabled": True,
+            "allow_reorder": True,
+            "allow_skip": True,
+            "requires_confirmation_on_repeat": True,
+        },
+        {
+            "id": "reviewing",
+            "label": "Reviewer Review",
+            "kind": "base",
+            "enabled": True,
+            "allow_reorder": False,
+            "allow_skip": False,
+            "requires_confirmation_on_repeat": False,
+        },
+        {
+            "id": "review_done",
+            "label": "Review Done",
+            "kind": "base",
+            "enabled": True,
+            "allow_reorder": False,
+            "allow_skip": False,
+            "requires_confirmation_on_repeat": False,
+        },
+        {
+            "id": "paper_submitted",
+            "label": "Paper Submitted",
+            "kind": "custom",
+            "enabled": True,
+            "allow_reorder": True,
+            "allow_skip": True,
+            "requires_confirmation_on_repeat": True,
+        },
+        {
+            "id": "published",
+            "label": "Published",
+            "kind": "base",
+            "enabled": True,
+            "allow_reorder": False,
+            "allow_skip": False,
+            "requires_confirmation_on_repeat": False,
+        },
+    ]
+
+
+_BASE_STATUS_STEP_IDS = ["draft", "waiting", "reviewing", "review_done", "published"]
+_OPTIONAL_IF_DONE_ON_ANY_BRANCH = {"reviewing", "review_done"}
+
+
+def _status_to_step_id(status: str) -> str:
+    if status in _BASE_STATUS_STEP_IDS:
+        return status
+    return "draft"
+
+
+def _step_id_to_status(step_id: str) -> str | None:
+    if step_id in _BASE_STATUS_STEP_IDS:
+        return step_id
+    return None
+
+
+def _next_enabled_step_id(steps: list[dict], current_step_id: str) -> str:
+    ids = [s["id"] for s in steps]
+    if current_step_id not in ids:
+        return current_step_id
+    idx = ids.index(current_step_id)
+    for step in steps[idx + 1 :]:
+        if step.get("enabled", True):
+            return step["id"]
+    return current_step_id
+
+
+def _default_branch_name(venue: str, branch_index: int) -> str:
+    venue_label = venue.strip() or "Venue"
+    return f"{venue_label} #{branch_index}"
+
+
+def _build_pipeline_branch(
+    *,
+    venue: str,
+    branch_index: int,
+    based_on_branch_id: str | None = None,
+    deadline_date: str | None = None,
+    branch_name: str | None = None,
+) -> dict:
+    steps = _default_pipeline_steps()
+    return {
+        "id": str(uuid.uuid4())[:8],
+        "name": branch_name or _default_branch_name(venue, branch_index),
+        "venue": venue,
+        "deadline_date": deadline_date,
+        "based_on_branch_id": based_on_branch_id,
+        "steps": steps,
+        "current_step_id": "draft",
+        "completed_step_ids": [],
+        "closed": False,
+    }
+
+
+def _find_branch(pipeline: dict, branch_id: str) -> dict | None:
+    for branch in pipeline.get("branches", []):
+        if branch.get("id") == branch_id:
+            return branch
+    return None
+
+
+def _branch_name_in_use(pipeline: dict, name: str, exclude_branch_id: str | None = None) -> bool:
+    candidate = name.strip().lower()
+    if not candidate:
+        return False
+    for branch in pipeline.get("branches", []):
+        if exclude_branch_id and branch.get("id") == exclude_branch_id:
+            continue
+        existing = str(branch.get("name", "")).strip().lower()
+        if existing == candidate:
+            return True
+    return False
+
+
+def _active_branch(pipeline: dict) -> dict:
+    active_id = pipeline.get("active_branch_id")
+    branch = _find_branch(pipeline, active_id) if active_id else None
+    if branch:
+        return branch
+    branches = pipeline.get("branches", [])
+    if not branches:
+        seed = _build_pipeline_branch(venue="Default Venue", branch_index=1)
+        pipeline["branches"] = [seed]
+        pipeline["active_branch_id"] = seed["id"]
+        return seed
+    pipeline["active_branch_id"] = branches[0]["id"]
+    return branches[0]
+
+
+def _project_active_branch_to_pipeline(pipeline: dict):
+    branch = _active_branch(pipeline)
+    pipeline["steps"] = branch.get("steps", [])
+    pipeline["current_step_id"] = branch.get("current_step_id", "draft")
+    pipeline["completed_step_ids"] = branch.get("completed_step_ids", [])
+
+
+def _normalize_step_labels(steps: list[dict]):
+    for step in steps:
+        if step.get("id") == "reviewing":
+            step["label"] = "Reviewer Review"
+
+
+def _ensure_pipeline(paper: dict):
+    # Legacy pipeline migration: single-step flow -> one default branch.
+    if "pipeline" not in paper:
+        seed = _build_pipeline_branch(venue="Default Venue", branch_index=1)
+        paper["pipeline"] = {
+            "active_branch_id": seed["id"],
+            "branches": [seed],
+            "steps": seed["steps"],
+            "current_step_id": "draft",
+            "completed_step_ids": [],
+            "loop_count": 0,
+            "pending_confirmation_message": None,
+        }
+
+    pipeline = paper["pipeline"]
+    pipeline.setdefault("loop_count", 0)
+    pipeline.setdefault("pending_confirmation_message", None)
+
+    # One-time migrate old shape with no branches.
+    if "branches" not in pipeline or not pipeline["branches"]:
+        legacy_steps = pipeline.get("steps", _default_pipeline_steps())
+        seed = _build_pipeline_branch(venue="Default Venue", branch_index=1)
+        seed["steps"] = legacy_steps
+        seed["current_step_id"] = pipeline.get("current_step_id", "draft")
+        seed["completed_step_ids"] = pipeline.get("completed_step_ids", [])
+        pipeline["branches"] = [seed]
+        pipeline["active_branch_id"] = seed["id"]
+
+    if "active_branch_id" not in pipeline:
+        pipeline["active_branch_id"] = pipeline["branches"][0]["id"]
+
+    for idx, branch in enumerate(pipeline["branches"], start=1):
+        branch.setdefault("name", _default_branch_name(branch.get("venue", "Default Venue"), idx))
+        branch.setdefault("venue", "Default Venue")
+        branch.setdefault("deadline_date", None)
+        branch.setdefault("based_on_branch_id", None)
+        branch.setdefault("steps", _default_pipeline_steps())
+        _normalize_step_labels(branch["steps"])
+        branch.setdefault("current_step_id", _status_to_step_id(paper.get("status", "draft")))
+        branch.setdefault("completed_step_ids", [])
+        branch.setdefault("closed", False)
+
+    _project_active_branch_to_pipeline(pipeline)
+
+
+def _sync_active_branch_from_status(paper: dict, prev_status: str | None = None):
+    _ensure_pipeline(paper)
+    pipeline = paper["pipeline"]
+    branch = _active_branch(pipeline)
+    steps = branch["steps"]
+
+    current_step_id = _status_to_step_id(paper.get("status", "draft"))
+    branch["current_step_id"] = current_step_id
+
+    step_ids = [s["id"] for s in steps]
+    if current_step_id in step_ids:
+        idx = step_ids.index(current_step_id)
+        branch["completed_step_ids"] = [s["id"] for s in steps[:idx] if s.get("enabled", True)]
+
+    if prev_status and prev_status != "draft" and paper.get("status") == "draft":
+        pipeline["loop_count"] = int(pipeline.get("loop_count", 0)) + 1
+        branch["completed_step_ids"] = []
+
+    pipeline["pending_confirmation_message"] = None
+    _project_active_branch_to_pipeline(pipeline)
+
+
+def _global_completed_step_ids(pipeline: dict) -> set[str]:
+    done: set[str] = set()
+    for branch in pipeline.get("branches", []):
+        done.update(branch.get("completed_step_ids", []))
+    return done
+
+
+def _can_publish_from_branch(pipeline: dict, branch: dict) -> tuple[bool, list[str]]:
+    completed_here = set(branch.get("completed_step_ids", []))
+    completed_any = _global_completed_step_ids(pipeline)
+
+    required_per_branch = {"draft", "waiting", "reference_format_check", "ai_review", "paper_submitted"}
+    missing = [sid for sid in sorted(required_per_branch) if sid not in completed_here]
+
+    for step_id in sorted(_OPTIONAL_IF_DONE_ON_ANY_BRANCH):
+        if step_id not in completed_any:
+            missing.append(step_id)
+
+    return (len(missing) == 0, missing)
+
+
+def _reviewer_by_email(email: str | None) -> dict | None:
+    if not email:
+        return None
+    lowered = email.lower()
+    for reviewer in _reviewers.values():
+        if reviewer.get("email", "").lower() == lowered:
+            return reviewer
+    return None
+
+
+def _display_name_for_user_id(user_id: str) -> str:
+    conn = get_db_connection()
+    try:
+        row = conn.execute(
+            "SELECT display_name, email FROM users WHERE id = ?",
+            (user_id,),
+        ).fetchone()
+        if row:
+            if row["display_name"]:
+                return row["display_name"]
+            return row["email"]
+    finally:
+        conn.close()
+    return user_id
+
+
+def _author_names_from_ids(author_ids: list[str], fallback_names: list[str] | None = None) -> list[str]:
+    if author_ids:
+        fallback = list(fallback_names or [])
+        names: list[str] = []
+        for idx, uid in enumerate(author_ids):
+            resolved = _display_name_for_user_id(uid)
+            if resolved == uid and idx < len(fallback) and fallback[idx]:
+                names.append(fallback[idx])
+            else:
+                names.append(resolved)
+        return names
+    return list(fallback_names or [])
+
+
+def _actor_roles_for_paper(paper: dict, actor_user_id: str, actor_email: str | None) -> set[str]:
+    roles: set[str] = set()
+    try:
+        if get_user_role(actor_user_id) == "host":
+            roles.add("host")
+    except HTTPException:
+        # If user is not associated with lab data, they are not host here.
+        pass
+
+    if actor_user_id in paper.get("author_ids", []):
+        roles.add("author")
+
+    reviewer = _reviewer_by_email(actor_email)
+    if reviewer:
+        reviewer_id = reviewer["id"]
+        reviewer_name = reviewer["name"]
+        if reviewer_id in paper.get("author_ids", []):
+            roles.add("author")
+        if not paper.get("author_ids") and reviewer_name in paper.get("authors", []):
+            roles.add("author")
+        if reviewer_id in paper.get("reviewer_ids", []):
+            roles.add("reviewer")
+
+    return roles
+
+
+def _require_paper_role(
+    paper: dict,
+    actor_user_id: str,
+    actor_email: str | None,
+    allowed_roles: set[str],
+):
+    roles = _actor_roles_for_paper(paper, actor_user_id, actor_email)
+    if roles.intersection(allowed_roles):
+        return
+    raise HTTPException(
+        status_code=403,
+        detail=(
+            f"Only {', '.join(sorted(allowed_roles))} can perform this action. "
+            f"Detected roles: {', '.join(sorted(roles)) if roles else 'none'}."
+        ),
+    )
 
 # ---------- In-memory data store ----------
 
@@ -130,9 +488,50 @@ _papers: dict[str, dict] = {
 }
 
 
+def _lookup_user_id_by_display_name(display_name: str) -> str | None:
+    conn = get_db_connection()
+    try:
+        row = conn.execute(
+            "SELECT id FROM users WHERE display_name = ? OR email = ?",
+            (display_name, display_name),
+        ).fetchone()
+        if row:
+            return row["id"]
+    finally:
+        conn.close()
+    return None
+
+
+def _migrate_seed_authors_to_author_ids() -> None:
+    """Backfill author_ids for legacy in-memory papers that only had author names."""
+    reviewer_name_to_id = {r["name"]: rid for rid, r in _reviewers.items()}
+
+    for paper in _papers.values():
+        if paper.get("author_ids"):
+            continue
+
+        author_ids: list[str] = []
+        for author_name in paper.get("authors", []):
+            uid = _lookup_user_id_by_display_name(author_name)
+            if uid:
+                author_ids.append(uid)
+                continue
+
+            legacy_reviewer_id = reviewer_name_to_id.get(author_name)
+            if legacy_reviewer_id:
+                author_ids.append(legacy_reviewer_id)
+
+        # Keep names as source of truth fallback, only fill IDs when we can map.
+        paper["author_ids"] = author_ids
+
+
+_migrate_seed_authors_to_author_ids()
+
+
 # ---------- Helper ----------
 
 def _build_paper_out(paper: dict) -> PaperOut:
+    _ensure_pipeline(paper)
     reviewers = [
         ReviewerInfo(**_reviewers[rid])
         for rid in paper["reviewer_ids"]
@@ -156,18 +555,53 @@ def _build_paper_out(paper: dict) -> PaperOut:
         if rid in _reviewers
     ]
 
+    author_submission_request = None
+    raw_submission_req = paper.get("author_submission_request")
+    if raw_submission_req:
+        author_submission_request = AuthorSubmissionRequestOut(
+            requested_by_user_id=raw_submission_req["requested_by_user_id"],
+            requested_by_name=raw_submission_req["requested_by_name"],
+            status=raw_submission_req["status"],
+            requested_at=raw_submission_req["requested_at"],
+            resolved_at=raw_submission_req.get("resolved_at"),
+        )
+
     return PaperOut(
         id=paper["id"],
         title=paper["title"],
         status=paper["status"],
         overleaf_url=paper["overleaf_url"],
         abstract=paper.get("abstract"),
-        authors=paper.get("authors", []),
+        author_ids=paper.get("author_ids", []),
+        authors=_author_names_from_ids(paper.get("author_ids", []), paper.get("authors", [])),
         reviewer_count=len(reviewers),
         reviewers=reviewers,
         declined_reviewers=declined_reviewers,
         requests=requests,
+        author_submission_request=author_submission_request,
         deadline_date=paper.get("deadline_date"),
+        pipeline=PaperPipelineState(
+            active_branch_id=paper["pipeline"].get("active_branch_id", ""),
+            branches=[
+                PaperPipelineBranch(
+                    id=b["id"],
+                    name=b.get("name", b["id"]),
+                    venue=b.get("venue", "Default Venue"),
+                    deadline_date=b.get("deadline_date"),
+                    based_on_branch_id=b.get("based_on_branch_id"),
+                    steps=[PaperPipelineStep(**s) for s in b.get("steps", [])],
+                    current_step_id=b.get("current_step_id", "draft"),
+                    completed_step_ids=b.get("completed_step_ids", []),
+                    closed=b.get("closed", False),
+                )
+                for b in paper["pipeline"].get("branches", [])
+            ],
+            steps=[PaperPipelineStep(**s) for s in paper["pipeline"].get("steps", [])],
+            current_step_id=paper["pipeline"].get("current_step_id", "draft"),
+            completed_step_ids=paper["pipeline"].get("completed_step_ids", []),
+            loop_count=paper["pipeline"].get("loop_count", 0),
+            pending_confirmation_message=paper["pipeline"].get("pending_confirmation_message"),
+        ),
     )
 
 
@@ -182,18 +616,46 @@ def get_all_papers(exclude_drafts: bool = False) -> list[PaperOut]:
     ]
 
 
-def create_paper(req: CreatePaperRequest) -> PaperOut:
+def normalize_all_paper_pipelines() -> dict:
+    """Normalize all in-memory papers to the current branch-aware pipeline shape."""
+    count = 0
+    for paper in _papers.values():
+        _ensure_pipeline(paper)
+        _project_active_branch_to_pipeline(paper["pipeline"])
+        count += 1
+    return {
+        "status": "ok",
+        "normalized_paper_count": count,
+    }
+
+
+def create_paper(req: CreatePaperRequest, actor_user_id: str) -> PaperOut:
     """Create a new draft paper."""
     paper_id = str(uuid.uuid4())[:8]
+    requested_author_ids = list(req.author_ids) if req.author_ids else []
+    author_ids = [*requested_author_ids]
+    if actor_user_id not in author_ids:
+        author_ids.append(actor_user_id)
+    primary_branch = _build_pipeline_branch(venue="Default Venue", branch_index=1, branch_name="main")
     paper = {
         "id": paper_id,
         "title": req.title,
         "status": "draft",
         "overleaf_url": req.overleaf_url,
         "abstract": req.abstract,
-        "authors": req.authors,
+        "author_ids": author_ids,
+        "authors": _author_names_from_ids(author_ids, req.authors),
         "reviewer_ids": [],
         "deadline_date": None,
+        "pipeline": {
+            "active_branch_id": primary_branch["id"],
+            "branches": [primary_branch],
+            "steps": primary_branch["steps"],
+            "current_step_id": primary_branch["current_step_id"],
+            "completed_step_ids": primary_branch["completed_step_ids"],
+            "loop_count": 0,
+            "pending_confirmation_message": None,
+        },
     }
     _papers[paper_id] = paper
     return _build_paper_out(paper)
@@ -205,7 +667,317 @@ def get_paper(paper_id: str) -> PaperOut:
     return _build_paper_out(_papers[paper_id])
 
 
-def update_paper_status(paper_id: str, req: UpdatePaperStatusRequest) -> PaperOut:
+def get_paper_pipeline(paper_id: str) -> PaperPipelineState:
+    if paper_id not in _papers:
+        raise HTTPException(status_code=404, detail=f"Paper '{paper_id}' not found")
+    paper = _papers[paper_id]
+    _ensure_pipeline(paper)
+    pipeline = paper["pipeline"]
+    _project_active_branch_to_pipeline(pipeline)
+    return PaperPipelineState(
+        active_branch_id=pipeline.get("active_branch_id", ""),
+        branches=[
+            PaperPipelineBranch(
+                id=b["id"],
+                name=b.get("name", b["id"]),
+                venue=b.get("venue", "Default Venue"),
+                deadline_date=b.get("deadline_date"),
+                based_on_branch_id=b.get("based_on_branch_id"),
+                steps=[PaperPipelineStep(**s) for s in b.get("steps", [])],
+                current_step_id=b.get("current_step_id", "draft"),
+                completed_step_ids=b.get("completed_step_ids", []),
+                closed=b.get("closed", False),
+            )
+            for b in pipeline.get("branches", [])
+        ],
+        steps=[PaperPipelineStep(**s) for s in pipeline.get("steps", [])],
+        current_step_id=pipeline.get("current_step_id", "draft"),
+        completed_step_ids=pipeline.get("completed_step_ids", []),
+        loop_count=pipeline.get("loop_count", 0),
+        pending_confirmation_message=pipeline.get("pending_confirmation_message"),
+    )
+
+
+def create_venue_branch(
+    paper_id: str,
+    req: CreateVenueBranchRequest,
+    actor_user_id: str,
+    actor_email: str | None,
+) -> PaperOut:
+    if paper_id not in _papers:
+        raise HTTPException(status_code=404, detail=f"Paper '{paper_id}' not found")
+
+    paper = _papers[paper_id]
+    _require_paper_role(paper, actor_user_id, actor_email, {"host", "author"})
+    _ensure_pipeline(paper)
+    pipeline = paper["pipeline"]
+    base_branch = _active_branch(pipeline)
+
+    requested_name = (req.branch_name or "").strip()
+    if requested_name and _branch_name_in_use(pipeline, requested_name):
+        raise HTTPException(status_code=400, detail=f"A branch named '{requested_name}' already exists.")
+
+    next_index = len(pipeline.get("branches", [])) + 1
+    new_branch = _build_pipeline_branch(
+        venue=req.venue,
+        deadline_date=req.deadline_date,
+        based_on_branch_id=base_branch.get("id"),
+        branch_index=next_index,
+        branch_name=req.branch_name,
+    )
+
+    # New branch should continue from the active/default branch state,
+    # not restart from draft. Authors can still reorder/adjust manually later.
+    inherited_steps = [dict(s) for s in base_branch.get("steps", _default_pipeline_steps())]
+    new_branch["steps"] = inherited_steps
+
+    inherited_completed = set(base_branch.get("completed_step_ids", []))
+    ordered_ids = [s["id"] for s in inherited_steps]
+    inherited_current = base_branch.get("current_step_id", "draft")
+
+    # If the source branch already reached submit/publish, a new venue branch should
+    # continue from Review Done so the team can re-submit without restarting from draft.
+    if inherited_current in {"paper_submitted", "published"} and "review_done" in ordered_ids:
+        review_done_idx = ordered_ids.index("review_done")
+        new_branch["completed_step_ids"] = ordered_ids[:review_done_idx]
+        new_branch["current_step_id"] = "review_done"
+    else:
+        new_branch["completed_step_ids"] = [sid for sid in ordered_ids if sid in inherited_completed]
+        new_branch["current_step_id"] = inherited_current if inherited_current in ordered_ids else "draft"
+
+    pipeline["branches"].append(new_branch)
+    pipeline["active_branch_id"] = new_branch["id"]
+    pipeline["pending_confirmation_message"] = None
+    _project_active_branch_to_pipeline(pipeline)
+
+    return _build_paper_out(paper)
+
+
+def switch_pipeline_branch(
+    paper_id: str,
+    req: SwitchPipelineBranchRequest,
+    actor_user_id: str,
+    actor_email: str | None,
+) -> PaperOut:
+    if paper_id not in _papers:
+        raise HTTPException(status_code=404, detail=f"Paper '{paper_id}' not found")
+
+    paper = _papers[paper_id]
+    _require_paper_role(paper, actor_user_id, actor_email, {"host", "author"})
+    _ensure_pipeline(paper)
+    pipeline = paper["pipeline"]
+
+    branch = _find_branch(pipeline, req.branch_id)
+    if not branch:
+        raise HTTPException(status_code=404, detail="Pipeline branch not found")
+
+    pipeline["active_branch_id"] = branch["id"]
+    pipeline["pending_confirmation_message"] = None
+    _project_active_branch_to_pipeline(pipeline)
+
+    mapped_status = _step_id_to_status(pipeline.get("current_step_id", ""))
+    if mapped_status:
+        paper["status"] = mapped_status
+
+    return _build_paper_out(paper)
+
+
+def update_pipeline_branch(
+    paper_id: str,
+    branch_id: str,
+    req: UpdatePipelineBranchRequest,
+    actor_user_id: str,
+    actor_email: str | None,
+) -> PaperOut:
+    if paper_id not in _papers:
+        raise HTTPException(status_code=404, detail=f"Paper '{paper_id}' not found")
+
+    paper = _papers[paper_id]
+    _require_paper_role(paper, actor_user_id, actor_email, {"host", "author"})
+    _ensure_pipeline(paper)
+    pipeline = paper["pipeline"]
+    branch = _find_branch(pipeline, branch_id)
+    if not branch:
+        raise HTTPException(status_code=404, detail="Pipeline branch not found")
+    if branch.get("closed"):
+        raise HTTPException(status_code=400, detail="Closed branches cannot be renamed")
+
+    next_name = req.branch_name.strip()
+    if next_name and _branch_name_in_use(pipeline, next_name, exclude_branch_id=branch_id):
+        raise HTTPException(status_code=400, detail=f"A branch named '{next_name}' already exists.")
+
+    branch["name"] = next_name or branch["name"]
+    _project_active_branch_to_pipeline(pipeline)
+    return _build_paper_out(paper)
+
+
+def close_pipeline_branch(
+    paper_id: str,
+    branch_id: str,
+    req: ClosePipelineBranchRequest,
+    actor_user_id: str,
+    actor_email: str | None,
+) -> PaperOut:
+    if paper_id not in _papers:
+        raise HTTPException(status_code=404, detail=f"Paper '{paper_id}' not found")
+
+    paper = _papers[paper_id]
+    _require_paper_role(paper, actor_user_id, actor_email, {"host", "author"})
+    if not req.confirm:
+        raise HTTPException(status_code=400, detail="Branch close must be confirmed")
+
+    _ensure_pipeline(paper)
+    pipeline = paper["pipeline"]
+    branch = _find_branch(pipeline, branch_id)
+    if not branch:
+        raise HTTPException(status_code=404, detail="Pipeline branch not found")
+
+    branch["closed"] = True
+
+    if pipeline.get("active_branch_id") == branch_id:
+        open_branch = next((b for b in pipeline.get("branches", []) if not b.get("closed")), None)
+        if open_branch:
+            pipeline["active_branch_id"] = open_branch["id"]
+
+    _project_active_branch_to_pipeline(pipeline)
+    mapped_status = _step_id_to_status(pipeline.get("current_step_id", ""))
+    if mapped_status:
+        paper["status"] = mapped_status
+
+    return _build_paper_out(paper)
+
+
+def update_paper_pipeline(
+    paper_id: str,
+    req: UpdatePaperPipelineRequest,
+    actor_user_id: str,
+    actor_email: str | None,
+) -> PaperPipelineState:
+    if paper_id not in _papers:
+        raise HTTPException(status_code=404, detail=f"Paper '{paper_id}' not found")
+
+    paper = _papers[paper_id]
+    _require_paper_role(paper, actor_user_id, actor_email, {"host", "author"})
+    _ensure_pipeline(paper)
+    pipeline = paper["pipeline"]
+    branch = _find_branch(pipeline, req.branch_id) if req.branch_id else _active_branch(pipeline)
+    if not branch:
+        raise HTTPException(status_code=404, detail="Pipeline branch not found")
+    if branch.get("closed"):
+        raise HTTPException(status_code=400, detail="Closed branches cannot be edited")
+
+    steps = branch["steps"]
+
+    current_ids = [s["id"] for s in steps]
+    new_ids = req.step_order
+
+    if sorted(current_ids) != sorted(new_ids):
+        raise HTTPException(
+            status_code=400,
+            detail="step_order must include every existing step exactly once.",
+        )
+
+    base_indices_before = {sid: i for i, sid in enumerate(current_ids) if sid in _BASE_STATUS_STEP_IDS}
+    base_indices_after = {sid: i for i, sid in enumerate(new_ids) if sid in _BASE_STATUS_STEP_IDS}
+    if sorted(base_indices_before, key=base_indices_before.get) != sorted(base_indices_after, key=base_indices_after.get):
+        raise HTTPException(
+            status_code=400,
+            detail="Base steps cannot change order.",
+        )
+
+    step_by_id = {s["id"]: s for s in steps}
+    branch["steps"] = [step_by_id[sid] for sid in new_ids]
+    pipeline["pending_confirmation_message"] = None
+    _project_active_branch_to_pipeline(pipeline)
+
+    return get_paper_pipeline(paper_id)
+
+
+def mark_pipeline_step(
+    paper_id: str,
+    req: MarkPipelineStepRequest,
+    actor_user_id: str,
+    actor_email: str | None,
+) -> PaperOut:
+    if paper_id not in _papers:
+        raise HTTPException(status_code=404, detail=f"Paper '{paper_id}' not found")
+
+    paper = _papers[paper_id]
+    _require_paper_role(paper, actor_user_id, actor_email, {"host", "author"})
+    _ensure_pipeline(paper)
+    pipeline = paper["pipeline"]
+    branch = _find_branch(pipeline, req.branch_id) if req.branch_id else _active_branch(pipeline)
+    if not branch:
+        raise HTTPException(status_code=404, detail="Pipeline branch not found")
+    if branch.get("closed"):
+        raise HTTPException(status_code=400, detail="Closed branches cannot be modified")
+
+    steps = branch["steps"]
+    step_map = {s["id"]: s for s in steps}
+
+    if req.step_id not in step_map:
+        raise HTTPException(status_code=400, detail=f"Unknown pipeline step: {req.step_id}")
+
+    step = step_map[req.step_id]
+    completed = set(branch.get("completed_step_ids", []))
+    already_completed = req.step_id in completed
+
+    if req.action == "skip":
+        if not step.get("allow_skip", False):
+            raise HTTPException(status_code=400, detail=f"Step '{req.step_id}' cannot be skipped.")
+        if not req.confirm_skip:
+            pipeline["pending_confirmation_message"] = (
+                f"Step '{step['label']}' will be skipped. Confirm to proceed."
+            )
+            _project_active_branch_to_pipeline(pipeline)
+            return _build_paper_out(paper)
+
+    if (
+        req.action == "complete"
+        and already_completed
+        and step.get("requires_confirmation_on_repeat", False)
+        and not req.confirm_repeat
+    ):
+        pipeline["pending_confirmation_message"] = (
+            f"Step '{step['label']}' has already run once. Confirm to run it again."
+        )
+        _project_active_branch_to_pipeline(pipeline)
+        return _build_paper_out(paper)
+
+    completed.add(req.step_id)
+    branch["completed_step_ids"] = [sid for sid in [s["id"] for s in steps] if sid in completed]
+    pipeline["pending_confirmation_message"] = None
+
+    if branch.get("current_step_id") == req.step_id:
+        branch["current_step_id"] = _next_enabled_step_id(steps, req.step_id)
+
+    if req.step_id == "ai_review" and req.action == "complete":
+        # Once AI review is done, move forward automatically.
+        branch["current_step_id"] = _next_enabled_step_id(steps, req.step_id)
+
+    if req.step_id == "review_done" and req.action == "complete":
+        pending_req = paper.get("author_submission_request")
+        if pending_req and pending_req.get("status") == "pending":
+            pending_req["status"] = "approved"
+            pending_req["resolved_at"] = datetime.utcnow()
+
+    _project_active_branch_to_pipeline(pipeline)
+
+    mapped_status = _step_id_to_status(pipeline.get("current_step_id", ""))
+    if mapped_status:
+        prev_status = paper.get("status")
+        paper["status"] = mapped_status
+        _sync_active_branch_from_status(paper, prev_status)
+
+    return _build_paper_out(paper)
+
+
+def update_paper_status(
+    paper_id: str,
+    req: UpdatePaperStatusRequest,
+    actor_user_id: str,
+    actor_email: str | None,
+) -> PaperOut:
     if paper_id not in _papers:
         raise HTTPException(status_code=404, detail=f"Paper '{paper_id}' not found")
     
@@ -213,6 +985,21 @@ def update_paper_status(paper_id: str, req: UpdatePaperStatusRequest) -> PaperOu
         raise HTTPException(status_code=400, detail=f"Invalid status: {req.status}")
     
     paper = _papers[paper_id]
+    _require_paper_role(paper, actor_user_id, actor_email, {"host", "author"})
+    _ensure_pipeline(paper)
+    pipeline = paper["pipeline"]
+    active_branch = _active_branch(pipeline)
+
+    if req.status == "published":
+        can_publish, missing_steps = _can_publish_from_branch(pipeline, active_branch)
+        if not can_publish:
+            raise HTTPException(
+                status_code=400,
+                detail=(
+                    "Cannot publish from this branch yet. Missing required steps: "
+                    + ", ".join(missing_steps)
+                ),
+            )
 
     if req.status == "reviewing" and len(paper.get("reviewer_ids", [])) == 0:
         raise HTTPException(
@@ -222,6 +1009,7 @@ def update_paper_status(paper_id: str, req: UpdatePaperStatusRequest) -> PaperOu
 
     prev_status = paper["status"]
     paper["status"] = req.status
+    _sync_active_branch_from_status(paper, prev_status)
 
     if req.status == "reviewing" and prev_status != "reviewing":
         paper["review_started_at"] = _today_str()
@@ -230,6 +1018,11 @@ def update_paper_status(paper_id: str, req: UpdatePaperStatusRequest) -> PaperOu
     # If paper leaves active review flow, clear reviewer-specific deadline events.
     if req.status in ["draft", "published"]:
         remove_all_review_deadlines_for_paper(paper_id)
+
+    if req.status == "published":
+        active_branch["closed"] = True
+        pipeline["pending_confirmation_message"] = None
+        _project_active_branch_to_pipeline(pipeline)
         
     return _build_paper_out(paper)
 
@@ -281,6 +1074,11 @@ def assign_reviewer(paper_id: str, reviewer_id: str, deadline_date: str) -> Pape
         )
 
     # An author cannot review their own paper
+    if reviewer_id in paper.get("author_ids", []):
+        raise HTTPException(
+            status_code=400,
+            detail="An author of the paper cannot be assigned as its reviewer."
+        )
     if _reviewers[reviewer_id]["name"] in paper.get("authors", []):
         raise HTTPException(
             status_code=400,
@@ -315,6 +1113,8 @@ def unassign_reviewer(paper_id: str, reviewer_id: str) -> PaperOut:
     if reviewer_id in paper["reviewer_ids"]:
         paper["reviewer_ids"].remove(reviewer_id)
         remove_reviewer_deadline(paper_id, reviewer_id)
+        if "reviewer_completions" in paper:
+            paper["reviewer_completions"].pop(reviewer_id, None)
         # Notify the reviewer that they were unassigned
         msg = f"You have been unassigned from the paper '{paper['title']}' by the host."
         _notifications.append({
@@ -325,6 +1125,126 @@ def unassign_reviewer(paper_id: str, reviewer_id: str) -> PaperOut:
             "created_at": datetime.utcnow(),
             "read": False
         })
+
+    return _build_paper_out(paper)
+
+
+def mark_reviewer_completion(
+    paper_id: str,
+    reviewer_id: str,
+    req: ReviewerCompletionRequest,
+) -> PaperOut:
+    if paper_id not in _papers:
+        raise HTTPException(status_code=404, detail=f"Paper '{paper_id}' not found")
+    if reviewer_id not in _reviewers:
+        raise HTTPException(status_code=404, detail=f"Reviewer '{reviewer_id}' not found")
+
+    paper = _papers[paper_id]
+    if reviewer_id not in paper.get("reviewer_ids", []):
+        raise HTTPException(status_code=400, detail="Reviewer is not assigned to this paper")
+
+    if "reviewer_completions" not in paper:
+        paper["reviewer_completions"] = {}
+    paper["reviewer_completions"][reviewer_id] = req.completed
+
+    reviewer_ids = paper.get("reviewer_ids", [])
+    all_completed = len(reviewer_ids) > 0 and all(
+        paper["reviewer_completions"].get(rid, False) for rid in reviewer_ids
+    )
+
+    if all_completed:
+        prev_status = paper.get("status")
+        paper["status"] = "review_done"
+        _sync_active_branch_from_status(paper, prev_status)
+    elif paper.get("status") == "review_done":
+        prev_status = paper.get("status")
+        paper["status"] = "reviewing"
+        _sync_active_branch_from_status(paper, prev_status)
+
+    return _build_paper_out(paper)
+
+
+def create_author_submission_request(
+    paper_id: str,
+    actor_user_id: str,
+    actor_email: str | None,
+) -> PaperOut:
+    if paper_id not in _papers:
+        raise HTTPException(status_code=404, detail=f"Paper '{paper_id}' not found")
+
+    paper = _papers[paper_id]
+    _require_paper_role(paper, actor_user_id, actor_email, {"author"})
+    _ensure_pipeline(paper)
+    pipeline = paper["pipeline"]
+    branch = _active_branch(pipeline)
+
+    if branch.get("current_step_id") != "review_done":
+        raise HTTPException(
+            status_code=400,
+            detail="Submission request can only be sent when the paper is at Review Done.",
+        )
+
+    existing = paper.get("author_submission_request")
+    if existing and existing.get("status") == "pending":
+        raise HTTPException(status_code=400, detail="A submission request is already pending host approval.")
+
+    paper["author_submission_request"] = {
+        "requested_by_user_id": actor_user_id,
+        "requested_by_name": _display_name_for_user_id(actor_user_id),
+        "status": "pending",
+        "requested_at": datetime.utcnow(),
+        "resolved_at": None,
+    }
+
+    return _build_paper_out(paper)
+
+
+def resolve_author_submission_request(
+    paper_id: str,
+    accept: bool,
+    actor_user_id: str,
+    actor_email: str | None,
+) -> PaperOut:
+    if paper_id not in _papers:
+        raise HTTPException(status_code=404, detail=f"Paper '{paper_id}' not found")
+
+    paper = _papers[paper_id]
+    _require_paper_role(paper, actor_user_id, actor_email, {"host"})
+
+    req = paper.get("author_submission_request")
+    if not req or req.get("status") != "pending":
+        raise HTTPException(status_code=404, detail="No pending submission request found.")
+
+    req["status"] = "approved" if accept else "rejected"
+    req["resolved_at"] = datetime.utcnow()
+
+    if not accept:
+        return _build_paper_out(paper)
+
+    _ensure_pipeline(paper)
+    pipeline = paper["pipeline"]
+    branch = _active_branch(pipeline)
+    steps = branch["steps"]
+    step_map = {s["id"]: s for s in steps}
+
+    if "review_done" not in step_map:
+        raise HTTPException(status_code=400, detail="Current branch does not include review_done step.")
+
+    completed = set(branch.get("completed_step_ids", []))
+    completed.add("review_done")
+    branch["completed_step_ids"] = [sid for sid in [s["id"] for s in steps] if sid in completed]
+
+    if branch.get("current_step_id") == "review_done":
+        branch["current_step_id"] = _next_enabled_step_id(steps, "review_done")
+
+    pipeline["pending_confirmation_message"] = None
+    _project_active_branch_to_pipeline(pipeline)
+
+    mapped_status = _step_id_to_status(pipeline.get("current_step_id", ""))
+    if mapped_status:
+        prev_status = paper.get("status")
+        paper["status"] = mapped_status
+        _sync_active_branch_from_status(paper, prev_status)
 
     return _build_paper_out(paper)
 

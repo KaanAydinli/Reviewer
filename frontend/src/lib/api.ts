@@ -21,6 +21,14 @@ export type ReviewerRequestOut = {
   reviewer_info: ReviewerInfo;
 };
 
+export type AuthorSubmissionRequestOut = {
+  requested_by_user_id: string;
+  requested_by_name: string;
+  status: 'pending' | 'approved' | 'rejected';
+  requested_at: string;
+  resolved_at?: string;
+};
+
 export type UserNotification = {
   id: string;
   reviewer_id: string;
@@ -48,12 +56,47 @@ export type PaperOut = {
   status: 'draft' | 'waiting' | 'reviewing' | 'review_done' | 'published';
   overleaf_url: string;
   abstract?: string;
+  author_ids: string[];
   authors: string[];
   reviewer_count: number;
   reviewers: ReviewerInfo[];
   declined_reviewers: ReviewerInfo[];
   requests?: ReviewerRequestOut[];
+  author_submission_request?: AuthorSubmissionRequestOut;
   deadline_date?: string;
+  pipeline: PaperPipelineState;
+};
+
+export type PaperPipelineStep = {
+  id: string;
+  label: string;
+  kind: 'base' | 'custom';
+  enabled: boolean;
+  allow_reorder: boolean;
+  allow_skip: boolean;
+  requires_confirmation_on_repeat: boolean;
+};
+
+export type PaperPipelineState = {
+  active_branch_id: string;
+  branches: PaperPipelineBranch[];
+  steps: PaperPipelineStep[];
+  current_step_id: string;
+  completed_step_ids: string[];
+  loop_count: number;
+  pending_confirmation_message?: string | null;
+};
+
+export type PaperPipelineBranch = {
+  id: string;
+  name: string;
+  venue: string;
+  deadline_date?: string;
+  based_on_branch_id?: string;
+  steps: PaperPipelineStep[];
+  current_step_id: string;
+  completed_step_ids: string[];
+  closed: boolean;
 };
 
 export type ReviewerStats = {
@@ -96,6 +139,7 @@ export type CreatePaperRequest = {
   title: string;
   overleaf_url?: string;
   abstract?: string;
+  author_ids?: string[];
   authors?: string[];
 };
 
@@ -118,6 +162,71 @@ export const updatePaperStatus = (
   apiFetch<PaperOut>(`/papers/${paperId}/status`, {
     method: 'PATCH',
     body: JSON.stringify({ status }),
+  });
+
+export const getPaperPipeline = (paperId: string): Promise<PaperPipelineState> =>
+  apiFetch<PaperPipelineState>(`/papers/${paperId}/pipeline`);
+
+export const updatePaperPipeline = (
+  paperId: string,
+  stepOrder: string[],
+  branchId?: string,
+): Promise<PaperPipelineState> =>
+  apiFetch<PaperPipelineState>(`/papers/${paperId}/pipeline`, {
+    method: 'PATCH',
+    body: JSON.stringify({ step_order: stepOrder, branch_id: branchId }),
+  });
+
+export const markPipelineStep = (
+  paperId: string,
+  payload: {
+    branch_id?: string;
+    step_id: string;
+    action: 'complete' | 'skip';
+    confirm_repeat?: boolean;
+    confirm_skip?: boolean;
+  },
+): Promise<PaperOut> =>
+  apiFetch<PaperOut>(`/papers/${paperId}/pipeline/mark`, {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+
+export const createVenueBranch = (
+  paperId: string,
+  payload: { venue: string; deadline_date?: string; branch_name?: string },
+): Promise<PaperOut> =>
+  apiFetch<PaperOut>(`/papers/${paperId}/pipeline/branches`, {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+
+export const switchPipelineBranch = (
+  paperId: string,
+  branchId: string,
+): Promise<PaperOut> =>
+  apiFetch<PaperOut>(`/papers/${paperId}/pipeline/branches/switch`, {
+    method: 'POST',
+    body: JSON.stringify({ branch_id: branchId }),
+  });
+
+export const renamePipelineBranch = (
+  paperId: string,
+  branchId: string,
+  branchName: string,
+): Promise<PaperOut> =>
+  apiFetch<PaperOut>(`/papers/${paperId}/pipeline/branches/${branchId}`, {
+    method: 'PATCH',
+    body: JSON.stringify({ branch_name: branchName }),
+  });
+
+export const closePipelineBranch = (
+  paperId: string,
+  branchId: string,
+): Promise<PaperOut> =>
+  apiFetch<PaperOut>(`/papers/${paperId}/pipeline/branches/${branchId}/close`, {
+    method: 'POST',
+    body: JSON.stringify({ confirm: true }),
   });
 
 export const assignReviewer = (paperId: string, reviewerId: string, deadlineDate: string): Promise<PaperOut> =>
@@ -149,6 +258,30 @@ export const resolveReviewerRequest = (
   accept: boolean
 ): Promise<PaperOut> =>
   apiFetch<PaperOut>(`/papers/${paperId}/reviewers/${reviewerId}/requests/resolve`, {
+    method: 'POST',
+    body: JSON.stringify({ accept }),
+  });
+
+export const markReviewerCompletion = (
+  paperId: string,
+  reviewerId: string,
+  completed = true,
+): Promise<PaperOut> =>
+  apiFetch<PaperOut>(`/papers/${paperId}/reviewers/${reviewerId}/complete`, {
+    method: 'POST',
+    body: JSON.stringify({ completed }),
+  });
+
+export const createAuthorSubmissionRequest = (paperId: string): Promise<PaperOut> =>
+  apiFetch<PaperOut>(`/papers/${paperId}/submission-request`, {
+    method: 'POST',
+  });
+
+export const resolveAuthorSubmissionRequest = (
+  paperId: string,
+  accept: boolean,
+): Promise<PaperOut> =>
+  apiFetch<PaperOut>(`/papers/${paperId}/submission-request/resolve`, {
     method: 'POST',
     body: JSON.stringify({ accept }),
   });

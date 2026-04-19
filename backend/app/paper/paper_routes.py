@@ -1,8 +1,10 @@
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, Query, Depends
 from typing import Optional
 from pydantic import BaseModel
-from app.paper.paper_models import PaperOut, ReviewerInfo, ReviewerStats, AssignReviewerRequest, CreatePaperRequest, UpdatePaperStatusRequest, ReviewerRequestCreate, ResolveReviewerRequest, UserNotification, CalendarEvent, CreateCalendarEventRequest
+from app.paper.paper_models import PaperOut, ReviewerInfo, ReviewerStats, AssignReviewerRequest, CreatePaperRequest, UpdatePaperStatusRequest, ReviewerRequestCreate, ResolveReviewerRequest, ResolveAuthorSubmissionRequest, ReviewerCompletionRequest, UserNotification, CalendarEvent, CreateCalendarEventRequest, PaperPipelineState, UpdatePaperPipelineRequest, MarkPipelineStepRequest, CreateVenueBranchRequest, UpdatePipelineBranchRequest, ClosePipelineBranchRequest, SwitchPipelineBranchRequest, NormalizePipelinesResponse
 import app.paper.paper_service as service
+from app.auth.dependencies import get_current_user
+from app.auth.auth_model import User
 
 router = APIRouter(prefix="/papers", tags=["papers"])
 reviewer_router = APIRouter(prefix="/reviewers", tags=["reviewers"])
@@ -22,10 +24,20 @@ def list_papers(
     return service.get_all_papers(exclude_drafts=exclude_drafts)
 
 
+@router.post("/normalize-pipelines", response_model=NormalizePipelinesResponse)
+def normalize_pipelines(current_user: User = Depends(get_current_user)):
+    """Normalize all paper pipelines to branch-aware shape to avoid legacy response inconsistencies."""
+    _ = current_user
+    return service.normalize_all_paper_pipelines()
+
+
 @router.post("", response_model=PaperOut, status_code=201)
-def create_paper(body: CreatePaperRequest):
+def create_paper(
+    body: CreatePaperRequest,
+    current_user: User = Depends(get_current_user),
+):
     """Create a new draft paper."""
-    return service.create_paper(body)
+    return service.create_paper(body, current_user.id)
 
 
 @router.get("/{paper_id}", response_model=PaperOut)
@@ -35,9 +47,81 @@ def get_paper(paper_id: str):
 
 
 @router.patch("/{paper_id}/status", response_model=PaperOut)
-def update_paper_status(paper_id: str, body: UpdatePaperStatusRequest):
+def update_paper_status(
+    paper_id: str,
+    body: UpdatePaperStatusRequest,
+    current_user: User = Depends(get_current_user),
+):
     """Update a paper's status. Draft papers have their reviewers cleared."""
-    return service.update_paper_status(paper_id, body)
+    return service.update_paper_status(paper_id, body, current_user.id, current_user.email)
+
+
+@router.get("/{paper_id}/pipeline", response_model=PaperPipelineState)
+def get_paper_pipeline(paper_id: str):
+    """Return the paper pipeline definition and current step state."""
+    return service.get_paper_pipeline(paper_id)
+
+
+@router.patch("/{paper_id}/pipeline", response_model=PaperPipelineState)
+def update_paper_pipeline(
+    paper_id: str,
+    body: UpdatePaperPipelineRequest,
+    current_user: User = Depends(get_current_user),
+):
+    """Reorder pipeline steps. Base steps keep their relative order."""
+    return service.update_paper_pipeline(paper_id, body, current_user.id, current_user.email)
+
+
+@router.post("/{paper_id}/pipeline/mark", response_model=PaperOut)
+def mark_pipeline_step(
+    paper_id: str,
+    body: MarkPipelineStepRequest,
+    current_user: User = Depends(get_current_user),
+):
+    """Mark a pipeline step as complete or skipped with optional confirmation flags."""
+    return service.mark_pipeline_step(paper_id, body, current_user.id, current_user.email)
+
+
+@router.post("/{paper_id}/pipeline/branches", response_model=PaperOut)
+def create_venue_branch(
+    paper_id: str,
+    body: CreateVenueBranchRequest,
+    current_user: User = Depends(get_current_user),
+):
+    """Create a new venue branch from current active branch."""
+    return service.create_venue_branch(paper_id, body, current_user.id, current_user.email)
+
+
+@router.post("/{paper_id}/pipeline/branches/switch", response_model=PaperOut)
+def switch_pipeline_branch(
+    paper_id: str,
+    body: SwitchPipelineBranchRequest,
+    current_user: User = Depends(get_current_user),
+):
+    """Switch active pipeline branch."""
+    return service.switch_pipeline_branch(paper_id, body, current_user.id, current_user.email)
+
+
+@router.patch("/{paper_id}/pipeline/branches/{branch_id}", response_model=PaperOut)
+def rename_pipeline_branch(
+    paper_id: str,
+    branch_id: str,
+    body: UpdatePipelineBranchRequest,
+    current_user: User = Depends(get_current_user),
+):
+    """Rename an existing pipeline branch."""
+    return service.update_pipeline_branch(paper_id, branch_id, body, current_user.id, current_user.email)
+
+
+@router.post("/{paper_id}/pipeline/branches/{branch_id}/close", response_model=PaperOut)
+def close_pipeline_branch(
+    paper_id: str,
+    branch_id: str,
+    body: ClosePipelineBranchRequest,
+    current_user: User = Depends(get_current_user),
+):
+    """Close a pipeline branch after explicit confirmation."""
+    return service.close_pipeline_branch(paper_id, branch_id, body, current_user.id, current_user.email)
 
 
 @router.get("/{paper_id}/reviewers", response_model=list[ReviewerInfo])
@@ -68,6 +152,40 @@ def create_reviewer_request(paper_id: str, reviewer_id: str, body: ReviewerReque
 def resolve_reviewer_request(paper_id: str, reviewer_id: str, body: ResolveReviewerRequest):
     """Resolve a reviewer's request."""
     return service.resolve_reviewer_request(paper_id, reviewer_id, body.accept)
+
+
+@router.post("/{paper_id}/reviewers/{reviewer_id}/complete", response_model=PaperOut)
+def mark_reviewer_completion(paper_id: str, reviewer_id: str, body: ReviewerCompletionRequest):
+    """Mark a reviewer as completed (or not completed) and auto-transition when all reviewers finish."""
+    return service.mark_reviewer_completion(paper_id, reviewer_id, body)
+
+
+@router.post("/{paper_id}/submission-request", response_model=PaperOut)
+def create_author_submission_request(
+    paper_id: str,
+    current_user: User = Depends(get_current_user),
+):
+    """Author requests host approval to move from review_done to paper_submitted."""
+    return service.create_author_submission_request(
+        paper_id,
+        current_user.id,
+        current_user.email,
+    )
+
+
+@router.post("/{paper_id}/submission-request/resolve", response_model=PaperOut)
+def resolve_author_submission_request(
+    paper_id: str,
+    body: ResolveAuthorSubmissionRequest,
+    current_user: User = Depends(get_current_user),
+):
+    """Host approves or rejects author's submission request."""
+    return service.resolve_author_submission_request(
+        paper_id,
+        body.accept,
+        current_user.id,
+        current_user.email,
+    )
 
 
 # ---------- Reviewer endpoints ----------

@@ -43,24 +43,10 @@ export default function DashboardPage() {
     if (contextLoading) return;
 
     if (!myLabs) {
-      if (process.env.NODE_ENV === 'development') {
-        const bypass = async () => {
-          try {
-            const API_BASE = process.env.NEXT_PUBLIC_API_BASE_URL ?? 'http://localhost:8000';
-            const res = await fetch(`${API_BASE}/labs/dev-login`, { method: 'POST', credentials: 'include' });
-            if (!res.ok) throw new Error('Bypass failed');
-            await refreshLabData();
-          } catch (e) {
-            setShowModal(true);
-            setModalStep('choose');
-          }
-        };
-        bypass();
-      } else {
-        // Production: show login/choose if no labs
-        setShowModal(true);
-        setModalStep('choose');
-      }
+      // Show login/choose flow when user context is missing instead of auto-switching
+      // to the debug bypass account (which can unexpectedly change role to host).
+      setShowModal(true);
+      setModalStep('choose');
       return;
     }
 

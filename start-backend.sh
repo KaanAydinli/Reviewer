@@ -41,6 +41,16 @@ if ! python -c "import fastapi" 2>/dev/null; then
     fi
 fi
 
+# Ensure uvicorn command exists in the active environment
+if ! command -v uvicorn >/dev/null 2>&1; then
+    echo "📥 uvicorn not found in environment, installing..."
+    pip install uvicorn
+    if [ $? -ne 0 ]; then
+        echo "❌ Failed to install uvicorn"
+        exit 1
+    fi
+fi
+
 
 # Start the backend server
 echo "🎯 Starting FastAPI server..."

@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from 'react';
 import { ExternalLink, CheckCircle2, XCircle, Clock, ListChecks, BookOpen } from 'lucide-react';
-import { getReviewerStats, submitReviewerRequest } from '@/lib/api';
+import { getReviewerStats, markReviewerCompletion, submitReviewerRequest } from '@/lib/api';
 import type { ReviewerInfo, ReviewerRequestOut, PaperOut } from '@/lib/api';
 
 import { PaperStatusType } from './PaperDetailPanel';
@@ -51,6 +51,7 @@ export function ReviewerPaperView({
   const [requestedDate, setRequestedDate] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [requestError, setRequestError] = useState<string | null>(null);
+  const [completeError, setCompleteError] = useState<string | null>(null);
 
   // Check if current reviewer already has a pending request
   const activeRequest = requests?.find(r => r.reviewer_info.id === currentReviewerId && r.status === 'pending');
@@ -106,7 +107,7 @@ export function ReviewerPaperView({
         <span
           className={`capitalize text-xs font-semibold px-3 py-1 rounded-full w-fit ${statusConfig[status]}`}
         >
-          {status.replace('_', ' ')}
+          {status === 'reviewing' ? 'In Review' : status.replace('_', ' ')}
         </span>
       </div>
 
@@ -157,7 +158,16 @@ export function ReviewerPaperView({
         ) : actionState === 'idle' ? (
           <>
             <button
-              onClick={() => setActionState('completed')}
+              onClick={async () => {
+                setCompleteError(null);
+                try {
+                  const updated = await markReviewerCompletion(_paperId, currentReviewerId, true);
+                  setActionState('completed');
+                  onPaperUpdated?.(updated);
+                } catch (err) {
+                  setCompleteError(err instanceof Error ? err.message : 'Failed to complete review');
+                }
+              }}
               className="flex items-center justify-center gap-2 bg-gradient-to-r from-emerald-500 to-green-400 hover:opacity-90 text-white text-xs font-medium px-4 py-2.5 rounded-xl transition-all duration-200 shadow-sm hover:shadow-md"
             >
               <CheckCircle2 size={13} />
@@ -193,13 +203,24 @@ export function ReviewerPaperView({
               <CheckCircle2 size={13} /> Review Completed
             </div>
             <button
-              onClick={() => setActionState('idle')}
+              onClick={async () => {
+                setCompleteError(null);
+                try {
+                  const updated = await markReviewerCompletion(_paperId, currentReviewerId, false);
+                  setActionState('idle');
+                  onPaperUpdated?.(updated);
+                } catch (err) {
+                  setCompleteError(err instanceof Error ? err.message : 'Failed to undo completion');
+                }
+              }}
               className="text-xs text-muted-foreground hover:text-foreground underline text-center transition"
             >
               Undo
             </button>
           </>
         )}
+
+        {completeError && <p className="text-[10px] text-red-500">{completeError}</p>}
 
         {status !== 'draft' && (
           <>

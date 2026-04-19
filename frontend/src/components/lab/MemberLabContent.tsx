@@ -71,10 +71,13 @@ export default function MemberLabContent({
           reviewers: p.reviewers,
           declined_reviewers: p.declined_reviewers,
           requests: p.requests,
+          author_submission_request: p.author_submission_request,
+          author_ids: p.author_ids,
           authors: p.authors,
           // collaborators shown on card = the paper's actual authors
           collaborators: p.authors,
           role: 'reviewer' as const,
+          pipeline: p.pipeline,
           lastEdited: 'recently',
         }));
         setAllPapers(mapped);
@@ -138,7 +141,11 @@ export default function MemberLabContent({
     .map((p) => ({ ...p, role: 'reviewer' as const }));
 
   const authorPapers = allPapers
-    .filter((p) => p.authors.includes(CURRENT_USER) && p.title.toLowerCase().includes(searchTerm.toLowerCase()))
+    .filter(
+      (p) =>
+        (p.author_ids?.includes(CURRENT_USER_ID) || p.authors.includes(CURRENT_USER)) &&
+        p.title.toLowerCase().includes(searchTerm.toLowerCase())
+    )
     .map((p) => ({ ...p, role: 'author' as const }));
 
   const reviewerPaperIds = allPapers
@@ -146,7 +153,7 @@ export default function MemberLabContent({
     .map((p) => p.id);
 
   const authorPaperIds = allPapers
-    .filter((p) => p.authors.includes(CURRENT_USER))
+    .filter((p) => p.author_ids?.includes(CURRENT_USER_ID) || p.authors.includes(CURRENT_USER))
     .map((p) => p.id);
 
   const activePapers = paperView === 'reviewer' ? reviewerPapers : authorPapers;
@@ -359,6 +366,8 @@ export default function MemberLabContent({
                             key={index}
                             title={paper.title}
                             status={paper.status}
+                            pipelineCurrentStepId={paper.pipeline?.current_step_id}
+                            pipeline={paper.pipeline}
                             collaborators={paper.collaborators}
                             collaboratorsLabel="Authors"
                             lastEdited={paper.lastEdited}
@@ -465,7 +474,10 @@ export default function MemberLabContent({
                     reviewers: updated.reviewers,
                     declined_reviewers: updated.declined_reviewers,
                     requests: updated.requests,
+                    author_submission_request: updated.author_submission_request,
+                    author_ids: updated.author_ids,
                     authors: updated.authors,
+                    pipeline: updated.pipeline,
                     collaborators: updated.authors,
                   }
                 : p
@@ -479,6 +491,9 @@ export default function MemberLabContent({
                   reviewers: updated.reviewers,
                   declined_reviewers: updated.declined_reviewers,
                   requests: updated.requests,
+                  author_submission_request: updated.author_submission_request,
+                  author_ids: updated.author_ids,
+                  pipeline: updated.pipeline,
                 }
               : prev
           );
@@ -501,7 +516,10 @@ export default function MemberLabContent({
               reviewers: paper.reviewers,
               declined_reviewers: paper.declined_reviewers,
               requests: paper.requests,
+              author_submission_request: paper.author_submission_request,
+              author_ids: paper.author_ids,
               authors: paper.authors,
+              pipeline: paper.pipeline,
               collaborators: paper.authors,
               role: 'author' as const,
               lastEdited: 'just now',

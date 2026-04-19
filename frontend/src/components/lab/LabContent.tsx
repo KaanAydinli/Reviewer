@@ -49,34 +49,63 @@ export default function LabContent({
   const [definitionDraft, setDefinitionDraft] = useState(labDefinition ?? '');
   const [savingDefinition, setSavingDefinition] = useState(false);
 
+  const syncPapers = async (withLoading = false) => {
+    if (withLoading) setPapersLoading(true);
+    try {
+      const data = await getAllPapers(false); // host view: include drafts
+      const mapped = data.map((p) => ({
+        id: p.id,
+        title: p.title,
+        status: p.status as 'draft' | 'waiting' | 'reviewing' | 'review_done' | 'published',
+        overleafUrl: p.overleaf_url,
+        abstract: p.abstract,
+        reviewers: p.reviewers,
+        declined_reviewers: p.declined_reviewers,
+        requests: p.requests,
+        author_submission_request: p.author_submission_request,
+        author_ids: p.author_ids,
+        authors: p.authors,
+        role: 'host' as const,
+        pipeline: p.pipeline,
+        collaborators: p.reviewers.map((r) => r.name),
+        lastEdited: 'recently',
+      }));
+      setPapers(mapped);
+      setPapersError(null);
+    } catch (err) {
+      setPapersError(err instanceof Error ? err.message : 'Failed to load papers');
+    } finally {
+      if (withLoading) setPapersLoading(false);
+    }
+  };
+
   useEffect(() => {
     setMounted(true);
   }, []);
 
   useEffect(() => {
     if (!mounted) return;
-    setPapersLoading(true);
-    getAllPapers(false) // host view: include drafts
-      .then((data) => {
-        const mapped = data.map((p) => ({
-          id: p.id,
-          title: p.title,
-          status: p.status as 'draft' | 'waiting' | 'reviewing' | 'review_done' | 'published',
-          overleafUrl: p.overleaf_url,
-          abstract: p.abstract,
-          reviewers: p.reviewers,
-          declined_reviewers: p.declined_reviewers,
-          requests: p.requests,
-          authors: p.authors,
-          role: 'host' as const,
-          collaborators: p.reviewers.map((r) => r.name),
-          lastEdited: 'recently',
-        }));
-        setPapers(mapped);
-      })
-      .catch((err) => setPapersError(err.message ?? 'Failed to load papers'))
-      .finally(() => setPapersLoading(false));
+    void syncPapers(true);
   }, [mounted]);
+
+  useEffect(() => {
+    if (!mounted || activeTab !== 'papers') return;
+
+    const tick = () => {
+      if (typeof document !== 'undefined' && document.visibilityState !== 'visible') {
+        return;
+      }
+      void syncPapers(false);
+    };
+
+    const id = setInterval(() => {
+      tick();
+    }, 20000);
+
+    tick();
+
+    return () => clearInterval(id);
+  }, [mounted, activeTab]);
 
   useEffect(() => {
     setDefinitionDraft(labDefinition ?? '');
@@ -278,12 +307,17 @@ export default function LabContent({
                           key={index}
                           title={paper.title}
                           status={paper.status}
+                          pipelineCurrentStepId={paper.pipeline?.current_step_id}
+                          pipeline={paper.pipeline}
                           collaborators={paper.collaborators}
                           collaboratorsLabel="Reviewers"
                           lastEdited={paper.lastEdited}
                           theme={theme}
                           darkMode={darkMode}
-                          pendingRequests={paper.requests?.filter((r) => r.status === 'pending').length || 0}
+                          pendingRequests={
+                            (paper.requests?.filter((r) => r.status === 'pending').length || 0) +
+                            (paper.author_submission_request?.status === 'pending' ? 1 : 0)
+                          }
                           onClick={() => setSelectedPaper(paper)}
                         />
                       ))}
@@ -402,7 +436,10 @@ export default function LabContent({
                     reviewers: updated.reviewers,
                     declined_reviewers: updated.declined_reviewers,
                     requests: updated.requests,
+                    author_submission_request: updated.author_submission_request,
+                    author_ids: updated.author_ids,
                     authors: updated.authors,
+                    pipeline: updated.pipeline,
                     collaborators: updated.reviewers.map(r => r.name),
                   }
                 : p
@@ -416,7 +453,10 @@ export default function LabContent({
                   reviewers: updated.reviewers,
                   declined_reviewers: updated.declined_reviewers,
                   requests: updated.requests,
+                  author_submission_request: updated.author_submission_request,
+                  author_ids: updated.author_ids,
                   authors: updated.authors,
+                  pipeline: updated.pipeline,
                 }
               : prev
           );
@@ -438,8 +478,11 @@ export default function LabContent({
               reviewers: paper.reviewers,
               declined_reviewers: paper.declined_reviewers,
               requests: paper.requests,
+              author_submission_request: paper.author_submission_request,
+              author_ids: paper.author_ids,
               authors: paper.authors,
               role: 'host' as const,
+              pipeline: paper.pipeline,
               collaborators: paper.authors,
               lastEdited: 'just now',
             },

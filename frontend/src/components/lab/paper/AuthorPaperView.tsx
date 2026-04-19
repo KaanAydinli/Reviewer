@@ -2,8 +2,8 @@
 
 import { useState } from 'react';
 import { ExternalLink, Star, Loader2 } from 'lucide-react';
-import { updatePaperStatus } from '@/lib/api';
-import type { ReviewerInfo, PaperOut } from '@/lib/api';
+import { createAuthorSubmissionRequest, updatePaperStatus } from '@/lib/api';
+import type { AuthorSubmissionRequestOut, ReviewerInfo, PaperOut } from '@/lib/api';
 
 type ReviewerWithCompletion = ReviewerInfo & { reviewComplete?: boolean };
 
@@ -13,7 +13,9 @@ type AuthorPaperViewProps = {
   paperId: string;
   overleafUrl: string;
   status: 'draft' | 'waiting' | 'reviewing' | 'review_done' | 'published';
+  currentStepId?: string;
   reviewers: ReviewerWithCompletion[];
+  authorSubmissionRequest?: AuthorSubmissionRequestOut;
   onPaperUpdated?: (paper: PaperOut) => void;
 };
 
@@ -28,7 +30,7 @@ const statusConfig: Record<PaperStatusType, string> = {
 const statusLabels: Record<string, string> = {
   draft: 'Draft',
   waiting: 'Waiting Review',
-  reviewing: 'In Progress',
+  reviewing: 'In Review',
   review_done: 'Review Done',
   published: 'Published'
 };
@@ -66,15 +68,19 @@ function StarRating({
   );
 }
 
-export function AuthorPaperView({ paperId, overleafUrl, status, reviewers, onPaperUpdated }: AuthorPaperViewProps) {
+export function AuthorPaperView({ paperId, overleafUrl, status, currentStepId, reviewers, authorSubmissionRequest, onPaperUpdated }: AuthorPaperViewProps) {
   const [ratings, setRatings] = useState<Record<string, number>>({});
   const [loadingStatus, setLoadingStatus] = useState(false);
   const [statusError, setStatusError] = useState<string | null>(null);
+  const [submitRequestLoading, setSubmitRequestLoading] = useState(false);
+
+  const submissionRequestState = authorSubmissionRequest?.status;
+  const canRequestSubmission = status === 'review_done' && currentStepId === 'review_done';
 
   // Define Author limitations
   const validTransitions: string[] = (() => {
     if (status === 'draft') return ['draft', 'waiting'];
-    if (status === 'review_done') return ['review_done', 'reviewing', 'draft', 'published'];
+    if (status === 'review_done') return ['review_done', 'reviewing', 'draft'];
     return [status]; // waiting, reviewing, published cannot be changed by Author
   })();
 
@@ -89,6 +95,19 @@ export function AuthorPaperView({ paperId, overleafUrl, status, reviewers, onPap
       setStatusError(err instanceof Error ? err.message : 'Failed to update status');
     } finally {
       setLoadingStatus(false);
+    }
+  };
+
+  const handleRequestHostSubmission = async () => {
+    setSubmitRequestLoading(true);
+    setStatusError(null);
+    try {
+      const updated = await createAuthorSubmissionRequest(paperId);
+      onPaperUpdated?.(updated);
+    } catch (err) {
+      setStatusError(err instanceof Error ? err.message : 'Failed to request host approval');
+    } finally {
+      setSubmitRequestLoading(false);
     }
   };
 
@@ -195,12 +214,30 @@ export function AuthorPaperView({ paperId, overleafUrl, status, reviewers, onPap
         <div className="flex flex-col gap-2">
           {status === 'review_done' && (
             <>
-              <button
-                 onClick={() => handleStatusChange('published')}
-                 className="flex items-center justify-center gap-2 bg-gradient-to-r from-green-600 to-green-500 hover:opacity-90 text-white text-xs font-medium px-4 py-2.5 rounded-xl transition-all shadow-sm"
-              >
-                Mark as Published
-              </button>
+              {canRequestSubmission && submissionRequestState !== 'pending' && (
+                <button
+                  onClick={handleRequestHostSubmission}
+                  disabled={submitRequestLoading}
+                  className="flex items-center justify-center gap-2 bg-gradient-to-r from-green-600 to-green-500 hover:opacity-90 text-white text-xs font-medium px-4 py-2.5 rounded-xl transition-all shadow-sm disabled:opacity-60"
+                >
+                  {submitRequestLoading ? 'Sending Request...' : 'Request Host Approval For Submission'}
+                </button>
+              )}
+              {canRequestSubmission && submissionRequestState === 'pending' && (
+                <p className="text-xs text-blue-600 dark:text-blue-400 font-medium rounded-lg border border-blue-200 dark:border-blue-800 bg-blue-50 dark:bg-blue-900/20 px-3 py-2">
+                  Submission request sent to host. Waiting for approval.
+                </p>
+              )}
+              {canRequestSubmission && submissionRequestState === 'rejected' && (
+                <p className="text-xs text-red-600 dark:text-red-400 font-medium rounded-lg border border-red-200 dark:border-red-800 bg-red-50 dark:bg-red-900/20 px-3 py-2">
+                  Host rejected the previous submission request. You can request again.
+                </p>
+              )}
+              {!canRequestSubmission && (
+                <p className="text-xs text-emerald-700 dark:text-emerald-300 font-medium rounded-lg border border-emerald-200 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-900/20 px-3 py-2">
+                  Submission already handled for this branch step.
+                </p>
+              )}
               <button
                  onClick={() => handleStatusChange('reviewing')}
                  className="flex items-center justify-center gap-2 bg-neutral-200 dark:bg-neutral-800 hover:bg-neutral-300 dark:hover:bg-neutral-700 text-neutral-800 dark:text-neutral-200 text-xs font-medium px-4 py-2.5 rounded-xl transition-all shadow-sm"

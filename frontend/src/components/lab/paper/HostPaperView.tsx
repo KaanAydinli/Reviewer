@@ -2,8 +2,8 @@
 
 import { useRef, useState } from 'react';
 import { ExternalLink, UserPlus, X, CheckCircle, Users, ChevronRight, Lock, Loader2 } from 'lucide-react';
-import { assignReviewer, unassignReviewer, updatePaperStatus, resolveReviewerRequest } from '@/lib/api';
-import type { ReviewerInfo, PaperOut, ReviewerRequestOut } from '@/lib/api';
+import { assignReviewer, unassignReviewer, updatePaperStatus, resolveAuthorSubmissionRequest, resolveReviewerRequest } from '@/lib/api';
+import type { AuthorSubmissionRequestOut, ReviewerInfo, PaperOut, ReviewerRequestOut } from '@/lib/api';
 import { ReviewerProfilePanel } from './ReviewerProfilePanel';
 
 const Divider = () => <div className="border-t border-border/60 my-4" />;
@@ -19,6 +19,7 @@ type HostPaperViewProps = {
   authors: string[];
   declinedReviewers?: ReviewerInfo[];
   requests?: ReviewerRequestOut[];
+  authorSubmissionRequest?: AuthorSubmissionRequestOut;
   onPaperUpdated?: (paper: PaperOut) => void;
 };
 
@@ -47,6 +48,7 @@ export function HostPaperView({
   authors,
   declinedReviewers = [],
   requests = [],
+  authorSubmissionRequest,
   onPaperUpdated,
 }: HostPaperViewProps) {
   const todayLocalStr = (() => {
@@ -159,6 +161,20 @@ export function HostPaperView({
     }
   };
 
+  const handleResolveSubmissionRequest = async (accept: boolean) => {
+    setLoading(true);
+    setError(null);
+    try {
+      const updated = await resolveAuthorSubmissionRequest(paperId, accept);
+      setReviewers(updated.reviewers);
+      onPaperUpdated?.(updated);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to resolve submission request');
+    } finally {
+      setLoading(false);
+    }
+  };
+
   return (
     <div className="flex flex-col gap-5">
       <span className="text-xs font-semibold uppercase tracking-widest text-transparent bg-clip-text bg-gradient-to-r from-primary to-accent-foreground dark:to-accent px-3 py-1 rounded-full w-fit border border-primary/20 bg-primary/5">
@@ -183,7 +199,7 @@ export function HostPaperView({
         >
           <option className="bg-white text-neutral-900 dark:bg-neutral-800 dark:text-neutral-100 font-sans" value="draft">Draft</option>
           <option className="bg-white text-neutral-900 dark:bg-neutral-800 dark:text-neutral-100 font-sans" value="waiting">Waiting Review</option>
-          <option className="bg-white text-neutral-900 dark:bg-neutral-800 dark:text-neutral-100 font-sans" value="reviewing">In Progress</option>
+          <option className="bg-white text-neutral-900 dark:bg-neutral-800 dark:text-neutral-100 font-sans" value="reviewing">In Review</option>
           <option className="bg-white text-neutral-900 dark:bg-neutral-800 dark:text-neutral-100 font-sans" value="review_done">Review Done</option>
           <option className="bg-white text-neutral-900 dark:bg-neutral-800 dark:text-neutral-100 font-sans" value="published">Published</option>
         </select>
@@ -333,6 +349,33 @@ export function HostPaperView({
             {flash && (
               <div className="flex items-center gap-2 text-green-600 dark:text-green-400 text-xs">
                 <CheckCircle size={13} /> Reviewer assigned
+              </div>
+            )}
+
+            {authorSubmissionRequest?.status === 'pending' && (
+              <div className="flex flex-col gap-2 rounded-xl border border-emerald-200 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-900/20 p-3">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-300">
+                  Author Submission Request
+                </span>
+                <p className="text-xs text-emerald-800 dark:text-emerald-200">
+                  {authorSubmissionRequest.requested_by_name} requested approval to move this paper to Paper Submitted.
+                </p>
+                <div className="flex items-center gap-2">
+                  <button
+                    onClick={() => handleResolveSubmissionRequest(true)}
+                    disabled={loading}
+                    className="flex-1 text-[10px] font-semibold text-white bg-emerald-600 hover:bg-emerald-700 py-1.5 rounded-lg transition disabled:opacity-50"
+                  >
+                    Approve & Submit
+                  </button>
+                  <button
+                    onClick={() => handleResolveSubmissionRequest(false)}
+                    disabled={loading}
+                    className="flex-1 text-[10px] font-semibold text-neutral-600 dark:text-neutral-300 bg-neutral-200 dark:bg-neutral-800 hover:bg-neutral-300 dark:hover:bg-neutral-700 py-1.5 rounded-lg transition disabled:opacity-50"
+                  >
+                    Reject
+                  </button>
+                </div>
               </div>
             )}
           </>

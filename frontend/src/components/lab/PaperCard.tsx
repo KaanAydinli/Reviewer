@@ -1,11 +1,13 @@
 'use client';
 
-import type { UserNotification } from '@/lib/api';
+import type { PaperPipelineState, UserNotification } from '@/lib/api';
 import { X, Lock } from 'lucide-react';
 
 type PaperCardProps = {
   title: string;
   status: 'draft' | 'waiting' | 'reviewing' | 'review_done' | 'published';
+  pipelineCurrentStepId?: string;
+  pipeline?: PaperPipelineState;
   collaborators: string[];
   lastEdited: string;
   onClick: () => void;
@@ -21,6 +23,8 @@ type PaperCardProps = {
 export function PaperCard({
   title,
   status,
+  pipelineCurrentStepId,
+  pipeline,
   collaborators,
   lastEdited,
   theme,
@@ -32,6 +36,14 @@ export function PaperCard({
   onDismissNotification,
   suspended = false,
 }: PaperCardProps) {
+  const displayStepLabel = (stepId?: string) => {
+    if (!stepId) return 'Unknown';
+    if (stepId === 'reference_format_check' || stepId === 'ai_review' || stepId === 'reviewing') {
+      return 'In Review';
+    }
+    return stepId.replaceAll('_', ' ').replace(/\b\w/g, (c) => c.toUpperCase());
+  };
+
   // Map statuses to minimal badges (60-30-10 rule)
   // Backgrounds remain neutral surface/bg, text is muted
   // Only the 'dot' or subtle border is accented.
@@ -50,6 +62,16 @@ export function PaperCard({
     review_done: 'Review Done',
     published: 'Published',
   };
+
+  const computedStatus: 'draft' | 'waiting' | 'reviewing' | 'review_done' | 'published' = (() => {
+    if (pipelineCurrentStepId === 'reference_format_check' || pipelineCurrentStepId === 'ai_review' || pipelineCurrentStepId === 'reviewing') {
+      return 'reviewing';
+    }
+    if (pipelineCurrentStepId === 'review_done') {
+      return 'review_done';
+    }
+    return status;
+  })();
 
   return (
     <div
@@ -82,9 +104,9 @@ export function PaperCard({
           }}
         >
           <span
-            className={`capitalize text-[10px] font-bold px-2 py-0.5 rounded-full ${statusColors[status]}`}
+            className={`capitalize text-[10px] font-bold px-2 py-0.5 rounded-full ${statusColors[computedStatus]}`}
           >
-            {statusLabels[status]}
+            {statusLabels[computedStatus]}
           </span>
           {pendingRequests > 0 && (
             <span className="bg-red-500 text-white text-[10px] font-bold px-2 py-0.5 rounded-full flex items-center shadow-sm">
@@ -166,6 +188,28 @@ export function PaperCard({
           ))}
         </div>
       )}
+
+      {pipeline?.branches?.length ? (
+        <div className="absolute left-4 right-4 bottom-3 opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none z-30">
+          <div className="rounded-xl border border-neutral-200 dark:border-neutral-700 bg-white/95 dark:bg-neutral-900/95 backdrop-blur px-3 py-2 shadow-lg">
+            <p className="text-[10px] uppercase tracking-wider text-neutral-500 dark:text-neutral-400 mb-1">
+              Branch Stages
+            </p>
+            <div className="space-y-1 max-h-28 overflow-auto pr-1">
+              {pipeline.branches.map((branch) => (
+                <div key={branch.id} className="flex items-center justify-between gap-2 text-[10px]">
+                  <span className="font-medium text-neutral-700 dark:text-neutral-300 truncate">
+                    {branch.name}
+                  </span>
+                  <span className="text-neutral-500 dark:text-neutral-400 whitespace-nowrap">
+                    {displayStepLabel(branch.current_step_id)}
+                  </span>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }
