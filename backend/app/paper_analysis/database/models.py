@@ -5,11 +5,11 @@ from datetime import datetime, timezone
 from sqlalchemy import (
     BigInteger,
     Boolean,
+    DateTime,
     ForeignKey,
     Integer,
     String,
     Text,
-    TIMESTAMP,
 )
 from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
@@ -26,7 +26,7 @@ class Lab(Base):
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
     name: Mapped[str] = mapped_column(String(255), nullable=False)
-    created_at: Mapped[datetime] = mapped_column(TIMESTAMP, nullable=False, default=_now)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=_now)
 
 
 class User(Base):
@@ -35,7 +35,7 @@ class User(Base):
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
     name: Mapped[str] = mapped_column(String(255), nullable=False)
     email: Mapped[str] = mapped_column(String(255), unique=True, nullable=False)
-    created_at: Mapped[datetime] = mapped_column(TIMESTAMP, nullable=False, default=_now)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=_now)
 
 
 class Template(Base):
@@ -48,8 +48,8 @@ class Template(Base):
     local_path: Mapped[str | None] = mapped_column(Text, nullable=True)
     is_system: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     created_by: Mapped[int | None] = mapped_column(BigInteger, ForeignKey("labs.id"), nullable=True)
-    last_synced_at: Mapped[datetime | None] = mapped_column(TIMESTAMP, nullable=True)
-    created_at: Mapped[datetime] = mapped_column(TIMESTAMP, nullable=False, default=_now)
+    last_synced_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=_now)
 
     venues: Mapped[list[Venue]] = relationship("Venue", back_populates="template")
     format_specs: Mapped[list[FormatSpec]] = relationship("FormatSpec", back_populates="template")
@@ -66,7 +66,7 @@ class Venue(Base):
     is_system: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     created_by: Mapped[int | None] = mapped_column(BigInteger, ForeignKey("labs.id"), nullable=True)
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
-    created_at: Mapped[datetime] = mapped_column(TIMESTAMP, nullable=False, default=_now)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=_now)
 
     template: Mapped[Template] = relationship("Template", back_populates="venues")
     format_spec: Mapped[FormatSpec] = relationship("FormatSpec", back_populates="venue", uselist=False)
@@ -108,7 +108,7 @@ class FormatSpec(Base):
     allow_fontsize_override: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     llm_inferred: Mapped[list[str] | None] = mapped_column(ARRAY(Text), nullable=True)
     llm_notes: Mapped[list[str] | None] = mapped_column(ARRAY(Text), nullable=True)
-    created_at: Mapped[datetime] = mapped_column(TIMESTAMP, nullable=False, default=_now)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=_now)
 
     venue: Mapped[Venue] = relationship("Venue", back_populates="format_spec", foreign_keys=[venue_id])
     template: Mapped[Template] = relationship("Template", back_populates="format_specs")
@@ -143,7 +143,7 @@ class ReferenceSpec(Base):
     citation_ordering: Mapped[str] = mapped_column(String(20), nullable=False, default="NONE")
     verify_via_crossref: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     description: Mapped[str | None] = mapped_column(Text, nullable=True)
-    created_at: Mapped[datetime] = mapped_column(TIMESTAMP, nullable=False, default=_now)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=_now)
 
     venue: Mapped[Venue] = relationship("Venue", back_populates="reference_spec", foreign_keys=[venue_id])
     accepted_styles: Mapped[list[ReferenceSpecAcceptedStyle]] = relationship("ReferenceSpecAcceptedStyle", back_populates="reference_spec")
@@ -166,7 +166,7 @@ class MainPaper(Base):
     title: Mapped[str] = mapped_column(String(255), nullable=False)
     created_by: Mapped[int] = mapped_column(BigInteger, ForeignKey("users.id"), nullable=False)
     lab_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("labs.id"), nullable=False)
-    created_at: Mapped[datetime] = mapped_column(TIMESTAMP, nullable=False, default=_now)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=_now)
 
     papers: Mapped[list[Paper]] = relationship("Paper", back_populates="main_paper")
     authors: Mapped[list[MainPaperAuthor]] = relationship("MainPaperAuthor", back_populates="main_paper")
@@ -205,9 +205,9 @@ class Paper(Base):
     page_count: Mapped[int | None] = mapped_column(Integer, nullable=True)
     citation_style: Mapped[str | None] = mapped_column(String(100), nullable=True)
     is_converted: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
-    deadline: Mapped[datetime | None] = mapped_column(TIMESTAMP, nullable=True)
+    deadline: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     status: Mapped[str] = mapped_column(String(50), nullable=False, default="pending")
-    created_at: Mapped[datetime] = mapped_column(TIMESTAMP, nullable=False, default=_now)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=_now)
 
     main_paper: Mapped[MainPaper] = relationship("MainPaper", back_populates="papers")
     venue: Mapped[Venue] = relationship("Venue", back_populates="papers")
@@ -221,8 +221,8 @@ class AnalysisRun(Base):
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
     paper_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("papers.id"), nullable=False)
     triggered_by: Mapped[int] = mapped_column(BigInteger, ForeignKey("users.id"), nullable=False)
-    triggered_at: Mapped[datetime] = mapped_column(TIMESTAMP, nullable=False, default=_now)
-    completed_at: Mapped[datetime | None] = mapped_column(TIMESTAMP, nullable=True)
+    triggered_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=_now)
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     status: Mapped[str] = mapped_column(String(50), nullable=False, default="pending")
     format_report: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
     reference_report: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
@@ -237,8 +237,8 @@ class ConversionJob(Base):
     paper_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("papers.id"), nullable=False)
     output_paper_id: Mapped[int | None] = mapped_column(BigInteger, ForeignKey("papers.id"), nullable=True)
     triggered_by: Mapped[int] = mapped_column(BigInteger, ForeignKey("users.id"), nullable=False)
-    triggered_at: Mapped[datetime] = mapped_column(TIMESTAMP, nullable=False, default=_now)
-    completed_at: Mapped[datetime | None] = mapped_column(TIMESTAMP, nullable=True)
+    triggered_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=_now)
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     status: Mapped[str] = mapped_column(String(50), nullable=False, default="pending")
     output_mode: Mapped[str | None] = mapped_column(String(20), nullable=True)
     output_url: Mapped[str | None] = mapped_column(Text, nullable=True)

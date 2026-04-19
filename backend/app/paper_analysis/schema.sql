@@ -13,7 +13,7 @@ CREATE TABLE IF NOT EXISTS citation_styles (
 CREATE TABLE IF NOT EXISTS labs (
     id BIGSERIAL NOT NULL,
     name VARCHAR(255) NOT NULL,
-    created_at TIMESTAMP WITHOUT TIME ZONE NOT NULL DEFAULT NOW(),
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     PRIMARY KEY (id)
 );
 
@@ -21,7 +21,7 @@ CREATE TABLE IF NOT EXISTS users (
     id BIGSERIAL NOT NULL,
     name VARCHAR(255) NOT NULL,
     email VARCHAR(255) NOT NULL,
-    created_at TIMESTAMP WITHOUT TIME ZONE NOT NULL DEFAULT NOW(),
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     PRIMARY KEY (id),
     UNIQUE (email)
 );
@@ -42,8 +42,8 @@ CREATE TABLE IF NOT EXISTS templates (
     local_path TEXT,
     is_system BOOLEAN NOT NULL DEFAULT FALSE,
     created_by BIGINT,
-    last_synced_at TIMESTAMP WITHOUT TIME ZONE,
-    created_at TIMESTAMP WITHOUT TIME ZONE NOT NULL DEFAULT NOW(),
+    last_synced_at TIMESTAMPTZ,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     PRIMARY KEY (id),
     UNIQUE (slug),
     FOREIGN KEY(created_by) REFERENCES labs (id)
@@ -58,7 +58,7 @@ CREATE TABLE IF NOT EXISTS venues (
     is_system BOOLEAN NOT NULL DEFAULT FALSE,
     created_by BIGINT,
     is_active BOOLEAN NOT NULL DEFAULT TRUE,
-    created_at TIMESTAMP WITHOUT TIME ZONE NOT NULL DEFAULT NOW(),
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     PRIMARY KEY (id),
     UNIQUE (slug),
     FOREIGN KEY(created_by) REFERENCES labs (id),
@@ -97,7 +97,7 @@ CREATE TABLE IF NOT EXISTS format_specs (
     allow_fontsize_override BOOLEAN NOT NULL DEFAULT TRUE,
     llm_inferred TEXT[],
     llm_notes TEXT[],
-    created_at TIMESTAMP WITHOUT TIME ZONE NOT NULL DEFAULT NOW(),
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     PRIMARY KEY (id),
     FOREIGN KEY(template_id) REFERENCES templates (id),
     FOREIGN KEY(venue_id) REFERENCES venues (id)
@@ -109,7 +109,7 @@ CREATE TABLE IF NOT EXISTS reference_specs (
     citation_ordering VARCHAR(20) NOT NULL DEFAULT 'NONE',
     verify_via_crossref BOOLEAN NOT NULL DEFAULT FALSE,
     description TEXT,
-    created_at TIMESTAMP WITHOUT TIME ZONE NOT NULL DEFAULT NOW(),
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     PRIMARY KEY (id),
     FOREIGN KEY(venue_id) REFERENCES venues (id)
 );
@@ -127,7 +127,7 @@ CREATE TABLE IF NOT EXISTS main_papers (
     title VARCHAR(255) NOT NULL,
     created_by BIGINT NOT NULL,
     lab_id BIGINT NOT NULL,
-    created_at TIMESTAMP WITHOUT TIME ZONE NOT NULL DEFAULT NOW(),
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     PRIMARY KEY (id),
     FOREIGN KEY(created_by) REFERENCES users (id),
     FOREIGN KEY(lab_id) REFERENCES labs (id)
@@ -161,9 +161,9 @@ CREATE TABLE IF NOT EXISTS papers (
     page_count INTEGER,
     citation_style VARCHAR(100),
     is_converted BOOLEAN NOT NULL DEFAULT FALSE,
-    deadline TIMESTAMP WITHOUT TIME ZONE,
+    deadline TIMESTAMPTZ,
     status VARCHAR(50) NOT NULL DEFAULT 'pending',
-    created_at TIMESTAMP WITHOUT TIME ZONE NOT NULL DEFAULT NOW(),
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     PRIMARY KEY (id),
     FOREIGN KEY(lab_id) REFERENCES labs (id),
     FOREIGN KEY(main_paper_id) REFERENCES main_papers (id),
@@ -174,8 +174,8 @@ CREATE TABLE IF NOT EXISTS analysis_runs (
     id BIGSERIAL NOT NULL,
     paper_id BIGINT NOT NULL,
     triggered_by BIGINT NOT NULL,
-    triggered_at TIMESTAMP WITHOUT TIME ZONE NOT NULL DEFAULT NOW(),
-    completed_at TIMESTAMP WITHOUT TIME ZONE,
+    triggered_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    completed_at TIMESTAMPTZ,
     status VARCHAR(50) NOT NULL DEFAULT 'pending',
     format_report JSONB,
     reference_report JSONB,
@@ -189,8 +189,8 @@ CREATE TABLE IF NOT EXISTS conversion_jobs (
     paper_id BIGINT NOT NULL,
     output_paper_id BIGINT,
     triggered_by BIGINT NOT NULL,
-    triggered_at TIMESTAMP WITHOUT TIME ZONE NOT NULL DEFAULT NOW(),
-    completed_at TIMESTAMP WITHOUT TIME ZONE,
+    triggered_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    completed_at TIMESTAMPTZ,
     status VARCHAR(50) NOT NULL DEFAULT 'pending',
     output_mode VARCHAR(20),
     output_url TEXT,

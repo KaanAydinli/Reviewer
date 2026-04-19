@@ -10,12 +10,22 @@ class Base(DeclarativeBase):
     pass
 
 
+_engine = None
+_session_factory = None
+
+
 def get_engine():
-    url = os.environ.get("DATABASE_URL")
-    if not url:
-        raise RuntimeError("DATABASE_URL environment variable is not set.")
-    return create_engine(url)
+    global _engine
+    if _engine is None:
+        url = os.environ.get("DATABASE_URL")
+        if not url:
+            raise RuntimeError("DATABASE_URL environment variable is not set.")
+        _engine = create_engine(url)
+    return _engine
 
 
 def get_session_factory():
-    return sessionmaker(bind=get_engine(), autocommit=False, autoflush=False)
+    global _session_factory
+    if _session_factory is None:
+        _session_factory = sessionmaker(bind=get_engine(), autocommit=False, autoflush=False)
+    return _session_factory
