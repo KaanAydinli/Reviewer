@@ -1,8 +1,5 @@
 from __future__ import annotations
 
-# Timeout for git clone operations on template repos
-TEMPLATE_CLONE_TIMEOUT_SECONDS = 60
-
 # Maximum characters to feed from a single .sty / .cls file to the LLM
 # (style files can be enormous — cap to avoid context overflow)
 STYLE_FILE_CHAR_LIMIT = 8_000

@@ -138,8 +138,8 @@ class LLMTemplateEnhancer:
         Run enhancement on each candidate main file and merge results by consensus.
 
         If ≤ MULTI_CANDIDATE_MAX candidates, runs all.
-        If > MULTI_CANDIDATE_MAX, picks the top MULTI_CANDIDATE_SELECT by file size
-        and records the truncation in llm_notes.
+        If > MULTI_CANDIDATE_MAX, picks the first MULTI_CANDIDATE_SELECT in list order
+        (as returned by the project loader) and records the truncation in llm_notes.
         """
         truncated = len(candidates) > MULTI_CANDIDATE_MAX
         selected = candidates[:MULTI_CANDIDATE_SELECT] if truncated else candidates
@@ -187,23 +187,19 @@ class LLMTemplateEnhancer:
 
     def _merge_drafts(self, drafts: list[tuple[str, SpecDraft]], style_id: str) -> SpecDraft:
         """
-        Merge multiple SpecDrafts into one by majority vote per field.
+        Merge multiple SpecDrafts into one by unanimous consensus per field.
 
         For each field across STRUCTURAL_FIELDS ∪ PROSE_ONLY_FIELDS:
-          - Collect all non-None values from all drafts
-          - If all non-None values agree → write to merged spec, add to llm_inferred
-          - If they disagree → leave as None/default, add discrepancy note listing each draft's value
-          - If all drafts returned None → leave in unresolvable
+          - Collect all non-None/non-empty values from all drafts
+          - If all non-empty values are identical → write to merged spec, add to llm_inferred
+          - If any two drafts disagree → leave as None/default, add discrepancy note, add to unresolvable
+          - If all drafts returned None/empty → add to unresolvable
 
         llm_notes from all drafts are aggregated into the merged draft.
         """
         all_fields = STRUCTURAL_FIELDS | PROSE_ONLY_FIELDS
 
-        base_spec = drafts[0][1].spec
         merged_spec = FormatSpec(id="draft", style_id=style_id)
-        merged_spec.required_document_class = base_spec.required_document_class
-        merged_spec.required_class_options = list(base_spec.required_class_options)
-        merged_spec.required_packages = list(base_spec.required_packages)
 
         llm_inferred: list[str] = []
         unresolvable: list[str] = []
@@ -221,10 +217,14 @@ class LLMTemplateEnhancer:
                 continue
 
             # Normalise lists to frozensets for comparison
-            def _key(v: object) -> object:
-                return frozenset(v) if isinstance(v, list) else v
+            _order_sensitive: set[str] = {"section_order"}
 
-            keys = [_key(v) for _, v in values_by_candidate]
+            def _key(field_name: str, v: object) -> object:
+                if not isinstance(v, list):
+                    return v
+                return tuple(v) if field_name in _order_sensitive else frozenset(v)
+
+            keys = [_key(field, v) for _, v in values_by_candidate]
             _, count = Counter(keys).most_common(1)[0]
 
             if count == len(values_by_candidate):
@@ -278,6 +278,8 @@ class LLMTemplateEnhancer:
                         cleaned = cleaned[4:]
                     cleaned = cleaned.strip()
                 parsed = json.loads(cleaned)
+                if not isinstance(parsed, dict):
+                    raise ValueError(f"Response must be a JSON object, got {type(parsed).__name__}")
                 if not ENHANCEMENT_REQUIRED_KEYS.issubset(parsed.keys()):
                     missing = ENHANCEMENT_REQUIRED_KEYS - parsed.keys()
                     raise ValueError(f"Response missing keys: {missing}")
@@ -312,7 +314,7 @@ class LLMTemplateEnhancer:
                 setattr(draft.spec, field, llm_val)
                 draft.llm_inferred.append(field)
                 draft.llm_notes.append(f"LLM inferred {field} from class defaults: {llm_val!r}")
-            elif self._values_agree(det_val, llm_val):
+            elif self._values_agree(field, det_val, llm_val):
                 draft.llm_notes.append(f"LLM confirmed {field}: {llm_val!r}")
             else:
                 draft.llm_notes.append(
@@ -332,8 +334,12 @@ class LLMTemplateEnhancer:
         draft.llm_notes.extend(response.get("notes", []))
         return draft
 
+    _ORDER_SENSITIVE_FIELDS: frozenset[str] = frozenset({"section_order"})
+
     @staticmethod
-    def _values_agree(deterministic: object, llm: object) -> bool:
+    def _values_agree(field: str, deterministic: object, llm: object) -> bool:
         if isinstance(deterministic, list) and isinstance(llm, list):
+            if field in LLMTemplateEnhancer._ORDER_SENSITIVE_FIELDS:
+                return deterministic == llm
             return set(deterministic) == set(llm)
         return deterministic == llm

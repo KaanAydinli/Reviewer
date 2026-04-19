@@ -1,0 +1,6 @@
+# Ignore real Overleaf project URLs — use templates.json.example as a template
+templates.json
+
+# Ignore generated output artifacts
+outputs/*/
+!outputs/.gitkeep

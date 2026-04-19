@@ -198,27 +198,27 @@ def test_collect_context_blocks_separated_by_double_newline() -> None:
 # ------------------------------------------------------------------ _values_agree
 
 def test_values_agree_scalars_equal() -> None:
-    assert LLMTemplateEnhancer._values_agree("article", "article") is True
+    assert LLMTemplateEnhancer._values_agree("required_document_class", "article", "article") is True
 
 
 def test_values_agree_scalars_different() -> None:
-    assert LLMTemplateEnhancer._values_agree("article", "IEEEtran") is False
+    assert LLMTemplateEnhancer._values_agree("required_document_class", "article", "IEEEtran") is False
 
 
 def test_values_agree_lists_same_elements() -> None:
-    assert LLMTemplateEnhancer._values_agree(["11pt", "twocolumn"], ["twocolumn", "11pt"]) is True
+    assert LLMTemplateEnhancer._values_agree("required_class_options", ["11pt", "twocolumn"], ["twocolumn", "11pt"]) is True
 
 
 def test_values_agree_lists_different_elements() -> None:
-    assert LLMTemplateEnhancer._values_agree(["11pt"], ["12pt"]) is False
+    assert LLMTemplateEnhancer._values_agree("required_class_options", ["11pt"], ["12pt"]) is False
 
 
 def test_values_agree_none_vs_none() -> None:
-    assert LLMTemplateEnhancer._values_agree(None, None) is True
+    assert LLMTemplateEnhancer._values_agree("required_document_class", None, None) is True
 
 
 def test_values_agree_none_vs_value() -> None:
-    assert LLMTemplateEnhancer._values_agree(None, "article") is False
+    assert LLMTemplateEnhancer._values_agree("required_document_class", None, "article") is False
 
 
 # ------------------------------------------------------------------ _call_llm
