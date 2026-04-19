@@ -10,8 +10,6 @@ class Violation:
     location: str = ""
     rule_id: str = ""
     suggestion: str = ""
-    start_line: int | None = None
-    end_line: int | None = None
 
 
 @dataclass(slots=True)
