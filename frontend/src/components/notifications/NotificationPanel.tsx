@@ -1,6 +1,7 @@
 "use client"
 
 import { useEffect, useState } from "react"
+import { apiUrl } from "@/lib/api"
 
 type Notification = {
   id: string
@@ -20,7 +21,7 @@ export default function NotificationPanel({
   const [loading, setLoading] = useState(true)
 
   useEffect(() => {
-    fetch("http://localhost:8000/notifications/1")
+    fetch(apiUrl("/notifications/1"))
       .then((res) => res.json())
       .then((data) => {
         setNotifications(data)

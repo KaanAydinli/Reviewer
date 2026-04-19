@@ -2,6 +2,7 @@ import pytest
 from fastapi.testclient import TestClient
 from app.main import app
 from app.auth.auth_service import users_db
+from unittest.mock import patch
 
 client = TestClient(app)
 
@@ -164,3 +165,48 @@ def test_auth_me_with_invalid_token_returns_401():
 
     assert response.status_code == 401
     assert response.json()["detail"] == "Invalid or expired token"
+
+
+def test_google_login_is_new_user():
+    # Test that a perfectly new Google user gets is_new_user: true
+    with patch("app.auth.auth_routes.requests.get") as mock_get:
+        mock_get.return_value.status_code = 200
+        mock_get.return_value.json.return_value = {
+            "email": "brandnew@google.com",
+            "name": "Brand New"
+        }
+
+        response = client.post(
+            "/auth/google",
+            json={"access_token": "fake_google_access_token"}
+        )
+
+        assert response.status_code == 200
+        data = response.json()
+        assert "access_token" in data
+        assert data["is_new_user"] is True
+
+
+def test_google_login_existing_user():
+    # Pre-register a user so they exist
+    client.post(
+        "/auth/register",
+        json={"email": "existing@google.com", "password": "password123"}
+    )
+
+    # Test that an existing user gets is_new_user: false
+    with patch("app.auth.auth_routes.requests.get") as mock_get:
+        mock_get.return_value.status_code = 200
+        mock_get.return_value.json.return_value = {
+            "email": "existing@google.com",
+            "name": "Existing User"
+        }
+
+        response = client.post(
+            "/auth/google",
+            json={"access_token": "fake_google_access_token"}
+        )
+
+        assert response.status_code == 200
+        data = response.json()
+        assert data["is_new_user"] is False

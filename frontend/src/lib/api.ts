@@ -1,0 +1,273 @@
+const BASE_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:8000';
+
+export function apiUrl(path: string): string {
+  return `${BASE_URL}${path}`;
+}
+
+// ---- Types ----
+
+export type ReviewerInfo = {
+  id: string;
+  name: string;
+  avatar: string;
+  email: string;
+};
+
+export type ReviewerRequestOut = {
+  type: 'decline' | 'reschedule';
+  reason: string;
+  requested_date?: string;
+  status: 'pending' | 'approved' | 'rejected';
+  reviewer_info: ReviewerInfo;
+};
+
+export type UserNotification = {
+  id: string;
+  reviewer_id: string;
+  message: string;
+  paper_id?: string;
+  created_at: string;
+  read: boolean;
+};
+
+export type CalendarEvent = {
+  id: string;
+  title: string;
+  date: string; // 'YYYY-MM-DD'
+  type: 'paper_deadline' | 'review_deadline' | 'review_start' | 'conference' | 'meeting' | 'workshop' | 'other' | 'custom';
+  color: string;
+  paper_id?: string;
+  reviewer_id?: string;
+  description?: string;
+  range_start?: string;
+};
+
+export type PaperOut = {
+  id: string;
+  title: string;
+  status: 'draft' | 'waiting' | 'reviewing' | 'review_done' | 'published';
+  overleaf_url: string;
+  abstract?: string;
+  authors: string[];
+  reviewer_count: number;
+  reviewers: ReviewerInfo[];
+  declined_reviewers: ReviewerInfo[];
+  requests?: ReviewerRequestOut[];
+  deadline_date?: string;
+};
+
+export type ReviewerStats = {
+  reviewer_id: string;
+  name: string;
+  avatar: string;
+  email: string;
+  active_paper_count: number;
+  papers: PaperOut[];
+};
+
+// ---- Helpers ----
+
+async function apiFetch<T>(path: string, options?: RequestInit): Promise<T> {
+  const res = await fetch(`${BASE_URL}${path}`, {
+    headers: { 'Content-Type': 'application/json' },
+    ...options,
+  });
+  if (!res.ok) {
+    const error = await res.json().catch(() => ({ detail: res.statusText }));
+    let errorMsg = 'API error';
+    if (typeof error?.detail === 'string') {
+      errorMsg = error.detail;
+    } else if (Array.isArray(error?.detail) && error.detail.length > 0) {
+      errorMsg = error.detail[0]?.msg || 'Validation error';
+    } else if (error?.detail) {
+      errorMsg = JSON.stringify(error.detail);
+    }
+    throw new Error(errorMsg);
+  }
+  return res.json() as Promise<T>;
+}
+
+// ---- Paper endpoints ----
+
+export const getAllPapers = (excludeDrafts = false): Promise<PaperOut[]> =>
+  apiFetch<PaperOut[]>(`/papers?exclude_drafts=${excludeDrafts}`);
+
+export type CreatePaperRequest = {
+  title: string;
+  overleaf_url?: string;
+  abstract?: string;
+  authors?: string[];
+};
+
+export const createPaper = (req: CreatePaperRequest): Promise<PaperOut> =>
+  apiFetch<PaperOut>('/papers', {
+    method: 'POST',
+    body: JSON.stringify(req),
+  });
+
+export const getPaper = (paperId: string): Promise<PaperOut> =>
+  apiFetch<PaperOut>(`/papers/${paperId}`);
+
+export const getPaperReviewers = (paperId: string): Promise<ReviewerInfo[]> =>
+  apiFetch<ReviewerInfo[]>(`/papers/${paperId}/reviewers`);
+
+export const updatePaperStatus = (
+  paperId: string,
+  status: 'draft' | 'waiting' | 'reviewing' | 'review_done' | 'published',
+): Promise<PaperOut> =>
+  apiFetch<PaperOut>(`/papers/${paperId}/status`, {
+    method: 'PATCH',
+    body: JSON.stringify({ status }),
+  });
+
+export const assignReviewer = (paperId: string, reviewerId: string, deadlineDate: string): Promise<PaperOut> =>
+  apiFetch<PaperOut>(`/papers/${paperId}/reviewers`, {
+    method: 'POST',
+    body: JSON.stringify({ reviewer_id: reviewerId, deadline_date: deadlineDate }),
+  });
+
+export const unassignReviewer = (paperId: string, reviewerId: string): Promise<PaperOut> =>
+  apiFetch<PaperOut>(`/papers/${paperId}/reviewers/${reviewerId}`, {
+    method: 'DELETE',
+  });
+
+export const submitReviewerRequest = (
+  paperId: string,
+  reviewerId: string,
+  type: 'decline' | 'reschedule',
+  reason: string,
+  requestedDate?: string
+): Promise<PaperOut> =>
+  apiFetch<PaperOut>(`/papers/${paperId}/reviewers/${reviewerId}/requests`, {
+    method: 'POST',
+    body: JSON.stringify({ type, reason, requested_date: requestedDate }),
+  });
+
+export const resolveReviewerRequest = (
+  paperId: string,
+  reviewerId: string,
+  accept: boolean
+): Promise<PaperOut> =>
+  apiFetch<PaperOut>(`/papers/${paperId}/reviewers/${reviewerId}/requests/resolve`, {
+    method: 'POST',
+    body: JSON.stringify({ accept }),
+  });
+
+// ---- Reviewer endpoints ----
+
+export const getReviewerStats = (reviewerId: string): Promise<ReviewerStats> =>
+  apiFetch<ReviewerStats>(`/reviewers/${reviewerId}/stats`);
+
+export const getReviewerNotifications = (reviewerId: string): Promise<UserNotification[]> =>
+  apiFetch<UserNotification[]>(`/reviewers/${reviewerId}/notifications`);
+
+export const dismissNotification = (reviewerId: string, notificationId: string): Promise<void> =>
+  apiFetch<void>(`/reviewers/${reviewerId}/notifications/${notificationId}`, {
+    method: 'DELETE',
+  });
+
+// ---- Auth endpoints ----
+
+function parseErrorDetail(detail: any, defaultMsg: string): string {
+  if (typeof detail === 'string') return detail;
+  if (Array.isArray(detail)) {
+    const rawMsg = detail[0]?.msg || defaultMsg;
+    return rawMsg.charAt(0).toUpperCase() + rawMsg.slice(1);
+  }
+  return defaultMsg;
+}
+
+export async function login(email: string, password: string) {
+  const res = await fetch(`${BASE_URL}/auth/login`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    credentials: 'include',
+    body: JSON.stringify({ email, password }),
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(parseErrorDetail(data.detail, 'Login failed'));
+  return data;
+}
+
+export async function register(email: string, password: string) {
+  const res = await fetch(`${BASE_URL}/auth/register`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    credentials: 'include',
+    body: JSON.stringify({ email, password }),
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(parseErrorDetail(data.detail, 'Register failed'));
+  return data;
+}
+
+export async function getCurrentUser() {
+  try {
+    const res = await fetch(`${BASE_URL}/auth/me`, {
+      method: 'GET',
+      credentials: 'include',
+    });
+    if (!res.ok) return null;
+    return await res.json();
+  } catch (error) {
+    console.error('Failed to fetch current user:', error);
+    return null;
+  }
+}
+
+export async function logoutUser() {
+  try {
+    await fetch(`${BASE_URL}/auth/logout`, {
+      method: 'POST',
+      credentials: 'include',
+    });
+  } catch (error) {
+    console.error('Logout failed:', error);
+  }
+}
+
+// ---- Calendar ----
+
+export async function getCalendarEvents(reviewerId?: string, userName?: string): Promise<CalendarEvent[]> {
+  const query = new URLSearchParams();
+  if (reviewerId) query.set('reviewer_id', reviewerId);
+  if (userName) query.set('user_name', userName);
+  const params = query.toString() ? `?${query.toString()}` : '';
+  const res = await fetch(`${BASE_URL}/calendar${params}`);
+  if (!res.ok) throw new Error('Failed to fetch calendar events');
+  return res.json();
+}
+
+export async function createCalendarEvent(body: {
+  title: string;
+  date: string;
+  type?: 'paper_deadline' | 'review_deadline' | 'review_start' | 'conference' | 'meeting' | 'workshop' | 'other' | 'custom';
+  color?: string;
+  paper_id?: string;
+  reviewer_id?: string;
+  description?: string;
+  range_start?: string;
+}): Promise<CalendarEvent> {
+  const res = await fetch(`${BASE_URL}/calendar`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) throw new Error('Failed to create calendar event');
+  return res.json();
+}
+
+export async function deleteCalendarEvent(eventId: string): Promise<void> {
+  const res = await fetch(`${BASE_URL}/calendar/${eventId}`, { method: 'DELETE' });
+  if (!res.ok) throw new Error('Failed to delete calendar event');
+}
+
+export async function updateCalendarEventDate(eventId: string, date: string): Promise<CalendarEvent> {
+  const res = await fetch(`${BASE_URL}/calendar/${eventId}`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ date }),
+  });
+  if (!res.ok) throw new Error('Failed to update calendar event date');
+  return res.json();
+}

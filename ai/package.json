@@ -1,0 +1,24 @@
+{
+  "name": "overleaf-session-prod",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "install:browsers": "PLAYWRIGHT_BROWSERS_PATH=0 playwright install chromium",
+    "postinstall": "npm run install:browsers",
+    "start": "PLAYWRIGHT_BROWSERS_PATH=0 node --env-file=.env dist/server.js",
+    "dev": "PLAYWRIGHT_BROWSERS_PATH=0 tsx watch src/server.ts"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^0.39.0",
+    "dotenv": "^17.3.1",
+    "playwright": "^1.58.2"
+  },
+  "devDependencies": {
+    "@types/node": "^24.5.2",
+    "tsx": "^4.20.6",
+    "typescript": "^5.9.3"
+  }
+}

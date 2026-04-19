@@ -1,18 +1,37 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
+import { LabRecord } from '@/hooks/useLabApi';
+import InviteCodeBadge from '../ui/InviteCodeBadge';
 
 const CARD_HEIGHT = 260;
 
-export default function HostLabsSection({ theme, darkMode }: { theme: any; darkMode: boolean }) {
+interface HostLabsSectionProps {
+  theme: any;
+  darkMode: boolean;
+  lab: LabRecord | null;
+  onOpenLab?: () => void;
+}
+
+export default function HostLabsSection({ theme, darkMode, lab, onOpenLab }: HostLabsSectionProps) {
   const router = useRouter();
 
-  const copyToClipboard = async (text: string, label: string) => {
+  if (!lab) return null;
+
+  const openHostLab = () => {
+    if (onOpenLab) {
+      onOpenLab();
+      return;
+    }
+    router.push('/dashboard/lab/host');
+  };
+
+  const copyToClipboard = async (text: string) => {
     try {
       await navigator.clipboard.writeText(text);
-      alert(`${label} copied: ${text}`);
+      // Optional: feedback
     } catch {
-      alert('Could not copy to clipboard.');
+      // ignore
     }
   };
 
@@ -42,7 +61,7 @@ export default function HostLabsSection({ theme, darkMode }: { theme: any; darkM
           />
           <div
             className="h-full cursor-pointer relative rounded-3xl border p-6 flex flex-col transition duration-200 hover:-translate-y-[2px] backdrop-blur-sm"
-            onClick={() => router.push('/dashboard/labs/test')}
+            onClick={openHostLab}
             style={{
               borderColor: theme.border,
               backgroundColor: theme.cardBg,
@@ -51,20 +70,13 @@ export default function HostLabsSection({ theme, darkMode }: { theme: any; darkM
                 : '0 8px 30px rgba(44,62,80,0.07)',
             }}
           >
-            <div
-              className="absolute -top-3 right-4 flex h-7 min-w-[28px] items-center justify-center rounded-full px-2 text-xs font-semibold text-white"
-              style={{ backgroundColor: theme.danger }}
-            >
-              2
-            </div>
-
             <div className="flex items-start justify-between gap-3">
               <div>
                 <h2 className="text-base font-semibold" style={{ color: theme.text }}>
-                  Bilsen
+                  {lab.name}
                 </h2>
-                <p className="mt-1 text-xs leading-5" style={{ color: theme.muted }}>
-                  Hosted lab · paper review & scheduling
+                <p className="mt-1 text-xs leading-5 line-clamp-2" style={{ color: theme.muted }}>
+                  {lab.definition}
                 </p>
               </div>
               <span
@@ -81,23 +93,11 @@ export default function HostLabsSection({ theme, darkMode }: { theme: any; darkM
                 style={{ borderColor: theme.border, backgroundColor: theme.innerBg }}
               >
                 <div className="flex items-center gap-1.5" style={{ color: theme.secondary }}>
-                  <svg
-                    xmlns="http://www.w3.org/2000/svg"
-                    width="13"
-                    height="13"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="2"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  >
-                    <path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H19a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H6.5a1 1 0 0 1 0-5H20" />
-                  </svg>
+                   <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H19a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H6.5a1 1 0 0 1 0-5H20" /></svg>
                   <p className="text-xs font-medium">Papers</p>
                 </div>
                 <p className="mt-0.5 text-xs" style={{ color: theme.muted }}>
-                  4 papers
+                  {lab.paper_count ?? 0} {lab.paper_count === 1 ? 'paper' : 'papers'}
                 </p>
               </div>
 
@@ -105,120 +105,23 @@ export default function HostLabsSection({ theme, darkMode }: { theme: any; darkM
                 className="rounded-xl border px-3 py-2"
                 style={{ borderColor: theme.border, backgroundColor: theme.innerBg }}
               >
-                <div className="flex items-center gap-1.5" style={{ color: theme.primary }}>
-                  <svg
-                    xmlns="http://www.w3.org/2000/svg"
-                    width="13"
-                    height="13"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="2"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  >
-                    <path d="M18 20a6 6 0 0 0-12 0" />
-                    <circle cx="12" cy="10" r="4" />
-                  </svg>
+                 <div className="flex items-center gap-1.5" style={{ color: theme.primary }}>
+                   <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M18 20a6 6 0 0 0-12 0" /><circle cx="12" cy="10" r="4" /></svg>
                   <p className="text-xs font-medium">Members</p>
                 </div>
                 <p className="mt-0.5 text-xs" style={{ color: theme.muted }}>
-                  12 people
+                  {lab.member_count ?? 1} {lab.member_count === 1 ? 'researcher' : 'researchers'}
                 </p>
               </div>
             </div>
 
             <div className="flex-1" />
 
-            <div className="flex gap-2">
-              <button
-                onClick={(e) => {
-                  e.stopPropagation();
-                  copyToClipboard('BLSN-204', 'Lab code');
-                }}
-                className="flex-1 flex items-center justify-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-medium transition hover:opacity-75"
-                style={{
-                  borderColor: theme.border,
-                  backgroundColor: theme.innerBg,
-                  color: theme.primary,
-                }}
-              >
-                <svg
-                  xmlns="http://www.w3.org/2000/svg"
-                  width="12"
-                  height="12"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                >
-                  <rect width="14" height="14" x="8" y="8" rx="2" ry="2" />
-                  <path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" />
-                </svg>
-                Copy Code
-              </button>
-              <button
-                onClick={(e) => {
-                  e.stopPropagation();
-                  copyToClipboard('BLSN-204', 'Invite link');
-                }}
-                className="flex-1 flex items-center justify-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-medium transition hover:opacity-75"
-                style={{
-                  borderColor: theme.border,
-                  backgroundColor: theme.innerBg,
-                  color: theme.muted,
-                }}
-              >
-                <svg
-                  xmlns="http://www.w3.org/2000/svg"
-                  width="12"
-                  height="12"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                >
-                  <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" />
-                  <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" />
-                </svg>
-                Invite
-              </button>
+            <div className="flex flex-col gap-2 mt-auto pt-4 border-t" style={{ borderColor: theme.border }}>
+              <InviteCodeBadge text={lab.invite_code} theme={theme} />
             </div>
           </div>
         </div>
-
-        {/* Create new lab */}
-        <button
-          className="flex flex-col items-center justify-center rounded-3xl border border-dashed p-6 text-center transition duration-200 hover:-translate-y-[2px]"
-          style={{
-            height: CARD_HEIGHT,
-            borderColor: darkMode ? 'rgba(71,161,65,0.22)' : 'rgba(71,161,65,0.18)',
-            backgroundColor: 'transparent',
-          }}
-          onMouseEnter={(e) => {
-            e.currentTarget.style.backgroundColor = theme.hoverHost;
-          }}
-          onMouseLeave={(e) => {
-            e.currentTarget.style.backgroundColor = 'transparent';
-          }}
-        >
-          <div
-            className="flex h-12 w-12 items-center justify-center rounded-full text-2xl font-light"
-            style={{ backgroundColor: theme.chipBgHost, color: theme.primary }}
-          >
-            +
-          </div>
-          <h3 className="mt-4 text-sm font-semibold" style={{ color: theme.text }}>
-            Create New Lab
-          </h3>
-          <p className="mt-2 max-w-[180px] text-xs leading-5" style={{ color: theme.muted }}>
-            Start a new research space for reviews and papers.
-          </p>
-        </button>
       </div>
     </section>
   );

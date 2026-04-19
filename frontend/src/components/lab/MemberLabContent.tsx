@@ -6,19 +6,96 @@ import { LabHeader } from './LabHeader';
 import { TabNavigation } from './TabNavigation';
 import { PaperCard } from './PaperCard';
 import { PaperDetailPanel, PaperData } from './paper/PaperDetailPanel';
-import { Leaf } from 'lucide-react';
+import { Leaf, Bell, X } from 'lucide-react';
+import { getAllPapers, getReviewerNotifications, dismissNotification } from '@/lib/api';
+import type { UserNotification } from '@/lib/api';
+import { NewPaperModal } from './NewPaperModal';
+import { LabCalendar } from './calendar/LabCalendar';
 
-export default function MemberLabContent({ labId }: { labId: string }) {
+type MemberItem = { name: string; role: string; is_me?: boolean };
+
+export default function MemberLabContent({
+  labId,
+  labName,
+  labDefinition,
+  members: membersProp,
+  onLeaveLab,
+  onBack,
+  memberCount = 0,
+}: {
+  labId: string;
+  labName?: string;
+  labDefinition?: string;
+  members?: MemberItem[];
+  onLeaveLab?: () => void | Promise<void>;
+  onBack?: () => void;
+  memberCount?: number;
+}) {
   const { resolvedTheme } = useTheme();
   const [mounted, setMounted] = useState(false);
 
   const [activeTab, setActiveTab] = useState('papers');
   const [paperView, setPaperView] = useState<'reviewer' | 'author'>('reviewer');
   const [selectedPaper, setSelectedPaper] = useState<PaperData | null>(null);
+  const [searchTerm, setSearchTerm] = useState('');
+  const [calendarFocusVersion, setCalendarFocusVersion] = useState(0);
+
+  const [allPapers, setAllPapers] = useState<(PaperData & { authors: string[]; collaborators: string[]; lastEdited: string })[]>([]);
+  const [papersLoading, setPapersLoading] = useState(false);
+  const [papersError, setPapersError] = useState<string | null>(null);
+  const [showNewPaper, setShowNewPaper] = useState(false);
+
+  // Demo: current logged-in user name (replace with real auth later)
+  const CURRENT_USER = 'Emma Wilson';
+  // Demo ID for fetching notifications: 'Emma Wilson' -> 'r1'
+  const CURRENT_USER_ID = 'r1';
+
+  const [notifications, setNotifications] = useState<UserNotification[]>([]);
 
   useEffect(() => {
     setMounted(true);
   }, []);
+
+  // Fetch all papers from backend (includes drafts — author view)
+  useEffect(() => {
+    if (!mounted) return;
+    setPapersLoading(true);
+    getAllPapers()
+      .then((data) => {
+        const mapped = data.map((p) => ({
+          id: p.id,
+          title: p.title,
+          status: p.status as 'draft' | 'waiting' | 'reviewing' | 'review_done' | 'published',
+          overleafUrl: p.overleaf_url,
+          abstract: p.abstract,
+          reviewers: p.reviewers,
+          declined_reviewers: p.declined_reviewers,
+          requests: p.requests,
+          authors: p.authors,
+          // collaborators shown on card = the paper's actual authors
+          collaborators: p.authors,
+          role: 'reviewer' as const,
+          lastEdited: 'recently',
+        }));
+        setAllPapers(mapped);
+      })
+      .catch((err) => setPapersError(err.message ?? 'Failed to load papers'))
+      .finally(() => setPapersLoading(false));
+      
+    // Fetch notifications
+    getReviewerNotifications(CURRENT_USER_ID)
+      .then(setNotifications)
+      .catch(console.error);
+  }, [mounted]);
+
+  const handleDismissNotification = async (notifId: string) => {
+    try {
+      await dismissNotification(CURRENT_USER_ID, notifId);
+      setNotifications(prev => prev.filter(n => n.id !== notifId));
+    } catch (err) {
+      console.error(err);
+    }
+  };
 
   const darkMode = mounted ? resolvedTheme === 'dark' : false;
 
@@ -32,6 +109,7 @@ export default function MemberLabContent({ labId }: { labId: string }) {
     primary: darkMode ? '#4ade80' : '#2f7d32',
     secondary: '#059669',
     tertiary: '#0f766e',
+    innerBg: darkMode ? 'rgba(255,255,255,0.03)' : 'rgba(0,0,0,0.02)',
     deepLeaf: '#1c451c',
     chipBgHost: darkMode ? 'rgba(74,222,128,0.12)' : 'rgba(5,150,105,0.08)',
     chipBgAttendee: darkMode ? 'rgba(15,118,110,0.18)' : 'rgba(15,118,110,0.08)',
@@ -40,75 +118,48 @@ export default function MemberLabContent({ labId }: { labId: string }) {
     danger: '#ef4444',
   };
 
-  const reviewerPapers: (PaperData & { collaborators: string[]; lastEdited: string })[] = [
-    {
-      title: 'Ethical Considerations in AI Decision Making Systems',
-      status: 'reviewing',
-      collaborators: ['Emma Wilson', 'James Taylor'],
-      lastEdited: '1 week ago',
-      role: 'reviewer',
-      overleafUrl: 'https://www.overleaf.com',
-      reviewers: [
-        { name: 'You', avatar: 'YO' },
-        { name: 'Sarah Lee', avatar: 'SL' },
-      ],
-    },
-    {
-      title: 'Causal Inference Methods in Observational Studies',
-      status: 'reviewing',
-      collaborators: ['Lara Moon', 'Alex Chen'],
-      lastEdited: '3 days ago',
-      role: 'reviewer',
-      overleafUrl: 'https://www.overleaf.com',
-      reviewers: [
-        { name: 'You', avatar: 'YO' },
-        { name: 'Michael Park', avatar: 'MP' },
-      ],
-    },
+  const fallbackMembers = [
+    { name: 'Lara Moon', role: 'Lab Lead', is_me: false },
+    { name: 'Emma Wilson', role: 'Researcher', is_me: false },
+    { name: 'James Taylor', role: 'ML Engineer', is_me: false },
+    { name: 'Michael Park', role: 'PhD Student', is_me: false },
   ];
 
-  const authorPapers: (PaperData & { collaborators: string[]; lastEdited: string })[] = [
-    {
-      title: 'Federated Learning for Privacy-Preserving Medical Diagnosis',
-      status: 'draft',
-      collaborators: ['Lara Moon', 'Michael Park', 'Alex Chen'],
-      lastEdited: '3 days ago',
-      role: 'author',
-      overleafUrl: 'https://www.overleaf.com',
-      reviewers: [
-        { name: 'Emma Wilson', avatar: 'EW', reviewComplete: true },
-        { name: 'James Taylor', avatar: 'JT', reviewComplete: false },
-      ],
-    },
-    {
-      title: 'Transformer Architectures for Natural Language Understanding',
-      status: 'published',
-      collaborators: ['Alex Chen', 'Sarah Lee', 'Michael Park'],
-      lastEdited: '2 days ago',
-      role: 'author',
-      overleafUrl: 'https://www.overleaf.com',
-      reviewers: [
-        { name: 'Emma Wilson', avatar: 'EW', reviewComplete: true },
-        { name: 'James Taylor', avatar: 'JT', reviewComplete: true },
-      ],
-    },
-  ];
-
-  const members = [
-    { name: 'Lara Moon', role: 'Lab Lead' },
-    { name: 'Emma Wilson', role: 'Researcher' },
-    { name: 'James Taylor', role: 'ML Engineer' },
-    { name: 'Michael Park', role: 'PhD Student' },
-  ];
+  const members = membersProp && membersProp.length > 0 ? membersProp : fallbackMembers;
 
   if (!mounted) return null;
 
+  // Split using real backend data:
+  // - Reviewer tab: papers where current user appears in the reviewers list
+  // - Author tab: papers where current user appears in the authors list
+  // - Papers where user is neither author nor reviewer are NOT shown
+  const reviewerPapers = allPapers
+    .filter((p) => p.reviewers.some((r) => r.name === CURRENT_USER) && p.title.toLowerCase().includes(searchTerm.toLowerCase()))
+    .map((p) => ({ ...p, role: 'reviewer' as const }));
+
+  const authorPapers = allPapers
+    .filter((p) => p.authors.includes(CURRENT_USER) && p.title.toLowerCase().includes(searchTerm.toLowerCase()))
+    .map((p) => ({ ...p, role: 'author' as const }));
+
+  const reviewerPaperIds = allPapers
+    .filter((p) => p.reviewers.some((r) => r.name === CURRENT_USER))
+    .map((p) => p.id);
+
+  const authorPaperIds = allPapers
+    .filter((p) => p.authors.includes(CURRENT_USER))
+    .map((p) => p.id);
+
   const activePapers = paperView === 'reviewer' ? reviewerPapers : authorPapers;
+
+  const globalNotifications = notifications.filter((n) => {
+    if (!n.paper_id) return true;
+    return !activePapers.some(p => p.id === n.paper_id);
+  });
 
   return (
     <div
       className="flex-1 w-full min-h-full transition-colors duration-300 relative"
-      style={{ color: theme.text, backgroundColor: theme.bg }}
+      style={{ color: theme.text }}
     >
       {/* Dynamic Background Elements */}
       <div className="fixed top-0 left-0 w-full h-[100vh] overflow-hidden pointer-events-none z-0">
@@ -122,8 +173,43 @@ export default function MemberLabContent({ labId }: { labId: string }) {
       </div>
 
       <div className="relative z-10 max-w-[90rem] mx-auto px-6 py-10 w-full h-full">
+        {globalNotifications.length > 0 && (
+          <div className="mb-6 flex flex-col gap-2">
+            {globalNotifications.map((notif) => (
+              <div
+                key={notif.id}
+                className="bg-blue-50 dark:bg-blue-900/30 border border-blue-200 dark:border-blue-800 text-blue-800 dark:text-blue-200 px-4 py-3 rounded-xl flex items-start gap-3 shadow-sm transition-all"
+              >
+                <div className="mt-0.5">
+                  <Bell size={16} />
+                </div>
+                <div className="flex-1 min-w-0">
+                  <p className="text-sm font-medium">Notification</p>
+                  <p className="text-xs opacity-90">{notif.message}</p>
+                </div>
+                <button
+                  onClick={() => handleDismissNotification(notif.id)}
+                  className="text-blue-500 hover:text-blue-700 dark:text-blue-400 dark:hover:text-blue-200 transition-colors"
+                >
+                  <X size={16} />
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
+
         <div className="mb-8">
-          <LabHeader labId={labId} showNewPaper={false} theme={theme} darkMode={darkMode} />
+          <LabHeader
+            labId={labId}
+            labName={labName}
+            labDefinition={labDefinition}
+            showNewPaper={false}
+            theme={theme}
+            darkMode={darkMode}
+            onBack={onBack}
+            memberCount={members.length}
+            paperCount={allPapers.length}
+          />
         </div>
 
         <div className="glass-card rounded-3xl overflow-hidden relative">
@@ -134,9 +220,12 @@ export default function MemberLabContent({ labId }: { labId: string }) {
           <div className="relative z-10 w-full">
             <TabNavigation
               activeTab={activeTab}
-              setActiveTab={setActiveTab}
+              setActiveTab={(tab) => {
+                if (tab === 'calendar') setCalendarFocusVersion(v => v + 1);
+                setActiveTab(tab);
+              }}
               theme={theme}
-              tabs={['papers', 'members']}
+              tabs={['papers', 'members', 'calendar']}
             />
 
             <div className="p-8">
@@ -180,6 +269,8 @@ export default function MemberLabContent({ labId }: { labId: string }) {
                     {/* Search */}
                     <div className="relative w-full md:w-80">
                       <input
+                        value={searchTerm}
+                        onChange={(e) => setSearchTerm(e.target.value)}
                         placeholder="Search papers..."
                         className="border text-sm rounded-2xl pl-10 pr-4 py-2 w-full focus:outline-none focus:ring-1 transition"
                         style={{
@@ -206,72 +297,218 @@ export default function MemberLabContent({ labId }: { labId: string }) {
                     </div>
                   </div>
 
-                  {/* Section label */}
-                  <p
-                    className="text-xs uppercase tracking-widest font-semibold mb-5"
-                    style={{ color: theme.muted }}
-                  >
-                    {paperView === 'reviewer'
-                      ? `Papers you're reviewing (${activePapers.length})`
-                      : `Papers you authored (${activePapers.length})`}
-                  </p>
+                  {papersLoading && (
+                    <div className="text-center py-10" style={{ color: theme.muted }}>
+                      <div className="inline-block w-5 h-5 border-2 border-current border-t-transparent rounded-full animate-spin mb-2" />
+                      <p className="text-sm">Loading papers...</p>
+                    </div>
+                  )}
 
-                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6 auto-rows-fr">
-                    {activePapers.map((paper, index) => (
-                      <PaperCard
-                        key={index}
-                        title={paper.title}
-                        status={paper.status}
-                        collaborators={paper.collaborators}
-                        lastEdited={paper.lastEdited}
-                        theme={theme}
-                        darkMode={darkMode}
-                        onClick={() => setSelectedPaper(paper)}
-                      />
-                    ))}
-                  </div>
+                  {papersError && !papersLoading && (
+                    <div className="text-center py-10 text-red-400 text-sm">
+                      <p>⚠ {papersError}</p>
+                      <p className="text-xs mt-1 opacity-70">Make sure the backend is running on port 8000.</p>
+                    </div>
+                  )}
+
+                  {!papersLoading && !papersError && (
+                    <>
+                      {/* Section label */}
+                      <p
+                        className="text-xs uppercase tracking-widest font-semibold mb-5"
+                        style={{ color: theme.muted }}
+                      >
+                        {paperView === 'reviewer'
+                          ? `Papers you're reviewing (${activePapers.length})`
+                          : `Papers you authored (${activePapers.length})`}
+                      </p>
+
+                      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6 auto-rows-fr">
+                        {searchTerm === '' && (
+                          <button
+                            onClick={() => setShowNewPaper(true)}
+                            className="flex min-h-[220px] flex-col items-center justify-center rounded-2xl border border-dashed p-6 text-center shadow-sm transition duration-200 hover:-translate-y-[2px] group"
+                            style={{ borderColor: theme.border, backgroundColor: 'transparent' }}
+                            onMouseEnter={(e) => {
+                              e.currentTarget.style.backgroundColor = theme.surface;
+                              e.currentTarget.style.borderColor = theme.primary;
+                            }}
+                            onMouseLeave={(e) => {
+                              e.currentTarget.style.backgroundColor = 'transparent';
+                              e.currentTarget.style.borderColor = theme.border;
+                            }}
+                          >
+                            <div
+                              className="flex h-10 w-10 items-center justify-center rounded-full text-xl font-light mb-3 transition-colors"
+                              style={{ backgroundColor: theme.surface, color: theme.text, border: `1px solid ${theme.border}` }}
+                            >
+                              +
+                            </div>
+                            <h3 className="text-base font-medium" style={{ color: theme.text }}>
+                              Create New Paper
+                            </h3>
+                            <p className="mt-1 text-xs leading-5" style={{ color: theme.muted }}>
+                              Start a new draft or import from Overleaf.
+                            </p>
+                          </button>
+                        )}
+
+                        {/* Paper Cards */}
+                        {activePapers.map((paper, index) => (
+                          <PaperCard
+                            key={index}
+                            title={paper.title}
+                            status={paper.status}
+                            collaborators={paper.collaborators}
+                            collaboratorsLabel="Authors"
+                            lastEdited={paper.lastEdited}
+                            theme={theme}
+                            darkMode={darkMode}
+                            attendeeNotifications={notifications.filter(n => n.paper_id === paper.id)}
+                            onDismissNotification={handleDismissNotification}
+                            suspended={paper.role === 'reviewer' && paper.status === 'draft'}
+                            onClick={() => setSelectedPaper(paper)}
+                          />
+                        ))}
+                      </div>
+                      
+                      {activePapers.length === 0 && searchTerm !== '' && (
+                        <div className="text-center py-16" style={{ color: theme.muted }}>
+                          <p>No papers match the search term "{searchTerm}".</p>
+                        </div>
+                      )}
+                    </>
+                  )}
                 </>
               )}
 
               {activeTab === 'members' && (
-                <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6">
-                  {members.map((member, index) => (
-                    <div
-                      key={index}
-                      className="border rounded-2xl p-6 flex items-center gap-4 shadow-sm transition hover:-translate-y-[2px]"
-                      style={{ backgroundColor: theme.surface, borderColor: theme.border }}
-                    >
+                <div className="space-y-6">
+                  <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6">
+                    {members.map((member, index) => (
                       <div
-                        className="w-12 h-12 rounded-full flex items-center justify-center text-sm font-semibold"
+                        key={index}
+                        className="border rounded-2xl p-6 flex items-center gap-4 shadow-sm transition hover:-translate-y-[2px]"
+                        style={{ backgroundColor: theme.surface, borderColor: theme.border }}
+                      >
+                        <div
+                          className="w-12 h-12 rounded-full flex items-center justify-center text-sm font-semibold"
+                          style={{
+                            backgroundColor: theme.bg,
+                            color: theme.text,
+                            border: `1px solid ${theme.border}`,
+                          }}
+                        >
+                          {member.name
+                            .split(' ')
+                            .map((n) => n[0])
+                            .join('')}
+                        </div>
+                        <div>
+                          <p className="font-medium" style={{ color: theme.text }}>
+                            {member.name} {member.is_me && <span className="text-xs opacity-60 ml-1">(Me)</span>}
+                          </p>
+                          <p className="text-sm" style={{ color: theme.muted }}>
+                            {member.role}
+                          </p>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+
+                  {/* Leave lab button — only shown if onLeaveLab is provided */}
+                  {onLeaveLab && (
+                    <div className="pt-2 flex justify-end">
+                      <button
+                        onClick={onLeaveLab}
+                        className="rounded-xl border px-4 py-2 text-sm font-medium transition hover:opacity-80"
                         style={{
-                          backgroundColor: theme.bg,
-                          color: theme.text,
-                          border: `1px solid ${theme.border}`,
+                          borderColor: theme.danger,
+                          color: theme.danger,
+                          backgroundColor: 'transparent',
                         }}
                       >
-                        {member.name
-                          .split(' ')
-                          .map((n) => n[0])
-                          .join('')}
-                      </div>
-                      <div>
-                        <p className="font-medium" style={{ color: theme.text }}>
-                          {member.name}
-                        </p>
-                        <p className="text-sm" style={{ color: theme.muted }}>
-                          {member.role}
-                        </p>
-                      </div>
+                        Leave Lab
+                      </button>
                     </div>
-                  ))}
+                  )}
                 </div>
+              )}
+
+              {activeTab === 'calendar' && (
+                <LabCalendar
+                  focusVersion={calendarFocusVersion}
+                  role="reviewer"
+                  reviewerId={CURRENT_USER_ID}
+                  userName={CURRENT_USER}
+                  authorPaperIds={authorPaperIds}
+                  reviewerPaperIds={reviewerPaperIds}
+                  theme={theme}
+                  darkMode={darkMode}
+                />
               )}
             </div>
           </div>
         </div>
       </div>
 
-      <PaperDetailPanel paper={selectedPaper} onClose={() => setSelectedPaper(null)} />
+      <PaperDetailPanel
+        paper={selectedPaper}
+        onClose={() => setSelectedPaper(null)}
+        onPaperUpdated={(updated) => {
+          setAllPapers((prev) =>
+            prev.map((p) =>
+              p.id === updated.id
+                ? {
+                    ...p,
+                    status: updated.status as 'draft' | 'waiting' | 'reviewing' | 'review_done' | 'published',
+                    reviewers: updated.reviewers,
+                    declined_reviewers: updated.declined_reviewers,
+                    requests: updated.requests,
+                    authors: updated.authors,
+                    collaborators: updated.authors,
+                  }
+                : p
+            )
+          );
+          setSelectedPaper((prev) =>
+            prev?.id === updated.id
+              ? {
+                  ...prev,
+                  status: updated.status as 'draft' | 'waiting' | 'reviewing' | 'review_done' | 'published',
+                  reviewers: updated.reviewers,
+                  declined_reviewers: updated.declined_reviewers,
+                  requests: updated.requests,
+                }
+              : prev
+          );
+        }}
+      />
+
+      <NewPaperModal
+        open={showNewPaper}
+        onClose={() => setShowNewPaper(false)}
+        currentUserName={CURRENT_USER}
+        onCreated={(paper) => {
+          setAllPapers((prev) => [
+            ...prev,
+            {
+              id: paper.id,
+              title: paper.title,
+              status: paper.status as 'draft' | 'waiting' | 'reviewing' | 'review_done' | 'published',
+              overleafUrl: paper.overleaf_url,
+              abstract: paper.abstract,
+              reviewers: paper.reviewers,
+              declined_reviewers: paper.declined_reviewers,
+              requests: paper.requests,
+              authors: paper.authors,
+              collaborators: paper.authors,
+              role: 'author' as const,
+              lastEdited: 'just now',
+            },
+          ]);
+        }}
+      />
     </div>
   );
 }

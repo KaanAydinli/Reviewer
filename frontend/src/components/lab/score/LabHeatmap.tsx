@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import dayjs from "dayjs";
+import { apiUrl } from "@/lib/api";
 
 type HeatmapItem = {
   date: string;
@@ -12,7 +13,7 @@ export default function LabHeatmap({ labId }: { labId: string }) {
   const [data, setData] = useState<Record<string, number>>({});
 
   useEffect(() => {
-    fetch(`http://127.0.0.1:8000/score/lab/${labId}/heatmap`)
+    fetch(apiUrl(`/score/lab/${labId}/heatmap`), { credentials: 'include' })
       .then(res => res.json())
       .then((res: HeatmapItem[]) => {
         const map: Record<string, number> = {};

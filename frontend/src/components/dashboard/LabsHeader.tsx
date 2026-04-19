@@ -1,6 +1,16 @@
 'use client';
 
-export default function LabsHeader({ theme, darkMode }: { theme: any; darkMode: boolean }) {
+export default function LabsHeader({ 
+  theme, 
+  darkMode, 
+  totalLabs = 0,
+  onSort
+}: { 
+  theme: any; 
+  darkMode: boolean;
+  totalLabs?: number;
+  onSort?: () => void;
+}) {
   return (
     <div className="mb-8 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
       <div>
@@ -21,10 +31,11 @@ export default function LabsHeader({ theme, darkMode }: { theme: any; darkMode: 
             color: theme.muted,
           }}
         >
-          3 labs
+          {totalLabs} {totalLabs === 1 ? 'lab' : 'labs'}
         </span>
 
         <button
+          onClick={onSort}
           className="rounded-full border px-3 py-2 text-sm transition hover:opacity-80 backdrop-blur-sm"
           style={{
             borderColor: theme.border,

@@ -5,20 +5,21 @@ import { X, FileText, ListChecks, CheckSquare, Square } from 'lucide-react';
 import { HostPaperView } from './HostPaperView';
 import { ReviewerPaperView } from './ReviewerPaperView';
 import { AuthorPaperView } from './AuthorPaperView';
+import type { ReviewerInfo, PaperOut, ReviewerRequestOut } from '@/lib/api';
 
-type Reviewer = {
-  name: string;
-  avatar: string;
-  reviewComplete?: boolean;
-};
+export type PaperStatusType = 'draft' | 'waiting' | 'reviewing' | 'review_done' | 'published';
 
 export type PaperRole = 'host' | 'reviewer' | 'author';
 
 export type PaperData = {
+  id: string;
   title: string;
-  status: 'draft' | 'reviewing' | 'published';
+  status: 'draft' | 'waiting' | 'reviewing' | 'review_done' | 'published';
   overleafUrl: string;
-  reviewers: Reviewer[];
+  authors: string[];
+  reviewers: ReviewerInfo[];
+  declined_reviewers?: ReviewerInfo[];
+  requests?: ReviewerRequestOut[];
   role: PaperRole;
   abstract?: string;
 };
@@ -26,6 +27,7 @@ export type PaperData = {
 type PaperDetailPanelProps = {
   paper: PaperData | null;
   onClose: () => void;
+  onPaperUpdated?: (updated: PaperOut) => void;
 };
 
 const checklistItems = [
@@ -100,7 +102,7 @@ function ChecklistPanel({ onClose }: { onClose: () => void }) {
   );
 }
 
-export function PaperDetailPanel({ paper, onClose }: PaperDetailPanelProps) {
+export function PaperDetailPanel({ paper, onClose, onPaperUpdated }: PaperDetailPanelProps) {
   const [showChecklist, setShowChecklist] = useState(false);
 
   useEffect(() => {
@@ -205,27 +207,37 @@ export function PaperDetailPanel({ paper, onClose }: PaperDetailPanelProps) {
             <div className="p-5">
               {paper.role === 'host' && (
                 <HostPaperView
+                  paperId={paper.id}
                   overleafUrl={paper.overleafUrl}
                   status={paper.status}
                   reviewers={paper.reviewers}
+                  authors={paper.authors}
+                  declinedReviewers={paper.declined_reviewers}
+                  requests={paper.requests}
+                  onPaperUpdated={onPaperUpdated}
                 />
               )}
               {paper.role === 'reviewer' && (
                 <ReviewerPaperView
+                  paperId={paper.id}
                   overleafUrl={paper.overleafUrl}
                   status={paper.status}
                   reviewers={paper.reviewers}
+                  requests={paper.requests}
+                  onPaperUpdated={onPaperUpdated}
                   onOpenChecklist={() => setShowChecklist((v) => !v)}
                   checklistOpen={showChecklist}
                 />
               )}
               {paper.role === 'author' && (
                 <AuthorPaperView
+                  paperId={paper.id}
                   overleafUrl={paper.overleafUrl}
                   status={paper.status}
                   reviewers={
                     paper.reviewers as ((typeof paper.reviewers)[0] & { reviewComplete: boolean })[]
                   }
+                  onPaperUpdated={onPaperUpdated}
                 />
               )}
             </div>

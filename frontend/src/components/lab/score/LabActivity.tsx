@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import LabActivityChart from "./LabActivityChart";
 import LabHeatmap from "./LabHeatmap";
+import { apiUrl } from "@/lib/api";
 
 type UserScore = {
   user_id: string;
@@ -34,16 +35,19 @@ export default function LabActivity({ labId }: { labId: string }) {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
+    const fetchOptions = { credentials: 'include' as const };
+
+    setLoading(true);
     Promise.all([
-      fetch(`http://127.0.0.1:8000/score/lab/${labId}`).then(res => res.json()),
-      fetch(`http://127.0.0.1:8000/score/lab/${labId}/activity`).then(res => res.json()),
-      fetch(`http://127.0.0.1:8000/score/lab/${labId}/totals`).then(res => res.json()),
+      fetch(apiUrl(`/score/lab/${labId}`), fetchOptions).then(res => res.json()),
+      fetch(apiUrl(`/score/lab/${labId}/activity`), fetchOptions).then(res => res.json()),
+      fetch(apiUrl(`/score/lab/${labId}/totals`), fetchOptions).then(res => res.json()),
     ]).then(([leaderboardData, activityData, totalsData]) => {
       setLeaderboard(leaderboardData);
       setActivity(activityData);
       setTotals(totalsData);
       setLoading(false);
-    });
+    }).catch(() => setLoading(false));
   }, [labId]);
 
   if (loading) {

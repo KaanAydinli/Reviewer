@@ -1,7 +1,7 @@
 "use client";
 
 import { motion } from "framer-motion";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import {
   User,
   Mail,
@@ -17,19 +17,60 @@ import {
   Users,
 } from "lucide-react";
 
-export default function AccountSettingsPage() {
+type HostMember = {
+  user_id: string;
+  name: string;
+  role: "host" | "attendee";
+};
+
+type HostLabSettings = {
+  name: string;
+  inviteCode: string;
+  members: HostMember[];
+};
+
+type AttendeeLabSettings = {
+  name: string;
+};
+
+type AccountSettingsPageProps = {
+  isHost?: boolean;
+  hostLab?: HostLabSettings;
+  attendeeLab?: AttendeeLabSettings;
+  onGenerateInviteCode?: () => Promise<void>;
+  onRemoveMember?: (attendeeUserId: string) => Promise<void>;
+  onLeaveLab?: () => Promise<void>;
+  initialFullName?: string;
+  initialEmail?: string;
+  initialInstitution?: string;
+};
+
+export default function AccountSettingsPage({
+  isHost = false,
+  hostLab,
+  attendeeLab,
+  onGenerateInviteCode,
+  onRemoveMember,
+  onLeaveLab,
+  initialFullName = "",
+  initialEmail = "",
+  initialInstitution = "",
+}: AccountSettingsPageProps) {
   const [activeSection, setActiveSection] = useState("account");
 
-  const sections = [
+  const sections = useMemo(
+    () => [
     { id: "account", label: "Account Information", icon: User },
     { id: "integrations", label: "Integrations", icon: Link2 },
     { id: "ai", label: "AI Review Settings", icon: FileText },
     { id: "notifications", label: "Notifications", icon: Bell },
     { id: "security", label: "Security & Privacy", icon: Shield },
-    { id: "labs", label: "Research Labs", icon: Users },
+    { id: "labs", label: isHost ? "Lab Management" : "Research Labs", icon: Users },
     { id: "language", label: "Language & Region", icon: Globe },
     { id: "support", label: "Help & Support", icon: LifeBuoy },
-  ];
+    ],
+    [isHost]
+  );
 
   const SidebarItem = ({ item }: any) => {
     const Icon = item.icon;
@@ -74,8 +115,11 @@ export default function AccountSettingsPage() {
     />
   );
 
-  const PrimaryButton = ({ children }: any) => (
-    <button className="px-5 py-2.5 rounded-xl text-sm font-medium transition bg-primary text-white hover:opacity-90">
+  const PrimaryButton = ({ children, ...props }: any) => (
+    <button
+      {...props}
+      className="px-5 py-2.5 rounded-xl text-sm font-medium transition bg-primary text-white hover:opacity-90 disabled:opacity-60"
+    >
       {children}
     </button>
   );
@@ -103,6 +147,10 @@ export default function AccountSettingsPage() {
     </div>
   );
 
+  const [fullName, setFullName] = useState(initialFullName);
+  const [email, setEmail] = useState(initialEmail);
+  const [institution, setInstitution] = useState(initialInstitution);
+
   const renderContent = () => {
     switch (activeSection) {
       case "account":
@@ -112,11 +160,20 @@ export default function AccountSettingsPage() {
             description="Manage your academic identity, primary email, and connected Google account."
           >
             <div className="grid md:grid-cols-2 gap-6">
-              <Input placeholder="Full Name" />
-              <Input placeholder="Primary Email" />
-              <Input placeholder="Institution / Research Lab" />
+              <div className="space-y-2">
+                 <p className="text-xs font-medium text-neutral-500 ml-1">Full Name</p>
+                 <Input value={fullName} onChange={(e: any) => setFullName(e.target.value)} placeholder="Full Name" />
+              </div>
+              <div className="space-y-2">
+                 <p className="text-xs font-medium text-neutral-500 ml-1">Primary Email</p>
+                 <Input value={email} onChange={(e: any) => setEmail(e.target.value)} placeholder="Primary Email" />
+              </div>
+              <div className="space-y-2">
+                 <p className="text-xs font-medium text-neutral-500 ml-1">Institution</p>
+                 <Input value={institution} onChange={(e: any) => setInstitution(e.target.value)} placeholder="Institution / Research Lab" />
+              </div>
 
-              <div className="flex items-center justify-between rounded-xl border border-neutral-200 dark:border-neutral-800 px-4 py-3">
+              <div className="flex items-center justify-between rounded-xl border border-neutral-200 dark:border-neutral-800 px-4 py-3 h-[52px] mt-auto">
                 <div className="flex items-center gap-3 text-sm">
                   <Mail size={16} />
                   Connected Google Account
@@ -189,6 +246,73 @@ export default function AccountSettingsPage() {
         );
 
       case "labs":
+        if (isHost) {
+          const attendees = (hostLab?.members ?? []).filter((m) => m.role === "attendee");
+          return (
+            <SectionContainer
+              title="Lab Management"
+              description="Manage your current lab members and invite code."
+            >
+              <div className="space-y-6">
+                <div className="rounded-xl border border-neutral-200 dark:border-neutral-800 px-4 py-4">
+                  <p className="text-sm font-medium mb-1">Current Lab</p>
+                  <p className="text-sm text-neutral-500 dark:text-neutral-400">
+                    {hostLab?.name ?? "No hosted lab selected"}
+                  </p>
+                </div>
+
+                <div className="rounded-xl border border-neutral-200 dark:border-neutral-800 px-4 py-4 space-y-3">
+                  <p className="text-sm font-medium">Invite Code</p>
+                  <div className="flex flex-col sm:flex-row sm:items-center gap-3">
+                    <span className="text-sm rounded-lg px-3 py-2 bg-neutral-100 dark:bg-neutral-800">
+                      {hostLab?.inviteCode ?? "-"}
+                    </span>
+                    <PrimaryButton
+                      type="button"
+                      onClick={async () => {
+                        if (!onGenerateInviteCode) return;
+                        await onGenerateInviteCode();
+                      }}
+                      disabled={!onGenerateInviteCode}
+                    >
+                      Generate New Code
+                    </PrimaryButton>
+                  </div>
+                </div>
+
+                <div className="rounded-xl border border-neutral-200 dark:border-neutral-800 px-4 py-4">
+                  <p className="text-sm font-medium mb-3">Attendees</p>
+                  <div className="space-y-3">
+                    {attendees.length === 0 ? (
+                      <p className="text-sm text-neutral-500 dark:text-neutral-400">
+                        No attendees in this lab.
+                      </p>
+                    ) : (
+                      attendees.map((member) => (
+                        <div
+                          key={member.user_id}
+                          className="flex items-center justify-between rounded-lg border border-neutral-200 dark:border-neutral-800 px-3 py-2"
+                        >
+                          <span className="text-sm">{member.name}</span>
+                          <button
+                            className="text-sm text-red-600"
+                            onClick={async () => {
+                              if (!onRemoveMember) return;
+                              await onRemoveMember(member.user_id);
+                            }}
+                          >
+                            Remove
+                          </button>
+                        </div>
+                      ))
+                    )}
+                  </div>
+                </div>
+              </div>
+            </SectionContainer>
+          );
+        }
+
         return (
           <SectionContainer
             title="Research Lab Membership"
@@ -196,13 +320,24 @@ export default function AccountSettingsPage() {
           >
             <div className="flex items-center justify-between rounded-xl border border-neutral-200 dark:border-neutral-800 px-4 py-4">
               <div>
-                <p className="text-sm font-medium">AI Systems Research Lab</p>
+                <p className="text-sm font-medium">{attendeeLab?.name ?? "No joined lab selected"}</p>
                 <p className="text-xs text-neutral-500 dark:text-neutral-400">
-                  Member · Since 2025
+                  {attendeeLab ? "Member" : "Join a lab from your dashboard"}
                 </p>
               </div>
 
-              <button className="text-sm text-red-600">Leave Lab</button>
+              <button
+                className="text-sm text-red-600 disabled:cursor-not-allowed disabled:opacity-40"
+                disabled={!attendeeLab || !onLeaveLab}
+                onClick={async () => {
+                  if (!onLeaveLab) return;
+                  const confirmed = window.confirm("Are you sure you want to leave this lab?");
+                  if (!confirmed) return;
+                  await onLeaveLab();
+                }}
+              >
+                Leave Lab
+              </button>
             </div>
           </SectionContainer>
         );

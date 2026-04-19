@@ -5,15 +5,24 @@ from .auth_schema import RegisterRequest, LoginRequest
 from .security import hash_password, verify_password, create_access_token
 
 
-# Temporary in-memory user database
-users_db: list[User] = []
+from app.db import get_db_connection
+
+# Return the user with the given ID if it exists.
+def get_user_by_id(user_id: str) -> Optional[User]:
+    conn = get_db_connection()
+    row = conn.execute("SELECT * FROM users WHERE id = ?", (user_id,)).fetchone()
+    conn.close()
+    if row:
+        return User(**dict(row))
+    return None
 
 # Return the user with the given email if it exists.
 def get_user_by_email(email: str) -> Optional[User]:
-    
-    for user in users_db:
-        if user.email == email:
-            return user
+    conn = get_db_connection()
+    row = conn.execute("SELECT * FROM users WHERE email = ?", (email,)).fetchone()
+    conn.close()
+    if row:
+        return User(**dict(row))
     return None
 
 # Register a new user
@@ -28,14 +37,20 @@ def register_user(data: RegisterRequest) -> User:
     # Hash password
     password_hash = hash_password(data.password)
 
-    # Create user
+    # Create user object
     user = User.create(
         email=data.email,
         password_hash=password_hash
     )
 
-    # Store user in temporary DB
-    users_db.append(user)
+    # Store user in DB
+    conn = get_db_connection()
+    conn.execute(
+        "INSERT INTO users (id, email, password_hash, created_at) VALUES (?, ?, ?, ?)",
+        (user.id, user.email, user.password_hash, user.created_at)
+    )
+    conn.commit()
+    conn.close()
 
     return user
 

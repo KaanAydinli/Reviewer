@@ -35,6 +35,10 @@ class LoginRequest(BaseModel):
     email: EmailStr
     password: str
 
+class GoogleLoginRequest(BaseModel):
+    access_token: str  # The access token returned by Google's useGoogleLogin
+
+
 
 # ============================================================
 # Token response
@@ -43,3 +47,4 @@ class LoginRequest(BaseModel):
 class TokenResponse(BaseModel):
     access_token: str
     token_type: str = "bearer"
+    is_new_user: bool = False

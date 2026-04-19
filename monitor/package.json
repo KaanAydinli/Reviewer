@@ -1,0 +1,13 @@
+{
+  "name": "overleaf-ai-monitor",
+  "version": "1.0.0",
+  "description": "Standalone uptime monitor for Overleaf AI services",
+  "type": "module",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node --watch server.js"
+  },
+  "dependencies": {
+    "better-sqlite3": "^11.7.0"
+  }
+}
