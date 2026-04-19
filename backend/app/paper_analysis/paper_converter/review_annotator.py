@@ -163,8 +163,8 @@ class ReviewAnnotator:
     ) -> str:
         """
         Paragraph-level diff between two section bodies.
-        Equal paragraphs kept verbatim; changed paragraphs wrapped with
-        \\replaced{converted}{original}.
+        Equal paragraphs kept verbatim; changed paragraphs annotated via
+        _wrap_replaced() using % CHANGED / % WAS: comment markers.
         """
         converted_paras = self._split_paragraphs(converted_body)
         original_paras = self._split_paragraphs(original_body)
@@ -192,7 +192,7 @@ class ReviewAnnotator:
         author blocks, abstract, maketitle). Returns an empty string if the
         body starts with a \\section immediately.
         """
-        match = re.search(r"\\section\*?\{[^}]+\}", body.strip())
+        match = re.search(r"\\section\*?\{[^}]+\}", body)
         if match:
             return body[:match.start()].strip()
         return ""

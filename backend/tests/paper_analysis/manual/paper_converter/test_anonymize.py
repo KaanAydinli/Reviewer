@@ -22,9 +22,9 @@ HOW TO ADD A PAPER
 
 OUTPUTS
 -------
-For each paper, two files are written to outputs/<paper_folder_name>/:
-  - anonymized.tex         : clean anonymized paper, ready for Overleaf
-  - anonymized_review.tex  : same paper with % WAS: markers showing removed author info
+For each paper, one file is written to outputs/<paper_folder_name>/:
+  - anonymized.tex  : anonymized paper with review annotations included as
+                      LaTeX comments (% CHANGED / % WAS:) — compiles cleanly
 
 Run with --manual to enable. Tests are skipped in CI.
 """
@@ -115,5 +115,5 @@ def test_anonymize_paper(paper_name, paper_path, config) -> None:
     )
     assert result.similarity_score >= 0.5, (
         f"Similarity score {result.similarity_score:.3f} is suspiciously low — "
-        "check anonymized_review.tex for content loss beyond author info."
+        f"check {out_dir / 'anonymized.tex'} for content loss beyond author info."
     )

@@ -27,9 +27,9 @@ Reference it by filename (without extension) in config.json.
 
 OUTPUTS
 -------
-For each paper, two files are written to outputs/<paper_folder_name>/:
-  - converted.tex   : clean converted paper, ready for Overleaf
-  - review.tex      : same paper with % CHANGED and \\replaced{}{} markers
+For each paper, one file is written to outputs/<paper_folder_name>/:
+  - converted.tex   : converted paper with review annotations included as
+                      LaTeX comments (% CHANGED / % WAS:) — compiles cleanly
 
 Run with --manual to enable. Tests are skipped in CI.
 """
@@ -136,5 +136,5 @@ def test_convert_paper(paper_name, paper_path, config) -> None:
     )
     assert result.similarity_score >= 0.5, (
         f"Similarity score {result.similarity_score:.3f} is suspiciously low — "
-        "check review.tex for content loss."
+        f"check {out_dir / 'converted.tex'} for content loss."
     )
