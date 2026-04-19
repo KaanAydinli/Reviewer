@@ -1,0 +1,162 @@
+import pytest
+
+from backend.app.paper_analysis.models.authors import PaperAuthor, ReferenceAuthor
+from backend.app.paper_analysis.models.enums import ReferenceType, SectionType
+from backend.app.paper_analysis.models.paper import Paper
+from backend.app.paper_analysis.models.parsed_field import ParsedField
+from backend.app.paper_analysis.models.reference import Reference
+from backend.app.paper_analysis.models.section import Section
+
+
+def test_parsed_field_accepts_valid_confidence() -> None:
+    field = ParsedField(value="hello", confidence=0.75, raw_segment="hello")
+    assert field.value == "hello"
+    assert field.confidence == 0.75
+    assert field.raw_segment == "hello"
+
+
+def test_parsed_field_rejects_invalid_confidence() -> None:
+    with pytest.raises(ValueError):
+        ParsedField(value="bad", confidence=1.5)
+
+    with pytest.raises(ValueError):
+        ParsedField(value="bad", confidence=-0.1)
+
+
+def test_paper_model_construction() -> None:
+    paper_author = PaperAuthor(names=["Demir"], family_name="Example")
+    reference_author = ReferenceAuthor(names=["John"], family_name="Smith")
+
+    section = Section(
+        title=ParsedField(value="Abstract", confidence=0.95, raw_segment="Abstract"),
+        type=SectionType.ABSTRACT,
+        content=ParsedField(
+            value="This is the abstract.",
+            confidence=0.90,
+            raw_segment="This is the abstract.",
+        ),
+        lines=ParsedField(
+            value=["This is the abstract."],
+            confidence=0.90,
+            raw_segment="This is the abstract.",
+        ),
+        order=1,
+    )
+
+    reference = Reference(
+        raw_text="Smith, J. Test reference. 2024.",
+        authors=ParsedField(
+            value=[reference_author],
+            confidence=0.85,
+            raw_segment="Smith, J.",
+        ),
+        title=ParsedField(
+            value="Test reference",
+            confidence=0.80,
+            raw_segment="Test reference",
+        ),
+        year=ParsedField(value=2024, confidence=0.95, raw_segment="2024"),
+        venue=ParsedField(
+            value="Test Venue",
+            confidence=0.70,
+            raw_segment="Test Venue",
+        ),
+        pages=ParsedField(value="1-10", confidence=0.60, raw_segment="1-10"),
+        doi=ParsedField(value=None, confidence=0.0, raw_segment=None),
+        citation_key="smith2024",
+        type=ReferenceType.JOURNAL,
+    )
+
+    paper = Paper(
+        title=ParsedField(
+            value="Test Paper",
+            confidence=0.98,
+            raw_segment=r"\title{Test Paper}",
+        ),
+        authors=ParsedField(
+            value=[paper_author],
+            confidence=0.90,
+            raw_segment="Demir Example",
+        ),
+        sections=ParsedField(
+            value=[section],
+            confidence=0.90,
+            raw_segment="Abstract section",
+        ),
+        references=ParsedField(
+            value=[reference],
+            confidence=0.85,
+            raw_segment="References section",
+        ),
+        citations=ParsedField(value=[], confidence=0.0, raw_segment=None),
+        page_count=ParsedField(value=5, confidence=1.0, raw_segment="5"),
+        full_lines=ParsedField(
+            value=["Test Paper", "Abstract", "This is the abstract."],
+            confidence=0.80,
+            raw_segment="full content",
+        ),
+    )
+
+    assert paper.title.value == "Test Paper"
+    assert paper.authors.value[0].family_name == "Example"
+    assert paper.sections.value[0].type == SectionType.ABSTRACT
+    assert paper.references.value[0].type == ReferenceType.JOURNAL
+    assert paper.page_count.value == 5
+
+
+def test_paper_has_section_returns_true_when_section_exists() -> None:
+    section = Section(
+        title=ParsedField(value="Abstract", confidence=0.95, raw_segment="Abstract"),
+        type=SectionType.ABSTRACT,
+        content=ParsedField(value="Body", confidence=0.80, raw_segment="Body"),
+        lines=ParsedField(value=["Body"], confidence=0.80, raw_segment="Body"),
+        order=1,
+    )
+
+    paper = Paper(
+        sections=ParsedField(value=[section], confidence=0.90, raw_segment="Abstract")
+    )
+
+    assert paper.has_section(SectionType.ABSTRACT) is True
+
+
+def test_get_section_by_type_returns_matching_section() -> None:
+    abstract_section = Section(
+        title=ParsedField(value="Abstract", confidence=0.95, raw_segment="Abstract"),
+        type=SectionType.ABSTRACT,
+        content=ParsedField(value="Abstract body", confidence=0.80, raw_segment="Abstract body"),
+        lines=ParsedField(value=["Abstract body"], confidence=0.80, raw_segment="Abstract body"),
+        order=1,
+    )
+
+    intro_section = Section(
+        title=ParsedField(value="Introduction", confidence=0.95, raw_segment="Introduction"),
+        type=SectionType.INTRODUCTION,
+        content=ParsedField(value="Intro body", confidence=0.80, raw_segment="Intro body"),
+        lines=ParsedField(value=["Intro body"], confidence=0.80, raw_segment="Intro body"),
+        order=2,
+    )
+
+    paper = Paper(
+        sections=ParsedField(
+            value=[abstract_section, intro_section],
+            confidence=0.90,
+            raw_segment="sections",
+        )
+    )
+
+    result = paper.get_section_by_type(SectionType.INTRODUCTION)
+
+    assert result is not None
+    assert result.title.value == "Introduction"
+
+
+def test_get_section_by_type_returns_none_when_missing() -> None:
+    paper = Paper(
+        sections=ParsedField(value=[], confidence=1.0, raw_segment=None)
+    )
+
+    result = paper.get_section_by_type(SectionType.REFERENCES)
+
+    assert result is None
+    assert paper.has_section(SectionType.REFERENCES) is False
