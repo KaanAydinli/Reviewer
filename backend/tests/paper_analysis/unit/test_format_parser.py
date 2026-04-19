@@ -210,19 +210,19 @@ def test_geometry_override_detected() -> None:
     content = r"\documentclass{article}" + "\n" + r"\geometry{margin=1in}" + "\n" + r"\begin{document}Hi\end{document}"
     nodes = LatexParser().parse(content)
     fmt, _ = FormatParser().parse(nodes)
-    assert fmt.has_geometry_override is True
+    assert fmt.has_geometry_override.value is True
 
 
 def test_no_geometry_override_when_absent() -> None:
     fmt = parse_fixture("fp_ieee")
-    assert fmt.has_geometry_override is False
+    assert fmt.has_geometry_override.value is False
 
 
 def test_margin_setlength_detected() -> None:
     content = r"\documentclass{article}" + "\n" + r"\setlength{\textwidth}{14cm}" + "\n" + r"\begin{document}Hi\end{document}"
     nodes = LatexParser().parse(content)
     fmt, _ = FormatParser().parse(nodes)
-    assert fmt.has_margin_setlength is True
+    assert fmt.has_margin_setlength.value is True
 
 
 def test_non_margin_setlength_not_flagged() -> None:
@@ -230,56 +230,56 @@ def test_non_margin_setlength_not_flagged() -> None:
     content = r"\documentclass{article}" + "\n" + r"\setlength{\parindent}{0pt}" + "\n" + r"\begin{document}Hi\end{document}"
     nodes = LatexParser().parse(content)
     fmt, _ = FormatParser().parse(nodes)
-    assert fmt.has_margin_setlength is False
+    assert fmt.has_margin_setlength.value is False
 
 
 def test_linespread_override_detected() -> None:
     content = r"\documentclass{article}" + "\n" + r"\linespread{1.5}" + "\n" + r"\begin{document}Hi\end{document}"
     nodes = LatexParser().parse(content)
     fmt, _ = FormatParser().parse(nodes)
-    assert fmt.has_line_spacing_override is True
+    assert fmt.has_line_spacing_override.value is True
 
 
 def test_doublespacing_override_detected() -> None:
     content = r"\documentclass{article}" + "\n" + r"\usepackage{setspace}" + "\n" + r"\begin{document}\doublespacing Hi\end{document}"
     nodes = LatexParser().parse(content)
     fmt, _ = FormatParser().parse(nodes)
-    assert fmt.has_line_spacing_override is True
+    assert fmt.has_line_spacing_override.value is True
 
 
 def test_negative_vspace_detected() -> None:
     content = r"\documentclass{article}" + "\n" + r"\begin{document}Hi\vspace{-2mm}there\end{document}"
     nodes = LatexParser().parse(content)
     fmt, _ = FormatParser().parse(nodes)
-    assert fmt.has_negative_vspace is True
+    assert fmt.has_negative_vspace.value is True
 
 
 def test_positive_vspace_not_flagged() -> None:
     content = r"\documentclass{article}" + "\n" + r"\begin{document}Hi\vspace{10pt}there\end{document}"
     nodes = LatexParser().parse(content)
     fmt, _ = FormatParser().parse(nodes)
-    assert fmt.has_negative_vspace is False
+    assert fmt.has_negative_vspace.value is False
 
 
 def test_fontsize_override_detected() -> None:
     content = r"\documentclass{article}" + "\n" + r"\begin{document}\fontsize{12}{14}\selectfont Hi\end{document}"
     nodes = LatexParser().parse(content)
     fmt, _ = FormatParser().parse(nodes)
-    assert fmt.has_fontsize_override is True
+    assert fmt.has_fontsize_override.value is True
 
 
 def test_renewcommand_normalsize_override_detected() -> None:
     content = r"\documentclass{article}" + "\n" + r"\renewcommand{\normalsize}{\fontsize{11}{13}\selectfont}" + "\n" + r"\begin{document}Hi\end{document}"
     nodes = LatexParser().parse(content)
     fmt, _ = FormatParser().parse(nodes)
-    assert fmt.has_fontsize_override is True
+    assert fmt.has_fontsize_override.value is True
 
 
 def test_no_overrides_in_clean_templates() -> None:
     for fixture in ("fp_ieee", "fp_lncs", "fp_acl", "fp_neurips"):
         fmt = parse_fixture(fixture)
-        assert fmt.has_geometry_override is False, fixture
-        assert fmt.has_margin_setlength is False, fixture
-        assert fmt.has_line_spacing_override is False, fixture
-        assert fmt.has_negative_vspace is False, fixture
-        assert fmt.has_fontsize_override is False, fixture
+        assert fmt.has_geometry_override.value is False, fixture
+        assert fmt.has_margin_setlength.value is False, fixture
+        assert fmt.has_line_spacing_override.value is False, fixture
+        assert fmt.has_negative_vspace.value is False, fixture
+        assert fmt.has_fontsize_override.value is False, fixture

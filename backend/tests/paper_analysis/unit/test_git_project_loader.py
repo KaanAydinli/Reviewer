@@ -31,14 +31,14 @@ def make_failed_result(message: str) -> ProjectLoadResult:
 
 BOT_ENV = {
     "OVERLEAF_BOT_EMAIL": "bot@example.com",
-    "OVERLEAF_BOT_TOKEN": "secret-token",
+    "OVERLEAF_BOT_GIT_TOKEN": "secret-token",
 }
 
 # ================================================================== credentials
 
 def test_missing_email_returns_error(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("OVERLEAF_BOT_EMAIL", raising=False)
-    monkeypatch.delenv("OVERLEAF_BOT_TOKEN", raising=False)
+    monkeypatch.delenv("OVERLEAF_BOT_GIT_TOKEN", raising=False)
 
     result = GitProjectLoader().load("abc123")
 
@@ -48,7 +48,7 @@ def test_missing_email_returns_error(monkeypatch: pytest.MonkeyPatch) -> None:
 
 def test_missing_token_returns_error(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("OVERLEAF_BOT_EMAIL", "bot@example.com")
-    monkeypatch.delenv("OVERLEAF_BOT_TOKEN", raising=False)
+    monkeypatch.delenv("OVERLEAF_BOT_GIT_TOKEN", raising=False)
 
     result = GitProjectLoader().load("abc123")
 
@@ -58,7 +58,7 @@ def test_missing_token_returns_error(monkeypatch: pytest.MonkeyPatch) -> None:
 
 def test_empty_token_returns_error(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("OVERLEAF_BOT_EMAIL", "bot@example.com")
-    monkeypatch.setenv("OVERLEAF_BOT_TOKEN", "   ")
+    monkeypatch.setenv("OVERLEAF_BOT_GIT_TOKEN", "   ")
 
     result = GitProjectLoader().load("abc123")
 

@@ -40,6 +40,9 @@ class PackageRule(FormatRule):
                 suggestion=f"Add \\usepackage{{{package}}} to the document preamble.",
             ))
 
+        pkg_start = fmt.packages.start_line
+        pkg_end = fmt.packages.end_line
+
         present_forbidden = sorted(
             package
             for package in spec.forbidden_packages
@@ -53,6 +56,8 @@ class PackageRule(FormatRule):
                 suggestion=(
                     f"Remove \\usepackage{{{package}}} from the document preamble."
                 ),
+                start_line=pkg_start,
+                end_line=pkg_end,
             ))
 
         passed = not any(v.severity == Severity.ERROR for v in violations)

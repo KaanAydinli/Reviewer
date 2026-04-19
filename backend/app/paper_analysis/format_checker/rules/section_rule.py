@@ -56,15 +56,28 @@ class SectionRule(FormatRule):
             else:
                 seen_titles.add(title)
 
+        section_by_title = {
+            (s.title.value or "").strip().lower(): s
+            for s in sections
+            if (s.title.value or "").strip()
+        }
         for title in sorted(duplicate_titles):
+            sec = section_by_title.get(title)
             violations.append(Violation(
                 rule_id=self.rule_id,
                 severity=Severity.WARNING,
                 message=f"Duplicate section title '{title}' detected.",
                 suggestion=f"Merge or rename repeated section '{title}'.",
+                start_line=sec.start_line if sec else None,
+                end_line=sec.end_line if sec else None,
             ))
 
-        violations.extend(self._check_section_order(spec.section_order, actual_titles))
+        title_to_lines: dict[str, tuple[int, int]] = {
+            (s.title.value or "").strip().lower(): (s.start_line, s.end_line)
+            for s in sections
+            if (s.title.value or "").strip()
+        }
+        violations.extend(self._check_section_order(spec.section_order, actual_titles, title_to_lines))
 
         passed = not any(v.severity == Severity.ERROR for v in violations)
         return RuleResult(rule_id=self.rule_id, passed=passed, violations=violations)
@@ -73,6 +86,7 @@ class SectionRule(FormatRule):
         self,
         expected_order: list[str],
         actual_titles: list[str],
+        title_to_lines: dict[str, tuple[int, int]],
     ) -> list[Violation]:
         normalized_expected = [
             title.strip().lower()
@@ -89,6 +103,7 @@ class SectionRule(FormatRule):
         for earlier_index, earlier_title in enumerate(present_expected):
             for later_title in present_expected[earlier_index + 1:]:
                 if positions[earlier_title] > positions[later_title]:
+                    lines = title_to_lines.get(earlier_title)
                     violations.append(Violation(
                         rule_id=self.rule_id,
                         severity=Severity.WARNING,
@@ -100,6 +115,8 @@ class SectionRule(FormatRule):
                             f"Reorder sections so '{earlier_title}' comes before "
                             f"'{later_title}'."
                         ),
+                        start_line=lines[0] if lines else None,
+                        end_line=lines[1] if lines else None,
                     ))
                     return violations
 

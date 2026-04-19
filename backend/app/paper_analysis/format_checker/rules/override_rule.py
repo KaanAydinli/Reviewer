@@ -65,12 +65,15 @@ class OverrideRule(FormatRule):
         ]
 
         for has_attr, allow_attr, label, suggestion in override_pairs:
-            if getattr(fmt, has_attr) and not getattr(spec, allow_attr):
+            override_field = getattr(fmt, has_attr)
+            if override_field.value and not getattr(spec, allow_attr):
                 violations.append(Violation(
                     rule_id=self.rule_id,
                     severity=Severity.ERROR,
                     message=f"Forbidden layout override detected: {label}.",
                     suggestion=suggestion,
+                    start_line=override_field.start_line,
+                    end_line=override_field.end_line,
                 ))
 
         passed = not any(v.severity == Severity.ERROR for v in violations)

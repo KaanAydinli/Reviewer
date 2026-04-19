@@ -1,8 +1,10 @@
 from __future__ import annotations
 
 from ...models.enums import Severity
+from ...models.latex_object import LatexCommand
 from ...models.reports import RuleResult, Violation
 from ...models.rules import CheckContext, FormatRule
+from ...parser.utils import all_nodes
 
 
 class DocumentClassRule(FormatRule):
@@ -32,6 +34,9 @@ class DocumentClassRule(FormatRule):
 
         actual_class = fmt.document_class.value
 
+        dc_start = fmt.document_class.start_line
+        dc_end = fmt.document_class.end_line
+
         if actual_class != spec.required_document_class:
             actual_display = actual_class if actual_class is not None else "None"
             violations.append(Violation(
@@ -44,6 +49,8 @@ class DocumentClassRule(FormatRule):
                 suggestion=(
                     f"Change to \\documentclass{{{spec.required_document_class}}}."
                 ),
+                start_line=dc_start,
+                end_line=dc_end,
             ))
             return RuleResult(rule_id=self.rule_id, passed=False, violations=violations)
 
@@ -59,6 +66,8 @@ class DocumentClassRule(FormatRule):
                         f"Add '{option}' to the \\documentclass options for "
                         f"'{spec.required_document_class}'."
                     ),
+                    start_line=dc_start,
+                    end_line=dc_end,
                 ))
 
         forbidden_options = set(spec.forbidden_class_options)
@@ -72,6 +81,8 @@ class DocumentClassRule(FormatRule):
                         f"Remove '{option}' from the \\documentclass options for "
                         f"'{spec.required_document_class}'."
                     ),
+                    start_line=dc_start,
+                    end_line=dc_end,
                 ))
 
         known_options = set(spec.required_class_options) | set(spec.allowed_class_options)
@@ -88,6 +99,8 @@ class DocumentClassRule(FormatRule):
                         f"Remove '{option}' or add it to the venue's allowed "
                         "document class options."
                     ),
+                    start_line=dc_start,
+                    end_line=dc_end,
                 ))
 
         passed = not any(v.severity == Severity.ERROR for v in violations)
