@@ -74,27 +74,29 @@ class MetadataParser:
 
             candidate: ParsedField[str] | None = None
 
+            sl, el = node.start_line, node.end_line
+
             if node.name == "bibliographystyle" and node.args:
-                candidate = ParsedField(value=node.args[0].strip(), confidence=1.0)
+                candidate = ParsedField(value=node.args[0].strip(), confidence=1.0, start_line=sl, end_line=el)
 
             elif node.name == "usepackage" and node.args:
                 if "biblatex" in node.args[0]:
                     for opt in node.optional_args:
                         m = re.search(r"\bstyle\s*=\s*([\w-]+)", opt)
                         if m:
-                            candidate = ParsedField(value=m.group(1), confidence=0.9)
+                            candidate = ParsedField(value=m.group(1), confidence=0.9, start_line=sl, end_line=el)
                             break
                     if candidate is None:
-                        candidate = ParsedField(value="biblatex", confidence=0.7)
+                        candidate = ParsedField(value="biblatex", confidence=0.7, start_line=sl, end_line=el)
                 elif "natbib" in node.args[0]:
-                    candidate = ParsedField(value="natbib", confidence=0.7)
+                    candidate = ParsedField(value="natbib", confidence=0.7, start_line=sl, end_line=el)
 
             elif node.name == "documentclass" and node.args:
                 cls = node.args[0].strip().lower()
                 if "ieeetran" in cls:
-                    candidate = ParsedField(value="ieee", confidence=0.6)
+                    candidate = ParsedField(value="ieee", confidence=0.6, start_line=sl, end_line=el)
                 elif "acmart" in cls:
-                    candidate = ParsedField(value="acm", confidence=0.6)
+                    candidate = ParsedField(value="acm", confidence=0.6, start_line=sl, end_line=el)
 
             if candidate and (best is None or candidate.confidence > best.confidence):
                 best = candidate
