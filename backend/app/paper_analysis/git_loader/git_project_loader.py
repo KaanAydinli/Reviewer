@@ -19,7 +19,7 @@ class GitProjectLoader:
 
     Prerequisites:
     - The bot account must have been invited as a collaborator on the project.
-    - OVERLEAF_BOT_EMAIL and OVERLEAF_BOT_TOKEN must be set in the environment.
+    - OVERLEAF_BOT_EMAIL and OVERLEAF_BOT_GIT_TOKEN must be set in the environment.
     """
 
     def load(
@@ -51,7 +51,7 @@ class GitProjectLoader:
                 success=False,
                 issues=[Issue(
                     message=(
-                        "OVERLEAF_BOT_EMAIL and OVERLEAF_BOT_TOKEN must be set "
+                        "OVERLEAF_BOT_EMAIL and OVERLEAF_BOT_GIT_TOKEN must be set "
                         "in the environment before cloning a project."
                     ),
                     severity=Severity.ERROR,
@@ -77,11 +77,11 @@ class GitProjectLoader:
         """
         Read bot credentials from environment variables.
 
-        Returns (email, token) if both OVERLEAF_BOT_EMAIL and OVERLEAF_BOT_TOKEN
+        Returns (email, token) if both OVERLEAF_BOT_EMAIL and OVERLEAF_BOT_GIT_TOKEN
         are set and non-empty, or None if either is missing.
         """
         email = os.getenv("OVERLEAF_BOT_EMAIL", "").strip()
-        token = os.getenv("OVERLEAF_BOT_TOKEN", "").strip()
+        token = os.getenv("OVERLEAF_BOT_GIT_TOKEN", "").strip()
         if not email or not token:
             return None
         return email, token
@@ -184,7 +184,7 @@ class GitProjectLoader:
             err = ProjectLoadResult(
                 success=False,
                 issues=[Issue(
-                    message="OVERLEAF_BOT_EMAIL and OVERLEAF_BOT_TOKEN must be set.",
+                    message="OVERLEAF_BOT_EMAIL and OVERLEAF_BOT_GIT_TOKEN must be set.",
                     severity=Severity.ERROR,
                 )],
             )

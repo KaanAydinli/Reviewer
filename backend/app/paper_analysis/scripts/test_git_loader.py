@@ -5,7 +5,7 @@ Usage:
     python -m backend.app.paper_analysis.scripts.test_git_loader <project_id>
 
 Prerequisites:
-    - OVERLEAF_BOT_EMAIL and OVERLEAF_BOT_TOKEN set in your .env or environment
+    - OVERLEAF_BOT_EMAIL and OVERLEAF_BOT_GIT_TOKEN set in your .env or environment
     - The bot account has been invited to the Overleaf project
 
 Example:
