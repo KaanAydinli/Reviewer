@@ -49,7 +49,7 @@ class CompilationRule(FormatRule):
                 violations=[
                     Violation(
                         rule_id=self.rule_id,
-                        message=issues[0].message,
+                        message=self._extract_errors(issues[0].message),
                         severity=Severity.ERROR,
                     )
                 ],
@@ -70,3 +70,18 @@ class CompilationRule(FormatRule):
             )
 
         return RuleResult(rule_id=self.rule_id, passed=True, violations=[])
+
+    @staticmethod
+    def _extract_errors(message: str) -> str:
+        """
+        Strips tectonic font warnings from the compiler output, keeping only
+        lines that contain 'error:' or 'LaTeX Error'. Produces a clean,
+        actionable message for the LLM retry context.
+        """
+        error_lines = [
+            line for line in message.splitlines()
+            if "error:" in line.lower() or "latex error" in line.lower()
+        ]
+        if error_lines:
+            return "Compilation errors:\n" + "\n".join(error_lines)
+        return message  # fallback: return full message if no error lines found

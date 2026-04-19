@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import pytest
 
-from backend.app.paper_analysis.models.enums import CitationOrdering, Severity
+from backend.app.paper_analysis.models.enums import Severity
 from backend.app.paper_analysis.models.paper import Paper
 from backend.app.paper_analysis.models.parsed_field import ParsedField
 from backend.app.paper_analysis.models.profiles import VenueProfile

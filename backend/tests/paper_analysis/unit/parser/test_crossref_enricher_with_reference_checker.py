@@ -9,9 +9,6 @@ from __future__ import annotations
 
 from unittest.mock import patch
 
-import pytest
-
-from backend.app.paper_analysis.models.authors import ReferenceAuthor
 from backend.app.paper_analysis.models.citation import Citation
 from backend.app.paper_analysis.models.enums import CitationOrdering, ReferenceSource, Severity
 from backend.app.paper_analysis.models.paper import Paper

@@ -11,8 +11,6 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import pytest
-
 from backend.app.paper_analysis.models.enums import ProjectFileType
 from backend.app.paper_analysis.models.project import OverleafProject, ProjectFile
 from backend.app.paper_analysis.parser.paper_parser import PaperParser

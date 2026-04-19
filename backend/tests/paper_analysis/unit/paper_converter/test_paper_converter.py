@@ -9,9 +9,7 @@ Covers:
 """
 from __future__ import annotations
 
-from unittest.mock import MagicMock, call, patch
-
-import pytest
+from unittest.mock import call, patch
 
 from backend.app.paper_analysis.models.enums import ProjectFileType, Severity
 from backend.app.paper_analysis.models.reports import FormatReport, ReferenceReport, Violation
@@ -173,7 +171,6 @@ def test_convert_success_on_first_attempt(
 
     assert result.success is True
     assert result.attempts == 1
-    assert result.converted_tex == "\\documentclass{IEEEtran}"
     assert result.review_tex == "review tex"
     assert result.similarity_score == 0.95
     assert result.errors == []
@@ -288,7 +285,6 @@ def test_convert_fails_after_max_retries(
 
     assert result.success is False
     assert result.attempts == 3
-    assert result.converted_tex == ""
     assert result.review_tex == ""
     assert len(result.errors) == 3
 
@@ -333,5 +329,184 @@ def test_convert_annotator_not_called_on_failure(
     MockSimilarity.return_value.check.return_value = 0.95
 
     PaperConverter().convert(minimal_parse_result, venue, venue, "template", max_retries=2)
+
+    MockAnnotator.return_value.annotate.assert_not_called()
+
+
+# ------------------------------------------------------------------ anonymize() — success
+
+@patch(f"{PATCH_BASE}.ReviewAnnotator")
+@patch(f"{PATCH_BASE}.SimilarityChecker")
+@patch(f"{PATCH_BASE}.ReferenceChecker")
+@patch(f"{PATCH_BASE}.FormatChecker")
+@patch(f"{PATCH_BASE}.PaperParser")
+@patch(f"{PATCH_BASE}.LLMRewriter")
+def test_anonymize_success_on_first_attempt(
+    MockRewriter, MockParser, MockFormat, MockReference, MockSimilarity, MockAnnotator,
+    minimal_parse_result, venue,
+) -> None:
+    MockRewriter.return_value.anonymize.return_value = "\\documentclass{IEEEtran}\\author{Anonymous}"
+    MockParser.return_value.parse.return_value = minimal_parse_result
+    MockFormat.return_value.run_check.return_value = _passing_format_report()
+    MockReference.return_value.run_check.return_value = _passing_reference_report()
+    MockSimilarity.return_value.check.return_value = 0.95
+    MockAnnotator.return_value.annotate.return_value = "review tex"
+
+    result = PaperConverter().anonymize(minimal_parse_result, venue)
+
+    assert result.success is True
+    assert result.attempts == 1
+    assert result.similarity_score == 0.95
+    assert result.review_tex == "review tex"
+    assert result.errors == []
+
+
+@patch(f"{PATCH_BASE}.ReviewAnnotator")
+@patch(f"{PATCH_BASE}.SimilarityChecker")
+@patch(f"{PATCH_BASE}.ReferenceChecker")
+@patch(f"{PATCH_BASE}.FormatChecker")
+@patch(f"{PATCH_BASE}.PaperParser")
+@patch(f"{PATCH_BASE}.LLMRewriter")
+def test_anonymize_uses_anonymize_not_rewrite(
+    MockRewriter, MockParser, MockFormat, MockReference, MockSimilarity, MockAnnotator,
+    minimal_parse_result, venue,
+) -> None:
+    MockRewriter.return_value.anonymize.return_value = "anon tex"
+    MockParser.return_value.parse.return_value = minimal_parse_result
+    MockFormat.return_value.run_check.return_value = _passing_format_report()
+    MockReference.return_value.run_check.return_value = _passing_reference_report()
+    MockSimilarity.return_value.check.return_value = 0.95
+    MockAnnotator.return_value.annotate.return_value = "review"
+
+    PaperConverter().anonymize(minimal_parse_result, venue)
+
+    MockRewriter.return_value.anonymize.assert_called()
+    MockRewriter.return_value.rewrite.assert_not_called()
+
+
+# ------------------------------------------------------------------ anonymize() — retry
+
+@patch(f"{PATCH_BASE}.ReviewAnnotator")
+@patch(f"{PATCH_BASE}.SimilarityChecker")
+@patch(f"{PATCH_BASE}.ReferenceChecker")
+@patch(f"{PATCH_BASE}.FormatChecker")
+@patch(f"{PATCH_BASE}.PaperParser")
+@patch(f"{PATCH_BASE}.LLMRewriter")
+def test_anonymize_retries_on_format_failure(
+    MockRewriter, MockParser, MockFormat, MockReference, MockSimilarity, MockAnnotator,
+    minimal_parse_result, venue,
+) -> None:
+    MockRewriter.return_value.anonymize.return_value = "anon tex"
+    MockParser.return_value.parse.return_value = minimal_parse_result
+    MockFormat.return_value.run_check.side_effect = [
+        _failing_format_report(),
+        _passing_format_report(),
+    ]
+    MockReference.return_value.run_check.return_value = _passing_reference_report()
+    MockSimilarity.return_value.check.return_value = 0.95
+    MockAnnotator.return_value.annotate.return_value = "review"
+
+    result = PaperConverter().anonymize(minimal_parse_result, venue)
+
+    assert result.success is True
+    assert result.attempts == 2
+
+
+@patch(f"{PATCH_BASE}.ReviewAnnotator")
+@patch(f"{PATCH_BASE}.SimilarityChecker")
+@patch(f"{PATCH_BASE}.ReferenceChecker")
+@patch(f"{PATCH_BASE}.FormatChecker")
+@patch(f"{PATCH_BASE}.PaperParser")
+@patch(f"{PATCH_BASE}.LLMRewriter")
+def test_anonymize_passes_attempt_history_to_rewriter(
+    MockRewriter, MockParser, MockFormat, MockReference, MockSimilarity, MockAnnotator,
+    minimal_parse_result, venue,
+) -> None:
+    MockRewriter.return_value.anonymize.return_value = "anon tex"
+    MockParser.return_value.parse.return_value = minimal_parse_result
+    MockFormat.return_value.run_check.side_effect = [
+        _failing_format_report("author info remains"),
+        _passing_format_report(),
+    ]
+    MockReference.return_value.run_check.return_value = _passing_reference_report()
+    MockSimilarity.return_value.check.return_value = 0.95
+    MockAnnotator.return_value.annotate.return_value = "review"
+
+    PaperConverter().anonymize(minimal_parse_result, venue)
+
+    calls = MockRewriter.return_value.anonymize.call_args_list
+    assert calls[0] == call(minimal_parse_result.combined_tex, [])
+    second_attempts = calls[1][0][1]
+    assert len(second_attempts) == 1
+    assert isinstance(second_attempts[0], ConversionAttempt)
+    assert "author info remains" in second_attempts[0].error
+
+
+@patch(f"{PATCH_BASE}.ReviewAnnotator")
+@patch(f"{PATCH_BASE}.SimilarityChecker")
+@patch(f"{PATCH_BASE}.ReferenceChecker")
+@patch(f"{PATCH_BASE}.FormatChecker")
+@patch(f"{PATCH_BASE}.PaperParser")
+@patch(f"{PATCH_BASE}.LLMRewriter")
+def test_anonymize_similarity_failure_triggers_retry(
+    MockRewriter, MockParser, MockFormat, MockReference, MockSimilarity, MockAnnotator,
+    minimal_parse_result, venue,
+) -> None:
+    MockRewriter.return_value.anonymize.return_value = "anon tex"
+    MockParser.return_value.parse.return_value = minimal_parse_result
+    MockFormat.return_value.run_check.return_value = _passing_format_report()
+    MockReference.return_value.run_check.return_value = _passing_reference_report()
+    MockSimilarity.return_value.check.side_effect = [0.20, 0.95]
+    MockAnnotator.return_value.annotate.return_value = "review"
+
+    result = PaperConverter().anonymize(minimal_parse_result, venue)
+
+    assert result.success is True
+    assert result.attempts == 2
+
+
+# ------------------------------------------------------------------ anonymize() — failure
+
+@patch(f"{PATCH_BASE}.ReviewAnnotator")
+@patch(f"{PATCH_BASE}.SimilarityChecker")
+@patch(f"{PATCH_BASE}.ReferenceChecker")
+@patch(f"{PATCH_BASE}.FormatChecker")
+@patch(f"{PATCH_BASE}.PaperParser")
+@patch(f"{PATCH_BASE}.LLMRewriter")
+def test_anonymize_fails_after_max_retries(
+    MockRewriter, MockParser, MockFormat, MockReference, MockSimilarity, MockAnnotator,
+    minimal_parse_result, venue,
+) -> None:
+    MockRewriter.return_value.anonymize.return_value = "bad anon"
+    MockParser.return_value.parse.return_value = minimal_parse_result
+    MockFormat.return_value.run_check.return_value = _failing_format_report()
+    MockReference.return_value.run_check.return_value = _passing_reference_report()
+    MockSimilarity.return_value.check.return_value = 0.95
+
+    result = PaperConverter().anonymize(minimal_parse_result, venue, max_retries=3)
+
+    assert result.success is False
+    assert result.attempts == 3
+    assert result.review_tex == ""
+    assert len(result.errors) == 3
+
+
+@patch(f"{PATCH_BASE}.ReviewAnnotator")
+@patch(f"{PATCH_BASE}.SimilarityChecker")
+@patch(f"{PATCH_BASE}.ReferenceChecker")
+@patch(f"{PATCH_BASE}.FormatChecker")
+@patch(f"{PATCH_BASE}.PaperParser")
+@patch(f"{PATCH_BASE}.LLMRewriter")
+def test_anonymize_annotator_not_called_on_failure(
+    MockRewriter, MockParser, MockFormat, MockReference, MockSimilarity, MockAnnotator,
+    minimal_parse_result, venue,
+) -> None:
+    MockRewriter.return_value.anonymize.return_value = "bad"
+    MockParser.return_value.parse.return_value = minimal_parse_result
+    MockFormat.return_value.run_check.return_value = _failing_format_report()
+    MockReference.return_value.run_check.return_value = _passing_reference_report()
+    MockSimilarity.return_value.check.return_value = 0.95
+
+    PaperConverter().anonymize(minimal_parse_result, venue, max_retries=2)
 
     MockAnnotator.return_value.annotate.assert_not_called()

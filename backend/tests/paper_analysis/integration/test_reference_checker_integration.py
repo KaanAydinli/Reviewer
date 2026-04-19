@@ -6,8 +6,6 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import pytest
-
 from backend.app.paper_analysis.models.enums import CitationOrdering, ProjectFileType, Severity
 from backend.app.paper_analysis.models.profiles import VenueProfile
 from backend.app.paper_analysis.models.project import OverleafProject, ProjectFile

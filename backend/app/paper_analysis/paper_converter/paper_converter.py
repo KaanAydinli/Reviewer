@@ -82,7 +82,6 @@ class PaperConverter:
                     converted_tex, parse_result.combined_tex
                 )
                 return ConversionResult(
-                    converted_tex=converted_tex,
                     review_tex=review_tex,
                     similarity_score=similarity_score,
                     success=True,
@@ -93,6 +92,77 @@ class PaperConverter:
             attempts.append(ConversionAttempt(
                 attempt_number=attempt_num,
                 output_tex=converted_tex,
+                error=error_str,
+            ))
+
+        return ConversionResult.failed(
+            errors=[a.error for a in attempts],
+            attempts=len(attempts),
+        )
+
+    def anonymize(
+        self,
+        parse_result: ParseResult,
+        venue: VenueProfile,
+        max_retries: int = MAX_RETRIES,
+        similarity_threshold: float = SIMILARITY_THRESHOLD,
+    ) -> ConversionResult:
+        """
+        Anonymizes a paper by stripping all author-identifying information
+        (names, affiliations, emails) while preserving all content.
+
+        Runs the same pipeline as convert():
+          1. LLMRewriter.anonymize()  — strips author info via LLM
+          2. PaperParser              — re-parses the anonymized .tex
+          3. FormatChecker            — venue format must still pass
+          4. ReferenceChecker         — references must still pass
+          5. SimilarityChecker        — prose content must be preserved
+          6. ReviewAnnotator          — % WAS: comments show what was removed
+        """
+        rewriter = LLMRewriter()
+        format_checker = FormatChecker()
+        reference_checker = ReferenceChecker()
+        similarity_checker = SimilarityChecker()
+
+        attempts: list[ConversionAttempt] = []
+
+        for attempt_num in range(1, max_retries + 1):
+            anonymized_tex = rewriter.anonymize(
+                parse_result.combined_tex, list(attempts)
+            )
+
+            project = self._make_temp_project(anonymized_tex)
+            anonymized_parse = PaperParser().parse("anonymized", project, venue)
+
+            format_report = format_checker.run_check(
+                anonymized_parse.paper, venue, project
+            )
+            reference_report = reference_checker.run_check(
+                anonymized_parse.paper, venue
+            )
+            similarity_score = similarity_checker.check(
+                parse_result.paper, anonymized_tex
+            )
+
+            error_str = self._build_error_string(
+                format_report, reference_report, similarity_score, similarity_threshold
+            )
+
+            if not error_str:
+                review_tex = ReviewAnnotator().annotate(
+                    anonymized_tex, parse_result.combined_tex
+                )
+                return ConversionResult(
+                    review_tex=review_tex,
+                    similarity_score=similarity_score,
+                    success=True,
+                    attempts=attempt_num,
+                    errors=[],
+                )
+
+            attempts.append(ConversionAttempt(
+                attempt_number=attempt_num,
+                output_tex=anonymized_tex,
                 error=error_str,
             ))
 

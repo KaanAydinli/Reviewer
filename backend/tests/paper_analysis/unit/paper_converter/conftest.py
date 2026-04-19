@@ -7,8 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from backend.app.paper_analysis.models.citation import Citation
-from backend.app.paper_analysis.models.enums import ProjectFileType, SectionType
+from backend.app.paper_analysis.models.enums import SectionType
 from backend.app.paper_analysis.models.issues import ParseResult
 from backend.app.paper_analysis.models.latex_object import LatexText
 from backend.app.paper_analysis.models.metadata import PaperMetadata
