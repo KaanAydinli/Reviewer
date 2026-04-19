@@ -60,6 +60,8 @@ class CitationOrderRule(ReferenceRule):
                         "Numbered citations must appear in order of first use. "
                         "Reorder your in-text citations or renumber your bibliography."
                     ),
+                    start_line=first_use[key],
+                    end_line=first_use[key],
                 ))
             else:
                 expected_index = current_index
