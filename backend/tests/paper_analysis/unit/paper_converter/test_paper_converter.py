@@ -9,9 +9,7 @@ Covers:
 """
 from __future__ import annotations
 
-from unittest.mock import MagicMock, call, patch
-
-import pytest
+from unittest.mock import call, patch
 
 from backend.app.paper_analysis.models.enums import ProjectFileType, Severity
 from backend.app.paper_analysis.models.reports import FormatReport, ReferenceReport, Violation

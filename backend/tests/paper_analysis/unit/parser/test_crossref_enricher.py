@@ -101,7 +101,7 @@ def test_enriches_from_semantic_scholar(enricher) -> None:
     record = semantic_scholar_record("A Great Paper", 2020, ["John Smith", "Alice Jones"], "IEEE")
 
     with patch.object(enricher, "_fetch_semantic_scholar", return_value=record):
-        issues = enricher.enrich([ref])
+        enricher.enrich([ref])
 
     assert ref.title.value == "A Great Paper"
     assert ref.year.value == 2020
@@ -162,7 +162,7 @@ def test_falls_back_to_crossref_when_semantic_scholar_fails(enricher) -> None:
 
     with patch.object(enricher, "_fetch_semantic_scholar", return_value=None), \
          patch.object(enricher, "_fetch_crossref", return_value=record):
-        issues = enricher.enrich([ref])
+        enricher.enrich([ref])
 
     assert ref.title.value == "A CrossRef Paper"
     assert ref.year.value == 2021

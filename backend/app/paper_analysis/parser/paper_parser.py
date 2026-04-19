@@ -10,7 +10,7 @@ from ..models.issues import ParseResult, Issue
 from ..models.profiles import VenueProfile
 from ..models.project import OverleafProject
 from ..models.reference import Reference
-from ..models.enums import SectionType, WordCountTarget
+from ..models.enums import SectionType
 from ..models.section import Section
 from .citation_parser import CitationParser
 from .crossref_enricher import CrossRefEnricher

@@ -22,7 +22,7 @@ from pathlib import Path
 from dotenv import load_dotenv
 load_dotenv(Path(__file__).parents[3] / ".env")
 
-from backend.app.paper_analysis.git_loader.git_project_loader import GitProjectLoader
+from backend.app.paper_analysis.git_loader.git_project_loader import GitProjectLoader  # noqa: E402
 
 
 def main() -> None:
