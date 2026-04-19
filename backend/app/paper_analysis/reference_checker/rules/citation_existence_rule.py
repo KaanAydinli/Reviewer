@@ -36,11 +36,12 @@ class CitationExistenceRule(ReferenceRule):
                 ),
             ))
         else:
-            first_use = {
-                c.key: c.location
-                for c in citations
-                if c.key not in ref_keys and c.key is not None
-            }
+            first_use: dict[str, int] = {}
+            for c in citations:
+                if c.key is None or c.key in ref_keys:
+                    continue
+                if c.key not in first_use:
+                    first_use[c.key] = c.location
             for key in sorted(first_use):
                 violations.append(Violation(
                     rule_id=self.rule_id,

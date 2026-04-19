@@ -1,15 +1,9 @@
 from __future__ import annotations
 
+from ..models.issues import Issue
 from ..models.latex_object import LatexCommand, LatexObject
 from ..models.paper_format import PaperFormat
 from ..models.parsed_field import ParsedField
-
-_DETECTED: ParsedField[bool] = ParsedField(value=True, confidence=1.0)
-
-
-def _override(node: LatexCommand) -> ParsedField[bool]:
-    return ParsedField(value=True, confidence=1.0, start_line=node.start_line, end_line=node.end_line)
-from ..models.issues import Issue
 from .constants import (
     COLUMN_OPTIONS,
     FONT_SIZE_OPTIONS,
@@ -18,6 +12,10 @@ from .constants import (
     PAPER_SIZE_OPTIONS,
 )
 from .utils import all_nodes
+
+
+def _override(node: LatexCommand) -> ParsedField[bool]:
+    return ParsedField(value=True, confidence=1.0, start_line=node.start_line, end_line=node.end_line)
 
 
 class FormatParser:

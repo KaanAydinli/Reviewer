@@ -47,29 +47,26 @@ class SectionRule(FormatRule):
         # pre-section content — it is never a real author-chosen title, so
         # duplicates of it are not meaningful violations.
         seen_titles: set[str] = set()
-        duplicate_titles: set[str] = set()
-        for title in actual_titles:
-            if title == "unsectioned content":
+        # Maps normalized title -> the second (duplicate) section for stable line reporting.
+        duplicate_sections: dict[str, object] = {}
+        for section in sections:
+            title = (section.title.value or "").strip().lower()
+            if not title or title == "unsectioned content":
                 continue
-            if title in seen_titles:
-                duplicate_titles.add(title)
+            if title in seen_titles and title not in duplicate_sections:
+                duplicate_sections[title] = section
             else:
                 seen_titles.add(title)
 
-        section_by_title = {
-            (s.title.value or "").strip().lower(): s
-            for s in sections
-            if (s.title.value or "").strip()
-        }
-        for title in sorted(duplicate_titles):
-            sec = section_by_title.get(title)
+        for title in sorted(duplicate_sections):
+            sec = duplicate_sections[title]
             violations.append(Violation(
                 rule_id=self.rule_id,
                 severity=Severity.WARNING,
                 message=f"Duplicate section title '{title}' detected.",
                 suggestion=f"Merge or rename repeated section '{title}'.",
-                start_line=sec.start_line if sec else None,
-                end_line=sec.end_line if sec else None,
+                start_line=sec.start_line,
+                end_line=sec.end_line,
             ))
 
         title_to_lines: dict[str, tuple[int, int]] = {

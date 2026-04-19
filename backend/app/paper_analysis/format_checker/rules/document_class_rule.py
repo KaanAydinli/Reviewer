@@ -1,10 +1,8 @@
 from __future__ import annotations
 
 from ...models.enums import Severity
-from ...models.latex_object import LatexCommand
 from ...models.reports import RuleResult, Violation
 from ...models.rules import CheckContext, FormatRule
-from ...parser.utils import all_nodes
 
 
 class DocumentClassRule(FormatRule):
