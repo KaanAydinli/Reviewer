@@ -21,6 +21,23 @@ def _now() -> datetime:
     return datetime.now(timezone.utc)
 
 
+class Lab(Base):
+    __tablename__ = "labs"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    name: Mapped[str] = mapped_column(String(255), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(TIMESTAMP, nullable=False, default=_now)
+
+
+class User(Base):
+    __tablename__ = "users"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    name: Mapped[str] = mapped_column(String(255), nullable=False)
+    email: Mapped[str] = mapped_column(String(255), unique=True, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(TIMESTAMP, nullable=False, default=_now)
+
+
 class Template(Base):
     __tablename__ = "templates"
 
@@ -46,16 +63,14 @@ class Venue(Base):
     slug: Mapped[str] = mapped_column(String(100), unique=True, nullable=False)
     description: Mapped[str | None] = mapped_column(Text, nullable=True)
     template_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("templates.id"), nullable=False)
-    format_spec_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("format_specs.id"), nullable=False)
-    reference_spec_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("reference_specs.id"), nullable=False)
     is_system: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     created_by: Mapped[int | None] = mapped_column(BigInteger, ForeignKey("labs.id"), nullable=True)
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     created_at: Mapped[datetime] = mapped_column(TIMESTAMP, nullable=False, default=_now)
 
     template: Mapped[Template] = relationship("Template", back_populates="venues")
-    format_spec: Mapped[FormatSpec] = relationship("FormatSpec", back_populates="venue", foreign_keys=[format_spec_id])
-    reference_spec: Mapped[ReferenceSpec] = relationship("ReferenceSpec", back_populates="venue", foreign_keys=[reference_spec_id])
+    format_spec: Mapped[FormatSpec] = relationship("FormatSpec", back_populates="venue", uselist=False)
+    reference_spec: Mapped[ReferenceSpec] = relationship("ReferenceSpec", back_populates="venue", uselist=False)
     papers: Mapped[list[Paper]] = relationship("Paper", back_populates="venue")
 
 
