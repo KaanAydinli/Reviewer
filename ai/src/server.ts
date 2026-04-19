@@ -121,6 +121,16 @@ const server = createServer(async (req, res) => {
   const requestPath = req.url ?? "";
   const requestMethod = req.method ?? "";
 
+  // CORS for health checks from browser
+  res.setHeader("Access-Control-Allow-Origin", "*");
+  res.setHeader("Access-Control-Allow-Methods", "GET, OPTIONS");
+
+  if (requestMethod === "OPTIONS") {
+    res.writeHead(204);
+    res.end();
+    return;
+  }
+
   if (requestPath === "/health" && requestMethod === "GET") {
     sendJson(res, 200, { status: "ok" });
     return;
