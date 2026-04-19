@@ -17,7 +17,7 @@ for path in (REPO_ROOT, BACKEND_ROOT):
 
 # Wait to import app until sys.path is updated
 from app.main import app
-from app.db import get_db_connection
+from backend.app.database import get_db_connection
 
 @pytest.fixture(autouse=True)
 def clear_lab_database():

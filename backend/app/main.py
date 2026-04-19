@@ -13,7 +13,7 @@ from app.auth.auth_routes import router as auth_router
 from app.overleafai.ai_service import router as ai_router
 from app.lab.lab_routes import router as lab_router
 
-from app.db import init_db
+from app.database import init_db
 
 app = FastAPI()
 

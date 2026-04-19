@@ -13,7 +13,7 @@ from app.paper.paper_models import (
 from fastapi import HTTPException
 from datetime import datetime
 from app.lab.lab_service import get_user_role
-from app.db import get_db_connection
+from app.database import get_db_connection
 
 
 def _today_str() -> str:

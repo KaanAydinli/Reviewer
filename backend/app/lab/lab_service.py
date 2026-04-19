@@ -25,7 +25,7 @@ from .lab_schema import (
 )
 
 
-from app.db import get_db_connection
+from app.database import get_db_connection
 
 # ---------------------------------------------------------------------------
 # Internal helpers

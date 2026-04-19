@@ -5,7 +5,7 @@ from .auth_schema import RegisterRequest, LoginRequest
 from .security import hash_password, verify_password, create_access_token
 
 
-from app.db import get_db_connection
+from app.database import get_db_connection
 
 # Return the user with the given ID if it exists.
 def get_user_by_id(user_id: str) -> Optional[User]:
