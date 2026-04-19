@@ -1,6 +1,6 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { tools as toolDefinitions } from "../tools/index.js";
-import { SYSTEM_PROMPT } from "./systemprompt.js";
+import { getSystemPrompt } from "./systemprompt.js";
 
 type ToolExecutor = (name: string, args: string | undefined) => Promise<string>;
 
@@ -50,13 +50,20 @@ export class OverleafAgent {
     paperText: string,
     commentsText: string,
   ): Promise<AgentReviewResult> {
-    const instruction = `Please review the following paper and its comments. Intervene only if very necessary.
+    const hasExistingComments = !commentsText.includes("No comments found");
+
+    const instruction = hasExistingComments
+      ? `Review the following paper and its existing comments. Your primary task is to reply to the existing comment threads using 'post_response_comment'. Engage with each comment — provide your perspective, suggest improvements, or add constructive feedback. Only post new comments with 'post_comment' if you notice a critical issue not already addressed by existing comments.
 
 === PAPER CONTENT ===
 ${paperText}
 
 === EXISTING COMMENTS ===
-${commentsText}`;
+${commentsText}`
+      : `Review the following paper. There are no existing comments yet. Perform your own review and use 'post_comment' to comment on specific lines where intervention is genuinely necessary. Focus on significant issues like missing sections, factual errors, or structural problems.
+
+=== PAPER CONTENT ===
+${paperText}`;
 
     const messages: unknown[] = [{ role: "user", content: instruction }];
     let toolCallCount = 0;
@@ -66,7 +73,7 @@ ${commentsText}`;
       const response = await this.client.messages.create({
         model: this.model,
         max_tokens: 1200,
-        system: SYSTEM_PROMPT,
+        system: getSystemPrompt(),
         tools: toolDefinitions as any,
         messages: messages as Anthropic.MessageParam[],
       });
