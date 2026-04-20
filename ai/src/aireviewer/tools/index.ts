@@ -1,12 +1,19 @@
 import { toolDefinitions } from "./definitions.js";
 import type { Page } from "playwright";
 import { postComment } from "./postComment.js";
+import { postCommentOnRange } from "./postCommentOnRange.js";
 import { postResponseComment } from "./postResponseComment.js";
 
 export const tools = toolDefinitions;
 
 interface PostCommentArgs {
   lineNumber: number;
+  commentText: string;
+}
+
+interface PostCommentOnRangeArgs {
+  startLine: number;
+  endLine: number;
   commentText: string;
 }
 
@@ -37,6 +44,14 @@ function toPostCommentArgs(parsed: Record<string, unknown>): PostCommentArgs {
   };
 }
 
+function toPostCommentOnRangeArgs(parsed: Record<string, unknown>): PostCommentOnRangeArgs {
+  return {
+    startLine: Number(parsed.startLine),
+    endLine: Number(parsed.endLine),
+    commentText: String(parsed.commentText ?? ""),
+  };
+}
+
 function toPostResponseCommentArgs(
   parsed: Record<string, unknown>,
 ): PostResponseCommentArgs {
@@ -57,6 +72,10 @@ export const executeTool = async (
     case "post_comment": {
       const params = toPostCommentArgs(parsed);
       return await postComment(page, params.lineNumber, params.commentText);
+    }
+    case "post_comment_on_range": {
+      const params = toPostCommentOnRangeArgs(parsed);
+      return await postCommentOnRange(page, params.startLine, params.endLine, params.commentText);
     }
     case "post_response_comment": {
       const params = toPostResponseCommentArgs(parsed);

@@ -2,6 +2,9 @@ import { createServer, type IncomingMessage, type ServerResponse } from "node:ht
 import { timingSafeEqual } from "node:crypto";
 import * as dotenv from "dotenv";
 import { runAIReview } from "./index.js";
+import { setupBrowser } from "./browser.js";
+import { goToProject } from "./aireviewer/tools/goToProject.js";
+import { postCommentOnRange } from "./aireviewer/tools/postCommentOnRange.js";
 
 dotenv.config({ path: process.env.DOTENV_CONFIG_PATH ?? ".env" });
 
@@ -133,6 +136,49 @@ const server = createServer(async (req, res) => {
 
   if (requestPath === "/health" && requestMethod === "GET") {
     sendJson(res, 200, { status: "ok" });
+    return;
+  }
+
+  if (requestPath === "/api/comments/post-range" && requestMethod === "POST") {
+    if (!hasValidHandshake(req)) {
+      sendJson(res, 401, { error: "Unauthorized" });
+      return;
+    }
+
+    let payload: Record<string, unknown>;
+    try {
+      payload = await readJsonBody(req) as Record<string, unknown>;
+    } catch (error) {
+      sendJson(res, 400, { error: "Invalid JSON body", details: String(error) });
+      return;
+    }
+
+    const projectNameOrLink = getStringValue(payload.projectNameOrLink);
+    const startLine = Number(payload.startLine);
+    const endLine = Number(payload.endLine);
+    const commentText = getStringValue(payload.commentText);
+
+    if (!projectNameOrLink || !commentText || isNaN(startLine) || isNaN(endLine)) {
+      sendJson(res, 400, { error: "projectNameOrLink, startLine, endLine, and commentText are required" });
+      return;
+    }
+
+    try {
+      const { page, context } = await setupBrowser();
+      try {
+        const navResult = await goToProject(page, projectNameOrLink);
+        if (navResult.startsWith("Error")) {
+          sendJson(res, 500, { error: navResult });
+          return;
+        }
+        const result = await postCommentOnRange(page, startLine, endLine, commentText);
+        sendJson(res, 200, { result });
+      } finally {
+        await context.close();
+      }
+    } catch (error) {
+      sendJson(res, 500, { error: "Unexpected error", details: String(error) });
+    }
     return;
   }
 
