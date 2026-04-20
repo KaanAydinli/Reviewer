@@ -335,3 +335,66 @@ def test_comment_inside_argument_excluded(parser: LatexParser) -> None:
     assert cmd.name == "title"
     assert "working title" not in cmd.args[0]
     assert "My Paper" in cmd.args[0]
+
+
+# ------------------------------------------------------------------ line numbers
+
+def test_single_line_command_has_correct_line_numbers(parser: LatexParser) -> None:
+    """A command on line 1 gets start_line=1 and end_line=1."""
+    nodes = parser.parse(r"\documentclass{article}")
+    assert len(nodes) == 1
+    cmd = nodes[0]
+    assert isinstance(cmd, LatexCommand)
+    assert cmd.start_line == 1
+    assert cmd.end_line == 1
+
+
+def test_command_on_third_line_has_correct_start_line(parser: LatexParser) -> None:
+    """A command preceded by two newlines starts on line 3."""
+    src = "\n\n\\documentclass{article}"
+    nodes = parser.parse(src)
+    cmds = [n for n in all_nodes(nodes) if isinstance(n, LatexCommand) and n.name == "documentclass"]
+    assert len(cmds) == 1
+    assert cmds[0].start_line == 3
+
+
+def test_multiline_command_end_line_is_last_line(parser: LatexParser) -> None:
+    """A command whose args span multiple lines has end_line > start_line."""
+    src = "\\author{\nAlice\nBob\n}"
+    nodes = parser.parse(src)
+    assert len(nodes) == 1
+    cmd = nodes[0]
+    assert isinstance(cmd, LatexCommand)
+    assert cmd.start_line == 1
+    assert cmd.end_line == 4
+
+
+def test_environment_start_and_end_lines(parser: LatexParser) -> None:
+    """\\begin{document} on line 2, \\end{document} on line 4."""
+    src = "\n\\begin{document}\ntext\n\\end{document}"
+    nodes = parser.parse(src)
+    envs = [n for n in all_nodes(nodes) if isinstance(n, LatexEnvironment) and n.name == "document"]
+    assert len(envs) == 1
+    assert envs[0].start_line == 2
+    assert envs[0].end_line == 4
+
+
+def test_text_node_line_numbers(parser: LatexParser) -> None:
+    """Text node that spans lines 1-2 (leading newline captured) gets start_line=1, end_line=2."""
+    src = "\nhello world"
+    nodes = parser.parse(src)
+    texts = [n for n in all_nodes(nodes) if isinstance(n, LatexText) and "hello" in n.content]
+    assert len(texts) == 1
+    assert texts[0].start_line == 1
+    assert texts[0].end_line == 2
+
+
+def test_sequential_commands_have_increasing_line_numbers(parser: LatexParser) -> None:
+    """Each command on its own line has a strictly increasing start_line."""
+    src = "\\documentclass{article}\n\\usepackage{amsmath}\n\\begin{document}\n\\end{document}"
+    nodes = parser.parse(src)
+    cmds = [n for n in all_nodes(nodes) if isinstance(n, LatexCommand)]
+    lines = [c.start_line for c in cmds]
+    assert lines == sorted(lines)
+    assert lines[0] == 1
+    assert lines[1] == 2

@@ -47,24 +47,34 @@ class SectionRule(FormatRule):
         # pre-section content — it is never a real author-chosen title, so
         # duplicates of it are not meaningful violations.
         seen_titles: set[str] = set()
-        duplicate_titles: set[str] = set()
-        for title in actual_titles:
-            if title == "unsectioned content":
+        # Maps normalized title -> the second (duplicate) section for stable line reporting.
+        duplicate_sections: dict[str, object] = {}
+        for section in sections:
+            title = (section.title.value or "").strip().lower()
+            if not title or title == "unsectioned content":
                 continue
-            if title in seen_titles:
-                duplicate_titles.add(title)
+            if title in seen_titles and title not in duplicate_sections:
+                duplicate_sections[title] = section
             else:
                 seen_titles.add(title)
 
-        for title in sorted(duplicate_titles):
+        for title in sorted(duplicate_sections):
+            sec = duplicate_sections[title]
             violations.append(Violation(
                 rule_id=self.rule_id,
                 severity=Severity.WARNING,
                 message=f"Duplicate section title '{title}' detected.",
                 suggestion=f"Merge or rename repeated section '{title}'.",
+                start_line=sec.start_line,
+                end_line=sec.end_line,
             ))
 
-        violations.extend(self._check_section_order(spec.section_order, actual_titles))
+        title_to_lines: dict[str, tuple[int, int]] = {
+            (s.title.value or "").strip().lower(): (s.start_line, s.end_line)
+            for s in sections
+            if (s.title.value or "").strip()
+        }
+        violations.extend(self._check_section_order(spec.section_order, actual_titles, title_to_lines))
 
         passed = not any(v.severity == Severity.ERROR for v in violations)
         return RuleResult(rule_id=self.rule_id, passed=passed, violations=violations)
@@ -73,6 +83,7 @@ class SectionRule(FormatRule):
         self,
         expected_order: list[str],
         actual_titles: list[str],
+        title_to_lines: dict[str, tuple[int, int]],
     ) -> list[Violation]:
         normalized_expected = [
             title.strip().lower()
@@ -89,6 +100,7 @@ class SectionRule(FormatRule):
         for earlier_index, earlier_title in enumerate(present_expected):
             for later_title in present_expected[earlier_index + 1:]:
                 if positions[earlier_title] > positions[later_title]:
+                    lines = title_to_lines.get(earlier_title)
                     violations.append(Violation(
                         rule_id=self.rule_id,
                         severity=Severity.WARNING,
@@ -100,6 +112,8 @@ class SectionRule(FormatRule):
                             f"Reorder sections so '{earlier_title}' comes before "
                             f"'{later_title}'."
                         ),
+                        start_line=lines[0] if lines else None,
+                        end_line=lines[1] if lines else None,
                     ))
                     return violations
 

@@ -1,9 +1,9 @@
 from __future__ import annotations
 
+from ..models.issues import Issue
 from ..models.latex_object import LatexCommand, LatexObject
 from ..models.paper_format import PaperFormat
 from ..models.parsed_field import ParsedField
-from ..models.issues import Issue
 from .constants import (
     COLUMN_OPTIONS,
     FONT_SIZE_OPTIONS,
@@ -12,6 +12,10 @@ from .constants import (
     PAPER_SIZE_OPTIONS,
 )
 from .utils import all_nodes
+
+
+def _override(node: LatexCommand) -> ParsedField[bool]:
+    return ParsedField(value=True, confidence=1.0, start_line=node.start_line, end_line=node.end_line)
 
 
 class FormatParser:
@@ -66,8 +70,15 @@ class FormatParser:
                         value=cls_name,
                         confidence=1.0,
                         raw_segment=node.args[0] if node.args else "",
+                        start_line=node.start_line,
+                        end_line=node.end_line,
                     ),
-                    ParsedField(value=options, confidence=1.0),
+                    ParsedField(
+                        value=options,
+                        confidence=1.0,
+                        start_line=node.start_line,
+                        end_line=node.end_line,
+                    ),
                 )
         return (
             ParsedField(value=None, confidence=0.0),
@@ -78,16 +89,20 @@ class FormatParser:
 
     def _extract_packages(self, nodes: list[LatexObject]) -> ParsedField[list[str]]:
         packages: list[str] = []
+        first_line: int | None = None
+        last_line: int | None = None
         for node in all_nodes(nodes):
             if isinstance(node, LatexCommand) and node.name == "usepackage" and node.args:
-                # \usepackage{amsmath,amssymb,graphicx} — split on comma
+                if first_line is None:
+                    first_line = node.start_line
+                last_line = node.end_line
                 for pkg in node.args[0].split(","):
                     name = pkg.strip()
                     if name:
                         packages.append(name)
         if not packages:
             return ParsedField(value=[], confidence=0.0)
-        return ParsedField(value=packages, confidence=1.0)
+        return ParsedField(value=packages, confidence=1.0, start_line=first_line, end_line=last_line)
 
     # ------------------------------------------------------------------ derived layout properties
 
@@ -122,28 +137,28 @@ class FormatParser:
     def _detect_overrides(node: LatexCommand, fmt: PaperFormat) -> None:
         name = node.name
 
-        if name == "geometry":
-            fmt.has_geometry_override = True
+        if name == "geometry" and not fmt.has_geometry_override.value:
+            fmt.has_geometry_override = _override(node)
 
-        elif name == "setlength" and node.args:
+        elif name == "setlength" and node.args and not fmt.has_margin_setlength.value:
             # \setlength{\textwidth}{14cm} — first arg is the length register
             length = node.args[0].lstrip("\\").strip()
             if length in MARGIN_LENGTHS:
-                fmt.has_margin_setlength = True
+                fmt.has_margin_setlength = _override(node)
 
-        elif name in LINE_SPACING_COMMANDS:
-            fmt.has_line_spacing_override = True
+        elif name in LINE_SPACING_COMMANDS and not fmt.has_line_spacing_override.value:
+            fmt.has_line_spacing_override = _override(node)
 
-        elif name == "vspace" and node.args:
+        elif name == "vspace" and node.args and not fmt.has_negative_vspace.value:
             # \vspace{-2mm} — negative value squeezes whitespace
             if node.args[0].strip().startswith("-"):
-                fmt.has_negative_vspace = True
+                fmt.has_negative_vspace = _override(node)
 
-        elif name == "fontsize":
+        elif name == "fontsize" and not fmt.has_fontsize_override.value:
             # \fontsize{12}{14}\selectfont directly in body text
-            fmt.has_fontsize_override = True
+            fmt.has_fontsize_override = _override(node)
 
-        elif name == "renewcommand" and node.args:
+        elif name == "renewcommand" and node.args and not fmt.has_fontsize_override.value:
             # \renewcommand{\normalsize}{...} changes the global body font
             if node.args[0].strip().lstrip("\\") == "normalsize":
-                fmt.has_fontsize_override = True
+                fmt.has_fontsize_override = _override(node)

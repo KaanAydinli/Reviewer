@@ -70,6 +70,8 @@ class ReferenceListOrderRule(ReferenceRule):
                         "In numbered citation styles, bibliography entries must appear "
                         "in the order they are first cited in the text."
                     ),
+                    start_line=line,
+                    end_line=line,
                 ))
             else:
                 prev_line = line

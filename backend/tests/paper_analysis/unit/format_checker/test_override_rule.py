@@ -6,9 +6,14 @@ from backend.app.paper_analysis.format_checker.rules.override_rule import Overri
 from backend.app.paper_analysis.models.enums import Severity
 from backend.app.paper_analysis.models.paper import Paper
 from backend.app.paper_analysis.models.paper_format import PaperFormat
+from backend.app.paper_analysis.models.parsed_field import ParsedField
 from backend.app.paper_analysis.models.profiles import VenueProfile
 from backend.app.paper_analysis.models.rules import CheckContext
 from backend.app.paper_analysis.models.specs import FormatSpec, ReferenceSpec
+
+
+def _flag(value: bool) -> ParsedField[bool]:
+    return ParsedField(value=value, confidence=1.0 if value else 0.0)
 
 
 def make_venue(
@@ -44,11 +49,11 @@ def make_paper(
 ) -> Paper:
     paper = Paper(id="p1", source_project_name="test")
     paper.paper_format = PaperFormat(
-        has_geometry_override=has_geometry_override,
-        has_margin_setlength=has_margin_setlength,
-        has_line_spacing_override=has_line_spacing_override,
-        has_negative_vspace=has_negative_vspace,
-        has_fontsize_override=has_fontsize_override,
+        has_geometry_override=_flag(has_geometry_override),
+        has_margin_setlength=_flag(has_margin_setlength),
+        has_line_spacing_override=_flag(has_line_spacing_override),
+        has_negative_vspace=_flag(has_negative_vspace),
+        has_fontsize_override=_flag(has_fontsize_override),
     )
     return paper
 

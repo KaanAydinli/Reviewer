@@ -28,7 +28,11 @@ class CitationStyleRule(FormatRule):
         if not accepted_styles:
             return RuleResult(rule_id=self.rule_id, passed=True, violations=[])
 
-        detected_style = (context.paper.citation_style.value or "").strip()
+        citation_field = context.paper.citation_style
+        detected_style = (citation_field.value or "").strip()
+        cs_start = citation_field.start_line
+        cs_end = citation_field.end_line
+
         if not detected_style:
             return RuleResult(
                 rule_id=self.rule_id,
@@ -73,6 +77,8 @@ class CitationStyleRule(FormatRule):
                         "Use one of the accepted bibliography styles: "
                         f"{accepted_display}."
                     ),
+                    start_line=cs_start,
+                    end_line=cs_end,
                 )
             ],
         )

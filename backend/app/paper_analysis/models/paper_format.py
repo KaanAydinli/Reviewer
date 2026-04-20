@@ -49,10 +49,21 @@ class PaperFormat:
     )
 
     # ------------------------------------------------------------------ override detection
-    # True when the author has used a globally-scoped override command.
+    # Non-zero confidence when the author has used a globally-scoped override command.
     # Commands inside \begin{abstract}, \begin{figure}, \maketitle, etc. are ignored.
-    has_geometry_override: bool = False       # \geometry{...} in preamble/body
-    has_margin_setlength: bool = False        # \setlength{\textwidth/\oddsidemargin/...}{...}
-    has_line_spacing_override: bool = False   # \linespread, \doublespacing, \setstretch
-    has_negative_vspace: bool = False         # \vspace{-...}
-    has_fontsize_override: bool = False       # \fontsize or \renewcommand{\normalsize}{...}
+    # start_line/end_line point to the first detected offending command.
+    has_geometry_override: ParsedField[bool] = field(
+        default_factory=lambda: ParsedField(value=False, confidence=0.0)
+    )
+    has_margin_setlength: ParsedField[bool] = field(
+        default_factory=lambda: ParsedField(value=False, confidence=0.0)
+    )
+    has_line_spacing_override: ParsedField[bool] = field(
+        default_factory=lambda: ParsedField(value=False, confidence=0.0)
+    )
+    has_negative_vspace: ParsedField[bool] = field(
+        default_factory=lambda: ParsedField(value=False, confidence=0.0)
+    )
+    has_fontsize_override: ParsedField[bool] = field(
+        default_factory=lambda: ParsedField(value=False, confidence=0.0)
+    )

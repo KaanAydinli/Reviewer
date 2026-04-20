@@ -35,20 +35,29 @@ class LayoutRule(FormatRule):
         actual_column_count = self._resolve_column_count(fmt)
         actual_paper_size = self._resolve_paper_size(fmt)
 
+        cls_start = fmt.class_options.start_line
+        cls_end = fmt.class_options.end_line
+
         violations.extend(self._check_dimension(
             label="font size",
             actual_value=actual_font_size,
             required_value=spec.required_font_size_pt,
+            start_line=cls_start,
+            end_line=cls_end,
         ))
         violations.extend(self._check_dimension(
             label="column count",
             actual_value=actual_column_count,
             required_value=spec.required_column_count,
+            start_line=cls_start,
+            end_line=cls_end,
         ))
         violations.extend(self._check_dimension(
             label="paper size",
             actual_value=actual_paper_size,
             required_value=spec.required_paper_size,
+            start_line=cls_start,
+            end_line=cls_end,
         ))
 
         passed = not any(v.severity == Severity.ERROR for v in violations)
@@ -60,6 +69,8 @@ class LayoutRule(FormatRule):
         label: str,
         actual_value: int | str | None,
         required_value: int | str | None,
+        start_line: int | None = None,
+        end_line: int | None = None,
     ) -> list[Violation]:
         if required_value is None:
             return []
@@ -70,6 +81,8 @@ class LayoutRule(FormatRule):
                 severity=Severity.WARNING,
                 message=f"Required {label} could not be determined.",
                 suggestion=f"Explicitly set the {label} to '{required_value}' in the LaTeX source.",
+                start_line=start_line,
+                end_line=end_line,
             )]
 
         if actual_value != required_value:
@@ -81,6 +94,8 @@ class LayoutRule(FormatRule):
                     f"'{required_value}'."
                 ),
                 suggestion=f"Change the {label} to '{required_value}'.",
+                start_line=start_line,
+                end_line=end_line,
             )]
 
         return []
