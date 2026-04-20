@@ -2,6 +2,8 @@
 -- Run this in Supabase SQL Editor to create all tables.
 -- Safe to run on a fresh project.
 
+CREATE EXTENSION IF NOT EXISTS "pgcrypto";
+
 CREATE TABLE IF NOT EXISTS citation_styles (
     id BIGSERIAL NOT NULL,
     name VARCHAR(100) NOT NULL,
@@ -141,14 +143,6 @@ CREATE TABLE IF NOT EXISTS main_paper_authors (
     FOREIGN KEY(user_id) REFERENCES users (id)
 );
 
-CREATE TABLE IF NOT EXISTS main_paper_reviewers (
-    main_paper_id BIGINT NOT NULL,
-    user_id BIGINT NOT NULL,
-    PRIMARY KEY (main_paper_id, user_id),
-    FOREIGN KEY(main_paper_id) REFERENCES main_papers (id),
-    FOREIGN KEY(user_id) REFERENCES users (id)
-);
-
 CREATE TABLE IF NOT EXISTS papers (
     id BIGSERIAL NOT NULL,
     main_paper_id BIGINT NOT NULL,
@@ -200,4 +194,102 @@ CREATE TABLE IF NOT EXISTS conversion_jobs (
     FOREIGN KEY(output_paper_id) REFERENCES papers (id),
     FOREIGN KEY(paper_id) REFERENCES papers (id),
     FOREIGN KEY(triggered_by) REFERENCES users (id)
+);
+
+CREATE TABLE IF NOT EXISTS review_invitations (
+    id BIGSERIAL NOT NULL,
+    main_paper_id BIGINT NOT NULL,
+    reviewer_id BIGINT NOT NULL,
+    invited_by BIGINT NOT NULL,
+    deadline DATE NOT NULL,
+    status VARCHAR(20) NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'accepted', 'declined', 'withdrawn')),
+    invited_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    responded_at TIMESTAMPTZ,
+    PRIMARY KEY (id),
+    FOREIGN KEY(main_paper_id) REFERENCES main_papers (id),
+    FOREIGN KEY(reviewer_id) REFERENCES users (id),
+    FOREIGN KEY(invited_by) REFERENCES users (id)
+);
+
+CREATE TABLE IF NOT EXISTS main_paper_reviewers (
+    main_paper_id BIGINT NOT NULL,
+    user_id BIGINT NOT NULL,
+    invitation_id BIGINT NOT NULL,
+    PRIMARY KEY (main_paper_id, user_id),
+    FOREIGN KEY(main_paper_id) REFERENCES main_papers (id),
+    FOREIGN KEY(user_id) REFERENCES users (id),
+    FOREIGN KEY(invitation_id) REFERENCES review_invitations (id)
+);
+
+CREATE TABLE IF NOT EXISTS reviewer_requests (
+    id BIGSERIAL NOT NULL,
+    invitation_id BIGINT NOT NULL,
+    type VARCHAR(20) NOT NULL CHECK (type IN ('decline', 'reschedule', 'withdraw')),
+    reason TEXT NOT NULL,
+    requested_date DATE,
+    status VARCHAR(20) NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'approved', 'rejected')),
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    resolved_at TIMESTAMPTZ,
+    PRIMARY KEY (id),
+    FOREIGN KEY(invitation_id) REFERENCES review_invitations (id)
+);
+
+CREATE TABLE IF NOT EXISTS pipeline_templates (
+    id BIGSERIAL NOT NULL,
+    name VARCHAR(255) NOT NULL,
+    is_system BOOLEAN NOT NULL DEFAULT FALSE,
+    created_by BIGINT,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    PRIMARY KEY (id),
+    FOREIGN KEY(created_by) REFERENCES labs (id)
+);
+
+CREATE TABLE IF NOT EXISTS pipeline_template_steps (
+    id BIGSERIAL NOT NULL,
+    pipeline_template_id BIGINT NOT NULL,
+    step_type VARCHAR(30) NOT NULL CHECK (step_type IN ('draft', 'waiting_review', 'in_review', 'ai_review', 'format_check', 'reference_check', 'review_done', 'done')),
+    position INTEGER NOT NULL,
+    label VARCHAR(255),
+    is_required BOOLEAN NOT NULL DEFAULT FALSE,
+    allow_skip BOOLEAN NOT NULL DEFAULT FALSE,
+    allow_reorder BOOLEAN NOT NULL DEFAULT FALSE,
+    requires_confirmation_on_repeat BOOLEAN NOT NULL DEFAULT FALSE,
+    PRIMARY KEY (id),
+    FOREIGN KEY(pipeline_template_id) REFERENCES pipeline_templates (id)
+);
+
+CREATE TABLE IF NOT EXISTS main_paper_pipelines (
+    id BIGSERIAL NOT NULL,
+    main_paper_id BIGINT NOT NULL,
+    template_id BIGINT,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    PRIMARY KEY (id),
+    UNIQUE (main_paper_id),
+    FOREIGN KEY(main_paper_id) REFERENCES main_papers (id),
+    FOREIGN KEY(template_id) REFERENCES pipeline_templates (id)
+);
+
+CREATE TABLE IF NOT EXISTS main_paper_pipeline_steps (
+    id BIGSERIAL NOT NULL,
+    pipeline_id BIGINT NOT NULL,
+    step_type VARCHAR(30) NOT NULL CHECK (step_type IN ('draft', 'waiting_review', 'in_review', 'ai_review', 'format_check', 'reference_check', 'review_done', 'done')),
+    position INTEGER NOT NULL,
+    label VARCHAR(255),
+    status VARCHAR(20) NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'in_progress', 'completed', 'skipped')),
+    started_at TIMESTAMPTZ,
+    completed_at TIMESTAMPTZ,
+    PRIMARY KEY (id),
+    FOREIGN KEY(pipeline_id) REFERENCES main_paper_pipelines (id)
+);
+
+CREATE TABLE IF NOT EXISTS user_notifications (
+    id UUID NOT NULL DEFAULT gen_random_uuid(),
+    user_id BIGINT NOT NULL,
+    message TEXT NOT NULL,
+    paper_id BIGINT,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    read BOOLEAN NOT NULL DEFAULT FALSE,
+    PRIMARY KEY (id),
+    FOREIGN KEY(paper_id) REFERENCES papers (id),
+    FOREIGN KEY(user_id) REFERENCES users (id)
 );

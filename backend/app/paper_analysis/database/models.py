@@ -5,13 +5,14 @@ from datetime import datetime, timezone
 from sqlalchemy import (
     BigInteger,
     Boolean,
+    Date,
     DateTime,
     ForeignKey,
     Integer,
     String,
     Text,
 )
-from sqlalchemy.dialects.postgresql import ARRAY, JSONB
+from sqlalchemy.dialects.postgresql import ARRAY, JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from .base import Base
@@ -187,6 +188,7 @@ class MainPaperReviewer(Base):
 
     main_paper_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("main_papers.id"), primary_key=True)
     user_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("users.id"), primary_key=True)
+    invitation_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("review_invitations.id"), nullable=False)
 
     main_paper: Mapped[MainPaper] = relationship("MainPaper", back_populates="reviewers")
 
@@ -247,3 +249,99 @@ class ConversionJob(Base):
 
     paper: Mapped[Paper] = relationship("Paper", back_populates="conversion_jobs", foreign_keys=[paper_id])
     output_paper: Mapped[Paper | None] = relationship("Paper", foreign_keys=[output_paper_id])
+
+
+class ReviewInvitation(Base):
+    __tablename__ = "review_invitations"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    main_paper_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("main_papers.id"), nullable=False)
+    reviewer_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("users.id"), nullable=False)
+    invited_by: Mapped[int] = mapped_column(BigInteger, ForeignKey("users.id"), nullable=False)
+    deadline: Mapped[datetime] = mapped_column(Date, nullable=False)
+    status: Mapped[str] = mapped_column(String(20), nullable=False, default="pending")
+    invited_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=_now)
+    responded_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+    main_paper: Mapped[MainPaper] = relationship("MainPaper")
+    requests: Mapped[list[ReviewerRequest]] = relationship("ReviewerRequest", back_populates="invitation")
+
+
+class ReviewerRequest(Base):
+    __tablename__ = "reviewer_requests"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    invitation_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("review_invitations.id"), nullable=False)
+    type: Mapped[str] = mapped_column(String(20), nullable=False)
+    reason: Mapped[str] = mapped_column(Text, nullable=False)
+    requested_date: Mapped[datetime | None] = mapped_column(Date, nullable=True)
+    status: Mapped[str] = mapped_column(String(20), nullable=False, default="pending")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=_now)
+    resolved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+    invitation: Mapped[ReviewInvitation] = relationship("ReviewInvitation", back_populates="requests")
+
+
+class PipelineTemplate(Base):
+    __tablename__ = "pipeline_templates"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    name: Mapped[str] = mapped_column(String(255), nullable=False)
+    is_system: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    created_by: Mapped[int | None] = mapped_column(BigInteger, ForeignKey("labs.id"), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=_now)
+
+    steps: Mapped[list[PipelineTemplateStep]] = relationship("PipelineTemplateStep", back_populates="template")
+
+
+class PipelineTemplateStep(Base):
+    __tablename__ = "pipeline_template_steps"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    pipeline_template_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("pipeline_templates.id"), nullable=False)
+    step_type: Mapped[str] = mapped_column(String(30), nullable=False)
+    position: Mapped[int] = mapped_column(Integer, nullable=False)
+    label: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    is_required: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    allow_skip: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    allow_reorder: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    requires_confirmation_on_repeat: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+
+    template: Mapped[PipelineTemplate] = relationship("PipelineTemplate", back_populates="steps")
+
+
+class MainPaperPipeline(Base):
+    __tablename__ = "main_paper_pipelines"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    main_paper_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("main_papers.id"), unique=True, nullable=False)
+    template_id: Mapped[int | None] = mapped_column(BigInteger, ForeignKey("pipeline_templates.id"), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=_now)
+
+    steps: Mapped[list[MainPaperPipelineStep]] = relationship("MainPaperPipelineStep", back_populates="pipeline")
+
+
+class MainPaperPipelineStep(Base):
+    __tablename__ = "main_paper_pipeline_steps"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    pipeline_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("main_paper_pipelines.id"), nullable=False)
+    step_type: Mapped[str] = mapped_column(String(30), nullable=False)
+    position: Mapped[int] = mapped_column(Integer, nullable=False)
+    label: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    status: Mapped[str] = mapped_column(String(20), nullable=False, default="pending")
+    started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+    pipeline: Mapped[MainPaperPipeline] = relationship("MainPaperPipeline", back_populates="steps")
+
+
+class UserNotification(Base):
+    __tablename__ = "user_notifications"
+
+    id: Mapped[str] = mapped_column(UUID(as_uuid=False), primary_key=True, server_default="gen_random_uuid()")
+    user_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("users.id"), nullable=False)
+    message: Mapped[str] = mapped_column(Text, nullable=False)
+    paper_id: Mapped[int | None] = mapped_column(BigInteger, ForeignKey("papers.id"), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=_now)
+    read: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)

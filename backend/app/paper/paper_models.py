@@ -4,8 +4,31 @@ from datetime import datetime
 import uuid
 
 
+class MainPaperRecord(BaseModel):
+    id: int
+    title: str
+    created_by: int
+    lab_id: int
+    created_at: Optional[datetime] = None
+
+
+class PaperSubmissionBase(BaseModel):
+    main_paper_id: int
+    venue_id: int
+    lab_id: int
+    overleaf_url: str
+    title: Optional[str] = None
+    abstract: Optional[str] = None
+    word_count: Optional[int] = None
+    page_count: Optional[int] = None
+    citation_style: Optional[str] = None
+    is_converted: bool = False
+    deadline: Optional[datetime] = None
+    status: str
+
+
 class ReviewerInfo(BaseModel):
-    id: str
+    id: int
     name: str
     avatar: str
     email: str
@@ -27,7 +50,7 @@ class ReviewerRequestOut(ReviewerRequestBase):
 
 
 class AuthorSubmissionRequestOut(BaseModel):
-    requested_by_user_id: str
+    requested_by_user_id: int
     requested_by_name: str
     status: Literal["pending", "approved", "rejected"]
     requested_at: datetime
@@ -36,9 +59,9 @@ class AuthorSubmissionRequestOut(BaseModel):
 
 class UserNotification(BaseModel):
     id: str = Field(default_factory=lambda: str(uuid.uuid4()))
-    reviewer_id: str
+    reviewer_id: int
     message: str
-    paper_id: Optional[str] = None
+    paper_id: Optional[int] = None
     created_at: datetime = Field(default_factory=datetime.utcnow)
     read: bool = False
 
@@ -76,12 +99,20 @@ class PaperPipelineState(BaseModel):
 
 
 class PaperOut(BaseModel):
-    id: str
-    title: str
-    status: str  # 'draft' | 'reviewing' | 'published'
+    id: int
+    main_paper_id: int
+    venue_id: int
+    lab_id: int
+    title: Optional[str] = None
+    status: str  # submission/workflow status on top of paper_analysis source of truth
     overleaf_url: str
     abstract: Optional[str] = None
-    author_ids: list[str] = []
+    word_count: Optional[int] = None
+    page_count: Optional[int] = None
+    citation_style: Optional[str] = None
+    is_converted: bool = False
+    deadline: Optional[datetime] = None
+    author_ids: list[int] = []
     authors: list[str]        # names of the paper's authors
     reviewer_count: int
     reviewers: list[ReviewerInfo]
@@ -93,7 +124,7 @@ class PaperOut(BaseModel):
 
 
 class ReviewerStats(BaseModel):
-    reviewer_id: str
+    reviewer_id: int
     name: str
     avatar: str
     email: str
@@ -102,7 +133,7 @@ class ReviewerStats(BaseModel):
 
 
 class AssignReviewerRequest(BaseModel):
-    reviewer_id: str
+    reviewer_id: int
     deadline_date: str
 
     @field_validator('deadline_date')
@@ -128,10 +159,13 @@ class ReviewerCompletionRequest(BaseModel):
 
 
 class CreatePaperRequest(BaseModel):
+    main_paper_id: Optional[int] = None
+    venue_id: Optional[int] = None
+    lab_id: Optional[int] = None
     title: str
     overleaf_url: str = "https://www.overleaf.com"
     abstract: Optional[str] = None
-    author_ids: list[str] = []
+    author_ids: list[int] = []
     authors: list[str] = []
 
     @field_validator('overleaf_url')
@@ -188,8 +222,8 @@ class CalendarEvent(BaseModel):
     date: str
     type: Literal["paper_deadline", "review_deadline", "review_start", "conference", "meeting", "workshop", "other", "custom"]
     color: str
-    paper_id: Optional[str] = None
-    reviewer_id: Optional[str] = None
+    paper_id: Optional[int] = None
+    reviewer_id: Optional[int] = None
     description: Optional[str] = None
     range_start: Optional[str] = None
 
@@ -199,7 +233,11 @@ class CreateCalendarEventRequest(BaseModel):
     date: str
     type: Literal["paper_deadline", "review_deadline", "review_start", "conference", "meeting", "workshop", "other", "custom"] = "custom"
     color: str = "#22c55e"
-    paper_id: Optional[str] = None
-    reviewer_id: Optional[str] = None
+    paper_id: Optional[int] = None
+    reviewer_id: Optional[int] = None
     description: Optional[str] = None
     range_start: Optional[str] = None
+
+
+class PaperSubmissionOut(PaperOut):
+    pass

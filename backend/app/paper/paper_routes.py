@@ -14,6 +14,18 @@ class UpdateEventDateRequest(BaseModel):
     date: str
 
 
+
+
+
+
+
+
+
+
+
+
+
+
 # ---------- Paper endpoints ----------
 
 @router.get("", response_model=list[PaperOut])
