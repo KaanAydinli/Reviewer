@@ -25,83 +25,93 @@ export async function postCommentOnRange(
     await page.waitForTimeout(300);
     await page.keyboard.press("Escape");
     await page.waitForTimeout(500);
-    await editor.focus();
-    await page.waitForTimeout(200);
 
-    // Use CodeMirror 6 API to place the selection on exact logical lines,
-    // bypassing soft-wrap which makes ArrowDown move by visual lines instead.
-    const result = await page.evaluate(
+    // Use CM6 only to scroll startLine into view and validate bounds.
+    // We do NOT dispatch a selection — programmatic selection causes Overleaf
+    // to reset the selection and close the comment box.
+    const scrollResult = await page.evaluate(
       ({ start, end }: { start: number; end: number }) => {
         type AnyObj = Record<string, unknown>;
 
-        const contentEl = document.querySelector(
-          ".cm-content[contenteditable='true']",
-        ) as AnyObj | null;
-        const view = (contentEl?.["cmView"] as AnyObj | undefined)?.["view"] as AnyObj | undefined;
+        const contentEl = document.querySelector(".cm-content[contenteditable='true']") as AnyObj | null;
+        let targetView = (contentEl?.["cmView"] as AnyObj | undefined)?.["view"] as AnyObj | undefined;
 
-        if (!view) {
-          // Fallback: walk .cm-editor own properties for {state, dispatch}
+        if (!targetView) {
           const editorEl = document.querySelector(".cm-editor") as AnyObj | null;
           if (editorEl) {
             for (const key of Object.getOwnPropertyNames(editorEl)) {
               const v = editorEl[key] as AnyObj | undefined;
               if (v && typeof v["dispatch"] === "function" && v["state"]) {
-                const state = v["state"] as AnyObj;
-                const doc = state["doc"] as AnyObj;
-                if (typeof doc["lines"] !== "number") continue;
-                const totalLines = doc["lines"] as number;
-                if (start > totalLines) return `Error: Line ${start} is out of bounds. Document only has ${totalLines} lines.`;
-                if (end > totalLines) return `Error: Line ${end} is out of bounds. Document only has ${totalLines} lines.`;
-                const lineStart = (doc["line"] as (n: number) => AnyObj)(start);
-                const lineEnd = (doc["line"] as (n: number) => AnyObj)(end);
-                ;(v["dispatch"] as (tr: unknown) => void)({
-                  selection: { anchor: lineStart["from"], head: lineEnd["to"] },
-                  scrollIntoView: true,
-                });
-                if (typeof v["focus"] === "function") {
-                  (v["focus"] as () => void)();
-                }
-                document.dispatchEvent(new Event("selectionchange"));
-                return "ok";
+                targetView = v;
+                break;
               }
             }
           }
-          return "Error: Could not find CodeMirror view.";
         }
 
-        const state = view["state"] as AnyObj;
-        const doc = state["doc"] as AnyObj;
-        const totalLines = doc["lines"] as number;
+        if (!targetView) return "Error: Could not find CodeMirror view.";
 
+        const doc = (targetView["state"] as AnyObj)["doc"] as AnyObj;
+        const totalLines = doc["lines"] as number;
         if (start > totalLines) return `Error: Line ${start} is out of bounds. Document only has ${totalLines} lines.`;
         if (end > totalLines) return `Error: Line ${end} is out of bounds. Document only has ${totalLines} lines.`;
 
-        const lineStart = (doc["line"] as (n: number) => AnyObj)(start);
-        const lineEnd = (doc["line"] as (n: number) => AnyObj)(end);
-
-        ;(view["dispatch"] as (tr: unknown) => void)({
-          selection: { anchor: lineStart["from"], head: lineEnd["to"] },
+        // Move cursor to startLine (no selection) just to scroll it into view
+        const startFrom = ((doc["line"] as (n: number) => AnyObj)(start))["from"] as number;
+        (targetView["dispatch"] as (tr: unknown) => void)({
+          selection: { anchor: startFrom, head: startFrom },
           scrollIntoView: true,
         });
-
-        // Focus the CM6 view so keyboard shortcuts work after selection
-        if (typeof view["focus"] === "function") {
-          (view["focus"] as () => void)();
-        }
-
-        // Fire selectionchange so Overleaf's UI recognises the new selection
-        document.dispatchEvent(new Event("selectionchange"));
-
+        if (typeof targetView["focus"] === "function") (targetView["focus"] as () => void)();
         return "ok";
       },
       { start: startLine, end: endLine },
     );
 
-    if (result !== "ok") {
-      return result;
+    if (scrollResult !== "ok") return scrollResult;
+    await page.waitForTimeout(400);
+
+    // Click startLine to place cursor, then keyboard-select to endLine
+    const startLineEl = page.locator(".cm-line").nth(startLine - 1);
+    await startLineEl.waitFor({ timeout: 3000 });
+    await startLineEl.click({ position: { x: 5, y: 5 }, force: true });
+    await page.waitForTimeout(300);
+    await page.keyboard.press("Home");
+    await page.waitForTimeout(200);
+
+    if (startLine === endLine) {
+      await page.keyboard.press("Shift+End");
+      await page.keyboard.press("Shift+End");
+    } else {
+      await page.waitForTimeout(300);
+
+      // Try Shift+click on endLine if it's already in the DOM (short ranges)
+      const endLineEl = page.locator(".cm-line").nth(endLine - 1);
+      const endLineVisible = await endLineEl.count() > 0;
+
+      if (endLineVisible) {
+        const endBbox = await endLineEl.boundingBox();
+        if (!endBbox) return `Error: Could not get position of line ${endLine}.`;
+        // Click near the end of the line but well within the editor (not review panel)
+        const safeX = Math.min(endBbox.x + endBbox.width - 10, endBbox.x + 600);
+        await page.keyboard.down("Shift");
+        await page.mouse.click(safeX, endBbox.y + endBbox.height / 2);
+        await page.keyboard.up("Shift");
+        // Extend selection to logical end of endLine (handles soft-wrap)
+        await page.keyboard.press("Shift+End");
+        await page.keyboard.press("Shift+End");
+      } else {
+        // Fallback for large ranges: keyboard navigation with extra Shift+End presses
+        const lineDelta = endLine - startLine;
+        for (let i = 0; i < lineDelta; i++) {
+          await page.keyboard.press("Shift+ArrowDown");
+        }
+        await page.keyboard.press("Shift+End");
+        await page.keyboard.press("Shift+End");
+      }
     }
 
-    await page.waitForTimeout(400);
+    await page.waitForTimeout(300);
     await page.keyboard.press(isMac ? "Meta+Shift+C" : "Control+Shift+C");
     await page.waitForTimeout(1000);
 
@@ -110,22 +120,17 @@ export async function postCommentOnRange(
       .last();
     await commentBox.waitFor({ timeout: 5000 });
 
-    await commentBox.focus();
-    await page.waitForTimeout(200);
     await commentBox.fill(commentText);
     await page.waitForTimeout(300);
-
     await commentBox.click({ force: true });
     await page.waitForTimeout(200);
     await page.keyboard.press("Enter");
 
     await page.waitForTimeout(2000);
-
     await page.keyboard.press("Escape");
     await page.waitForTimeout(300);
     await page.keyboard.press("Escape");
     await page.waitForTimeout(500);
-
     await editor.click({ position: { x: 100, y: 100 }, force: true });
     await page.waitForTimeout(500);
     await page.keyboard.press("Escape");
