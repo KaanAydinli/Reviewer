@@ -53,7 +53,7 @@ class Template(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=_now)
 
     venues: Mapped[list[Venue]] = relationship("Venue", back_populates="template")
-    format_specs: Mapped[list[FormatSpec]] = relationship("FormatSpec", back_populates="template")
+    format_specs: Mapped[list[FormatSpec]] = relationship("FormatSpec", back_populates="source_template")
 
 
 class Venue(Base):
@@ -80,7 +80,7 @@ class FormatSpec(Base):
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
     venue_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("venues.id"), nullable=False)
-    template_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("templates.id"), nullable=False)
+    source_template_id: Mapped[int | None] = mapped_column(BigInteger, ForeignKey("templates.id"), nullable=True)
     required_document_class: Mapped[str | None] = mapped_column(String(100), nullable=True)
     required_class_options: Mapped[list[str] | None] = mapped_column(ARRAY(Text), nullable=True)
     forbidden_class_options: Mapped[list[str] | None] = mapped_column(ARRAY(Text), nullable=True)
@@ -112,7 +112,7 @@ class FormatSpec(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=_now)
 
     venue: Mapped[Venue] = relationship("Venue", back_populates="format_spec", foreign_keys=[venue_id])
-    template: Mapped[Template] = relationship("Template", back_populates="format_specs")
+    source_template: Mapped[Template | None] = relationship("Template", back_populates="format_specs")
 
 
 class CitationStyle(Base):

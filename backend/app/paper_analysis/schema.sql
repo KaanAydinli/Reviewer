@@ -70,7 +70,7 @@ CREATE TABLE IF NOT EXISTS venues (
 CREATE TABLE IF NOT EXISTS format_specs (
     id BIGSERIAL NOT NULL,
     venue_id BIGINT NOT NULL,
-    template_id BIGINT NOT NULL,
+    source_template_id BIGINT,
     required_document_class VARCHAR(100),
     required_class_options TEXT[],
     forbidden_class_options TEXT[],
@@ -101,7 +101,7 @@ CREATE TABLE IF NOT EXISTS format_specs (
     llm_notes TEXT[],
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     PRIMARY KEY (id),
-    FOREIGN KEY(template_id) REFERENCES templates (id),
+    FOREIGN KEY(source_template_id) REFERENCES templates (id),
     FOREIGN KEY(venue_id) REFERENCES venues (id)
 );
 

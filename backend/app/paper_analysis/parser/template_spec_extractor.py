@@ -2,9 +2,11 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
+from ..models.parsed_field import ParsedField
 from ..models.specs import FormatSpec
 from .format_parser import FormatParser
 from .latex_parser import LatexParser
+from .metadata_parser import MetadataParser
 
 
 @dataclass(slots=True)
@@ -20,11 +22,15 @@ class SpecDraft:
     Usage::
 
         draft = TemplateSpecExtractor().extract(template_tex, style_id="ieee")
-        spec  = draft.spec           # pre-filled FormatSpec
-        notes = draft.unresolvable   # list of fields that need a human
+        spec  = draft.spec                 # pre-filled FormatSpec
+        style = draft.detected_bib_style   # ParsedField[str] — suggested citation style
+        notes = draft.unresolvable         # list of fields that need a human
     """
 
     spec: FormatSpec
+    detected_bib_style: ParsedField[str] = field(
+        default_factory=lambda: ParsedField(value=None, confidence=0.0)
+    )
     unresolvable: list[str] = field(default_factory=list)
 
 
@@ -47,6 +53,7 @@ class TemplateSpecExtractor:
     - ``required_font_size_pt``   (from explicit class option, e.g. ``11pt``)
     - ``required_column_count``   (from explicit class option, e.g. ``twocolumn``)
     - ``required_paper_size``     (from explicit class option, e.g. ``a4paper``)
+    - ``detected_bib_style``      (from \bibliographystyle, biblatex style=, or document class)
 
     Fields that cannot be extracted automatically (listed in ``SpecDraft.unresolvable``):
     - ``forbidden_class_options`` — template doesn't say what is forbidden
@@ -79,6 +86,7 @@ class TemplateSpecExtractor:
         """
         nodes = LatexParser().parse(template_tex)
         fmt, _ = FormatParser().parse(nodes)
+        meta, _ = MetadataParser().parse(nodes)
 
         spec = FormatSpec(
             id="draft",
@@ -91,4 +99,8 @@ class TemplateSpecExtractor:
             required_paper_size=fmt.paper_size.value,
         )
 
-        return SpecDraft(spec=spec, unresolvable=list(self._UNRESOLVABLE))
+        return SpecDraft(
+            spec=spec,
+            detected_bib_style=meta.citation_style,
+            unresolvable=list(self._UNRESOLVABLE),
+        )
