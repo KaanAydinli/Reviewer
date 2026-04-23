@@ -5,7 +5,7 @@ import { useTheme } from 'next-themes';
 import { LabHeader } from './LabHeader';
 import { TabNavigation } from './TabNavigation';
 import { PaperCard } from './PaperCard';
-import { PaperDetailPanel, PaperData } from './paper/PaperDetailPanel';
+import { PaperDetailPanel, PaperData, PaperStatusType } from './paper/PaperDetailPanel';
 import { Leaf, Bell, X } from 'lucide-react';
 import { getAllPapers, getReviewerNotifications, dismissNotification } from '@/lib/api';
 import type { UserNotification } from '@/lib/api';
@@ -66,7 +66,7 @@ export default function MemberLabContent({
         const mapped = data.map((p) => ({
           id: p.id,
           title: p.title,
-          status: p.status as 'draft' | 'waiting' | 'reviewing' | 'review_done' | 'published',
+          status: p.status as PaperStatusType,
           overleafUrl: p.overleaf_url,
           abstract: p.abstract,
           reviewers: p.reviewers,
@@ -78,7 +78,6 @@ export default function MemberLabContent({
           // collaborators shown on card = the paper's actual authors
           collaborators: p.authors,
           role: 'reviewer' as const,
-          pipeline: p.pipeline,
           lastEdited: 'recently',
         }));
         setAllPapers(mapped);
@@ -367,8 +366,6 @@ export default function MemberLabContent({
                             key={index}
                             title={paper.title}
                             status={paper.status}
-                            pipelineCurrentStepId={paper.pipeline?.current_step_id}
-                            pipeline={paper.pipeline}
                             collaborators={paper.collaborators}
                             collaboratorsLabel="Authors"
                             lastEdited={paper.lastEdited}
@@ -479,14 +476,13 @@ export default function MemberLabContent({
               p.id === updated.id
                 ? {
                     ...p,
-                    status: updated.status as 'draft' | 'waiting' | 'reviewing' | 'review_done' | 'published',
+                    status: updated.status as PaperStatusType,
                     reviewers: updated.reviewers,
                     declined_reviewers: updated.declined_reviewers,
                     requests: updated.requests,
                     author_submission_request: updated.author_submission_request,
                     author_ids: updated.author_ids,
                     authors: updated.authors,
-                    pipeline: updated.pipeline,
                     collaborators: updated.authors,
                   }
                 : p
@@ -496,13 +492,12 @@ export default function MemberLabContent({
             prev?.id === updated.id
               ? {
                   ...prev,
-                  status: updated.status as 'draft' | 'waiting' | 'reviewing' | 'review_done' | 'published',
+                  status: updated.status as PaperStatusType,
                   reviewers: updated.reviewers,
                   declined_reviewers: updated.declined_reviewers,
                   requests: updated.requests,
                   author_submission_request: updated.author_submission_request,
                   author_ids: updated.author_ids,
-                  pipeline: updated.pipeline,
                 }
               : prev
           );
@@ -519,7 +514,7 @@ export default function MemberLabContent({
             {
               id: paper.id,
               title: paper.title,
-              status: paper.status as 'draft' | 'waiting' | 'reviewing' | 'review_done' | 'published',
+              status: paper.status as PaperStatusType,
               overleafUrl: paper.overleaf_url,
               abstract: paper.abstract,
               reviewers: paper.reviewers,
@@ -528,7 +523,6 @@ export default function MemberLabContent({
               author_submission_request: paper.author_submission_request,
               author_ids: paper.author_ids,
               authors: paper.authors,
-              pipeline: paper.pipeline,
               collaborators: paper.authors,
               role: 'author' as const,
               lastEdited: 'just now',

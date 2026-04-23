@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { ExternalLink, Star, Loader2 } from 'lucide-react';
-import { createAuthorSubmissionRequest, updatePaperStatus } from '@/lib/api';
+import { createAuthorSubmissionRequest, updatePaperStatus, recordSubmissionDecision } from '@/lib/api';
 import type { AuthorSubmissionRequestOut, ReviewerInfo, PaperOut } from '@/lib/api';
 
 type ReviewerWithCompletion = ReviewerInfo & { reviewComplete?: boolean };
@@ -12,19 +12,21 @@ import { PaperStatusType } from './PaperDetailPanel';
 type AuthorPaperViewProps = {
   paperId: string;
   overleafUrl: string;
-  status: 'draft' | 'waiting' | 'reviewing' | 'review_done' | 'published';
+  status: PaperStatusType;
   currentStepId?: string;
   reviewers: ReviewerWithCompletion[];
   authorSubmissionRequest?: AuthorSubmissionRequestOut;
   onPaperUpdated?: (paper: PaperOut) => void;
 };
 
-const statusConfig: Record<PaperStatusType, string> = {
+const statusConfig: Record<string, string> = {
   draft: 'bg-neutral-200 text-neutral-700 dark:bg-neutral-700 dark:text-neutral-300',
   waiting: 'bg-blue-100 text-blue-700 dark:bg-blue-900/40 dark:text-blue-400',
   reviewing: 'bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-400',
   review_done: 'bg-indigo-100 text-indigo-700 dark:bg-indigo-900/40 dark:text-indigo-400',
-  published: 'bg-green-100 text-green-700 dark:bg-green-900/40 dark:text-green-400',
+  submitted: 'bg-purple-100 text-purple-700 dark:bg-purple-900/40 dark:text-purple-400',
+  accepted: 'bg-green-100 text-green-700 dark:bg-green-900/40 dark:text-green-400',
+  rejected: 'bg-red-100 text-red-700 dark:bg-red-900/40 dark:text-red-400',
 };
 
 const statusLabels: Record<string, string> = {
@@ -32,7 +34,9 @@ const statusLabels: Record<string, string> = {
   waiting: 'Waiting Review',
   reviewing: 'In Review',
   review_done: 'Review Done',
-  published: 'Published'
+  submitted: 'Submitted',
+  accepted: 'Accepted',
+  rejected: 'Rejected'
 };
 
 function StarRating({
@@ -84,7 +88,7 @@ export function AuthorPaperView({ paperId, overleafUrl, status, currentStepId, r
     return [status]; // waiting, reviewing, published cannot be changed by Author
   })();
 
-  const handleStatusChange = async (newStatus: 'draft' | 'waiting' | 'reviewing' | 'review_done' | 'published') => {
+  const handleStatusChange = async (newStatus: PaperStatusType) => {
     if (newStatus === status) return;
     setLoadingStatus(true);
     setStatusError(null);
@@ -108,6 +112,19 @@ export function AuthorPaperView({ paperId, overleafUrl, status, currentStepId, r
       setStatusError(err instanceof Error ? err.message : 'Failed to request host approval');
     } finally {
       setSubmitRequestLoading(false);
+    }
+  };
+
+  const handleDecision = async (decision: 'accepted' | 'rejected' | 'change_required') => {
+    setLoadingStatus(true);
+    setStatusError(null);
+    try {
+      const updated = await recordSubmissionDecision(paperId, decision);
+      onPaperUpdated?.(updated);
+    } catch (err) {
+      setStatusError(err instanceof Error ? err.message : 'Failed to record venue decision');
+    } finally {
+      setLoadingStatus(false);
     }
   };
 
@@ -235,7 +252,7 @@ export function AuthorPaperView({ paperId, overleafUrl, status, currentStepId, r
               )}
               {!canRequestSubmission && (
                 <p className="text-xs text-emerald-700 dark:text-emerald-300 font-medium rounded-lg border border-emerald-200 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-900/20 px-3 py-2">
-                  Submission already handled for this branch step.
+                  Submission already handled for this paper.
                 </p>
               )}
               <button
@@ -246,8 +263,21 @@ export function AuthorPaperView({ paperId, overleafUrl, status, currentStepId, r
               </button>
             </>
           )}
-          {status === 'published' && (
-            <p className="text-xs text-neutral-400 italic">This paper is published and final.</p>
+
+          {status === 'submitted' && (
+            <div className="flex flex-col gap-2 p-3 bg-purple-50 dark:bg-purple-900/20 border border-purple-200 dark:border-purple-800 rounded-xl">
+              <span className="text-xs font-bold text-purple-800 dark:text-purple-300">Venue Decision Details</span>
+              <p className="text-xs text-purple-700 dark:text-purple-400 mb-1">Log the final outcome received from the venue below.</p>
+              <div className="flex gap-2">
+                <button onClick={() => handleDecision('accepted')} disabled={loadingStatus} className="flex-1 bg-green-600 hover:bg-green-700 text-white text-[10px] font-semibold py-2 rounded-lg transition disabled:opacity-50">Accept</button>
+                <button onClick={() => handleDecision('rejected')} disabled={loadingStatus} className="flex-1 bg-red-600 hover:bg-red-700 text-white text-[10px] font-semibold py-2 rounded-lg transition disabled:opacity-50">Reject</button>
+                <button onClick={() => handleDecision('change_required')} disabled={loadingStatus} className="flex-1 bg-amber-500 hover:bg-amber-600 text-white text-[10px] font-semibold py-2 rounded-lg transition disabled:opacity-50">Change Req</button>
+              </div>
+            </div>
+          )}
+
+          {['accepted', 'rejected'].includes(status) && (
+            <p className="text-xs text-neutral-400 italic">This paper's venue decision has been recorded and is final.</p>
           )}
           {status === 'draft' && (
             <button

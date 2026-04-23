@@ -6,7 +6,7 @@ import { LabHeader } from './LabHeader';
 import { TabNavigation } from './TabNavigation';
 import { PaperCard } from './PaperCard';
 import LabActivity from "./score/LabActivity";
-import { PaperDetailPanel, PaperData } from './paper/PaperDetailPanel';
+import { PaperDetailPanel, PaperData, PaperStatusType } from './paper/PaperDetailPanel';
 import { Leaf } from 'lucide-react';
 import { getAllPapers } from '@/lib/api';
 import { NewPaperModal } from './NewPaperModal';
@@ -56,7 +56,7 @@ export default function LabContent({
       const mapped = data.map((p) => ({
         id: p.id,
         title: p.title,
-        status: p.status as 'draft' | 'waiting' | 'reviewing' | 'review_done' | 'published',
+        status: p.status as PaperStatusType,
         overleafUrl: p.overleaf_url,
         abstract: p.abstract,
         reviewers: p.reviewers,
@@ -66,7 +66,6 @@ export default function LabContent({
         author_ids: p.author_ids,
         authors: p.authors,
         role: 'host' as const,
-        pipeline: p.pipeline,
         collaborators: p.reviewers.map((r) => r.name),
         lastEdited: 'recently',
       }));
@@ -202,7 +201,9 @@ export default function LabContent({
                         { id: 'waiting', label: 'Waiting' },
                         { id: 'reviewing', label: 'In Progress' },
                         { id: 'review_done', label: 'Review Done' },
-                        { id: 'published', label: 'Published' },
+                        { id: 'submitted', label: 'Submitted' },
+                        { id: 'accepted', label: 'Accepted' },
+                        { id: 'rejected', label: 'Rejected' },
                       ].map((tab) => (
                         <button
                           key={tab.id}
@@ -307,8 +308,6 @@ export default function LabContent({
                           key={index}
                           title={paper.title}
                           status={paper.status}
-                          pipelineCurrentStepId={paper.pipeline?.current_step_id}
-                          pipeline={paper.pipeline}
                           collaborators={paper.collaborators}
                           collaboratorsLabel="Reviewers"
                           lastEdited={paper.lastEdited}
@@ -432,14 +431,13 @@ export default function LabContent({
               p.id === updated.id
                 ? {
                     ...p,
-                    status: updated.status as 'draft' | 'waiting' | 'reviewing' | 'review_done' | 'published',
+                    status: updated.status as PaperStatusType,
                     reviewers: updated.reviewers,
                     declined_reviewers: updated.declined_reviewers,
                     requests: updated.requests,
                     author_submission_request: updated.author_submission_request,
                     author_ids: updated.author_ids,
                     authors: updated.authors,
-                    pipeline: updated.pipeline,
                     collaborators: updated.reviewers.map(r => r.name),
                   }
                 : p
@@ -449,14 +447,13 @@ export default function LabContent({
             prev?.id === updated.id
               ? {
                   ...prev,
-                  status: updated.status as 'draft' | 'waiting' | 'reviewing' | 'review_done' | 'published',
+                  status: updated.status as PaperStatusType,
                   reviewers: updated.reviewers,
                   declined_reviewers: updated.declined_reviewers,
                   requests: updated.requests,
                   author_submission_request: updated.author_submission_request,
                   author_ids: updated.author_ids,
                   authors: updated.authors,
-                  pipeline: updated.pipeline,
                 }
               : prev
           );
@@ -472,7 +469,7 @@ export default function LabContent({
             {
               id: paper.id,
               title: paper.title,
-              status: paper.status as 'draft' | 'reviewing' | 'published',
+              status: paper.status as PaperStatusType,
               overleafUrl: paper.overleaf_url,
               abstract: paper.abstract,
               reviewers: paper.reviewers,
@@ -482,7 +479,6 @@ export default function LabContent({
               author_ids: paper.author_ids,
               authors: paper.authors,
               role: 'host' as const,
-              pipeline: paper.pipeline,
               collaborators: paper.authors,
               lastEdited: 'just now',
             },
