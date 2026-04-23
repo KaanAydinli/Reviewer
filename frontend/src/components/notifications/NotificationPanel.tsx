@@ -1,7 +1,7 @@
 "use client"
 
-import { useEffect, useState } from "react"
-import { apiUrl } from "@/lib/api"
+import { useMemo } from "react"
+import { Check, Star, Trash2 } from "lucide-react"
 
 type Notification = {
   id: string
@@ -9,29 +9,34 @@ type Notification = {
   message: string
   created_at: string
   is_read: boolean
+  is_important?: boolean
 }
 
 export default function NotificationPanel({
   onClose,
+  notifications,
+  loading,
+  onMarkRead,
+  onDelete,
+  onToggleImportant,
 }: {
   onClose: () => void
+  notifications: Notification[]
+  loading: boolean
+  onMarkRead: (notificationId: string) => void
+  onDelete: (notificationId: string) => void
+  onToggleImportant: (notificationId: string) => void
 }) {
+  const orderedNotifications = useMemo(
+    () =>
+      [...notifications].sort((a, b) => {
+        if (a.is_important === b.is_important) return 0
+        return a.is_important ? -1 : 1
+      }),
+    [notifications]
+  )
 
-  const [notifications, setNotifications] = useState<Notification[]>([])
-  const [loading, setLoading] = useState(true)
-
-  useEffect(() => {
-    fetch(apiUrl("/notifications/1"))
-      .then((res) => res.json())
-      .then((data) => {
-        setNotifications(data)
-        setLoading(false)
-      })
-      .catch((err) => {
-        console.error("Notification fetch error:", err)
-        setLoading(false)
-      })
-  }, [])
+  const unreadCount = notifications.filter((n) => !n.is_read).length
 
   return (
     <>
@@ -46,16 +51,23 @@ export default function NotificationPanel({
 
         {/* Header */}
         <div className="h-16 flex items-center justify-between px-6 border-b border-neutral-200 dark:border-neutral-800">
-          <h3 className="font-semibold text-neutral-900 dark:text-white">
-            Notifications
-          </h3>
+          <div>
+            <h3 className="font-semibold text-neutral-900 dark:text-white">
+              Notifications
+            </h3>
+            <p className="text-xs text-neutral-500 dark:text-neutral-400 mt-0.5">
+              {unreadCount} unread
+            </p>
+          </div>
 
-          <button
-            onClick={onClose}
-            className="text-neutral-400 hover:text-neutral-800 dark:hover:text-white transition"
-          >
-            ✕
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              onClick={onClose}
+              className="text-neutral-400 hover:text-neutral-800 dark:hover:text-white transition"
+            >
+              ✕
+            </button>
+          </div>
         </div>
 
         {/* Notification List */}
@@ -73,10 +85,14 @@ export default function NotificationPanel({
             </p>
           )}
 
-          {notifications.map((n) => (
+          {orderedNotifications.map((n) => (
             <div
               key={n.id}
-              className="p-4 rounded-2xl border border-neutral-200 dark:border-neutral-800 hover:bg-neutral-50 dark:hover:bg-neutral-900 transition cursor-pointer"
+              className={`p-4 rounded-2xl border border-neutral-200 dark:border-neutral-800 transition ${
+                n.is_read
+                  ? "opacity-55 bg-neutral-50/60 dark:bg-neutral-900/40"
+                  : "hover:bg-neutral-50 dark:hover:bg-neutral-900"
+              }`}
             >
 
               <div className="flex justify-between items-start">
@@ -99,6 +115,40 @@ export default function NotificationPanel({
               <p className="text-xs text-neutral-500 dark:text-neutral-400 mt-2">
                 {n.message}
               </p>
+
+              <div className="mt-3 flex items-center gap-2">
+                <button
+                  onClick={() => onMarkRead(n.id)}
+                  disabled={n.is_read}
+                  className="inline-flex items-center gap-1 rounded-lg border border-neutral-200 dark:border-neutral-700 px-2 py-1 text-xs text-neutral-600 dark:text-neutral-300 hover:bg-neutral-100 dark:hover:bg-neutral-800 disabled:opacity-40"
+                  title="Mark as read"
+                >
+                  <Check size={13} />
+                  Read
+                </button>
+
+                <button
+                  onClick={() => onToggleImportant(n.id)}
+                  className={`inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-xs transition ${
+                    n.is_important
+                      ? "border-yellow-300 bg-yellow-50 text-yellow-700 dark:border-yellow-500/60 dark:bg-yellow-400/10 dark:text-yellow-300"
+                      : "border-neutral-200 dark:border-neutral-700 text-neutral-600 dark:text-neutral-300 hover:bg-neutral-100 dark:hover:bg-neutral-800"
+                  }`}
+                  title="Toggle important"
+                >
+                  <Star size={13} fill={n.is_important ? "currentColor" : "none"} />
+                  Important
+                </button>
+
+                <button
+                  onClick={() => onDelete(n.id)}
+                  className="inline-flex items-center gap-1 rounded-lg border border-red-200 dark:border-red-800 px-2 py-1 text-xs text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-900/20"
+                  title="Delete notification"
+                >
+                  <Trash2 size={13} />
+                  Delete
+                </button>
+              </div>
 
             </div>
           ))}

@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
 import { usePathname } from 'next/navigation';
@@ -19,6 +19,23 @@ import NotificationPanel from '@/components/notifications/NotificationPanel';
 import { ThemeToggle } from '@/components/ThemeToggle';
 import MailPanel from '../mail/MailPanel';
 import { useLab } from '@/context/LabContext';
+import {
+  apiUrl,
+  deleteNotification,
+  markNotificationImportant,
+  markNotificationRead,
+} from '@/lib/api';
+
+type NotificationItem = {
+  id: string;
+  type: string;
+  message: string;
+  created_at: string;
+  is_read: boolean;
+  is_important?: boolean;
+};
+
+const CURRENT_NOTIFICATION_USER_ID = '1';
 
 function useBreadcrumb(): { label: string; href: string } | null {
   const pathname = usePathname();
@@ -51,6 +68,8 @@ export default function Navigation() {
   const { role, selectedLabId } = useLab();
   const [showChat, setShowChat] = useState(false);
   const [showNotifications, setShowNotifications] = useState(false);
+  const [notifications, setNotifications] = useState<NotificationItem[]>([]);
+  const [loadingNotifications, setLoadingNotifications] = useState(true);
   const pathname = usePathname();
   const breadcrumb = useBreadcrumb();
   const calendarHref = pathname?.startsWith('/calendar') ? '/dashboard' : '/calendar';
@@ -65,6 +84,80 @@ export default function Navigation() {
 
 
   const [showMail, setShowMail] = useState(false)
+
+  const fetchNotifications = () => {
+    setLoadingNotifications(true);
+    fetch(apiUrl(`/notifications/${CURRENT_NOTIFICATION_USER_ID}`))
+      .then((res) => res.json())
+      .then((data: NotificationItem[]) => {
+        const hydrated = (data || []).map((n) => ({
+          ...n,
+          is_important: Boolean(n.is_important),
+        }));
+        setNotifications(hydrated);
+      })
+      .catch((err) => {
+        console.error('Notification fetch error:', err);
+      })
+      .finally(() => {
+        setLoadingNotifications(false);
+      });
+  };
+
+  useEffect(() => {
+    fetchNotifications();
+  }, []);
+
+  useEffect(() => {
+    if (showNotifications) {
+      fetchNotifications();
+    }
+  }, [showNotifications]);
+
+  const unreadCount = useMemo(
+    () => notifications.filter((notification) => !notification.is_read).length,
+    [notifications]
+  );
+
+  const handleMarkRead = (notificationId: string) => {
+    const previous = notifications;
+    setNotifications((prev) =>
+      prev.map((n) => (n.id === notificationId ? { ...n, is_read: true } : n))
+    );
+
+    markNotificationRead(notificationId).catch((err) => {
+      console.error('Mark read failed:', err);
+      setNotifications(previous);
+    });
+  };
+
+  const handleDeleteNotification = (notificationId: string) => {
+    const previous = notifications;
+    setNotifications((prev) => prev.filter((n) => n.id !== notificationId));
+
+    deleteNotification(notificationId).catch((err) => {
+      console.error('Delete notification failed:', err);
+      setNotifications(previous);
+    });
+  };
+
+  const handleToggleImportant = (notificationId: string) => {
+    const target = notifications.find((n) => n.id === notificationId);
+    if (!target) return;
+    const nextImportant = !target.is_important;
+    const previous = notifications;
+
+    setNotifications((prev) =>
+      prev.map((n) =>
+        n.id === notificationId ? { ...n, is_important: nextImportant } : n
+      )
+    );
+
+    markNotificationImportant(notificationId, nextImportant).catch((err) => {
+      console.error('Toggle important failed:', err);
+      setNotifications(previous);
+    });
+  };
 
   return (
     <>
@@ -156,9 +249,14 @@ export default function Navigation() {
               setShowNotifications(true);
               setShowChat(false);
             }}
-            className={iconBtn}
+            className={`${iconBtn} relative`}
           >
             <BellDot size={20} />
+            {unreadCount > 0 && (
+              <span className="absolute -right-1 -top-1 min-w-5 h-5 px-1 rounded-full bg-red-500 text-white text-[10px] leading-5 font-bold text-center">
+                {unreadCount > 99 ? '99+' : unreadCount}
+              </span>
+            )}
           </button>
 
           <div className="w-px h-6 bg-neutral-200 dark:bg-neutral-700" />
@@ -175,9 +273,15 @@ export default function Navigation() {
       </nav>
 
       {showChat && <ChatPanel onClose={() => setShowChat(false)} />}
-      {showNotifications && <NotificationPanel onClose={() => setShowNotifications(false)} />}
       {showNotifications && (
-        <NotificationPanel onClose={() => setShowNotifications(false)} />
+        <NotificationPanel
+          onClose={() => setShowNotifications(false)}
+          notifications={notifications}
+          loading={loadingNotifications}
+          onMarkRead={handleMarkRead}
+          onDelete={handleDeleteNotification}
+          onToggleImportant={handleToggleImportant}
+        />
       )}
       {showMail && <MailPanel onClose={() => setShowMail(false)} />}
     </>

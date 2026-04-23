@@ -29,3 +29,33 @@ def mark_notification_read(notification_id: str):
         .limit(1)
         .execute()
     )
+
+
+def mark_notification_important(notification_id: str, is_important: bool):
+    supabase.table("notifications").update({"is_important": is_important}).eq("id", notification_id).execute()
+
+    return (
+        supabase.table("notifications")
+        .select("id, is_important")
+        .eq("id", notification_id)
+        .limit(1)
+        .execute()
+    )
+
+
+def delete_notification(notification_id: str):
+    return (
+        supabase.table("notifications")
+        .delete()
+        .eq("id", notification_id)
+        .execute()
+    )
+
+
+def delete_all_notifications_for_user(user_id: str):
+    return (
+        supabase.table("notifications")
+        .delete()
+        .eq("user_id", user_id)
+        .execute()
+    )
