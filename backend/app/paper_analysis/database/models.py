@@ -284,60 +284,6 @@ class ReviewerRequest(Base):
     invitation: Mapped[ReviewInvitation] = relationship("ReviewInvitation", back_populates="requests")
 
 
-class PipelineTemplate(Base):
-    __tablename__ = "pipeline_templates"
-
-    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
-    name: Mapped[str] = mapped_column(String(255), nullable=False)
-    is_system: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
-    created_by: Mapped[int | None] = mapped_column(BigInteger, ForeignKey("labs.id"), nullable=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=_now)
-
-    steps: Mapped[list[PipelineTemplateStep]] = relationship("PipelineTemplateStep", back_populates="template")
-
-
-class PipelineTemplateStep(Base):
-    __tablename__ = "pipeline_template_steps"
-
-    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
-    pipeline_template_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("pipeline_templates.id"), nullable=False)
-    step_type: Mapped[str] = mapped_column(String(30), nullable=False)
-    position: Mapped[int] = mapped_column(Integer, nullable=False)
-    label: Mapped[str | None] = mapped_column(String(255), nullable=True)
-    is_required: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
-    allow_skip: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
-    allow_reorder: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
-    requires_confirmation_on_repeat: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
-
-    template: Mapped[PipelineTemplate] = relationship("PipelineTemplate", back_populates="steps")
-
-
-class MainPaperPipeline(Base):
-    __tablename__ = "main_paper_pipelines"
-
-    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
-    main_paper_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("main_papers.id"), unique=True, nullable=False)
-    template_id: Mapped[int | None] = mapped_column(BigInteger, ForeignKey("pipeline_templates.id"), nullable=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=_now)
-
-    steps: Mapped[list[MainPaperPipelineStep]] = relationship("MainPaperPipelineStep", back_populates="pipeline")
-
-
-class MainPaperPipelineStep(Base):
-    __tablename__ = "main_paper_pipeline_steps"
-
-    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
-    pipeline_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("main_paper_pipelines.id"), nullable=False)
-    step_type: Mapped[str] = mapped_column(String(30), nullable=False)
-    position: Mapped[int] = mapped_column(Integer, nullable=False)
-    label: Mapped[str | None] = mapped_column(String(255), nullable=True)
-    status: Mapped[str] = mapped_column(String(20), nullable=False, default="pending")
-    started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
-    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
-
-    pipeline: Mapped[MainPaperPipeline] = relationship("MainPaperPipeline", back_populates="steps")
-
-
 class UserNotification(Base):
     __tablename__ = "user_notifications"
 

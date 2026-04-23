@@ -236,53 +236,6 @@ CREATE TABLE IF NOT EXISTS reviewer_requests (
     FOREIGN KEY(invitation_id) REFERENCES review_invitations (id)
 );
 
-CREATE TABLE IF NOT EXISTS pipeline_templates (
-    id BIGSERIAL NOT NULL,
-    name VARCHAR(255) NOT NULL,
-    is_system BOOLEAN NOT NULL DEFAULT FALSE,
-    created_by BIGINT,
-    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    PRIMARY KEY (id),
-    FOREIGN KEY(created_by) REFERENCES labs (id)
-);
-
-CREATE TABLE IF NOT EXISTS pipeline_template_steps (
-    id BIGSERIAL NOT NULL,
-    pipeline_template_id BIGINT NOT NULL,
-    step_type VARCHAR(30) NOT NULL CHECK (step_type IN ('draft', 'waiting_review', 'in_review', 'ai_review', 'format_check', 'reference_check', 'review_done', 'done')),
-    position INTEGER NOT NULL,
-    label VARCHAR(255),
-    is_required BOOLEAN NOT NULL DEFAULT FALSE,
-    allow_skip BOOLEAN NOT NULL DEFAULT FALSE,
-    allow_reorder BOOLEAN NOT NULL DEFAULT FALSE,
-    requires_confirmation_on_repeat BOOLEAN NOT NULL DEFAULT FALSE,
-    PRIMARY KEY (id),
-    FOREIGN KEY(pipeline_template_id) REFERENCES pipeline_templates (id)
-);
-
-CREATE TABLE IF NOT EXISTS main_paper_pipelines (
-    id BIGSERIAL NOT NULL,
-    main_paper_id UUID NOT NULL,
-    template_id BIGINT,
-    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    PRIMARY KEY (id),
-    UNIQUE (main_paper_id),
-    FOREIGN KEY(main_paper_id) REFERENCES main_papers (id),
-    FOREIGN KEY(template_id) REFERENCES pipeline_templates (id)
-);
-
-CREATE TABLE IF NOT EXISTS main_paper_pipeline_steps (
-    id BIGSERIAL NOT NULL,
-    pipeline_id BIGINT NOT NULL,
-    step_type VARCHAR(30) NOT NULL CHECK (step_type IN ('draft', 'waiting_review', 'in_review', 'ai_review', 'format_check', 'reference_check', 'review_done', 'done')),
-    position INTEGER NOT NULL,
-    label VARCHAR(255),
-    status VARCHAR(20) NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'in_progress', 'completed', 'skipped')),
-    started_at TIMESTAMPTZ,
-    completed_at TIMESTAMPTZ,
-    PRIMARY KEY (id),
-    FOREIGN KEY(pipeline_id) REFERENCES main_paper_pipelines (id)
-);
 
 CREATE TABLE IF NOT EXISTS user_notifications (
     id UUID NOT NULL DEFAULT gen_random_uuid(),
@@ -312,7 +265,6 @@ BEGIN
     ALTER TABLE papers DROP CONSTRAINT IF EXISTS papers_main_paper_id_fkey;
     ALTER TABLE review_invitations DROP CONSTRAINT IF EXISTS review_invitations_main_paper_id_fkey;
     ALTER TABLE main_paper_reviewers DROP CONSTRAINT IF EXISTS main_paper_reviewers_main_paper_id_fkey;
-    ALTER TABLE main_paper_pipelines DROP CONSTRAINT IF EXISTS main_paper_pipelines_main_paper_id_fkey;
 
     ALTER TABLE main_paper_authors ALTER COLUMN main_paper_id TYPE TEXT USING main_paper_id::text;
     UPDATE main_paper_authors a
@@ -342,13 +294,6 @@ BEGIN
     WHERE r.main_paper_id = m.old_id;
     ALTER TABLE main_paper_reviewers ALTER COLUMN main_paper_id TYPE UUID USING main_paper_id::uuid;
 
-    ALTER TABLE main_paper_pipelines ALTER COLUMN main_paper_id TYPE TEXT USING main_paper_id::text;
-    UPDATE main_paper_pipelines p
-    SET main_paper_id = m.new_id::text
-    FROM _main_paper_uuid_map m
-    WHERE p.main_paper_id = m.old_id;
-    ALTER TABLE main_paper_pipelines ALTER COLUMN main_paper_id TYPE UUID USING main_paper_id::uuid;
-
     ALTER TABLE main_papers ALTER COLUMN id TYPE TEXT USING id::text;
     UPDATE main_papers mp
     SET id = m.new_id::text
@@ -371,10 +316,6 @@ BEGIN
 
     ALTER TABLE main_paper_reviewers
         ADD CONSTRAINT main_paper_reviewers_main_paper_id_fkey
-        FOREIGN KEY(main_paper_id) REFERENCES main_papers (id);
-
-    ALTER TABLE main_paper_pipelines
-        ADD CONSTRAINT main_paper_pipelines_main_paper_id_fkey
         FOREIGN KEY(main_paper_id) REFERENCES main_papers (id);
 END
 $$;
