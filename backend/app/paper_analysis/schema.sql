@@ -20,7 +20,7 @@ CREATE TABLE IF NOT EXISTS labs (
 );
 
 CREATE TABLE IF NOT EXISTS users (
-    id BIGSERIAL NOT NULL,
+    id UUID NOT NULL DEFAULT gen_random_uuid(),
     name VARCHAR(255) NOT NULL,
     email VARCHAR(255) NOT NULL,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
@@ -33,6 +33,7 @@ CREATE TABLE IF NOT EXISTS bibliography_names (
     citation_style_id BIGINT NOT NULL,
     name VARCHAR(100) NOT NULL,
     PRIMARY KEY (id),
+    UNIQUE (citation_style_id, name),
     FOREIGN KEY(citation_style_id) REFERENCES citation_styles (id)
 );
 
@@ -51,25 +52,8 @@ CREATE TABLE IF NOT EXISTS templates (
     FOREIGN KEY(created_by) REFERENCES labs (id)
 );
 
-CREATE TABLE IF NOT EXISTS venues (
-    id BIGSERIAL NOT NULL,
-    name VARCHAR(255) NOT NULL,
-    slug VARCHAR(100) NOT NULL,
-    description TEXT,
-    template_id BIGINT NOT NULL,
-    is_system BOOLEAN NOT NULL DEFAULT FALSE,
-    created_by BIGINT,
-    is_active BOOLEAN NOT NULL DEFAULT TRUE,
-    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    PRIMARY KEY (id),
-    UNIQUE (slug),
-    FOREIGN KEY(created_by) REFERENCES labs (id),
-    FOREIGN KEY(template_id) REFERENCES templates (id)
-);
-
 CREATE TABLE IF NOT EXISTS format_specs (
     id BIGSERIAL NOT NULL,
-    venue_id BIGINT NOT NULL,
     source_template_id BIGINT,
     required_document_class VARCHAR(100),
     required_class_options TEXT[],
@@ -84,7 +68,7 @@ CREATE TABLE IF NOT EXISTS format_specs (
     max_pages INTEGER,
     min_words INTEGER NOT NULL DEFAULT 0,
     max_words INTEGER,
-    word_count_target VARCHAR(20) NOT NULL DEFAULT 'BODY',
+    word_count_target VARCHAR(20) NOT NULL DEFAULT 'BODY' CHECK (word_count_target IN ('BODY', 'BODY_PLUS_ABSTRACT', 'FULL_TEXT')),
     include_references_in_word_count BOOLEAN NOT NULL DEFAULT FALSE,
     include_appendices_in_word_count BOOLEAN NOT NULL DEFAULT FALSE,
     include_footnotes_in_word_count BOOLEAN NOT NULL DEFAULT TRUE,
@@ -101,19 +85,36 @@ CREATE TABLE IF NOT EXISTS format_specs (
     llm_notes TEXT[],
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     PRIMARY KEY (id),
-    FOREIGN KEY(source_template_id) REFERENCES templates (id),
-    FOREIGN KEY(venue_id) REFERENCES venues (id)
+    FOREIGN KEY(source_template_id) REFERENCES templates (id)
 );
 
 CREATE TABLE IF NOT EXISTS reference_specs (
     id BIGSERIAL NOT NULL,
-    venue_id BIGINT NOT NULL,
-    citation_ordering VARCHAR(20) NOT NULL DEFAULT 'NONE',
+    citation_ordering VARCHAR(20) NOT NULL DEFAULT 'NONE' CHECK (citation_ordering IN ('NONE', 'NUMBERED', 'AUTHOR_YEAR')),
     verify_via_crossref BOOLEAN NOT NULL DEFAULT FALSE,
     description TEXT,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    PRIMARY KEY (id)
+);
+
+CREATE TABLE IF NOT EXISTS venues (
+    id BIGSERIAL NOT NULL,
+    name VARCHAR(255) NOT NULL,
+    slug VARCHAR(100) NOT NULL,
+    description TEXT,
+    template_id BIGINT,
+    format_spec_id BIGINT,
+    reference_spec_id BIGINT,
+    is_system BOOLEAN NOT NULL DEFAULT FALSE,
+    created_by BIGINT,
+    is_active BOOLEAN NOT NULL DEFAULT TRUE,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     PRIMARY KEY (id),
-    FOREIGN KEY(venue_id) REFERENCES venues (id)
+    UNIQUE (slug),
+    FOREIGN KEY(created_by) REFERENCES labs (id),
+    FOREIGN KEY(template_id) REFERENCES templates (id),
+    FOREIGN KEY(format_spec_id) REFERENCES format_specs (id),
+    FOREIGN KEY(reference_spec_id) REFERENCES reference_specs (id)
 );
 
 CREATE TABLE IF NOT EXISTS reference_spec_accepted_styles (
@@ -127,7 +128,7 @@ CREATE TABLE IF NOT EXISTS reference_spec_accepted_styles (
 CREATE TABLE IF NOT EXISTS main_papers (
     id BIGSERIAL NOT NULL,
     title VARCHAR(255) NOT NULL,
-    created_by BIGINT NOT NULL,
+    created_by UUID NOT NULL,
     lab_id BIGINT NOT NULL,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     PRIMARY KEY (id),
@@ -137,7 +138,7 @@ CREATE TABLE IF NOT EXISTS main_papers (
 
 CREATE TABLE IF NOT EXISTS main_paper_authors (
     main_paper_id BIGINT NOT NULL,
-    user_id BIGINT NOT NULL,
+    user_id UUID NOT NULL,
     PRIMARY KEY (main_paper_id, user_id),
     FOREIGN KEY(main_paper_id) REFERENCES main_papers (id),
     FOREIGN KEY(user_id) REFERENCES users (id)
@@ -167,10 +168,11 @@ CREATE TABLE IF NOT EXISTS papers (
 CREATE TABLE IF NOT EXISTS analysis_runs (
     id BIGSERIAL NOT NULL,
     paper_id BIGINT NOT NULL,
-    triggered_by BIGINT NOT NULL,
+    triggered_by UUID NOT NULL,
     triggered_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     completed_at TIMESTAMPTZ,
     status VARCHAR(50) NOT NULL DEFAULT 'pending',
+    check_type VARCHAR(20) NOT NULL DEFAULT 'both' CHECK (check_type IN ('format', 'reference', 'both')),
     format_report JSONB,
     reference_report JSONB,
     PRIMARY KEY (id),
@@ -182,7 +184,7 @@ CREATE TABLE IF NOT EXISTS conversion_jobs (
     id BIGSERIAL NOT NULL,
     paper_id BIGINT NOT NULL,
     output_paper_id BIGINT,
-    triggered_by BIGINT NOT NULL,
+    triggered_by UUID NOT NULL,
     triggered_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     completed_at TIMESTAMPTZ,
     status VARCHAR(50) NOT NULL DEFAULT 'pending',
@@ -199,8 +201,8 @@ CREATE TABLE IF NOT EXISTS conversion_jobs (
 CREATE TABLE IF NOT EXISTS review_invitations (
     id BIGSERIAL NOT NULL,
     main_paper_id BIGINT NOT NULL,
-    reviewer_id BIGINT NOT NULL,
-    invited_by BIGINT NOT NULL,
+    reviewer_id UUID NOT NULL,
+    invited_by UUID NOT NULL,
     deadline DATE NOT NULL,
     status VARCHAR(20) NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'accepted', 'declined', 'withdrawn')),
     invited_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
@@ -213,7 +215,7 @@ CREATE TABLE IF NOT EXISTS review_invitations (
 
 CREATE TABLE IF NOT EXISTS main_paper_reviewers (
     main_paper_id BIGINT NOT NULL,
-    user_id BIGINT NOT NULL,
+    user_id UUID NOT NULL,
     invitation_id BIGINT NOT NULL,
     PRIMARY KEY (main_paper_id, user_id),
     FOREIGN KEY(main_paper_id) REFERENCES main_papers (id),
@@ -284,7 +286,7 @@ CREATE TABLE IF NOT EXISTS main_paper_pipeline_steps (
 
 CREATE TABLE IF NOT EXISTS user_notifications (
     id UUID NOT NULL DEFAULT gen_random_uuid(),
-    user_id BIGINT NOT NULL,
+    user_id UUID NOT NULL,
     message TEXT NOT NULL,
     paper_id BIGINT,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),

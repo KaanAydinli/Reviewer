@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import uuid
 from datetime import datetime, timezone
 
 from sqlalchemy import (
@@ -33,7 +34,7 @@ class Lab(Base):
 class User(Base):
     __tablename__ = "users"
 
-    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     name: Mapped[str] = mapped_column(String(255), nullable=False)
     email: Mapped[str] = mapped_column(String(255), unique=True, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=_now)
@@ -63,15 +64,17 @@ class Venue(Base):
     name: Mapped[str] = mapped_column(String(255), nullable=False)
     slug: Mapped[str] = mapped_column(String(100), unique=True, nullable=False)
     description: Mapped[str | None] = mapped_column(Text, nullable=True)
-    template_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("templates.id"), nullable=False)
+    template_id: Mapped[int | None] = mapped_column(BigInteger, ForeignKey("templates.id"), nullable=True)
+    format_spec_id: Mapped[int | None] = mapped_column(BigInteger, ForeignKey("format_specs.id"), nullable=True)
+    reference_spec_id: Mapped[int | None] = mapped_column(BigInteger, ForeignKey("reference_specs.id"), nullable=True)
     is_system: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     created_by: Mapped[int | None] = mapped_column(BigInteger, ForeignKey("labs.id"), nullable=True)
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=_now)
 
     template: Mapped[Template] = relationship("Template", back_populates="venues")
-    format_spec: Mapped[FormatSpec] = relationship("FormatSpec", back_populates="venue", uselist=False)
-    reference_spec: Mapped[ReferenceSpec] = relationship("ReferenceSpec", back_populates="venue", uselist=False)
+    format_spec: Mapped[FormatSpec | None] = relationship("FormatSpec", back_populates="venues", foreign_keys=[format_spec_id])
+    reference_spec: Mapped[ReferenceSpec | None] = relationship("ReferenceSpec", back_populates="venues", foreign_keys=[reference_spec_id])
     papers: Mapped[list[Paper]] = relationship("Paper", back_populates="venue")
 
 
@@ -79,7 +82,6 @@ class FormatSpec(Base):
     __tablename__ = "format_specs"
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
-    venue_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("venues.id"), nullable=False)
     source_template_id: Mapped[int | None] = mapped_column(BigInteger, ForeignKey("templates.id"), nullable=True)
     required_document_class: Mapped[str | None] = mapped_column(String(100), nullable=True)
     required_class_options: Mapped[list[str] | None] = mapped_column(ARRAY(Text), nullable=True)
@@ -111,7 +113,7 @@ class FormatSpec(Base):
     llm_notes: Mapped[list[str] | None] = mapped_column(ARRAY(Text), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=_now)
 
-    venue: Mapped[Venue] = relationship("Venue", back_populates="format_spec", foreign_keys=[venue_id])
+    venues: Mapped[list[Venue]] = relationship("Venue", back_populates="format_spec", foreign_keys="[Venue.format_spec_id]")
     source_template: Mapped[Template | None] = relationship("Template", back_populates="format_specs")
 
 
@@ -140,13 +142,12 @@ class ReferenceSpec(Base):
     __tablename__ = "reference_specs"
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
-    venue_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("venues.id"), nullable=False)
     citation_ordering: Mapped[str] = mapped_column(String(20), nullable=False, default="NONE")
     verify_via_crossref: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     description: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=_now)
 
-    venue: Mapped[Venue] = relationship("Venue", back_populates="reference_spec", foreign_keys=[venue_id])
+    venues: Mapped[list[Venue]] = relationship("Venue", back_populates="reference_spec", foreign_keys="[Venue.reference_spec_id]")
     accepted_styles: Mapped[list[ReferenceSpecAcceptedStyle]] = relationship("ReferenceSpecAcceptedStyle", back_populates="reference_spec")
 
 
@@ -165,7 +166,7 @@ class MainPaper(Base):
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
     title: Mapped[str] = mapped_column(String(255), nullable=False)
-    created_by: Mapped[int] = mapped_column(BigInteger, ForeignKey("users.id"), nullable=False)
+    created_by: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=False)
     lab_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("labs.id"), nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=_now)
 
@@ -178,7 +179,7 @@ class MainPaperAuthor(Base):
     __tablename__ = "main_paper_authors"
 
     main_paper_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("main_papers.id"), primary_key=True)
-    user_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("users.id"), primary_key=True)
+    user_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"), primary_key=True)
 
     main_paper: Mapped[MainPaper] = relationship("MainPaper", back_populates="authors")
 
@@ -187,7 +188,7 @@ class MainPaperReviewer(Base):
     __tablename__ = "main_paper_reviewers"
 
     main_paper_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("main_papers.id"), primary_key=True)
-    user_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("users.id"), primary_key=True)
+    user_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"), primary_key=True)
     invitation_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("review_invitations.id"), nullable=False)
 
     main_paper: Mapped[MainPaper] = relationship("MainPaper", back_populates="reviewers")
@@ -222,10 +223,11 @@ class AnalysisRun(Base):
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
     paper_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("papers.id"), nullable=False)
-    triggered_by: Mapped[int] = mapped_column(BigInteger, ForeignKey("users.id"), nullable=False)
+    triggered_by: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=False)
     triggered_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=_now)
     completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     status: Mapped[str] = mapped_column(String(50), nullable=False, default="pending")
+    check_type: Mapped[str] = mapped_column(String(20), nullable=False, default="both")
     format_report: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
     reference_report: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
 
@@ -238,7 +240,7 @@ class ConversionJob(Base):
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
     paper_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("papers.id"), nullable=False)
     output_paper_id: Mapped[int | None] = mapped_column(BigInteger, ForeignKey("papers.id"), nullable=True)
-    triggered_by: Mapped[int] = mapped_column(BigInteger, ForeignKey("users.id"), nullable=False)
+    triggered_by: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=False)
     triggered_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=_now)
     completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     status: Mapped[str] = mapped_column(String(50), nullable=False, default="pending")
@@ -256,8 +258,8 @@ class ReviewInvitation(Base):
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
     main_paper_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("main_papers.id"), nullable=False)
-    reviewer_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("users.id"), nullable=False)
-    invited_by: Mapped[int] = mapped_column(BigInteger, ForeignKey("users.id"), nullable=False)
+    reviewer_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=False)
+    invited_by: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=False)
     deadline: Mapped[datetime] = mapped_column(Date, nullable=False)
     status: Mapped[str] = mapped_column(String(20), nullable=False, default="pending")
     invited_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=_now)
@@ -339,8 +341,8 @@ class MainPaperPipelineStep(Base):
 class UserNotification(Base):
     __tablename__ = "user_notifications"
 
-    id: Mapped[str] = mapped_column(UUID(as_uuid=False), primary_key=True, server_default="gen_random_uuid()")
-    user_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("users.id"), nullable=False)
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    user_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=False)
     message: Mapped[str] = mapped_column(Text, nullable=False)
     paper_id: Mapped[int | None] = mapped_column(BigInteger, ForeignKey("papers.id"), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=_now)
