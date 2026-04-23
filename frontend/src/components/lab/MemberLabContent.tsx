@@ -11,6 +11,7 @@ import { getAllPapers, getReviewerNotifications, dismissNotification } from '@/l
 import type { UserNotification } from '@/lib/api';
 import { NewPaperModal } from './NewPaperModal';
 import { LabCalendar } from './calendar/LabCalendar';
+import LabActivity from './score/LabActivity';
 
 type MemberItem = { name: string; role: string; is_me?: boolean };
 
@@ -232,7 +233,7 @@ export default function MemberLabContent({
                 setActiveTab(tab);
               }}
               theme={theme}
-              tabs={['papers', 'members', 'calendar']}
+              tabs={['papers', 'members', 'calendar', 'activity']}
             />
 
             <div className="p-8">
@@ -454,6 +455,14 @@ export default function MemberLabContent({
                   reviewerPaperIds={reviewerPaperIds}
                   theme={theme}
                   darkMode={darkMode}
+                />
+              )}
+
+              {activeTab === 'activity' && (
+                <LabActivity
+                  labId={labId}
+                  mode="attendee"
+                  currentUserId={CURRENT_USER_ID}
                 />
               )}
             </div>
