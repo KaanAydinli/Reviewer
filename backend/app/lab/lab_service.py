@@ -14,8 +14,6 @@ from uuid import uuid4
 
 from fastapi import HTTPException, status
 
-from app.db.admin_repository import is_admin
-
 from .lab_schema import (
     LabMember,
     LabRecord,
@@ -188,30 +186,23 @@ def get_my_labs(user_id: str, selected_lab_id: str | None = None) -> MyLabsRespo
 # ---------------------------------------------------------------------------
 
 
-def create_lab(admin_user_id: str, host_user_id: str, name: str, display_name: str | None = None) -> LabRecord:
+def create_lab(user_id: str, name: str, display_name: str | None = None) -> LabRecord:
     """
     Rules:
-    - Only admins can create labs.
-    - The assigned host can own at most ONE lab.
-    - The assigned host cannot already be joined to another lab.
+    - A user can own at most ONE lab.
+    - A user who has joined any lab (attendee) cannot become a host.
     - Lab names must be UNIQUE (case-insensitive).
     """
-    if not is_admin(admin_user_id):
+    if _hosted_lab(user_id) is not None:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail="Only admins can create labs.",
+            detail="You already own a lab. A host can only create one lab.",
         )
 
-    if _hosted_lab(host_user_id) is not None:
+    if len(_joined_lab_ids(user_id)) > 0:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail="The selected host already owns a lab.",
-        )
-
-    if len(_joined_lab_ids(host_user_id)) > 0:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="The selected host is already a member of another lab.",
+            detail="Attendees cannot create labs. Your role is fixed once set.",
         )
     
     # PREVENT DUPLICATE NAMES
@@ -225,8 +216,8 @@ def create_lab(admin_user_id: str, host_user_id: str, name: str, display_name: s
         id=_new_lab_id(),
         name=name.strip() or "Untitled Lab",
         definition="A collaborative research lab.",
-        host_id=host_user_id,
-        host_display_name=display_name.strip() if display_name else host_user_id,
+        host_id=user_id,
+        host_display_name=display_name.strip() if display_name else user_id,
         invite_code=_new_invite_code(),
     )
 

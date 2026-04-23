@@ -108,14 +108,6 @@ export type ReviewerStats = {
   papers: PaperOut[];
 };
 
-export type CurrentUser = {
-  id: string;
-  email: string;
-  created_at: string;
-  is_debug?: boolean;
-  is_admin?: boolean;
-};
-
 // ---- Helpers ----
 
 async function apiFetch<T>(path: string, options?: RequestInit): Promise<T> {
@@ -366,7 +358,7 @@ export async function register(email: string, password: string) {
   return data;
 }
 
-export async function getCurrentUser(): Promise<CurrentUser | null> {
+export async function getCurrentUser() {
   try {
     const res = await fetch(`${BASE_URL}/auth/me`, {
       method: 'GET',

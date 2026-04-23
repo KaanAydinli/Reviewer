@@ -1,6 +1,6 @@
 "use client";
 
-            { label: "Join Labs", icon: "●" },
+import * as React from "react";
 import { motion } from "framer-motion";
 import { CheckCircle, Sparkles, ArrowRight, Leaf } from "lucide-react";
 
@@ -176,7 +176,7 @@ export function CompletionStep({ userData, onComplete }: CompletionStepProps) {
           transition={{ delay: 1.2 }}
         >
           {[
-            { label: "Join Labs", icon: "●" },
+            { label: "Create Labs", icon: "●" },
             { label: "AI Review", icon: "●" },
             { label: "Collaborate", icon: "●" }
           ].map((feature) => (

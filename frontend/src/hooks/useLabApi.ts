@@ -91,10 +91,11 @@ export const fetchCurrentLab = (): Promise<CurrentLabResponse> =>
   apiCall<CurrentLabResponse>('/labs/current');
 
 /** POST /labs/create */
-export const createLab = (host_user_id: string, name: string, display_name?: string) => {
-  return apiCall<{ lab: LabRecord }>('/labs/create', {
+export const createLab = (name: string) => {
+  const displayName = typeof window !== 'undefined' ? localStorage.getItem('user:displayName') || undefined : undefined;
+  return apiCall<{ lab: LabRecord; selected_lab_id: string }>('/labs/create', {
     method: 'POST',
-    body: JSON.stringify({ host_user_id, name, display_name }),
+    body: JSON.stringify({ name, display_name: displayName }),
   });
 };
 

@@ -18,7 +18,6 @@ import json
 from fastapi import APIRouter, HTTPException, Request, Response, status
 
 from app.config import get_settings
-from app.db.admin_repository import is_admin
 from .lab_schema import (
     CreateLabRequest,
     CurrentLabResponse,
@@ -154,18 +153,14 @@ def _session_selected_or_raise(request: Request) -> str:
 
 @router.post("/create")
 def create_lab_route(payload: CreateLabRequest, request: Request, response: Response):
-    """Create a new lab. Admins assign a host user in the request body."""
-    admin_user_id = _session_user(request)
-    if not is_admin(admin_user_id):
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Only admins can create labs.")
-
-    lab = create_lab(
-        admin_user_id=admin_user_id,
-        host_user_id=payload.host_user_id,
-        name=payload.name,
-        display_name=payload.display_name,
-    )
-    return {"lab": lab}
+    """Create a new lab. Caller becomes the HOST. One lab per user, irreversible."""
+    user_id = _session_user(request)
+    lab = create_lab(user_id=user_id, name=payload.name, display_name=payload.display_name)
+    _set_session_cookie(response, user_id=user_id, selected_lab_id=lab.id)
+    return {
+        "lab": lab,
+        "selected_lab_id": lab.id,
+    }
 
 
 @router.post("/join")
@@ -219,14 +214,17 @@ def switch_lab_route(payload: SwitchLabRequest, request: Request, response: Resp
         "selected_lab_id": lab.id,
         "lab_name": lab.name,
     }
+
+
 @router.post("/leave")
 def leave_lab_route(request: Request, response: Response):
-    """Leave the currently selected lab."""
+    """
+    Attendee leaves their currently selected lab.
+    Updates the cookie to the next available lab (or clears it).
+    """
     session = _require_session(request)
     user_id = session["user_id"]
-    lab_id = session.get("selected_lab_id")
-    if not lab_id:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="No lab selected.")
+    lab_id = _session_selected_or_raise(request)
 
     leave_lab(user_id=user_id, lab_id=lab_id)
 
