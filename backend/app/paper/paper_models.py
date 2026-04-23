@@ -66,36 +66,12 @@ class UserNotification(BaseModel):
     read: bool = False
 
 
-class PaperPipelineStep(BaseModel):
-    id: str
-    label: str
-    kind: Literal["base", "custom"]
-    enabled: bool = True
-    allow_reorder: bool = False
-    allow_skip: bool = False
-    requires_confirmation_on_repeat: bool = False
 
-
-class PaperPipelineBranch(BaseModel):
-    id: str
-    name: str
-    venue: str
-    deadline_date: Optional[str] = None
-    based_on_branch_id: Optional[str] = None
-    steps: list[PaperPipelineStep]
-    current_step_id: str
-    completed_step_ids: list[str] = []
-    closed: bool = False
-
-
-class PaperPipelineState(BaseModel):
-    active_branch_id: str
-    branches: list[PaperPipelineBranch]
-    steps: list[PaperPipelineStep]
-    current_step_id: str
-    completed_step_ids: list[str] = []
-    loop_count: int = 0
-    pending_confirmation_message: Optional[str] = None
+class ReviewDoneChecklist(BaseModel):
+    ai_review_done: bool = False
+    reference_check_done: bool = False
+    format_check_done: bool = False
+    reviewer_review_done: bool = False
 
 
 class PaperOut(BaseModel):
@@ -104,7 +80,7 @@ class PaperOut(BaseModel):
     venue_id: Optional[int] = None
     lab_id: Optional[int] = None
     title: Optional[str] = None
-    status: str  # submission/workflow status on top of paper_analysis source of truth
+    status: Literal["draft", "waiting", "reviewing", "review_done", "submitted", "accepted", "rejected"]
     overleaf_url: str
     abstract: Optional[str] = None
     word_count: Optional[int] = None
@@ -120,7 +96,7 @@ class PaperOut(BaseModel):
     requests: list[ReviewerRequestOut] = []
     author_submission_request: Optional[AuthorSubmissionRequestOut] = None
     deadline_date: Optional[str] = None
-    pipeline: PaperPipelineState
+    review_done_checklist: ReviewDoneChecklist = ReviewDoneChecklist()
 
 
 class ReviewerStats(BaseModel):
@@ -177,43 +153,12 @@ class CreatePaperRequest(BaseModel):
 
 
 class UpdatePaperStatusRequest(BaseModel):
-    status: str  # 'draft' | 'waiting' | 'reviewing' | 'review_done' | 'published'
+    status: Literal["draft", "waiting", "reviewing", "review_done", "submitted", "accepted", "rejected"]
 
 
-class UpdatePaperPipelineRequest(BaseModel):
-    step_order: list[str]
-    branch_id: Optional[str] = None
+class SubmissionDecisionRequest(BaseModel):
+    decision: Literal["accepted", "rejected", "change_required"]
 
-
-class MarkPipelineStepRequest(BaseModel):
-    branch_id: Optional[str] = None
-    step_id: str
-    action: Literal["complete", "skip"]
-    confirm_repeat: bool = False
-    confirm_skip: bool = False
-
-
-class CreateVenueBranchRequest(BaseModel):
-    venue: str
-    deadline_date: Optional[str] = None
-    branch_name: Optional[str] = None
-
-
-class UpdatePipelineBranchRequest(BaseModel):
-    branch_name: str
-
-
-class ClosePipelineBranchRequest(BaseModel):
-    confirm: bool = False
-
-
-class SwitchPipelineBranchRequest(BaseModel):
-    branch_id: str
-
-
-class NormalizePipelinesResponse(BaseModel):
-    status: Literal["ok"] = "ok"
-    normalized_paper_count: int
 
 
 class CalendarEvent(BaseModel):

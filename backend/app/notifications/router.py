@@ -20,7 +20,7 @@ def create(data: CreateNotification):
 @router.get("/{user_id}")
 def get_notifications(user_id: str):
     # Lazy emission keeps overdue alerts in sync without a scheduler.
-    from app.paper.paper_service import emit_overdue_notifications_for_user
+    from app.paper.paper_calendar_service import emit_overdue_notifications_for_user
 
     emit_overdue_notifications_for_user(user_id)
     return get_user_notifications(user_id)

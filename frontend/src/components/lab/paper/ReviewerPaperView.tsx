@@ -10,7 +10,7 @@ import { PaperStatusType } from './PaperDetailPanel';
 type ReviewerPaperViewProps = {
   paperId: string;
   overleafUrl: string;
-  status: 'draft' | 'waiting' | 'reviewing' | 'review_done' | 'published';
+  status: PaperStatusType;
   reviewers: ReviewerInfo[];
   onOpenChecklist: () => void;
   checklistOpen: boolean;
@@ -20,12 +20,14 @@ type ReviewerPaperViewProps = {
   currentReviewerId?: string;
 };
 
-const statusConfig: Record<PaperStatusType, string> = {
+const statusConfig: Record<string, string> = {
   draft: 'bg-neutral-200 text-neutral-700 dark:bg-neutral-700 dark:text-neutral-300',
   waiting: 'bg-blue-100 text-blue-700 dark:bg-blue-900/40 dark:text-blue-400',
   reviewing: 'bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-400',
   review_done: 'bg-indigo-100 text-indigo-700 dark:bg-indigo-900/40 dark:text-indigo-400',
-  published: 'bg-green-100 text-green-700 dark:bg-green-900/40 dark:text-green-400',
+  submitted: 'bg-purple-100 text-purple-700 dark:bg-purple-900/40 dark:text-purple-400',
+  accepted: 'bg-green-100 text-green-700 dark:bg-green-900/40 dark:text-green-400',
+  rejected: 'bg-red-100 text-red-700 dark:bg-red-900/40 dark:text-red-400',
 };
 
 type ActionState = 'idle' | 'completed' | 'declined' | 'rescheduled';
@@ -143,10 +145,10 @@ export function ReviewerPaperView({
             <span className="text-xs text-amber-700 dark:text-amber-400 font-medium">Review Suspended</span>
             <span className="text-[10px] text-amber-700/80 dark:text-amber-400/80">This paper has been reverted to draft. You cannot submit a review checklist until the authors move it back to reviewing.</span>
           </div>
-        ) : status === 'published' ? (
+        ) : ['accepted', 'rejected'].includes(status) ? (
           <div className="flex flex-col gap-2 p-4 text-center bg-green-50 dark:bg-green-900/20 border border-green-200 dark:border-green-800 rounded-xl">
-            <span className="text-xs text-green-700 dark:text-green-400 font-medium">Review Process Complete</span>
-            <span className="text-[10px] text-green-700/80 dark:text-green-400/80">This paper has been published. Thank you for your contribution!</span>
+            <span className="text-xs text-green-700 dark:text-green-400 font-medium">Venue Decision Recorded</span>
+            <span className="text-[10px] text-green-700/80 dark:text-green-400/80">The lab's submission process has concluded. Thank you for your contribution!</span>
           </div>
         ) : activeRequest || actionState === 'declined' || actionState === 'rescheduled' ? (
           <div className="flex flex-col gap-2 p-4 text-center bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-800 rounded-xl">

@@ -2,7 +2,7 @@
 
 import { useRef, useState } from 'react';
 import { ExternalLink, UserPlus, X, CheckCircle, Users, ChevronRight, Lock, Loader2 } from 'lucide-react';
-import { assignReviewer, unassignReviewer, updatePaperStatus, resolveAuthorSubmissionRequest, resolveReviewerRequest } from '@/lib/api';
+import { assignReviewer, unassignReviewer, updatePaperStatus, resolveAuthorSubmissionRequest, resolveReviewerRequest, recordSubmissionDecision } from '@/lib/api';
 import type { AuthorSubmissionRequestOut, ReviewerInfo, PaperOut, ReviewerRequestOut } from '@/lib/api';
 import { ReviewerProfilePanel } from './ReviewerProfilePanel';
 
@@ -14,7 +14,7 @@ import { PaperStatusType } from './PaperDetailPanel';
 type HostPaperViewProps = {
   paperId: string;
   overleafUrl: string;
-  status: 'draft' | 'waiting' | 'reviewing' | 'review_done' | 'published';
+  status: PaperStatusType;
   reviewers: ReviewerInfo[];
   authors: string[];
   declinedReviewers?: ReviewerInfo[];
@@ -23,12 +23,14 @@ type HostPaperViewProps = {
   onPaperUpdated?: (paper: PaperOut) => void;
 };
 
-const statusConfig: Record<PaperStatusType, string> = {
+const statusConfig: Record<string, string> = {
   draft: 'bg-neutral-200 text-neutral-700 dark:bg-neutral-700 dark:text-neutral-300',
   waiting: 'bg-blue-100 text-blue-700 dark:bg-blue-900/40 dark:text-blue-400',
   reviewing: 'bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-400',
   review_done: 'bg-indigo-100 text-indigo-700 dark:bg-indigo-900/40 dark:text-indigo-400',
-  published: 'bg-green-100 text-green-700 dark:bg-green-900/40 dark:text-green-400',
+  submitted: 'bg-purple-100 text-purple-700 dark:bg-purple-900/40 dark:text-purple-400',
+  accepted: 'bg-green-100 text-green-700 dark:bg-green-900/40 dark:text-green-400',
+  rejected: 'bg-red-100 text-red-700 dark:bg-red-900/40 dark:text-red-400',
 };
 
 // Map a reviewer name to an id for demo purposes
@@ -132,7 +134,7 @@ export function HostPaperView({
     }
   };
 
-  const handleStatusChange = async (newStatus: 'draft' | 'waiting' | 'reviewing' | 'review_done' | 'published') => {
+  const handleStatusChange = async (newStatus: 'draft' | 'waiting' | 'reviewing' | 'review_done' | 'submitted' | 'accepted' | 'rejected') => {
     if (newStatus === status) return;
     setLoadingStatus(true);
     setStatusError(null);
@@ -142,6 +144,19 @@ export function HostPaperView({
       // Status update triggers parent re-render naturally.
     } catch (err) {
       setStatusError(err instanceof Error ? err.message : 'Failed to update status');
+    } finally {
+      setLoadingStatus(false);
+    }
+  };
+
+  const handleDecision = async (decision: 'accepted' | 'rejected' | 'change_required') => {
+    setLoadingStatus(true);
+    setStatusError(null);
+    try {
+      const updated = await recordSubmissionDecision(paperId, decision);
+      onPaperUpdated?.(updated);
+    } catch (err) {
+      setStatusError(err instanceof Error ? err.message : 'Failed to record venue decision');
     } finally {
       setLoadingStatus(false);
     }
@@ -201,10 +216,24 @@ export function HostPaperView({
           <option className="bg-white text-neutral-900 dark:bg-neutral-800 dark:text-neutral-100 font-sans" value="waiting">Waiting Review</option>
           <option className="bg-white text-neutral-900 dark:bg-neutral-800 dark:text-neutral-100 font-sans" value="reviewing">In Review</option>
           <option className="bg-white text-neutral-900 dark:bg-neutral-800 dark:text-neutral-100 font-sans" value="review_done">Review Done</option>
-          <option className="bg-white text-neutral-900 dark:bg-neutral-800 dark:text-neutral-100 font-sans" value="published">Published</option>
+          <option className="bg-white text-neutral-900 dark:bg-neutral-800 dark:text-neutral-100 font-sans" value="submitted">Submitted</option>
+          <option className="bg-white text-neutral-900 dark:bg-neutral-800 dark:text-neutral-100 font-sans" value="accepted" disabled>Accepted</option>
+          <option className="bg-white text-neutral-900 dark:bg-neutral-800 dark:text-neutral-100 font-sans" value="rejected" disabled>Rejected</option>
         </select>
         {statusError && <span className="text-xs text-red-500 mt-0.5">{statusError}</span>}
       </div>
+
+      {status === 'submitted' && (
+        <div className="flex flex-col gap-2 p-3 bg-purple-50 dark:bg-purple-900/20 border border-purple-200 dark:border-purple-800 rounded-xl">
+          <span className="text-xs font-bold text-purple-800 dark:text-purple-300">Venue Decision Details</span>
+          <p className="text-xs text-purple-700 dark:text-purple-400 mb-1">Log the final outcome received from the venue below.</p>
+          <div className="flex gap-2">
+            <button onClick={() => handleDecision('accepted')} disabled={loadingStatus} className="flex-1 bg-green-600 hover:bg-green-700 text-white text-xs font-semibold py-2 rounded-lg transition disabled:opacity-50">Accept</button>
+            <button onClick={() => handleDecision('rejected')} disabled={loadingStatus} className="flex-1 bg-red-600 hover:bg-red-700 text-white text-xs font-semibold py-2 rounded-lg transition disabled:opacity-50">Reject</button>
+            <button onClick={() => handleDecision('change_required')} disabled={loadingStatus} className="flex-1 bg-amber-500 hover:bg-amber-600 text-white text-xs font-semibold py-2 rounded-lg transition disabled:opacity-50">Change Req</button>
+          </div>
+        </div>
+      )}
 
       {/* Reviewer count badge */}
       <div
@@ -236,11 +265,11 @@ export function HostPaperView({
               <span className="font-semibold">Draft paper</span> — reviewers cannot be assigned until the paper is moved to reviewing.
             </p>
           </div>
-        ) : status === 'published' ? (
+        ) : ['accepted', 'rejected'].includes(status) ? (
           <div className="flex items-center gap-2 px-4 py-3 rounded-xl border border-green-200 dark:border-green-800 bg-green-50 dark:bg-green-900/20 text-green-700 dark:text-green-400">
             <Lock size={13} className="flex-shrink-0" />
             <p className="text-xs leading-relaxed">
-              <span className="font-semibold">Published paper</span> — reviewer assignments are locked.
+              <span className="font-semibold">Outcome Saved</span> — reviewer assignments are locked.
             </p>
           </div>
         ) : (
@@ -413,7 +442,7 @@ export function HostPaperView({
                     </span>
                   </div>
                   <ChevronRight size={12} className="text-muted-foreground opacity-0 group-hover:opacity-100 transition-opacity flex-shrink-0" />
-                  {status !== 'published' && (
+                  {status !== 'accepted' && status !== 'rejected' && (
                     <button
                       onClick={(e) => { e.stopPropagation(); handleRemove(r); }}
                       disabled={loading}

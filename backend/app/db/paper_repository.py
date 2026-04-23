@@ -139,3 +139,27 @@ def replace_all_calendar_events(events: list[dict]) -> bool:
             return False
 
     return True
+
+
+def get_user_display_name(user_id: str) -> str | None:
+    try:
+        response = supabase.table("users").select("display_name,email").eq("id", user_id).execute()
+        if response.data:
+            row = response.data[0]
+            if row.get("display_name"):
+                return row["display_name"]
+            return row.get("email")
+    except Exception:
+        pass
+    return None
+
+
+def lookup_user_id(name_or_email: str) -> str | None:
+    try:
+        # Supabase filtering: display_name = x OR email = x
+        response = supabase.table("users").select("id").or_(f"display_name.eq.{name_or_email},email.eq.{name_or_email}").execute()
+        if response.data:
+            return response.data[0]["id"]
+    except Exception:
+        pass
+    return None
