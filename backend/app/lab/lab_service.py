@@ -45,7 +45,7 @@ from app.db.lab_repository import (
 
 
 def _new_lab_id() -> str:
-    return f"lab-{uuid4().hex[:8]}"
+    return str(uuid4())
 
 
 def _new_invite_code() -> str:

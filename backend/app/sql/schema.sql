@@ -51,6 +51,29 @@ create table if not exists scores (
 
 
 --------------------------------------------------
+-- LAB MANAGEMENT TABLES
+--------------------------------------------------
+
+create table if not exists lab_management_labs (
+  id uuid primary key default gen_random_uuid(),
+  name text not null,
+  definition text not null,
+  host_id uuid not null,
+  host_display_name text not null,
+  invite_code text not null unique,
+  created_at timestamptz default now()
+);
+
+create table if not exists lab_management_memberships (
+  user_id uuid not null,
+  lab_id uuid not null references lab_management_labs(id) on delete cascade,
+  display_name text not null,
+  joined_at timestamptz default now(),
+  primary key (user_id, lab_id)
+);
+
+
+--------------------------------------------------
 -- OPTIONAL INDEXES (performance için)
 --------------------------------------------------
 
@@ -74,3 +97,21 @@ on scores (created_at);
 
 create index if not exists idx_scores_lab_user
 on scores (lab_id, user_id);
+
+create unique index if not exists idx_labs_name_lower_unique
+on lab_management_labs ((lower(name)));
+
+create index if not exists idx_labs_host_id
+on lab_management_labs (host_id);
+
+create index if not exists idx_labs_invite_code
+on lab_management_labs (invite_code);
+
+create index if not exists idx_memberships_lab_id
+on lab_management_memberships (lab_id);
+
+create index if not exists idx_memberships_user_id
+on lab_management_memberships (user_id);
+
+create index if not exists idx_memberships_joined_at
+on lab_management_memberships (joined_at);
