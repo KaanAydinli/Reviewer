@@ -37,7 +37,7 @@ def get_current_user(token: str | None = Depends(oauth2_scheme)) -> User:
     def debug_bypass() -> User:
         """Returns the stable developer bypass user for dev mode."""
         return User(
-            id="dev-bypass-user",
+            id="00000000-0000-0000-0000-000000000001",
             email="developer@localhost.com",
             password_hash="bypass",
             created_at=datetime.fromisoformat("2026-01-01T00:00:00")

@@ -183,7 +183,7 @@ def dev_login_route(response: Response):
     """Development helper: sets a stable demo user cookie when the auth system is absent."""
     if not _settings.DEBUG:
         raise HTTPException(status_code=404, detail="Not available in production")
-    user_id = "dev-bypass-user"
+    user_id = "00000000-0000-0000-0000-000000000001"
     _set_session_cookie(response, user_id, None)
     return {"user_id": user_id, "message": "Dev session created"}
 
