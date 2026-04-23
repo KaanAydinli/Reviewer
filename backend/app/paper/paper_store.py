@@ -22,8 +22,23 @@ def _parse_date(date_str: str) -> datetime:
     except ValueError as exc:
         raise HTTPException(status_code=400, detail="Date must be in YYYY-MM-DD format") from exc
 def _display_name_for_user_id(user_id: str) -> str:
-    name = paper_repository.get_user_display_name(user_id)
-    return name if name else user_id
+    # Try dynamic lookup first
+    info = paper_repository.get_reviewer_info(user_id)
+    if info:
+        return info["name"]
+    # Fallback to legacy hardcoded list for demo data
+    if user_id in _reviewers:
+        return _reviewers[user_id]["name"]
+    return user_id
+
+def _get_reviewer_info(user_id: str) -> dict | None:
+    """Return dict with {id, name, avatar, email} for a reviewer."""
+    # Try repository first
+    info = paper_repository.get_reviewer_info(user_id)
+    if info:
+        return info
+    # Fallback to hardcoded list
+    return _reviewers.get(user_id)
 def _author_names_from_ids(author_ids: list[str], fallback_names: list[str] | None = None) -> list[str]:
     if author_ids:
         fallback = list(fallback_names or [])

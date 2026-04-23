@@ -68,6 +68,7 @@ export default function LabContent({
         role: 'host' as const,
         collaborators: p.reviewers.map((r) => r.name),
         lastEdited: 'recently',
+        members: members.map(m => ({ name: m.name, user_id: m.is_me ? '00000000-0000-0000-0000-000000000001' : (m as any).user_id || m.name })),
       }));
       setPapers(mapped);
       setPapersError(null);
@@ -481,6 +482,7 @@ export default function LabContent({
               role: 'host' as const,
               collaborators: paper.authors,
               lastEdited: 'just now',
+              members: members.map(m => ({ name: m.name, user_id: m.is_me ? '00000000-0000-0000-0000-000000000001' : (m as any).user_id || m.name })),
             },
           ]);
         }}

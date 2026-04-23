@@ -32,7 +32,7 @@ type NotificationItem = {
   is_important?: boolean;
 };
 
-const CURRENT_NOTIFICATION_USER_ID = '1';
+const CURRENT_NOTIFICATION_USER_ID = '00000000-0000-0000-0000-000000000001';
 
 function useBreadcrumb(): { label: string; href: string } | null {
   const pathname = usePathname();

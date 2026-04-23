@@ -79,6 +79,7 @@ export default function MemberLabContent({
           collaborators: p.authors,
           role: 'reviewer' as const,
           lastEdited: 'recently',
+          members: members.map(m => ({ name: m.name, user_id: m.is_me ? (m as any).user_id || '00000000-0000-0000-0000-000000000001' : (m as any).user_id || m.name })),
         }));
         setAllPapers(mapped);
       })
@@ -526,6 +527,7 @@ export default function MemberLabContent({
               collaborators: paper.authors,
               role: 'author' as const,
               lastEdited: 'just now',
+              members: members.map(m => ({ name: m.name, user_id: m.is_me ? (m as any).user_id || '00000000-0000-0000-0000-000000000001' : (m as any).user_id || m.name })),
             },
           ]);
         }}

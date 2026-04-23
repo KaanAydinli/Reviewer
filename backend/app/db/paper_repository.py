@@ -141,17 +141,29 @@ def replace_all_calendar_events(events: list[dict]) -> bool:
     return True
 
 
-def get_user_display_name(user_id: str) -> str | None:
+def get_reviewer_info(user_id: str) -> dict | None:
     try:
         response = supabase.table("users").select("display_name,email").eq("id", user_id).execute()
         if response.data:
             row = response.data[0]
-            if row.get("display_name"):
-                return row["display_name"]
-            return row.get("email")
+            display_name = row.get("display_name") or row.get("email") or "Unknown"
+            
+            # Derive initials from display_name or email for the avatar
+            initials = "".join([n[0] for n in display_name.split() if n])[:2].upper()
+            if not initials:
+                initials = display_name[0].upper() if display_name else "U"
+
+            return {
+                "id": user_id,
+                "name": display_name,
+                "avatar": initials,
+                "email": row.get("email") or ""
+            }
     except Exception:
         pass
     return None
+
+
 
 
 def lookup_user_id(name_or_email: str) -> str | None:

@@ -21,6 +21,7 @@ type HostPaperViewProps = {
   requests?: ReviewerRequestOut[];
   authorSubmissionRequest?: AuthorSubmissionRequestOut;
   onPaperUpdated?: (paper: PaperOut) => void;
+  members?: { name: string; user_id: string }[];
 };
 
 const statusConfig: Record<string, string> = {
@@ -33,14 +34,6 @@ const statusConfig: Record<string, string> = {
   rejected: 'bg-red-100 text-red-700 dark:bg-red-900/40 dark:text-red-400',
 };
 
-// Map a reviewer name to an id for demo purposes
-// (in a real app, you'd pick from a member list with real IDs)
-const DEMO_MEMBER_MAP: Record<string, string> = {
-  'Emma Wilson': 'r1',
-  'James Taylor': 'r2',
-  'Sarah Lee': 'r3',
-  'Michael Park': 'r4',
-};
 
 export function HostPaperView({
   paperId,
@@ -52,6 +45,7 @@ export function HostPaperView({
   requests = [],
   authorSubmissionRequest,
   onPaperUpdated,
+  members = [],
 }: HostPaperViewProps) {
   const todayLocalStr = (() => {
     const now = new Date();
@@ -87,9 +81,11 @@ export function HostPaperView({
       return;
     }
 
-    const reviewerId = DEMO_MEMBER_MAP[name];
+    const member = members.find(m => m.name === name);
+    const reviewerId = member?.user_id;
+
     if (!reviewerId) {
-      setError(`No member found for "${name}". Try: Emma Wilson, James Taylor, Sarah Lee, Michael Park`);
+      setError(`No member found for "${name}". Please select a member from the lab.`);
       return;
     }
 
@@ -317,23 +313,23 @@ export function HostPaperView({
                   />
                   {showAssign && showReviewerSuggestions && (
                     <div className="absolute z-10 w-full mt-1 bg-white dark:bg-neutral-800 border border-neutral-300 dark:border-neutral-700 rounded-xl shadow-lg max-h-40 overflow-y-auto">
-                      {Object.keys(DEMO_MEMBER_MAP)
-                        .filter((n) => 
-                          (newReviewer.trim() === '' || n.toLowerCase().includes(newReviewer.toLowerCase())) && 
-                          !reviewers.some(r => r.id === DEMO_MEMBER_MAP[n]) &&
-                          !authors.includes(n)
+                      {members
+                        .filter((m) => 
+                          (newReviewer.trim() === '' || m.name.toLowerCase().includes(newReviewer.toLowerCase())) && 
+                          !reviewers.some(r => r.id === m.user_id) &&
+                          !authors.includes(m.name)
                         )
-                        .map((n) => (
+                        .map((m) => (
                           <div
-                            key={n}
+                            key={m.user_id}
                             className="px-3 py-2.5 text-xs font-medium text-neutral-700 dark:text-neutral-300 hover:bg-primary/10 hover:text-primary cursor-pointer transition-colors"
                             onClick={() => {
-                              setNewReviewer(n);
+                              setNewReviewer(m.name);
                               setShowReviewerSuggestions(false);
                               deadlineInputRef.current?.focus();
                             }}
                           >
-                            {n}
+                            {m.name}
                           </div>
                         ))}
                     </div>

@@ -26,6 +26,7 @@ export type PaperData = {
   author_submission_request?: AuthorSubmissionRequestOut;
   role: PaperRole;
   abstract?: string;
+  members?: { name: string; user_id: string }[];
 };
 
 type PaperDetailPanelProps = {
@@ -206,6 +207,7 @@ export function PaperDetailPanel({ paper, onClose, onPaperUpdated }: PaperDetail
                   requests={paper.requests}
                   authorSubmissionRequest={paper.author_submission_request}
                   onPaperUpdated={onPaperUpdated}
+                  members={paper.members}
                 />
                 </>
               )}

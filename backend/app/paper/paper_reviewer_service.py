@@ -11,7 +11,10 @@ from app.lab.lab_service import get_user_role
 from app.notifications.service import create_notification, get_user_notifications
 from app.db import paper_repository
 
-from app.paper.paper_store import _papers, _reviewers, _notifications, _persist_state_to_repository, _persist_paper, _persist_calendar_events_for_paper, _today_str
+from app.paper.paper_store import (
+    _papers, _reviewers, _notifications, _persist_state_to_repository, 
+    _persist_paper, _persist_calendar_events_for_paper, _today_str, _get_reviewer_info
+)
 from app.paper.paper_utils import _require_paper_role, _refresh_status_from_checklist, _normalize_status, _notify_users
 from app.paper.paper_core_service import _build_paper_out, get_paper
 from app.paper.paper_calendar_service import _validate_deadline_not_before_today, _validate_deadline_not_after_paper, upsert_reviewer_deadline, remove_reviewer_deadline, update_review_deadline
@@ -22,10 +25,9 @@ def get_paper_reviewers(paper_id: str) -> list[ReviewerInfo]:
 
 
 def get_reviewer_stats(reviewer_id: str) -> ReviewerStats:
-    if reviewer_id not in _reviewers:
+    reviewer = _get_reviewer_info(reviewer_id)
+    if not reviewer:
         raise HTTPException(status_code=404, detail=f"Reviewer '{reviewer_id}' not found")
-
-    reviewer = _reviewers[reviewer_id]
 
     # Find all papers that include this reviewer
     assigned_papers = [
@@ -49,7 +51,9 @@ def get_reviewer_stats(reviewer_id: str) -> ReviewerStats:
 def assign_reviewer(paper_id: str, reviewer_id: str, deadline_date: str) -> PaperOut:
     if paper_id not in _papers:
         raise HTTPException(status_code=404, detail=f"Paper '{paper_id}' not found")
-    if reviewer_id not in _reviewers:
+    
+    reviewer = _get_reviewer_info(reviewer_id)
+    if not reviewer:
         raise HTTPException(status_code=404, detail=f"Reviewer '{reviewer_id}' not found")
 
     paper = _papers[paper_id]
@@ -104,8 +108,9 @@ def assign_reviewer(paper_id: str, reviewer_id: str, deadline_date: str) -> Pape
 def unassign_reviewer(paper_id: str, reviewer_id: str) -> PaperOut:
     if paper_id not in _papers:
         raise HTTPException(status_code=404, detail=f"Paper '{paper_id}' not found")
-    if reviewer_id not in _reviewers:
-        raise HTTPException(status_code=404, detail=f"Reviewer '{reviewer_id}' not found")
+    
+    # We allow unassigning even if reviewer info is missing from repo (just in case)
+    paper = _papers[paper_id]
 
     paper = _papers[paper_id]
     if reviewer_id in paper["reviewer_ids"]:
@@ -137,7 +142,10 @@ def mark_reviewer_completion(
 ) -> PaperOut:
     if paper_id not in _papers:
         raise HTTPException(status_code=404, detail=f"Paper '{paper_id}' not found")
-    if reviewer_id not in _reviewers:
+    
+    # Validation of reviewer existence is optional here since they are already assigned,
+    # but we keep it for consistency.
+    if not _get_reviewer_info(reviewer_id):
         raise HTTPException(status_code=404, detail=f"Reviewer '{reviewer_id}' not found")
 
     paper = _papers[paper_id]
@@ -164,7 +172,9 @@ def mark_reviewer_completion(
 def create_reviewer_request(paper_id: str, reviewer_id: str, req: ReviewerRequestCreate) -> PaperOut:
     if paper_id not in _papers:
         raise HTTPException(status_code=404, detail=f"Paper '{paper_id}' not found")
-    if reviewer_id not in _reviewers:
+    
+    reviewer = _get_reviewer_info(reviewer_id)
+    if not reviewer:
         raise HTTPException(status_code=404, detail=f"Reviewer '{reviewer_id}' not found")
 
     paper = _papers[paper_id]
@@ -188,7 +198,7 @@ def create_reviewer_request(paper_id: str, reviewer_id: str, req: ReviewerReques
     _persist_paper(paper_id)
 
     if req.type == "decline":
-        reviewer_name = _reviewers.get(reviewer_id, {}).get("name", reviewer_id)
+        reviewer_name = reviewer.get("name", reviewer_id)
         reason_text = (req.reason or "No reason provided").strip()
         host_message = (
             f"Reviewer {reviewer_name} declined review for '{paper['title']}'. "
@@ -250,7 +260,7 @@ def resolve_reviewer_request(paper_id: str, reviewer_id: str, accept: bool) -> P
 
 
 def get_reviewer_notifications(reviewer_id: str) -> list[UserNotification]:
-    if reviewer_id not in _reviewers:
+    if not _get_reviewer_info(reviewer_id):
         raise HTTPException(status_code=404, detail=f"Reviewer '{reviewer_id}' not found")
     
     return [
