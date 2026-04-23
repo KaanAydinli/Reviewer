@@ -70,6 +70,7 @@ class MembershipRecord(BaseModel):
 
 
 class CreateLabRequest(BaseModel):
+    host_user_id: str = Field(..., description="User ID of the host being assigned to the lab")
     name: str = Field(default="", description="Name of the lab to create")
     display_name: str | None = Field(default=None, description="Host's display name")
 

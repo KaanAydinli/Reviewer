@@ -1,29 +1,15 @@
-from typing import Optional
-
 from .auth_model import User
 from .auth_schema import RegisterRequest, LoginRequest
 from .security import hash_password, verify_password, create_access_token
 
+from app.db.auth_repository import (
+    get_user_by_email,
+    get_user_by_id,
+    insert_user,
+    users_db,
+)
 
-from app.database import get_db_connection
-
-# Return the user with the given ID if it exists.
-def get_user_by_id(user_id: str) -> Optional[User]:
-    conn = get_db_connection()
-    row = conn.execute("SELECT * FROM users WHERE id = ?", (user_id,)).fetchone()
-    conn.close()
-    if row:
-        return User(**dict(row))
-    return None
-
-# Return the user with the given email if it exists.
-def get_user_by_email(email: str) -> Optional[User]:
-    conn = get_db_connection()
-    row = conn.execute("SELECT * FROM users WHERE email = ?", (email,)).fetchone()
-    conn.close()
-    if row:
-        return User(**dict(row))
-    return None
+clear_users = users_db.clear
 
 # Register a new user
 def register_user(data: RegisterRequest) -> User:
@@ -43,14 +29,15 @@ def register_user(data: RegisterRequest) -> User:
         password_hash=password_hash
     )
 
-    # Store user in DB
-    conn = get_db_connection()
-    conn.execute(
-        "INSERT INTO users (id, email, password_hash, created_at) VALUES (?, ?, ?, ?)",
-        (user.id, user.email, user.password_hash, user.created_at)
+    # Store user in Supabase
+    insert_user(
+        {
+            "id": user.id,
+            "email": user.email,
+            "password_hash": user.password_hash,
+            "created_at": user.created_at.isoformat(),
+        }
     )
-    conn.commit()
-    conn.close()
 
     return user
 
@@ -73,3 +60,13 @@ def login_user(data: LoginRequest) -> str:
     )
 
     return token
+
+
+__all__ = [
+    "users_db",
+    "clear_users",
+    "get_user_by_id",
+    "get_user_by_email",
+    "register_user",
+    "login_user",
+]

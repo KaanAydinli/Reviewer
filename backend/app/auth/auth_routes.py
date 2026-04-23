@@ -7,6 +7,7 @@ from .auth_schema import RegisterRequest, LoginRequest, TokenResponse, GoogleLog
 from .auth_service import register_user, login_user
 from .dependencies import get_current_user
 from .auth_model import User
+from app.db.admin_repository import is_admin as is_admin_user
 
 
 from app.config import get_settings
@@ -152,7 +153,8 @@ def get_my_profile(current_user: User = Depends(get_current_user)):
         "id": current_user.id,
         "email": current_user.email,
         "created_at": current_user.created_at,
-        "is_debug": is_debug
+        "is_debug": is_debug,
+        "is_admin": is_admin_user(current_user.id),
     }
 
 # Secure Logout
