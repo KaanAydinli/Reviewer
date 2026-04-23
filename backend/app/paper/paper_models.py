@@ -5,15 +5,15 @@ import uuid
 
 
 class MainPaperRecord(BaseModel):
-    id: int
+    id: str
     title: str
-    created_by: int
+    created_by: str
     lab_id: int
     created_at: Optional[datetime] = None
 
 
 class PaperSubmissionBase(BaseModel):
-    main_paper_id: int
+    main_paper_id: str
     venue_id: int
     lab_id: int
     overleaf_url: str
@@ -100,7 +100,7 @@ class PaperPipelineState(BaseModel):
 
 class PaperOut(BaseModel):
     id: str
-    main_paper_id: Optional[int] = None
+    main_paper_id: Optional[str] = None
     venue_id: Optional[int] = None
     lab_id: Optional[int] = None
     title: Optional[str] = None
@@ -159,7 +159,7 @@ class ReviewerCompletionRequest(BaseModel):
 
 
 class CreatePaperRequest(BaseModel):
-    main_paper_id: Optional[int] = None
+    main_paper_id: Optional[str] = None
     venue_id: Optional[int] = None
     lab_id: Optional[int] = None
     title: str

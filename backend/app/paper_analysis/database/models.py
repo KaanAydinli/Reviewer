@@ -164,7 +164,7 @@ class ReferenceSpecAcceptedStyle(Base):
 class MainPaper(Base):
     __tablename__ = "main_papers"
 
-    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     title: Mapped[str] = mapped_column(String(255), nullable=False)
     created_by: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=False)
     lab_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("labs.id"), nullable=False)
@@ -178,7 +178,7 @@ class MainPaper(Base):
 class MainPaperAuthor(Base):
     __tablename__ = "main_paper_authors"
 
-    main_paper_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("main_papers.id"), primary_key=True)
+    main_paper_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("main_papers.id"), primary_key=True)
     user_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"), primary_key=True)
 
     main_paper: Mapped[MainPaper] = relationship("MainPaper", back_populates="authors")
@@ -187,7 +187,7 @@ class MainPaperAuthor(Base):
 class MainPaperReviewer(Base):
     __tablename__ = "main_paper_reviewers"
 
-    main_paper_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("main_papers.id"), primary_key=True)
+    main_paper_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("main_papers.id"), primary_key=True)
     user_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"), primary_key=True)
     invitation_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("review_invitations.id"), nullable=False)
 
@@ -198,7 +198,7 @@ class Paper(Base):
     __tablename__ = "papers"
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
-    main_paper_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("main_papers.id"), nullable=False)
+    main_paper_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("main_papers.id"), nullable=False)
     venue_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("venues.id"), nullable=False)
     lab_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("labs.id"), nullable=False)
     overleaf_url: Mapped[str] = mapped_column(Text, nullable=False)
@@ -257,7 +257,7 @@ class ReviewInvitation(Base):
     __tablename__ = "review_invitations"
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
-    main_paper_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("main_papers.id"), nullable=False)
+    main_paper_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("main_papers.id"), nullable=False)
     reviewer_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=False)
     invited_by: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=False)
     deadline: Mapped[datetime] = mapped_column(Date, nullable=False)
@@ -316,7 +316,7 @@ class MainPaperPipeline(Base):
     __tablename__ = "main_paper_pipelines"
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
-    main_paper_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("main_papers.id"), unique=True, nullable=False)
+    main_paper_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("main_papers.id"), unique=True, nullable=False)
     template_id: Mapped[int | None] = mapped_column(BigInteger, ForeignKey("pipeline_templates.id"), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=_now)
 

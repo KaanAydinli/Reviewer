@@ -15,6 +15,10 @@ from datetime import datetime, timedelta
 from app.lab.lab_service import get_user_role
 from app.database import get_db_connection
 from app.notifications.service import create_notification, get_user_notifications
+from app.db import paper_repository
+
+
+_STATE_REPOSITORY_READY = True
 
 
 def _today_str() -> str:
@@ -599,6 +603,49 @@ def _migrate_seed_authors_to_author_ids() -> None:
 _migrate_seed_authors_to_author_ids()
 
 
+def _persist_state_to_repository():
+    """Best-effort sync of in-memory paper/calendar state to Supabase."""
+    global _STATE_REPOSITORY_READY
+
+    if not _STATE_REPOSITORY_READY:
+        return
+
+    papers_ok = paper_repository.replace_all_papers(list(_papers.values()))
+    events_ok = paper_repository.replace_all_calendar_events(_calendar_events)
+    _STATE_REPOSITORY_READY = bool(papers_ok and events_ok)
+
+
+def _load_state_from_repository():
+    """Load state from Supabase if available; otherwise continue with local seed data."""
+    global _STATE_REPOSITORY_READY
+    global _papers
+    global _calendar_events
+
+    papers = paper_repository.list_papers()
+    events = paper_repository.list_calendar_events()
+
+    if papers is None or events is None:
+        _STATE_REPOSITORY_READY = False
+        return
+
+    _STATE_REPOSITORY_READY = True
+
+    if papers:
+        _papers = {paper["id"]: paper for paper in papers if paper.get("id")}
+
+    if events:
+        _calendar_events = events
+
+    # First run with empty DB: seed tables from in-memory demo data.
+    if not papers and _papers:
+        _persist_state_to_repository()
+    elif not events and _calendar_events:
+        _persist_state_to_repository()
+
+
+_load_state_from_repository()
+
+
 # ---------- Helper ----------
 
 def _build_paper_out(paper: dict) -> PaperOut:
@@ -694,6 +741,7 @@ def normalize_all_paper_pipelines() -> dict:
         _ensure_pipeline(paper)
         _project_active_branch_to_pipeline(paper["pipeline"])
         count += 1
+    _persist_state_to_repository()
     return {
         "status": "ok",
         "normalized_paper_count": count,
@@ -729,6 +777,7 @@ def create_paper(req: CreatePaperRequest, actor_user_id: str) -> PaperOut:
         },
     }
     _papers[paper_id] = paper
+    _persist_state_to_repository()
     return _build_paper_out(paper)
 
 
@@ -820,6 +869,7 @@ def create_venue_branch(
     pipeline["active_branch_id"] = new_branch["id"]
     pipeline["pending_confirmation_message"] = None
     _project_active_branch_to_pipeline(pipeline)
+    _persist_state_to_repository()
 
     return _build_paper_out(paper)
 
@@ -849,6 +899,7 @@ def switch_pipeline_branch(
     mapped_status = _step_id_to_status(pipeline.get("current_step_id", ""))
     if mapped_status:
         paper["status"] = mapped_status
+    _persist_state_to_repository()
 
     return _build_paper_out(paper)
 
@@ -879,6 +930,7 @@ def update_pipeline_branch(
 
     branch["name"] = next_name or branch["name"]
     _project_active_branch_to_pipeline(pipeline)
+    _persist_state_to_repository()
     return _build_paper_out(paper)
 
 
@@ -914,6 +966,7 @@ def close_pipeline_branch(
     mapped_status = _step_id_to_status(pipeline.get("current_step_id", ""))
     if mapped_status:
         paper["status"] = mapped_status
+    _persist_state_to_repository()
 
     return _build_paper_out(paper)
 
@@ -960,6 +1013,7 @@ def update_paper_pipeline(
     branch["steps"] = [step_by_id[sid] for sid in new_ids]
     pipeline["pending_confirmation_message"] = None
     _project_active_branch_to_pipeline(pipeline)
+    _persist_state_to_repository()
 
     return get_paper_pipeline(paper_id)
 
@@ -1001,6 +1055,7 @@ def mark_pipeline_step(
                 f"Step '{step['label']}' will be skipped. Confirm to proceed."
             )
             _project_active_branch_to_pipeline(pipeline)
+            _persist_state_to_repository()
             return _build_paper_out(paper)
 
     if (
@@ -1013,6 +1068,7 @@ def mark_pipeline_step(
             f"Step '{step['label']}' has already run once. Confirm to run it again."
         )
         _project_active_branch_to_pipeline(pipeline)
+        _persist_state_to_repository()
         return _build_paper_out(paper)
 
     completed.add(req.step_id)
@@ -1039,6 +1095,7 @@ def mark_pipeline_step(
         prev_status = paper.get("status")
         paper["status"] = mapped_status
         _sync_active_branch_from_status(paper, prev_status)
+    _persist_state_to_repository()
 
     return _build_paper_out(paper)
 
@@ -1094,6 +1151,8 @@ def update_paper_status(
         active_branch["closed"] = True
         pipeline["pending_confirmation_message"] = None
         _project_active_branch_to_pipeline(pipeline)
+
+    _persist_state_to_repository()
         
     return _build_paper_out(paper)
 
@@ -1170,6 +1229,7 @@ def assign_reviewer(paper_id: str, reviewer_id: str, deadline_date: str) -> Pape
         paper["reviewer_assignments"][reviewer_id] = _today_str()
 
     upsert_reviewer_deadline(paper_id, reviewer_id, deadline_date)
+    _persist_state_to_repository()
 
     # Notify reviewer in the shared notifications panel.
     _notify_users(
@@ -1203,6 +1263,8 @@ def unassign_reviewer(paper_id: str, reviewer_id: str) -> PaperOut:
             "created_at": datetime.utcnow(),
             "read": False
         })
+
+    _persist_state_to_repository()
 
     return _build_paper_out(paper)
 
@@ -1239,6 +1301,8 @@ def mark_reviewer_completion(
         paper["status"] = "reviewing"
         _sync_active_branch_from_status(paper, prev_status)
 
+    _persist_state_to_repository()
+
     return _build_paper_out(paper)
 
 
@@ -1273,6 +1337,7 @@ def create_author_submission_request(
         "requested_at": datetime.utcnow(),
         "resolved_at": None,
     }
+    _persist_state_to_repository()
 
     return _build_paper_out(paper)
 
@@ -1297,6 +1362,7 @@ def resolve_author_submission_request(
     req["resolved_at"] = datetime.utcnow()
 
     if not accept:
+        _persist_state_to_repository()
         return _build_paper_out(paper)
 
     _ensure_pipeline(paper)
@@ -1323,6 +1389,7 @@ def resolve_author_submission_request(
         prev_status = paper.get("status")
         paper["status"] = mapped_status
         _sync_active_branch_from_status(paper, prev_status)
+    _persist_state_to_repository()
 
     return _build_paper_out(paper)
 
@@ -1351,6 +1418,7 @@ def create_reviewer_request(paper_id: str, reviewer_id: str, req: ReviewerReques
         "requested_date": req.requested_date,
         "status": "pending"
     }
+    _persist_state_to_repository()
 
     if req.type == "decline":
         reviewer_name = _reviewers.get(reviewer_id, {}).get("name", reviewer_id)
@@ -1408,6 +1476,7 @@ def resolve_reviewer_request(paper_id: str, reviewer_id: str, accept: bool) -> P
         "created_at": datetime.utcnow(),
         "read": False
     })
+    _persist_state_to_repository()
 
     return _build_paper_out(paper)
 
@@ -1533,6 +1602,7 @@ def create_calendar_event(req: CreateCalendarEventRequest) -> CalendarEvent:
         "range_start": req.range_start,
     }
     _calendar_events.append(event)
+    _persist_state_to_repository()
     return CalendarEvent(**event)
 
 
@@ -1542,6 +1612,7 @@ def delete_calendar_event(event_id: str) -> dict:
     _calendar_events = [e for e in _calendar_events if e["id"] != event_id]
     if len(_calendar_events) == original_len:
         raise HTTPException(status_code=404, detail="Calendar event not found")
+    _persist_state_to_repository()
     return {"status": "deleted"}
 
 
@@ -1550,6 +1621,7 @@ def update_review_deadline(paper_id: str, reviewer_id: str, new_date: str):
     for ev in _calendar_events:
         if ev["type"] == "review_deadline" and ev.get("paper_id") == paper_id and ev.get("reviewer_id") == reviewer_id:
             ev["date"] = new_date
+            _persist_state_to_repository()
             return
 
 
@@ -1575,6 +1647,7 @@ def upsert_reviewer_deadline(paper_id: str, reviewer_id: str, deadline_date: str
             ev["description"] = description
             ev["color"] = "#f97316"
             ev["range_start"] = range_start
+            _persist_state_to_repository()
             return
 
     _calendar_events.append({
@@ -1588,6 +1661,7 @@ def upsert_reviewer_deadline(paper_id: str, reviewer_id: str, deadline_date: str
         "description": description,
         "range_start": range_start,
     })
+    _persist_state_to_repository()
 
 
 def upsert_paper_deadline_range(paper_id: str):
@@ -1603,6 +1677,7 @@ def upsert_paper_deadline_range(paper_id: str):
     for ev in _calendar_events:
         if ev["type"] == "paper_deadline" and ev.get("paper_id") == paper_id:
             ev["range_start"] = review_start
+            _persist_state_to_repository()
             return
 
 
@@ -1613,6 +1688,7 @@ def remove_reviewer_deadline(paper_id: str, reviewer_id: str):
         e for e in _calendar_events
         if not (e["type"] == "review_deadline" and e.get("paper_id") == paper_id and e.get("reviewer_id") == reviewer_id)
     ]
+    _persist_state_to_repository()
 
 
 def remove_all_review_deadlines_for_paper(paper_id: str):
@@ -1622,6 +1698,7 @@ def remove_all_review_deadlines_for_paper(paper_id: str):
         e for e in _calendar_events
         if not (e["type"] == "review_deadline" and e.get("paper_id") == paper_id)
     ]
+    _persist_state_to_repository()
 
 
 def update_calendar_event_date(event_id: str, new_date: str) -> CalendarEvent:
@@ -1631,5 +1708,6 @@ def update_calendar_event_date(event_id: str, new_date: str) -> CalendarEvent:
             ev["date"] = new_date
             if ev.get("type") == "paper_deadline" and ev.get("paper_id") in _papers:
                 _papers[ev["paper_id"]]["deadline_date"] = new_date
+            _persist_state_to_repository()
             return CalendarEvent(**ev)
     raise HTTPException(status_code=404, detail="Calendar event not found")

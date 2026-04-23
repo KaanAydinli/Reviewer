@@ -115,3 +115,212 @@ on lab_management_memberships (user_id);
 
 create index if not exists idx_memberships_joined_at
 on lab_management_memberships (joined_at);
+
+--------------------------------------------------
+-- PAPER STATE TABLES (for paper service)
+--------------------------------------------------
+
+create table if not exists paper_service_papers (
+  id uuid primary key default gen_random_uuid(),
+  payload jsonb not null,
+  created_at timestamptz default now(),
+  updated_at timestamptz default now()
+);
+
+create table if not exists paper_service_calendar_events (
+  id uuid primary key default gen_random_uuid(),
+  payload jsonb not null,
+  created_at timestamptz default now(),
+  updated_at timestamptz default now()
+);
+
+alter table paper_service_papers
+add column if not exists created_at timestamptz default now();
+
+alter table paper_service_papers
+add column if not exists updated_at timestamptz default now();
+
+alter table paper_service_calendar_events
+add column if not exists created_at timestamptz default now();
+
+alter table paper_service_calendar_events
+add column if not exists updated_at timestamptz default now();
+
+alter table paper_service_papers
+alter column id type uuid
+using (
+  case
+    when id::text ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$' then id::uuid
+    else gen_random_uuid()
+  end
+);
+
+alter table paper_service_papers
+alter column id set default gen_random_uuid();
+
+alter table paper_service_calendar_events
+alter column id type uuid
+using (
+  case
+    when id::text ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$' then id::uuid
+    else gen_random_uuid()
+  end
+);
+
+alter table paper_service_calendar_events
+alter column id set default gen_random_uuid();
+
+create index if not exists idx_papers_updated_at
+on paper_service_papers (updated_at);
+
+create index if not exists idx_calendar_events_updated_at
+on paper_service_calendar_events (updated_at);
+
+--------------------------------------------------
+-- OPTIONAL COMPAT MIGRATION: paper_analysis main_papers id -> uuid
+--------------------------------------------------
+
+do $$
+declare
+  id_type text;
+begin
+  if to_regclass('public.main_papers') is not null then
+    select data_type into id_type
+    from information_schema.columns
+    where table_schema = 'public' and table_name = 'main_papers' and column_name = 'id'
+    limit 1;
+
+    if id_type = 'uuid' then
+      return;
+    end if;
+
+    drop table if exists _main_paper_uuid_map;
+    create temporary table _main_paper_uuid_map (
+      old_id text primary key,
+      new_id uuid not null
+    ) on commit drop;
+
+    insert into _main_paper_uuid_map (old_id, new_id)
+    select id::text, gen_random_uuid() from main_papers;
+
+    if exists (
+      select 1 from information_schema.columns
+      where table_schema = 'public' and table_name = 'main_paper_authors' and column_name = 'main_paper_id'
+    ) then
+      alter table main_paper_authors drop constraint if exists main_paper_authors_main_paper_id_fkey;
+      alter table main_paper_authors alter column main_paper_id type text using main_paper_id::text;
+      update main_paper_authors a
+      set main_paper_id = m.new_id::text
+      from _main_paper_uuid_map m
+      where a.main_paper_id = m.old_id;
+      alter table main_paper_authors alter column main_paper_id type uuid using main_paper_id::uuid;
+    end if;
+
+    if exists (
+      select 1 from information_schema.columns
+      where table_schema = 'public' and table_name = 'papers' and column_name = 'main_paper_id'
+    ) then
+      alter table papers drop constraint if exists papers_main_paper_id_fkey;
+      alter table papers alter column main_paper_id type text using main_paper_id::text;
+      update papers p
+      set main_paper_id = m.new_id::text
+      from _main_paper_uuid_map m
+      where p.main_paper_id = m.old_id;
+      alter table papers alter column main_paper_id type uuid using main_paper_id::uuid;
+    end if;
+
+    if exists (
+      select 1 from information_schema.columns
+      where table_schema = 'public' and table_name = 'review_invitations' and column_name = 'main_paper_id'
+    ) then
+      alter table review_invitations drop constraint if exists review_invitations_main_paper_id_fkey;
+      alter table review_invitations alter column main_paper_id type text using main_paper_id::text;
+      update review_invitations r
+      set main_paper_id = m.new_id::text
+      from _main_paper_uuid_map m
+      where r.main_paper_id = m.old_id;
+      alter table review_invitations alter column main_paper_id type uuid using main_paper_id::uuid;
+    end if;
+
+    if exists (
+      select 1 from information_schema.columns
+      where table_schema = 'public' and table_name = 'main_paper_reviewers' and column_name = 'main_paper_id'
+    ) then
+      alter table main_paper_reviewers drop constraint if exists main_paper_reviewers_main_paper_id_fkey;
+      alter table main_paper_reviewers alter column main_paper_id type text using main_paper_id::text;
+      update main_paper_reviewers r
+      set main_paper_id = m.new_id::text
+      from _main_paper_uuid_map m
+      where r.main_paper_id = m.old_id;
+      alter table main_paper_reviewers alter column main_paper_id type uuid using main_paper_id::uuid;
+    end if;
+
+    if exists (
+      select 1 from information_schema.columns
+      where table_schema = 'public' and table_name = 'main_paper_pipelines' and column_name = 'main_paper_id'
+    ) then
+      alter table main_paper_pipelines drop constraint if exists main_paper_pipelines_main_paper_id_fkey;
+      alter table main_paper_pipelines alter column main_paper_id type text using main_paper_id::text;
+      update main_paper_pipelines p
+      set main_paper_id = m.new_id::text
+      from _main_paper_uuid_map m
+      where p.main_paper_id = m.old_id;
+      alter table main_paper_pipelines alter column main_paper_id type uuid using main_paper_id::uuid;
+    end if;
+
+    alter table main_papers alter column id type text using id::text;
+    update main_papers mp
+    set id = m.new_id::text
+    from _main_paper_uuid_map m
+    where mp.id = m.old_id;
+    alter table main_papers alter column id drop default;
+    alter table main_papers alter column id type uuid using id::uuid;
+    alter table main_papers alter column id set default gen_random_uuid();
+
+    if exists (
+      select 1 from information_schema.columns
+      where table_schema = 'public' and table_name = 'main_paper_authors' and column_name = 'main_paper_id'
+    ) then
+      alter table main_paper_authors
+        add constraint main_paper_authors_main_paper_id_fkey
+        foreign key (main_paper_id) references main_papers(id);
+    end if;
+
+    if exists (
+      select 1 from information_schema.columns
+      where table_schema = 'public' and table_name = 'papers' and column_name = 'main_paper_id'
+    ) then
+      alter table papers
+        add constraint papers_main_paper_id_fkey
+        foreign key (main_paper_id) references main_papers(id);
+    end if;
+
+    if exists (
+      select 1 from information_schema.columns
+      where table_schema = 'public' and table_name = 'review_invitations' and column_name = 'main_paper_id'
+    ) then
+      alter table review_invitations
+        add constraint review_invitations_main_paper_id_fkey
+        foreign key (main_paper_id) references main_papers(id);
+    end if;
+
+    if exists (
+      select 1 from information_schema.columns
+      where table_schema = 'public' and table_name = 'main_paper_reviewers' and column_name = 'main_paper_id'
+    ) then
+      alter table main_paper_reviewers
+        add constraint main_paper_reviewers_main_paper_id_fkey
+        foreign key (main_paper_id) references main_papers(id);
+    end if;
+
+    if exists (
+      select 1 from information_schema.columns
+      where table_schema = 'public' and table_name = 'main_paper_pipelines' and column_name = 'main_paper_id'
+    ) then
+      alter table main_paper_pipelines
+        add constraint main_paper_pipelines_main_paper_id_fkey
+        foreign key (main_paper_id) references main_papers(id);
+    end if;
+  end if;
+end
+$$;

@@ -126,7 +126,7 @@ CREATE TABLE IF NOT EXISTS reference_spec_accepted_styles (
 );
 
 CREATE TABLE IF NOT EXISTS main_papers (
-    id BIGSERIAL NOT NULL,
+    id UUID NOT NULL DEFAULT gen_random_uuid(),
     title VARCHAR(255) NOT NULL,
     created_by UUID NOT NULL,
     lab_id BIGINT NOT NULL,
@@ -137,7 +137,7 @@ CREATE TABLE IF NOT EXISTS main_papers (
 );
 
 CREATE TABLE IF NOT EXISTS main_paper_authors (
-    main_paper_id BIGINT NOT NULL,
+    main_paper_id UUID NOT NULL,
     user_id UUID NOT NULL,
     PRIMARY KEY (main_paper_id, user_id),
     FOREIGN KEY(main_paper_id) REFERENCES main_papers (id),
@@ -146,7 +146,7 @@ CREATE TABLE IF NOT EXISTS main_paper_authors (
 
 CREATE TABLE IF NOT EXISTS papers (
     id BIGSERIAL NOT NULL,
-    main_paper_id BIGINT NOT NULL,
+    main_paper_id UUID NOT NULL,
     venue_id BIGINT NOT NULL,
     lab_id BIGINT NOT NULL,
     overleaf_url TEXT NOT NULL,
@@ -200,7 +200,7 @@ CREATE TABLE IF NOT EXISTS conversion_jobs (
 
 CREATE TABLE IF NOT EXISTS review_invitations (
     id BIGSERIAL NOT NULL,
-    main_paper_id BIGINT NOT NULL,
+    main_paper_id UUID NOT NULL,
     reviewer_id UUID NOT NULL,
     invited_by UUID NOT NULL,
     deadline DATE NOT NULL,
@@ -214,7 +214,7 @@ CREATE TABLE IF NOT EXISTS review_invitations (
 );
 
 CREATE TABLE IF NOT EXISTS main_paper_reviewers (
-    main_paper_id BIGINT NOT NULL,
+    main_paper_id UUID NOT NULL,
     user_id UUID NOT NULL,
     invitation_id BIGINT NOT NULL,
     PRIMARY KEY (main_paper_id, user_id),
@@ -262,7 +262,7 @@ CREATE TABLE IF NOT EXISTS pipeline_template_steps (
 
 CREATE TABLE IF NOT EXISTS main_paper_pipelines (
     id BIGSERIAL NOT NULL,
-    main_paper_id BIGINT NOT NULL,
+    main_paper_id UUID NOT NULL,
     template_id BIGINT,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     PRIMARY KEY (id),
@@ -295,3 +295,86 @@ CREATE TABLE IF NOT EXISTS user_notifications (
     FOREIGN KEY(paper_id) REFERENCES papers (id),
     FOREIGN KEY(user_id) REFERENCES users (id)
 );
+
+-- Migration-safe type alignment for existing installations.
+DO $$
+BEGIN
+    DROP TABLE IF EXISTS _main_paper_uuid_map;
+    CREATE TEMP TABLE _main_paper_uuid_map (
+        old_id text primary key,
+        new_id uuid not null
+    ) ON COMMIT DROP;
+
+    INSERT INTO _main_paper_uuid_map (old_id, new_id)
+    SELECT id::text, gen_random_uuid() FROM main_papers;
+
+    ALTER TABLE main_paper_authors DROP CONSTRAINT IF EXISTS main_paper_authors_main_paper_id_fkey;
+    ALTER TABLE papers DROP CONSTRAINT IF EXISTS papers_main_paper_id_fkey;
+    ALTER TABLE review_invitations DROP CONSTRAINT IF EXISTS review_invitations_main_paper_id_fkey;
+    ALTER TABLE main_paper_reviewers DROP CONSTRAINT IF EXISTS main_paper_reviewers_main_paper_id_fkey;
+    ALTER TABLE main_paper_pipelines DROP CONSTRAINT IF EXISTS main_paper_pipelines_main_paper_id_fkey;
+
+    ALTER TABLE main_paper_authors ALTER COLUMN main_paper_id TYPE TEXT USING main_paper_id::text;
+    UPDATE main_paper_authors a
+    SET main_paper_id = m.new_id::text
+    FROM _main_paper_uuid_map m
+    WHERE a.main_paper_id = m.old_id;
+    ALTER TABLE main_paper_authors ALTER COLUMN main_paper_id TYPE UUID USING main_paper_id::uuid;
+
+    ALTER TABLE papers ALTER COLUMN main_paper_id TYPE TEXT USING main_paper_id::text;
+    UPDATE papers p
+    SET main_paper_id = m.new_id::text
+    FROM _main_paper_uuid_map m
+    WHERE p.main_paper_id = m.old_id;
+    ALTER TABLE papers ALTER COLUMN main_paper_id TYPE UUID USING main_paper_id::uuid;
+
+    ALTER TABLE review_invitations ALTER COLUMN main_paper_id TYPE TEXT USING main_paper_id::text;
+    UPDATE review_invitations r
+    SET main_paper_id = m.new_id::text
+    FROM _main_paper_uuid_map m
+    WHERE r.main_paper_id = m.old_id;
+    ALTER TABLE review_invitations ALTER COLUMN main_paper_id TYPE UUID USING main_paper_id::uuid;
+
+    ALTER TABLE main_paper_reviewers ALTER COLUMN main_paper_id TYPE TEXT USING main_paper_id::text;
+    UPDATE main_paper_reviewers r
+    SET main_paper_id = m.new_id::text
+    FROM _main_paper_uuid_map m
+    WHERE r.main_paper_id = m.old_id;
+    ALTER TABLE main_paper_reviewers ALTER COLUMN main_paper_id TYPE UUID USING main_paper_id::uuid;
+
+    ALTER TABLE main_paper_pipelines ALTER COLUMN main_paper_id TYPE TEXT USING main_paper_id::text;
+    UPDATE main_paper_pipelines p
+    SET main_paper_id = m.new_id::text
+    FROM _main_paper_uuid_map m
+    WHERE p.main_paper_id = m.old_id;
+    ALTER TABLE main_paper_pipelines ALTER COLUMN main_paper_id TYPE UUID USING main_paper_id::uuid;
+
+    ALTER TABLE main_papers ALTER COLUMN id TYPE TEXT USING id::text;
+    UPDATE main_papers mp
+    SET id = m.new_id::text
+    FROM _main_paper_uuid_map m
+    WHERE mp.id = m.old_id;
+    ALTER TABLE main_papers ALTER COLUMN id TYPE UUID USING id::uuid;
+    ALTER TABLE main_papers ALTER COLUMN id SET DEFAULT gen_random_uuid();
+
+    ALTER TABLE main_paper_authors
+        ADD CONSTRAINT main_paper_authors_main_paper_id_fkey
+        FOREIGN KEY(main_paper_id) REFERENCES main_papers (id);
+
+    ALTER TABLE papers
+        ADD CONSTRAINT papers_main_paper_id_fkey
+        FOREIGN KEY(main_paper_id) REFERENCES main_papers (id);
+
+    ALTER TABLE review_invitations
+        ADD CONSTRAINT review_invitations_main_paper_id_fkey
+        FOREIGN KEY(main_paper_id) REFERENCES main_papers (id);
+
+    ALTER TABLE main_paper_reviewers
+        ADD CONSTRAINT main_paper_reviewers_main_paper_id_fkey
+        FOREIGN KEY(main_paper_id) REFERENCES main_papers (id);
+
+    ALTER TABLE main_paper_pipelines
+        ADD CONSTRAINT main_paper_pipelines_main_paper_id_fkey
+        FOREIGN KEY(main_paper_id) REFERENCES main_papers (id);
+END
+$$;
