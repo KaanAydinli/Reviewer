@@ -260,3 +260,30 @@ class VenueFromTemplateConfirmRequest(BaseModel):
     description: Optional[str] = None
     format_spec: FormatSpecIn
     reference_spec: ReferenceSpecIn
+
+
+# ---------- Conversion schemas ----------
+
+class ConvertRequest(BaseModel):
+    source_venue_id: int
+    target_venue_id: int
+    target_template_id: int
+
+
+class AnonymizeRequest(BaseModel):
+    venue_id: int
+
+
+class ConversionJobOut(BaseModel):
+    id: int
+    paper_id: int
+    output_paper_id: Optional[int] = None
+    triggered_by: str
+    triggered_at: datetime
+    completed_at: Optional[datetime] = None
+    status: str
+    output_mode: Optional[str] = None
+    output_tex: Optional[str] = None
+    similarity_score: Optional[float] = None
+    attempts: Optional[int] = None
+    errors: list[str] = []

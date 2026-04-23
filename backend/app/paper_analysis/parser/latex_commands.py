@@ -133,7 +133,7 @@ url                 - displays a clickable URL: \url{https://...}
 mailto              - email link: \mailto{user@example.com}
 """
 
-from backend.app.paper_analysis.models.enums import CommandType, SectionType
+from ..models.enums import CommandType, SectionType
 
 COMMAND_TYPE_MAP: dict[str, CommandType] = {
 

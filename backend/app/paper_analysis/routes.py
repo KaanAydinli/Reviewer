@@ -9,14 +9,15 @@ from app.auth.dependencies import get_current_user
 from .database.base import get_session_factory
 from .schemas import (
     AnalysisRunOut, AnalysisRunSummary,
-    CitationStyleCreateRequest, CitationStyleOut,
+    AnonymizeRequest, CitationStyleCreateRequest, CitationStyleOut,
+    ConvertRequest, ConversionJobOut,
     FormatReportSchema, FormatSpecIn, FormatSpecOut,
     ReferenceReportSchema, ReferenceSpecIn, ReferenceSpecOut,
     RunAnalysisRequest, RunCheckRequest,
     TemplateCreateRequest, TemplateExtractOut, TemplateOut,
     VenueCustomRequest, VenueDetailOut, VenueFromTemplateConfirmRequest, VenueOut,
 )
-from .services import analysis_service, citation_style_service, template_service, venue_service
+from .services import analysis_service, citation_style_service, converter_service, template_service, venue_service
 
 router = APIRouter(prefix="/paper-analysis", tags=["paper-analysis"])
 
@@ -181,3 +182,35 @@ def get_format_report(run_id: int, db: Session = Depends(get_db)):
 @router.get("/analysis/{run_id}/reference-report", response_model=ReferenceReportSchema)
 def get_reference_report(run_id: int, db: Session = Depends(get_db)):
     return analysis_service.get_reference_report(db, run_id)
+
+
+# ---------- Conversion jobs ----------
+
+@router.post("/papers/{paper_id}/convert", response_model=ConversionJobOut, status_code=201)
+def convert_paper(
+    paper_id: int,
+    body: ConvertRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    return converter_service.convert(db, paper_id, body, triggered_by=current_user.id)
+
+
+@router.post("/papers/{paper_id}/anonymize", response_model=ConversionJobOut, status_code=201)
+def anonymize_paper(
+    paper_id: int,
+    body: AnonymizeRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    return converter_service.anonymize(db, paper_id, body, triggered_by=current_user.id)
+
+
+@router.get("/papers/{paper_id}/conversions", response_model=list[ConversionJobOut])
+def list_conversion_jobs(paper_id: int, db: Session = Depends(get_db)):
+    return converter_service.get_all_for_paper(db, paper_id)
+
+
+@router.get("/conversions/{job_id}", response_model=ConversionJobOut)
+def get_conversion_job(job_id: int, db: Session = Depends(get_db)):
+    return converter_service.get_by_id(db, job_id)

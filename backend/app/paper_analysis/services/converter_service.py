@@ -1,0 +1,198 @@
+from __future__ import annotations
+
+import uuid
+from datetime import datetime, timezone
+
+from fastapi import HTTPException
+from sqlalchemy.orm import Session
+
+from ..database.models import ConversionJob, Paper, Template, Venue
+from ..git_loader.git_project_loader import GitProjectLoader
+from ..models.enums import ProjectFileType
+from ..paper_converter.paper_converter import PaperConverter
+from ..parser.paper_parser import PaperParser
+from ..schemas import AnonymizeRequest, ConversionJobOut, ConvertRequest
+from .analysis_service import _build_venue_profile
+
+
+# ---------- Output converter ----------
+
+def _job_to_out(job: ConversionJob) -> ConversionJobOut:
+    result = job.result_json or {}
+    return ConversionJobOut(
+        id=job.id,
+        paper_id=job.paper_id,
+        output_paper_id=job.output_paper_id,
+        triggered_by=str(job.triggered_by),
+        triggered_at=job.triggered_at,
+        completed_at=job.completed_at,
+        status=job.status,
+        output_mode=job.output_mode,
+        output_tex=job.output_tex,
+        similarity_score=result.get("similarity_score"),
+        attempts=result.get("attempts"),
+        errors=result.get("errors", []),
+    )
+
+
+# ---------- Service functions ----------
+
+def convert(
+    db: Session,
+    paper_id: int,
+    body: ConvertRequest,
+    triggered_by: uuid.UUID,
+) -> ConversionJobOut:
+    paper = _require_paper(db, paper_id)
+    source_venue = _require_venue(db, body.source_venue_id)
+    target_venue = _require_venue(db, body.target_venue_id)
+    target_template = _require_template(db, body.target_template_id)
+
+    source_profile = _build_venue_profile(source_venue)
+    target_profile = _build_venue_profile(target_venue)
+    target_template_tex = _load_template_tex(target_template)
+
+    job = ConversionJob(
+        paper_id=paper.id,
+        triggered_by=triggered_by,
+        status="running",
+        output_mode="convert",
+    )
+    db.add(job)
+    db.flush()
+
+    try:
+        parse_result = _parse_paper(paper, source_profile)
+        result = PaperConverter().convert(
+            parse_result, source_profile, target_profile, target_template_tex
+        )
+
+        job.output_tex = result.review_tex
+        job.result_json = {
+            "similarity_score": result.similarity_score,
+            "attempts": result.attempts,
+            "errors": result.errors,
+        }
+        job.status = "completed" if result.success else "failed"
+        job.completed_at = datetime.now(timezone.utc)
+
+    except Exception as exc:
+        job.status = "failed"
+        job.completed_at = datetime.now(timezone.utc)
+        db.commit()
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
+
+    db.commit()
+    db.refresh(job)
+    return _job_to_out(job)
+
+
+def anonymize(
+    db: Session,
+    paper_id: int,
+    body: AnonymizeRequest,
+    triggered_by: uuid.UUID,
+) -> ConversionJobOut:
+    paper = _require_paper(db, paper_id)
+    venue = _require_venue(db, body.venue_id)
+    venue_profile = _build_venue_profile(venue)
+
+    job = ConversionJob(
+        paper_id=paper.id,
+        triggered_by=triggered_by,
+        status="running",
+        output_mode="anonymize",
+    )
+    db.add(job)
+    db.flush()
+
+    try:
+        parse_result = _parse_paper(paper, venue_profile)
+        result = PaperConverter().anonymize(parse_result, venue_profile)
+
+        job.output_tex = result.review_tex
+        job.result_json = {
+            "similarity_score": result.similarity_score,
+            "attempts": result.attempts,
+            "errors": result.errors,
+        }
+        job.status = "completed" if result.success else "failed"
+        job.completed_at = datetime.now(timezone.utc)
+
+    except Exception as exc:
+        job.status = "failed"
+        job.completed_at = datetime.now(timezone.utc)
+        db.commit()
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
+
+    db.commit()
+    db.refresh(job)
+    return _job_to_out(job)
+
+
+def get_all_for_paper(db: Session, paper_id: int) -> list[ConversionJobOut]:
+    _require_paper(db, paper_id)
+    jobs = (
+        db.query(ConversionJob)
+        .filter_by(paper_id=paper_id)
+        .order_by(ConversionJob.triggered_at.desc())
+        .all()
+    )
+    return [_job_to_out(j) for j in jobs]
+
+
+def get_by_id(db: Session, job_id: int) -> ConversionJobOut:
+    job = db.get(ConversionJob, job_id)
+    if not job:
+        raise HTTPException(status_code=404, detail="Conversion job not found")
+    return _job_to_out(job)
+
+
+# ---------- Helpers ----------
+
+def _require_paper(db: Session, paper_id: int) -> Paper:
+    paper = db.get(Paper, paper_id)
+    if not paper:
+        raise HTTPException(status_code=404, detail="Paper not found")
+    return paper
+
+
+def _require_venue(db: Session, venue_id: int) -> Venue:
+    venue = db.get(Venue, venue_id)
+    if not venue:
+        raise HTTPException(status_code=404, detail=f"Venue {venue_id} not found")
+    return venue
+
+
+def _require_template(db: Session, template_id: int) -> Template:
+    template = db.get(Template, template_id)
+    if not template:
+        raise HTTPException(status_code=404, detail="Template not found")
+    return template
+
+
+def _load_template_tex(template: Template) -> str:
+    project_id = GitProjectLoader.extract_project_id(template.git_url)
+    if not project_id:
+        raise HTTPException(status_code=422, detail="Could not parse project ID from template git_url")
+    load_result = GitProjectLoader().load(project_id)
+    if not load_result.success:
+        msgs = "; ".join(i.message for i in load_result.issues)
+        raise HTTPException(status_code=422, detail=f"Could not load template: {msgs}")
+    main_file = next(
+        (f for f in load_result.project.files if f.type == ProjectFileType.MAIN_TEX), None
+    )
+    if not main_file:
+        raise HTTPException(status_code=422, detail="No main .tex file found in template")
+    return main_file.content
+
+
+def _parse_paper(paper: Paper, venue_profile):
+    project_id = GitProjectLoader.extract_project_id(paper.overleaf_url)
+    if not project_id:
+        raise ValueError(f"Could not parse project ID from: {paper.overleaf_url}")
+    load_result = GitProjectLoader().load(project_id)
+    if not load_result.success:
+        msgs = "; ".join(i.message for i in load_result.issues)
+        raise RuntimeError(f"Failed to load paper project: {msgs}")
+    return PaperParser().parse(str(paper.id), load_result.project, venue_profile)
