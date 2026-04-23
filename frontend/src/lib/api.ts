@@ -428,3 +428,147 @@ export async function updateCalendarEventDate(eventId: string, date: string): Pr
   if (!res.ok) throw new Error('Failed to update calendar event date');
   return res.json();
 }
+
+// ---- Paper Analysis ----
+
+export const listCitationStyles = (): Promise<CitationStyleOut[]> =>
+  apiFetch<CitationStyleOut[]>('/paper-analysis/citation-styles');
+
+export const listTemplates = (): Promise<TemplateOut[]> =>
+  apiFetch<TemplateOut[]>('/paper-analysis/templates');
+
+export const createTemplate = (body: CreateTemplateRequest): Promise<TemplateOut> =>
+  apiFetch<TemplateOut>('/paper-analysis/templates', {
+    method: 'POST',
+    body: JSON.stringify(body),
+  });
+
+export const extractTemplate = (templateId: number): Promise<TemplateExtractOut> =>
+  apiFetch<TemplateExtractOut>(`/paper-analysis/templates/${templateId}/extract`, {
+    method: 'POST',
+  });
+
+export const listVenues = (): Promise<VenueOut[]> =>
+  apiFetch<VenueOut[]>('/paper-analysis/venues');
+
+export const getVenue = (id: number): Promise<VenueDetailOut> =>
+  apiFetch<VenueDetailOut>(`/paper-analysis/venues/${id}`);
+
+export const createVenue = (body: CreateVenueRequest): Promise<VenueDetailOut> =>
+  apiFetch<VenueDetailOut>('/paper-analysis/venues', {
+    method: 'POST',
+    body: JSON.stringify(body),
+  });
+
+export type CitationStyleOut = {
+  id: number;
+  name: string;
+  slug: string;
+  bib_names: string[];
+};
+
+export type VenueOut = {
+  id: number;
+  name: string;
+  slug: string;
+  description?: string;
+  template_id?: number;
+  format_spec_id?: number;
+  reference_spec_id?: number;
+  is_system: boolean;
+  is_active: boolean;
+  created_at: string;
+};
+
+export type CreateTemplateRequest = {
+  name: string;
+  slug: string;
+  git_url: string;
+  is_system?: boolean;
+};
+
+export type CreateVenueRequest = {
+  name: string;
+  slug: string;
+  description?: string;
+  format_spec: {
+    required_document_class?: string;
+    required_packages?: string[];
+    forbidden_packages?: string[];
+    max_pages?: number;
+    max_words?: number;
+    word_count_target?: string;
+    required_sections?: string[];
+  };
+  reference_spec: {
+    citation_ordering?: string;
+    verify_via_crossref?: boolean;
+    accepted_style_ids?: number[];
+    description?: string;
+  };
+};
+
+export type TemplateExtractOut = TemplateOut & {
+  format_spec_draft: Omit<FormatSpecOut, 'id' | 'created_at'>;
+  detected_bib_style?: string;
+  detected_bib_style_confidence?: number;
+  unresolvable: string[];
+};
+
+export type TemplateOut = {
+  id: number;
+  name: string;
+  slug: string;
+  git_url: string;
+  is_system: boolean;
+  created_by?: number;
+  last_synced_at?: string;
+  created_at: string;
+};
+
+export type VenueDetailOut = VenueOut & {
+  format_spec?: FormatSpecOut;
+  reference_spec?: ReferenceSpecOut;
+};
+
+export type ReferenceSpecOut = {
+  id: number;
+  citation_ordering: 'NONE' | 'NUMBERED' | 'AUTHOR_YEAR';
+  verify_via_crossref: boolean;
+  description?: string;
+  accepted_styles: CitationStyleOut[];
+  created_at: string;
+};
+
+export type FormatSpecOut = {
+  id: number;
+  source_template_id?: number;
+  required_document_class?: string;
+  required_class_options?: string[];
+  forbidden_class_options?: string[];
+  required_packages?: string[];
+  forbidden_packages?: string[];
+  required_font_size_pt?: number;
+  required_column_count?: number;
+  required_paper_size?: string;
+  min_pages: number;
+  max_pages?: number;
+  min_words: number;
+  max_words?: number;
+  word_count_target: string;
+  include_references_in_word_count: boolean;
+  include_appendices_in_word_count: boolean;
+  include_footnotes_in_word_count: boolean;
+  title_required: boolean;
+  min_authors: number;
+  required_sections?: string[];
+  section_order?: string[];
+  allow_geometry_override: boolean;
+  allow_margin_setlength: boolean;
+  allow_line_spacing_override: boolean;
+  allow_negative_vspace: boolean;
+  allow_fontsize_override: boolean;
+  llm_inferred?: string[];
+  llm_notes?: string[];
+  created_at: string;
+};
