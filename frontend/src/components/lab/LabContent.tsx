@@ -11,6 +11,7 @@ import { Leaf } from 'lucide-react';
 import { getAllPapers } from '@/lib/api';
 import { NewPaperModal } from './NewPaperModal';
 import { LabCalendar } from './calendar/LabCalendar';
+import { VenuesSection } from '../venues/VenuesSection';
 
 type MemberItem = { name: string; role: string; user_id?: string; email?: string };
 
@@ -416,7 +417,8 @@ export default function LabContent({
               )}
 
               {activeTab === 'settings' && (
-                <div className="space-y-4 max-w-xl">
+                <div className="space-y-8 max-w-xl">
+                  <div className="space-y-4">
                   <h3 className="text-base font-semibold" style={{ color: theme.text }}>
                     Lab Definition
                   </h3>
@@ -455,6 +457,14 @@ export default function LabContent({
                     >
                       {savingDefinition ? 'Saving...' : 'Save Definition'}
                     </button>
+                  </div>
+                  </div>
+
+                  <div>
+                    <h3 className="text-base font-semibold mb-4" style={{ color: theme.text }}>
+                      Venues &amp; Templates
+                    </h3>
+                    <VenuesSection theme={theme} />
                   </div>
                 </div>
               )}

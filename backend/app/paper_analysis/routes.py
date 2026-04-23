@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
 
 from app.auth.auth_model import User
@@ -17,7 +17,7 @@ from .schemas import (
     TemplateCreateRequest, TemplateExtractOut, TemplateOut,
     VenueCustomRequest, VenueDetailOut, VenueFromTemplateConfirmRequest, VenueOut,
 )
-from .services import analysis_service, citation_style_service, converter_service, template_service, venue_service
+from .services import analysis_service, citation_style_service, converter_service, format_spec_service, reference_spec_service, template_service, venue_service
 
 router = APIRouter(prefix="/paper-analysis", tags=["paper-analysis"])
 
@@ -75,6 +75,30 @@ def extract_template(
     _: User = Depends(get_current_user),
 ):
     return template_service.extract(db, template_id)
+
+
+# ---------- Format specs ----------
+
+@router.get("/format-specs", response_model=list[FormatSpecOut])
+def list_format_specs(lab_id: int | None = Query(default=None), db: Session = Depends(get_db)):
+    return format_spec_service.get_all(db, lab_id=lab_id)
+
+
+@router.get("/format-specs/{spec_id}", response_model=FormatSpecOut)
+def get_format_spec(spec_id: int, db: Session = Depends(get_db)):
+    return format_spec_service.get_by_id(db, spec_id)
+
+
+# ---------- Reference specs ----------
+
+@router.get("/reference-specs", response_model=list[ReferenceSpecOut])
+def list_reference_specs(lab_id: int | None = Query(default=None), db: Session = Depends(get_db)):
+    return reference_spec_service.get_all(db, lab_id=lab_id)
+
+
+@router.get("/reference-specs/{spec_id}", response_model=ReferenceSpecOut)
+def get_reference_spec(spec_id: int, db: Session = Depends(get_db)):
+    return reference_spec_service.get_by_id(db, spec_id)
 
 
 # ---------- Venues ----------

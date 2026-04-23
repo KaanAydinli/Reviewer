@@ -83,6 +83,7 @@ class FormatSpec(Base):
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
     source_template_id: Mapped[int | None] = mapped_column(BigInteger, ForeignKey("templates.id"), nullable=True)
+    lab_id: Mapped[int | None] = mapped_column(BigInteger, ForeignKey("labs.id"), nullable=True)
     required_document_class: Mapped[str | None] = mapped_column(String(100), nullable=True)
     required_class_options: Mapped[list[str] | None] = mapped_column(ARRAY(Text), nullable=True)
     forbidden_class_options: Mapped[list[str] | None] = mapped_column(ARRAY(Text), nullable=True)
@@ -142,6 +143,7 @@ class ReferenceSpec(Base):
     __tablename__ = "reference_specs"
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    lab_id: Mapped[int | None] = mapped_column(BigInteger, ForeignKey("labs.id"), nullable=True)
     citation_ordering: Mapped[str] = mapped_column(String(20), nullable=False, default="NONE")
     verify_via_crossref: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     description: Mapped[str | None] = mapped_column(Text, nullable=True)
