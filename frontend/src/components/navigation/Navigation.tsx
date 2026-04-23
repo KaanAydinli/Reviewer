@@ -19,6 +19,7 @@ import { useLab } from '@/context/LabContext';
 import {
   apiUrl,
   deleteNotification,
+  getCurrentUser,
   markNotificationImportant,
   markNotificationRead,
 } from '@/lib/api';
@@ -31,8 +32,6 @@ type NotificationItem = {
   is_read: boolean;
   is_important?: boolean;
 };
-
-const CURRENT_NOTIFICATION_USER_ID = '1';
 
 function useBreadcrumb(): { label: string; href: string } | null {
   const pathname = usePathname();
@@ -66,6 +65,7 @@ export default function Navigation() {
   const [showNotifications, setShowNotifications] = useState(false);
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
   const [loadingNotifications, setLoadingNotifications] = useState(true);
+  const [currentUserId, setCurrentUserId] = useState<string | null>(null);
   const pathname = usePathname();
   const breadcrumb = useBreadcrumb();
   const calendarHref = pathname?.startsWith('/calendar') ? '/dashboard' : '/calendar';
@@ -76,9 +76,9 @@ export default function Navigation() {
 
   const [showMail, setShowMail] = useState(false)
 
-  const fetchNotifications = () => {
+  const fetchNotifications = (userId: string) => {
     setLoadingNotifications(true);
-    fetch(apiUrl(`/notifications/${CURRENT_NOTIFICATION_USER_ID}`))
+    fetch(apiUrl(`/notifications/${userId}`))
       .then((res) => res.json())
       .then((data: NotificationItem[]) => {
         const hydrated = (data || []).map((n) => ({
@@ -96,14 +96,20 @@ export default function Navigation() {
   };
 
   useEffect(() => {
-    fetchNotifications();
+    getCurrentUser().then((user) => {
+      if (user?.id) setCurrentUserId(user.id);
+    });
   }, []);
 
   useEffect(() => {
-    if (showNotifications) {
-      fetchNotifications();
+    if (currentUserId) fetchNotifications(currentUserId);
+  }, [currentUserId]);
+
+  useEffect(() => {
+    if (showNotifications && currentUserId) {
+      fetchNotifications(currentUserId);
     }
-  }, [showNotifications]);
+  }, [showNotifications, currentUserId]);
 
   const unreadCount = useMemo(
     () => notifications.filter((notification) => !notification.is_read).length,
