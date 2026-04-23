@@ -11,6 +11,7 @@ import type {
   VenueDetailOut, TemplateOut, FormatSpecOut, ReferenceSpecOut,
   TemplateExtractOut, CitationStyleOut,
 } from '@/lib/api';
+import { CreateTemplateModal } from './CreateTemplateModal';
 
 type Props = {
   open: boolean;
@@ -18,6 +19,7 @@ type Props = {
   labId?: number;
   onClose: () => void;
   onCreated: (v: VenueDetailOut) => void;
+  onExtracted?: (extract: TemplateExtractOut) => void;
 };
 
 type Mode = 'pick' | 'template' | 'existing' | 'manual';
@@ -120,7 +122,7 @@ function ReferenceSpecPreview({ spec, theme }: { spec: ReferenceSpecOut; theme: 
   );
 }
 
-export function CreateVenueModal({ open, theme, labId, onClose, onCreated }: Props) {
+export function CreateVenueModal({ open, theme, labId, onClose, onCreated, onExtracted }: Props) {
   const [mode, setMode] = useState<Mode>('pick');
 
   // shared
@@ -141,6 +143,7 @@ export function CreateVenueModal({ open, theme, labId, onClose, onCreated }: Pro
   const [extracted, setExtracted] = useState<TemplateExtractOut | null>(null);
   const [tplCitationOrdering, setTplCitationOrdering] = useState('NONE');
   const [tplVerifyCrossref, setTplVerifyCrossref] = useState(false);
+  const [showRegisterTemplate, setShowRegisterTemplate] = useState(false);
 
   // existing specs path
   const [selectedFsId, setSelectedFsId] = useState<number | ''>('');
@@ -212,7 +215,9 @@ export function CreateVenueModal({ open, theme, labId, onClose, onCreated }: Pro
     if (!selectedTemplateId) return;
     setExtracting(true); setExtracted(null); setError('');
     try {
-      setExtracted(await extractTemplate(Number(selectedTemplateId)));
+      const result = await extractTemplate(Number(selectedTemplateId));
+      setExtracted(result);
+      onExtracted?.(result);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Extraction failed');
     } finally {
@@ -313,6 +318,7 @@ export function CreateVenueModal({ open, theme, labId, onClose, onCreated }: Pro
   const selectedRs = referenceSpecs.find(s => s.id === Number(selectedRsId));
 
   return (
+    <>
     <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/40 backdrop-blur-sm p-4">
       <div
         className="w-full max-w-xl rounded-2xl border shadow-xl flex flex-col"
@@ -396,6 +402,11 @@ export function CreateVenueModal({ open, theme, labId, onClose, onCreated }: Pro
                     {extracting ? 'Extracting…' : 'Extract'}
                   </button>
                 </div>
+                <button onClick={() => setShowRegisterTemplate(true)}
+                  className="mt-2 text-xs transition-colors hover:underline"
+                  style={{ color: theme.muted }}>
+                  + Register a new template
+                </button>
               </div>
 
               {extracted && (
@@ -639,5 +650,17 @@ export function CreateVenueModal({ open, theme, labId, onClose, onCreated }: Pro
         )}
       </div>
     </div>
+
+    <CreateTemplateModal
+      open={showRegisterTemplate}
+      theme={theme}
+      onClose={() => setShowRegisterTemplate(false)}
+      onCreated={(t) => {
+        setTemplates((prev) => [...prev, t]);
+        setSelectedTemplateId(t.id);
+        setShowRegisterTemplate(false);
+      }}
+    />
+    </>
   );
 }
