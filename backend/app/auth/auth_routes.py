@@ -102,38 +102,29 @@ def google_login(data: GoogleLoginRequest, response: Response):
             raise ValueError("Google token did not contain an email address.")
 
         # 2. Check if user exists, if not, create them
-        try:
-            pass # Handled below
-        except Exception:
-            pass
-
-        from .auth_service import get_user_by_email, users_db
-        from .security import hash_password, create_access_token
+        from .auth_service import get_user_by_email
+        from .security import create_access_token
 
         user = get_user_by_email(email)
         is_new_user = False
 
-        if not user:
+        if user is None:
             is_new_user = True
             import secrets
             random_password = secrets.token_urlsafe(32)
-            user = User.create(
-                email=email,
-                password_hash=hash_password(random_password)
-            )
-            users_db.append(user)
+            user = register_user(RegisterRequest(email=email, password=random_password))
 
         # 3. Generate OUR secure access token
         access_token = create_access_token(data={"sub": user.id})
 
         # 4. Set HttpOnly Cookie
         response.set_cookie(
-            key="access_token",
+            key=_settings.AUTH_COOKIE,
             value=access_token,
             httponly=True,
-            secure=os.environ.get("DEBUG", "False").lower() != "true",
-            samesite="lax",
-            max_age=3600
+            secure=_settings.COOKIE_SECURE,
+            samesite=_settings.COOKIE_SAMESITE,
+            max_age=_settings.COOKIE_MAX_AGE,
         )
 
         return {"access_token": access_token, "token_type": "bearer", "is_new_user": is_new_user}
@@ -170,5 +161,10 @@ def logout(response: Response):
     """
     Clears the HttpOnly authentication cookie from the browser explicitly.
     """
-    response.delete_cookie(key="access_token", httponly=True, samesite="lax")
+    response.delete_cookie(
+        key=_settings.AUTH_COOKIE,
+        httponly=True,
+        secure=_settings.COOKIE_SECURE,
+        samesite=_settings.COOKIE_SAMESITE,
+    )
     return {"message": "Successfully logged out"}

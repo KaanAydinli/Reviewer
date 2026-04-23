@@ -1,10 +1,8 @@
 import { createServer } from "node:http";
 import Database from "better-sqlite3";
-import { resolve, dirname } from "node:path";
-import { fileURLToPath } from "node:url";
 
 // ── Config ──────────────────────────────────────────────────────
-const PORT = parseInt(process.env.MONITOR_PORT ?? "4000", 10);
+const PORT = parseInt(process.env.PORT ?? process.env.MONITOR_PORT ?? "4000", 10);
 const HOST = process.env.MONITOR_HOST ?? "0.0.0.0";
 const CHECK_INTERVAL_MS = parseInt(process.env.CHECK_INTERVAL_MS ?? "60000", 10); // 1 min default
 
@@ -29,8 +27,9 @@ const SERVICES = [
 ];
 
 // ── Database ────────────────────────────────────────────────────
-const __dirname = dirname(fileURLToPath(import.meta.url));
-const db = new Database(resolve(__dirname, "uptime.db"));
+const DB_PATH = process.env.DB_PATH ?? "/data/uptime.db";
+console.log(`[db] opening ${DB_PATH}`);
+const db = new Database(DB_PATH);
 db.pragma("journal_mode = WAL");
 
 db.exec(`
@@ -80,15 +79,20 @@ const uptimePercent = db.prepare(`
 // ── Health checker ──────────────────────────────────────────────
 async function checkService(svc) {
   const url = svc.endpoint ? `${svc.url}${svc.endpoint}` : svc.url;
+  console.log(`[check] ${svc.id}: fetching ${url}`);
   const start = performance.now();
   try {
     const res = await fetch(url, {
       signal: AbortSignal.timeout(10000),
     });
     const latency = Math.round(performance.now() - start);
-    const status = res.ok ? "up" : "degraded";
-    return { status, latency };
-  } catch {
+    if (!res.ok) {
+      console.log(`[check] ${svc.id}: degraded — HTTP ${res.status} ${res.statusText} (${latency}ms)`);
+      return { status: "degraded", latency };
+    }
+    return { status: "up", latency };
+  } catch (err) {
+    console.log(`[check] ${svc.id}: down — ${err.constructor.name}: ${err.message}`);
     return { status: "down", latency: null };
   }
 }
@@ -188,7 +192,7 @@ runChecks().then(() => {
 });
 setInterval(runChecks, CHECK_INTERVAL_MS);
 
-server.listen(PORT, HOST, () => {
+server.listen(PORT, "::", () => {
   console.log(`Monitor listening on http://${HOST}:${PORT}`);
   console.log(`Check interval: ${CHECK_INTERVAL_MS / 1000}s`);
   console.log(`Monitoring ${SERVICES.length} services`);

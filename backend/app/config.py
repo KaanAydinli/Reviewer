@@ -10,11 +10,11 @@ from functools import lru_cache
 
 class Settings:
     # Runtime mode
-    DEBUG: bool = os.getenv("DEBUG", "true").strip().lower() == "true"
+    DEBUG: bool = os.getenv("DEBUG", "false").strip().lower() == "true"
 
     # Cookies
     COOKIE_SECURE: bool = not DEBUG  # True in production (HTTPS), False in dev
-    COOKIE_SAMESITE: str = "lax"
+    COOKIE_SAMESITE: str = "lax" if DEBUG else "none"
     COOKIE_MAX_AGE: int = 60 * 60 * 24 * 14  # 14 days
 
     # Lab session cookie name — shared constant so all modules use the same key
