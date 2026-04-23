@@ -1,0 +1,256 @@
+from __future__ import annotations
+
+from fastapi import HTTPException
+from sqlalchemy.orm import Session
+
+from ..database.models import (
+    CitationStyle,
+    FormatSpec,
+    ReferenceSpec,
+    ReferenceSpecAcceptedStyle,
+    Venue,
+)
+from ..schemas import (
+    CitationStyleOut,
+    FormatSpecIn,
+    FormatSpecOut,
+    ReferenceSpecIn,
+    ReferenceSpecOut,
+    VenueCustomRequest,
+    VenueDetailOut,
+    VenueFromTemplateConfirmRequest,
+    VenueOut,
+)
+
+
+# ---------- Output converters ----------
+
+def _format_spec_to_out(fs: FormatSpec) -> FormatSpecOut:
+    return FormatSpecOut(
+        id=fs.id,
+        source_template_id=fs.source_template_id,
+        created_at=fs.created_at,
+        required_document_class=fs.required_document_class,
+        required_class_options=fs.required_class_options,
+        forbidden_class_options=fs.forbidden_class_options,
+        allowed_class_options=fs.allowed_class_options,
+        required_packages=fs.required_packages,
+        forbidden_packages=fs.forbidden_packages,
+        required_font_size_pt=fs.required_font_size_pt,
+        required_column_count=fs.required_column_count,
+        required_paper_size=fs.required_paper_size,
+        min_pages=fs.min_pages,
+        max_pages=fs.max_pages,
+        min_words=fs.min_words,
+        max_words=fs.max_words,
+        word_count_target=fs.word_count_target,
+        include_references_in_word_count=fs.include_references_in_word_count,
+        include_appendices_in_word_count=fs.include_appendices_in_word_count,
+        include_footnotes_in_word_count=fs.include_footnotes_in_word_count,
+        title_required=fs.title_required,
+        min_authors=fs.min_authors,
+        required_sections=fs.required_sections,
+        section_order=fs.section_order,
+        allow_geometry_override=fs.allow_geometry_override,
+        allow_margin_setlength=fs.allow_margin_setlength,
+        allow_line_spacing_override=fs.allow_line_spacing_override,
+        allow_negative_vspace=fs.allow_negative_vspace,
+        allow_fontsize_override=fs.allow_fontsize_override,
+        llm_inferred=fs.llm_inferred,
+        llm_notes=fs.llm_notes,
+    )
+
+
+def _reference_spec_to_out(rs: ReferenceSpec) -> ReferenceSpecOut:
+    return ReferenceSpecOut(
+        id=rs.id,
+        citation_ordering=rs.citation_ordering,
+        verify_via_crossref=rs.verify_via_crossref,
+        description=rs.description,
+        accepted_styles=[
+            CitationStyleOut(
+                id=link.citation_style.id,
+                name=link.citation_style.name,
+                slug=link.citation_style.slug,
+                bib_names=[b.name for b in link.citation_style.bibliography_names],
+            )
+            for link in rs.accepted_styles
+        ],
+        created_at=rs.created_at,
+    )
+
+
+def _venue_to_out(v: Venue) -> VenueOut:
+    return VenueOut(
+        id=v.id,
+        name=v.name,
+        slug=v.slug,
+        description=v.description,
+        template_id=v.template_id,
+        format_spec_id=v.format_spec_id,
+        reference_spec_id=v.reference_spec_id,
+        is_system=v.is_system,
+        is_active=v.is_active,
+        created_at=v.created_at,
+    )
+
+
+def _venue_to_detail_out(v: Venue) -> VenueDetailOut:
+    return VenueDetailOut(
+        **_venue_to_out(v).model_dump(),
+        format_spec=_format_spec_to_out(v.format_spec) if v.format_spec else None,
+        reference_spec=_reference_spec_to_out(v.reference_spec) if v.reference_spec else None,
+    )
+
+
+# ---------- Helpers ----------
+
+def _create_format_spec(db: Session, body: FormatSpecIn, source_template_id: int | None = None) -> FormatSpec:
+    fs = FormatSpec(
+        source_template_id=source_template_id,
+        required_document_class=body.required_document_class,
+        required_class_options=body.required_class_options,
+        forbidden_class_options=body.forbidden_class_options,
+        allowed_class_options=body.allowed_class_options,
+        required_packages=body.required_packages,
+        forbidden_packages=body.forbidden_packages,
+        required_font_size_pt=body.required_font_size_pt,
+        required_column_count=body.required_column_count,
+        required_paper_size=body.required_paper_size,
+        min_pages=body.min_pages,
+        max_pages=body.max_pages,
+        min_words=body.min_words,
+        max_words=body.max_words,
+        word_count_target=body.word_count_target,
+        include_references_in_word_count=body.include_references_in_word_count,
+        include_appendices_in_word_count=body.include_appendices_in_word_count,
+        include_footnotes_in_word_count=body.include_footnotes_in_word_count,
+        title_required=body.title_required,
+        min_authors=body.min_authors,
+        required_sections=body.required_sections,
+        section_order=body.section_order,
+        allow_geometry_override=body.allow_geometry_override,
+        allow_margin_setlength=body.allow_margin_setlength,
+        allow_line_spacing_override=body.allow_line_spacing_override,
+        allow_negative_vspace=body.allow_negative_vspace,
+        allow_fontsize_override=body.allow_fontsize_override,
+        llm_inferred=body.llm_inferred,
+        llm_notes=body.llm_notes,
+    )
+    db.add(fs)
+    db.flush()
+    return fs
+
+
+def _create_reference_spec(db: Session, body: ReferenceSpecIn) -> ReferenceSpec:
+    rs = ReferenceSpec(
+        citation_ordering=body.citation_ordering,
+        verify_via_crossref=body.verify_via_crossref,
+        description=body.description,
+    )
+    db.add(rs)
+    db.flush()
+
+    for style_id in body.accepted_style_ids:
+        if not db.get(CitationStyle, style_id):
+            raise HTTPException(status_code=404, detail=f"Citation style {style_id} not found")
+        db.add(ReferenceSpecAcceptedStyle(reference_spec_id=rs.id, citation_style_id=style_id))
+
+    return rs
+
+
+# ---------- Service functions ----------
+
+def get_all(db: Session) -> list[VenueOut]:
+    venues = db.query(Venue).filter_by(is_active=True).order_by(Venue.name).all()
+    return [_venue_to_out(v) for v in venues]
+
+
+def get_by_id(db: Session, venue_id: int) -> VenueDetailOut:
+    venue = db.get(Venue, venue_id)
+    if not venue:
+        raise HTTPException(status_code=404, detail="Venue not found")
+    return _venue_to_detail_out(venue)
+
+
+def create_custom(db: Session, body: VenueCustomRequest, created_by: int | None = None) -> VenueDetailOut:
+    if db.query(Venue).filter_by(slug=body.slug).first():
+        raise HTTPException(status_code=409, detail="Slug already exists")
+
+    fs = _create_format_spec(db, body.format_spec)
+    rs = _create_reference_spec(db, body.reference_spec)
+
+    venue = Venue(
+        name=body.name,
+        slug=body.slug,
+        description=body.description,
+        format_spec_id=fs.id,
+        reference_spec_id=rs.id,
+        created_by=created_by,
+    )
+    db.add(venue)
+    db.commit()
+    db.refresh(venue)
+    return _venue_to_detail_out(venue)
+
+
+def create_from_template(db: Session, body: VenueFromTemplateConfirmRequest, created_by: int | None = None) -> VenueDetailOut:
+    if db.query(Venue).filter_by(slug=body.slug).first():
+        raise HTTPException(status_code=409, detail="Slug already exists")
+
+    fs = _create_format_spec(db, body.format_spec, source_template_id=body.template_id)
+    rs = _create_reference_spec(db, body.reference_spec)
+
+    venue = Venue(
+        name=body.name,
+        slug=body.slug,
+        description=body.description,
+        template_id=body.template_id,
+        format_spec_id=fs.id,
+        reference_spec_id=rs.id,
+        created_by=created_by,
+    )
+    db.add(venue)
+    db.commit()
+    db.refresh(venue)
+    return _venue_to_detail_out(venue)
+
+
+def update_format_spec(db: Session, venue_id: int, body: FormatSpecIn) -> FormatSpecOut:
+    venue = db.get(Venue, venue_id)
+    if not venue:
+        raise HTTPException(status_code=404, detail="Venue not found")
+    if not venue.format_spec:
+        raise HTTPException(status_code=404, detail="Venue has no format spec")
+
+    fs = venue.format_spec
+    for field, value in body.model_dump(exclude_unset=True).items():
+        setattr(fs, field, value)
+
+    db.commit()
+    db.refresh(fs)
+    return _format_spec_to_out(fs)
+
+
+def update_reference_spec(db: Session, venue_id: int, body: ReferenceSpecIn) -> ReferenceSpecOut:
+    venue = db.get(Venue, venue_id)
+    if not venue:
+        raise HTTPException(status_code=404, detail="Venue not found")
+    if not venue.reference_spec:
+        raise HTTPException(status_code=404, detail="Venue has no reference spec")
+
+    rs = venue.reference_spec
+    rs.citation_ordering = body.citation_ordering
+    rs.verify_via_crossref = body.verify_via_crossref
+    rs.description = body.description
+
+    # Replace accepted styles
+    db.query(ReferenceSpecAcceptedStyle).filter_by(reference_spec_id=rs.id).delete()
+    for style_id in body.accepted_style_ids:
+        if not db.get(CitationStyle, style_id):
+            raise HTTPException(status_code=404, detail=f"Citation style {style_id} not found")
+        db.add(ReferenceSpecAcceptedStyle(reference_spec_id=rs.id, citation_style_id=style_id))
+
+    db.commit()
+    db.refresh(rs)
+    return _reference_spec_to_out(rs)
