@@ -18,14 +18,26 @@ from .lab_schema import (
     LabMember,
     LabRecord,
     LabRecordPublic,
-    MembershipRecord,
     MyLabsResponse,
     UserRole,
     CurrentLabResponse,
 )
 
-
-from app.database import get_db_connection
+from app.db.lab_repository import (
+    delete_lab as repo_delete_lab,
+    delete_membership,
+    delete_memberships_by_lab,
+    get_lab_by_host_id,
+    get_lab_by_id,
+    get_lab_by_invite_code,
+    get_lab_by_name_case_insensitive,
+    get_membership,
+    insert_lab,
+    insert_membership,
+    list_memberships_by_lab,
+    list_memberships_by_user,
+    update_lab,
+)
 
 # ---------------------------------------------------------------------------
 # Internal helpers
@@ -40,68 +52,64 @@ def _new_invite_code() -> str:
     return uuid4().hex[:6].upper()
 
 
+def _parse_datetime(value: object) -> datetime:
+    if isinstance(value, datetime):
+        return value
+    if isinstance(value, str):
+        return datetime.fromisoformat(value.replace("Z", "+00:00"))
+    return datetime.utcnow()
+
+
+def _to_lab_record(row: dict) -> LabRecord:
+    payload = dict(row)
+    payload["created_at"] = _parse_datetime(payload.get("created_at"))
+    return LabRecord(**payload)
+
+
+def _lab_with_member_count(row: dict) -> LabRecord:
+    lab = _to_lab_record(row)
+    memberships = list_memberships_by_lab(lab.id).data or []
+    lab.member_count = 1 + len(memberships)
+    return lab
+
+
 def _find_lab_by_id(lab_id: str) -> LabRecord | None:
-    conn = get_db_connection()
-    row = conn.execute("SELECT * FROM labs WHERE id = ?", (lab_id,)).fetchone()
-    if row:
-        cnt = conn.execute("SELECT count(*) FROM memberships WHERE lab_id = ?", (lab_id,)).fetchone()[0]
-        conn.close()
-        lab = LabRecord(**dict(row))
-        lab.member_count = 1 + cnt
-        return lab
-    conn.close()
-    return None
+    result = get_lab_by_id(lab_id)
+    row = (result.data or [None])[0]
+    if not row:
+        return None
+    return _lab_with_member_count(row)
 
 
 def _find_lab_by_name(name: str) -> LabRecord | None:
-    normalized = name.strip().lower()
-    conn = get_db_connection()
-    row = conn.execute("SELECT * FROM labs WHERE lower(name) = ?", (normalized,)).fetchone()
-    if row:
-        lab_id = row["id"]
-        cnt = conn.execute("SELECT count(*) FROM memberships WHERE lab_id = ?", (lab_id,)).fetchone()[0]
-        conn.close()
-        lab = LabRecord(**dict(row))
-        lab.member_count = 1 + cnt
-        return lab
-    conn.close()
-    return None
+    normalized = name.strip()
+    result = get_lab_by_name_case_insensitive(normalized)
+    row = (result.data or [None])[0]
+    if not row:
+        return None
+    return _lab_with_member_count(row)
 
 
 def _find_lab_by_invite(invite_code: str) -> LabRecord | None:
     normalized = invite_code.strip().upper()
-    conn = get_db_connection()
-    row = conn.execute("SELECT * FROM labs WHERE invite_code = ?", (normalized,)).fetchone()
-    if row:
-        lab_id = row["id"]
-        cnt = conn.execute("SELECT count(*) FROM memberships WHERE lab_id = ?", (lab_id,)).fetchone()[0]
-        conn.close()
-        lab = LabRecord(**dict(row))
-        lab.member_count = 1 + cnt
-        return lab
-    conn.close()
-    return None
+    result = get_lab_by_invite_code(normalized)
+    row = (result.data or [None])[0]
+    if not row:
+        return None
+    return _lab_with_member_count(row)
 
 
 def _hosted_lab(user_id: str) -> LabRecord | None:
     """Return the lab the user hosts, or None."""
-    conn = get_db_connection()
-    row = conn.execute("SELECT * FROM labs WHERE host_id = ?", (user_id,)).fetchone()
-    if row:
-        lab_id = row["id"]
-        cnt = conn.execute("SELECT count(*) FROM memberships WHERE lab_id = ?", (lab_id,)).fetchone()[0]
-        conn.close()
-        lab = LabRecord(**dict(row))
-        lab.member_count = 1 + cnt
-        return lab
-    conn.close()
-    return None
+    result = get_lab_by_host_id(user_id)
+    row = (result.data or [None])[0]
+    if not row:
+        return None
+    return _lab_with_member_count(row)
 
 
 def _joined_lab_ids(user_id: str) -> list[str]:
-    conn = get_db_connection()
-    rows = conn.execute("SELECT lab_id FROM memberships WHERE user_id = ?", (user_id,)).fetchall()
-    conn.close()
+    rows = list_memberships_by_user(user_id).data or []
     return [row["lab_id"] for row in rows]
 
 
@@ -127,20 +135,15 @@ def get_user_role(user_id: str) -> UserRole:
 
 
 def get_joined_labs(user_id: str) -> list[LabRecordPublic]:
-    conn = get_db_connection()
-    rows = conn.execute("""
-        SELECT l.*, 
-        (SELECT count(*) FROM memberships m2 WHERE m2.lab_id = l.id) as attendee_count 
-        FROM labs l
-        JOIN memberships m ON l.id = m.lab_id
-        WHERE m.user_id = ?
-    """, (user_id,)).fetchall()
-    conn.close()
-    
+    memberships = list_memberships_by_user(user_id).data or []
+
     results = []
-    for row in rows:
-        lrp = LabRecordPublic.from_record(LabRecord(**dict(row)))
-        lrp.member_count = 1 + row["attendee_count"]
+    for membership in memberships:
+        lab = _find_lab_by_id(membership["lab_id"])
+        if not lab:
+            continue
+        lrp = LabRecordPublic.from_record(lab)
+        lrp.member_count = lab.member_count
         results.append(lrp)
     return results
 
@@ -202,7 +205,7 @@ def create_lab(user_id: str, name: str, display_name: str | None = None) -> LabR
             detail="Attendees cannot create labs. Your role is fixed once set.",
         )
     
-    # 🚨 PREVENT DUPLICATE NAMES
+    # PREVENT DUPLICATE NAMES
     if _find_lab_by_name(name) is not None:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -217,14 +220,18 @@ def create_lab(user_id: str, name: str, display_name: str | None = None) -> LabR
         host_display_name=display_name.strip() if display_name else user_id,
         invite_code=_new_invite_code(),
     )
-    
-    conn = get_db_connection()
-    conn.execute("""
-        INSERT INTO labs (id, name, definition, host_id, host_display_name, invite_code, created_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?)
-    """, (lab.id, lab.name, lab.definition, lab.host_id, lab.host_display_name, lab.invite_code, lab.created_at))
-    conn.commit()
-    conn.close()
+
+    insert_lab(
+        {
+            "id": lab.id,
+            "name": lab.name,
+            "definition": lab.definition,
+            "host_id": lab.host_id,
+            "host_display_name": lab.host_display_name,
+            "invite_code": lab.invite_code,
+            "created_at": lab.created_at.isoformat(),
+        }
+    )
     
     return lab
 
@@ -248,25 +255,20 @@ def join_lab(user_id: str, invite_code: str, display_name: str | None = None) ->
             detail="Invalid invite code.",
         )
 
-    # Idempotent — return silently if already a member
-    conn = get_db_connection()
-    existing = conn.execute(
-        "SELECT 1 FROM memberships WHERE user_id = ? AND lab_id = ?", (user_id, lab.id)
-    ).fetchone()
-    
+    existing = (get_membership(user_id, lab.id).data or [None])[0]
     if existing:
-        conn.close()
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="You are already a member of this lab.",
         )
 
-    conn.execute(
-        "INSERT INTO memberships (user_id, lab_id, display_name) VALUES (?, ?, ?)",
-        (user_id, lab.id, display_name.strip() if display_name else user_id)
+    insert_membership(
+        {
+            "user_id": user_id,
+            "lab_id": lab.id,
+            "display_name": display_name.strip() if display_name else user_id,
+        }
     )
-    conn.commit()
-    conn.close()
     return lab
 
 
@@ -282,10 +284,7 @@ def leave_lab(user_id: str, lab_id: str) -> None:
             detail="Hosts cannot leave their own lab.",
         )
 
-    conn = get_db_connection()
-    conn.execute("DELETE FROM memberships WHERE user_id = ? AND lab_id = ?", (user_id, lab_id))
-    conn.commit()
-    conn.close()
+    delete_membership(user_id, lab_id)
 
 
 def switch_selected_lab(user_id: str, selected_lab_id: str) -> LabRecord:
@@ -333,9 +332,7 @@ def _members_for_lab(lab_id: str, request_user_id: str) -> list[LabMember]:
         )
     ]
     
-    conn = get_db_connection()
-    members = conn.execute("SELECT * FROM memberships WHERE lab_id = ? ORDER BY joined_at", (lab_id,)).fetchall()
-    conn.close()
+    members = list_memberships_by_lab(lab_id).data or []
     
     for m in members:
         result.append(
@@ -343,7 +340,7 @@ def _members_for_lab(lab_id: str, request_user_id: str) -> list[LabMember]:
                 user_id=m["user_id"],
                 name=m["display_name"],
                 role="attendee",
-                joined_at=datetime.fromisoformat(m["joined_at"]) if isinstance(m["joined_at"], str) else m["joined_at"],
+                joined_at=_parse_datetime(m.get("joined_at")),
                 is_me=(m["user_id"] == request_user_id)
             )
         )
@@ -405,7 +402,8 @@ def update_lab_settings(
     if name is not None:
         stripped = name.strip()
         if stripped:
-            if _find_lab_by_name(stripped) and _find_lab_by_name(stripped).id != lab_id:
+            existing = _find_lab_by_name(stripped)
+            if existing and existing.id != lab_id:
                  raise HTTPException(
                     status_code=status.HTTP_400_BAD_REQUEST,
                     detail=f"A lab with name '{stripped}' already exists.",
@@ -420,46 +418,35 @@ def update_lab_settings(
             lab.definition = stripped
 
     if updates:
-        conn = get_db_connection()
-        fields = ", ".join([f"{k} = ?" for k in updates.keys()])
-        conn.execute(f"UPDATE labs SET {fields} WHERE id = ?", (*updates.values(), lab_id))
-        conn.commit()
-        conn.close()
+        update_lab(lab_id, updates)
 
     return lab
 
 
 def remove_attendee(host_user_id: str, lab_id: str, attendee_user_id: str) -> None:
     _require_host(host_user_id, lab_id)
-    conn = get_db_connection()
-    cur = conn.execute("DELETE FROM memberships WHERE user_id = ? AND lab_id = ?", (attendee_user_id, lab_id))
-    affected = cur.rowcount
-    conn.commit()
-    conn.close()
+    existing = (get_membership(attendee_user_id, lab_id).data or [None])[0]
+    if existing:
+        delete_membership(attendee_user_id, lab_id)
+        return
     
-    if affected == 0:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Attendee not found in this lab.",
-        )
+    raise HTTPException(
+        status_code=status.HTTP_404_NOT_FOUND,
+        detail="Attendee not found in this lab.",
+    )
 
 
 def regenerate_invite_code(host_user_id: str, lab_id: str) -> str:
-    lab = _require_host(host_user_id, lab_id)
+    _require_host(host_user_id, lab_id)
     new_code = _new_invite_code()
-    
-    conn = get_db_connection()
-    conn.execute("UPDATE labs SET invite_code = ? WHERE id = ?", (new_code, lab_id))
-    conn.commit()
-    conn.close()
+
+    update_lab(lab_id, {"invite_code": new_code})
     
     return new_code
+
 
 def delete_lab(host_user_id: str, lab_id: str) -> None:
     """Delete a lab and all its attendees."""
     _require_host(host_user_id, lab_id)
-    conn = get_db_connection()
-    conn.execute("DELETE FROM memberships WHERE lab_id = ?", (lab_id,))
-    conn.execute("DELETE FROM labs WHERE id = ?", (lab_id,))
-    conn.commit()
-    conn.close()
+    delete_memberships_by_lab(lab_id)
+    repo_delete_lab(lab_id)
