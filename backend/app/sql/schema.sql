@@ -29,6 +29,11 @@ create table if not exists users (
   created_at timestamptz default now()
 );
 
+create table if not exists admins (
+  user_id uuid primary key references users(id) on delete cascade,
+  created_at timestamptz default now()
+);
+
 --------------------------------------------------
 -- NOTIFICATIONS TABLE
 --------------------------------------------------
