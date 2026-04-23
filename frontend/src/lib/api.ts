@@ -411,6 +411,12 @@ export const createVenue = (body: CreateVenueRequest): Promise<VenueDetailOut> =
     body: JSON.stringify(body),
   });
 
+export const createVenueFromTemplate = (body: CreateVenueFromTemplateRequest): Promise<VenueDetailOut> =>
+  apiFetch<VenueDetailOut>('/paper-analysis/venues/from-template', {
+    method: 'POST',
+    body: JSON.stringify(body),
+  });
+
 export type CitationStyleOut = {
   id: number;
   name: string;
@@ -438,25 +444,59 @@ export type CreateTemplateRequest = {
   is_system?: boolean;
 };
 
+export type VenueSpecIn = {
+  required_document_class?: string;
+  required_class_options?: string[];
+  forbidden_class_options?: string[];
+  allowed_class_options?: string[];
+  required_packages?: string[];
+  forbidden_packages?: string[];
+  required_font_size_pt?: number;
+  required_column_count?: number;
+  required_paper_size?: string;
+  min_pages?: number;
+  max_pages?: number;
+  min_words?: number;
+  max_words?: number;
+  word_count_target?: string;
+  include_references_in_word_count?: boolean;
+  include_appendices_in_word_count?: boolean;
+  include_footnotes_in_word_count?: boolean;
+  title_required?: boolean;
+  min_authors?: number;
+  required_sections?: string[];
+  section_order?: string[];
+  allow_geometry_override?: boolean;
+  allow_margin_setlength?: boolean;
+  allow_line_spacing_override?: boolean;
+  allow_negative_vspace?: boolean;
+  allow_fontsize_override?: boolean;
+  llm_inferred?: string[];
+  llm_notes?: string[];
+};
+
+export type VenueRefSpecIn = {
+  citation_ordering?: string;
+  verify_via_crossref?: boolean;
+  accepted_style_ids?: number[];
+  description?: string;
+};
+
+export type CreateVenueFromTemplateRequest = {
+  template_id: number;
+  name: string;
+  slug: string;
+  description?: string;
+  format_spec: VenueSpecIn;
+  reference_spec: VenueRefSpecIn;
+};
+
 export type CreateVenueRequest = {
   name: string;
   slug: string;
   description?: string;
-  format_spec: {
-    required_document_class?: string;
-    required_packages?: string[];
-    forbidden_packages?: string[];
-    max_pages?: number;
-    max_words?: number;
-    word_count_target?: string;
-    required_sections?: string[];
-  };
-  reference_spec: {
-    citation_ordering?: string;
-    verify_via_crossref?: boolean;
-    accepted_style_ids?: number[];
-    description?: string;
-  };
+  format_spec: VenueSpecIn;
+  reference_spec: VenueRefSpecIn;
 };
 
 export type TemplateExtractOut = TemplateOut & {
@@ -497,6 +537,7 @@ export type FormatSpecOut = {
   required_document_class?: string;
   required_class_options?: string[];
   forbidden_class_options?: string[];
+  allowed_class_options?: string[];
   required_packages?: string[];
   forbidden_packages?: string[];
   required_font_size_pt?: number;

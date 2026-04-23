@@ -422,7 +422,7 @@ export default function LabContent({
                     <h3 className="text-base font-semibold mb-4" style={{ color: theme.text }}>
                       Venues &amp; Templates
                     </h3>
-                    <VenuesSection theme={theme} />
+                    <VenuesSection theme={theme} labId={labId ? Number(labId) : undefined} />
                   </div>
                 </div>
               )}

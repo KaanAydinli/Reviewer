@@ -51,10 +51,6 @@ export function VenueCard({ venue, onClick, theme }: Props) {
         {venue.name}
       </h3>
 
-      <p className="text-xs font-mono mb-4" style={{ color: theme.muted }}>
-        {venue.slug}
-      </p>
-
       {venue.description && (
         <p className="text-sm leading-relaxed mb-4 line-clamp-2" style={{ color: theme.muted }}>
           {venue.description}

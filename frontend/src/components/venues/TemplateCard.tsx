@@ -5,10 +5,11 @@ import type { TemplateOut } from '@/lib/api';
 type Props = {
   template: TemplateOut;
   onExtract: (id: number) => void;
+  extracting?: boolean;
   theme: any;
 };
 
-export function TemplateCard({ template, onExtract, theme }: Props) {
+export function TemplateCard({ template, onExtract, extracting = false, theme }: Props) {
   const shortUrl = template.git_url.replace('https://', '').replace('http://', '');
 
   return (
@@ -28,38 +29,28 @@ export function TemplateCard({ template, onExtract, theme }: Props) {
         )}
       </div>
 
-      <h3
-        className="text-lg font-medium leading-snug mb-1"
-        style={{ color: theme.text }}
-      >
+      <h3 className="text-lg font-medium leading-snug mb-1" style={{ color: theme.text }}>
         {template.name}
       </h3>
 
-      <p className="text-xs font-mono mb-3" style={{ color: theme.muted }}>
-        {template.slug}
-      </p>
-
-      <p
-        className="text-xs font-mono truncate mb-4"
-        style={{ color: theme.muted }}
-        title={template.git_url}
-      >
+      <p className="text-xs font-mono truncate mb-4" style={{ color: theme.muted }} title={template.git_url}>
         {shortUrl}
       </p>
 
-      <div
-        className="mt-auto pt-4 flex justify-between items-center"
-        style={{ borderTop: `1px solid ${theme.border}` }}
-      >
+      <div className="mt-auto pt-4 flex justify-between items-center" style={{ borderTop: `1px solid ${theme.border}` }}>
         <span className="text-xs" style={{ color: theme.muted }}>
           {new Date(template.created_at).toLocaleDateString()}
         </span>
         <button
-          onClick={() => onExtract(template.id)}
-          className="text-xs font-semibold px-3 py-1.5 rounded-xl transition-all hover:opacity-80 active:scale-95"
+          onClick={() => !extracting && onExtract(template.id)}
+          disabled={extracting}
+          className="flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-xl transition-all hover:opacity-80 active:scale-95 disabled:opacity-60"
           style={{ backgroundColor: theme.chipBgHost, color: theme.primary }}
         >
-          Extract spec →
+          {extracting && (
+            <span className="w-3 h-3 border-2 border-current border-t-transparent rounded-full animate-spin" />
+          )}
+          {extracting ? 'Extracting…' : 'Extract spec →'}
         </button>
       </div>
     </div>
