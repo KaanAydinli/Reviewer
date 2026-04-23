@@ -2,7 +2,7 @@ import { Header } from '@/components/Header';
 import { AuthCard } from '@/components/AuthCard';
 import { WavyScrollLine } from '@/components/WavyLine';
 import { FAQ } from '@/components/FAQ';
-import { Leaf, Clover, Sprout, LeafyGreen } from 'lucide-react';
+import { BookOpen, Sparkles, Workflow, BarChart3, TrendingUp } from 'lucide-react';
 import Link from 'next/link';
 import { DashboardBackground } from '@/components/dashboard/DashboardBackground';
 
@@ -31,8 +31,8 @@ export default function Home() {
           </h1>
 
           <p className="text-xl text-muted-foreground mb-10 max-w-2xl mx-auto lg:mx-0 leading-relaxed font-light">
-            Empower hosts and reviewers with automated paper assignments, AI-driven feedback
-            integration via Overleaf, and intelligent lab management.
+            Empower hosts and reviewers with automated paper assignments, AI-driven feedback,
+            and intelligent lab management.
           </p>
 
           <div className="flex flex-col sm:flex-row items-center gap-4 justify-center lg:justify-start">
@@ -43,13 +43,13 @@ export default function Home() {
                   className="w-12 h-12 rounded-full border-2 border-background flex items-center justify-center text-xs font-medium shadow-sm bg-secondary"
                 >
                   {i === 1 ? (
-                    <Leaf className="w-5 h-5 text-primary" />
+                    <Sparkles className="w-5 h-5 text-primary" />
                   ) : i === 2 ? (
-                    <Clover className="w-5 h-5 text-emerald-600" />
+                    <Workflow className="w-5 h-5 text-sky-600" />
                   ) : i === 3 ? (
-                    <Sprout className="w-5 h-5 text-teal-700" />
+                    <BarChart3 className="w-5 h-5 text-blue-700" />
                   ) : (
-                    <LeafyGreen className="w-5 h-5 text-[#1c451c] dark:text-emerald-400" />
+                    <TrendingUp className="w-5 h-5 text-[#1c3a63] dark:text-sky-400" />
                   )}
                 </div>
               ))}
@@ -79,7 +79,7 @@ export default function Home() {
             Seamless AI Pipeline
           </h2>
           <p className="text-lg text-muted-foreground max-w-2xl mx-auto">
-            From dashboard assignment to Overleaf generation, watch the data flow naturally.
+            From dashboard assignment to automated review generation, watch the data flow naturally.
           </p>
         </div>
 
@@ -103,7 +103,7 @@ export default function Home() {
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-12 items-center">
               <div>
                 <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-muted/30 backdrop-blur-sm text-primary text-sm font-medium mb-4 border border-border/50">
-                  <Leaf className="w-4 h-4" />
+                  <Sparkles className="w-4 h-4" />
                   AI Assignment
                 </div>
                 <h3 className="text-2xl font-bold text-foreground mb-4">
@@ -131,7 +131,7 @@ export default function Home() {
               <div className="lg:order-2">
                 <div className="aspect-[4/3] rounded-2xl p-8 flex items-center justify-center">
                   <div className="text-center">
-                    <Leaf className="w-24 h-24 mx-auto text-primary mb-4" />
+                    <Sparkles className="w-24 h-24 mx-auto text-primary mb-4" />
                     <p className="text-sm text-muted-foreground">AI Assignment Demo</p>
                   </div>
                 </div>
@@ -143,21 +143,21 @@ export default function Home() {
               <div className="lg:order-1">
                 <div className="aspect-[4/3] rounded-2xl  p-8 flex items-center justify-center">
                   <div className="text-center">
-                    <Clover className="w-24 h-24 mx-auto text-primary mb-4" />
-                    <p className="text-sm text-muted-foreground">Overleaf Integration</p>
+                    <Workflow className="w-24 h-24 mx-auto text-primary mb-4" />
+                    <p className="text-sm text-muted-foreground">Collaborative Workflow</p>
                   </div>
                 </div>
               </div>
               <div className="lg:order-2">
                 <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-muted/30 backdrop-blur-sm text-primary text-sm font-medium mb-4 border border-border/50">
-                  <Clover className="w-4 h-4" />
-                  Integration
+                  <Workflow className="w-4 h-4" />
+                  Workflow
                 </div>
                 <h3 className="text-2xl font-bold text-foreground mb-4">
-                  Seamless Overleaf Integration
+                  Seamless Collaboration
                 </h3>
                 <p className="text-lg text-muted-foreground mb-6">
-                  Work directly within Overleaf with real-time AI-assisted feedback and
+                  Real-time AI-assisted feedback flows directly into your review workflow with
                   collaborative editing features built in.
                 </p>
                 <ul className="space-y-2 text-muted-foreground">
@@ -181,7 +181,7 @@ export default function Home() {
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-12 items-center">
               <div>
                 <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-muted/30 backdrop-blur-sm text-primary text-sm font-medium mb-4 border border-border/50">
-                  <Sprout className="w-4 h-4" />
+                  <BarChart3 className="w-4 h-4" />
                   Analytics
                 </div>
                 <h3 className="text-2xl font-bold text-foreground mb-4">Comprehensive Analytics</h3>
@@ -207,7 +207,7 @@ export default function Home() {
               <div className="lg:order-2">
                 <div className="aspect-[4/3] rounded-2xl  p-8 flex items-center justify-center">
                   <div className="text-center">
-                    <LeafyGreen className="w-24 h-24 mx-auto text-primary mb-4" />
+                    <TrendingUp className="w-24 h-24 mx-auto text-primary mb-4" />
                     <p className="text-sm text-muted-foreground">Analytics Dashboard</p>
                   </div>
                 </div>
@@ -231,10 +231,10 @@ export default function Home() {
             <div className="col-span-1 md:col-span-1">
               <div className="flex items-center gap-2 mb-4">
                 <div className="w-8 h-8 rounded-lg bg-primary flex items-center justify-center">
-                  <Leaf className="w-4 h-4 text-white" />
+                  <BookOpen className="w-4 h-4 text-white" />
                 </div>
                 <span className="text-lg font-bold tracking-tight text-foreground">
-                  Overleaf AI
+                  Bil<span className="text-primary">Rev</span>
                 </span>
               </div>
               <p className="text-sm text-muted-foreground">
@@ -256,7 +256,7 @@ export default function Home() {
                 </li>
                 <li>
                   <button type="button" className="hover:text-primary transition-colors">
-                    Overleaf Integration
+                    Integrations
                   </button>
                 </li>
                 <li>
@@ -313,7 +313,7 @@ export default function Home() {
             </div>
           </div>
           <div className="border-t border-border mt-12 pt-8 flex flex-col md:flex-row items-center justify-between text-sm text-muted-foreground">
-            <p>© 2026 Overleaf AI. All rights reserved.</p>
+            <p>© 2026 BilRev. All rights reserved.</p>
             <div className="flex gap-4 mt-4 md:mt-0">
               <button type="button" className="hover:text-foreground transition-colors">
                 Twitter

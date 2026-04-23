@@ -5,7 +5,7 @@ import { login, register, getCurrentUser, logoutUser } from "@/lib/api";
 import * as React from "react";
 import { useState, useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { Leaf, Eye, EyeOff } from "lucide-react";
+import { BookOpen, Loader2, Eye, EyeOff } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { GoogleOAuthProvider, useGoogleLogin, type TokenResponse } from "@react-oauth/google";
 
@@ -148,14 +148,14 @@ function AuthCardInner({ isGoogleConfigured }: { isGoogleConfigured: boolean }) 
       <motion.div layout className="relative z-10">
         <motion.div layout className="flex justify-center mb-8">
           <div className="w-16 h-16 rounded-2xl bg-gradient-to-br from-secondary/80 via-secondary to-secondary/60 flex items-center justify-center shadow-inner border border-border/50 ring-1 ring-primary/10">
-            <Leaf className="w-8 h-8 text-primary drop-shadow-sm" />
+            <BookOpen className="w-8 h-8 text-primary drop-shadow-sm" />
           </div>
         </motion.div>
 
         {isCheckingAuth ? (
           <div className="flex justify-center items-center py-12">
             <motion.div animate={{ rotate: 360 }} transition={{ duration: 1, repeat: Infinity, ease: "linear" }}>
-              <Leaf className="w-8 h-8 text-primary opacity-50" />
+              <Loader2 className="w-8 h-8 text-primary opacity-50" />
             </motion.div>
           </div>
         ) : authenticatedUser ? (
@@ -181,7 +181,7 @@ function AuthCardInner({ isGoogleConfigured }: { isGoogleConfigured: boolean }) 
             >
               {isLoading && (
                 <motion.div animate={{ rotate: 360 }} transition={{ duration: 1, repeat: Infinity, ease: "linear" }}>
-                  <Leaf className="w-4 h-4" />
+                  <Loader2 className="w-4 h-4" />
                 </motion.div>
               )}
               {isLoading ? "Entering Dashboard..." : "Continue to Dashboard"}
@@ -318,7 +318,7 @@ function AuthCardInner({ isGoogleConfigured }: { isGoogleConfigured: boolean }) 
                         animate={{ rotate: 360 }}
                         transition={{ duration: 1, repeat: Infinity, ease: "linear" }}
                       >
-                        <Leaf className="w-4 h-4" />
+                        <Loader2 className="w-4 h-4" />
                       </motion.div>
                     )}
                     {isLoading
@@ -381,23 +381,6 @@ function AuthCardInner({ isGoogleConfigured }: { isGoogleConfigured: boolean }) 
                   />
                 </svg>
                 <span className="relative z-10">Google</span>
-              </button>
-              <button className="w-full py-3 px-4 rounded-xl bg-gradient-to-br from-secondary/50 via-secondary/70 to-secondary/60 hover:from-secondary/70 hover:via-secondary/90 hover:to-secondary/80 text-foreground font-medium shadow-sm transition-all flex items-center justify-center gap-3 border border-border/50 hover:-translate-y-0.5 hover:shadow-lg hover:shadow-secondary/20 relative overflow-hidden group">
-                <div className="absolute inset-0 bg-gradient-to-r from-transparent via-white/5 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300" />
-                <svg
-                  width="20"
-                  height="20"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  xmlns="http://www.w3.org/2000/svg"
-                  className="relative z-10"
-                >
-                  <path
-                    d="M12 2C6.48 2 2 6.48 2 12C2 17.52 6.48 22 12 22C17.52 22 22 17.52 22 12C22 6.48 17.52 2 12 2ZM8 17.5C8 18.33 7.33 19 6.5 19C5.67 19 5 18.33 5 17.5C5 16.67 5.67 16 6.5 16C7.33 16 8 16.67 8 17.5ZM8 12C8 12.83 7.33 13.5 6.5 13.5C5.67 13.5 5 12.83 5 12C5 11.17 5.67 10.5 6.5 10.5C7.33 10.5 8 11.17 8 12ZM8 6.5C8 7.33 7.33 8 6.5 8C5.67 8 5 7.33 5 6.5C5 5.67 5.67 5 6.5 5C7.33 5 8 5.67 8 6.5ZM19 19H11V16H19V19ZM19 13.5H11V10.5H19V13.5ZM19 8H11V5H19V8Z"
-                    fill="currentColor"
-                  />
-                </svg>
-                <span className="relative z-10">Overleaf</span>
               </button>
             </motion.div>
           </>

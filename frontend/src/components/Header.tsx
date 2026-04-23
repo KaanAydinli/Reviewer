@@ -1,7 +1,7 @@
 "use client";
 
 import { ThemeToggle } from "@/components/ThemeToggle";
-import { Leaf, ChevronRight } from "lucide-react";
+import { BookOpen, ChevronRight } from "lucide-react";
 import Link from "next/link";
 import { useRouter, usePathname } from "next/navigation";
 
@@ -37,11 +37,11 @@ export function Header({ showDocsBreadcrumb = false, showNavigation = false }: H
             onClick={handleLogoClick}
             className="flex items-center gap-2 hover:opacity-80 transition-opacity"
           >
-            <div className="w-8 h-8 rounded-lg bg-secondary flex items-center justify-center shadow-lg shadow-primary/20">
-              <Leaf className="w-4 h-4 text-white" />
+            <div className="w-8 h-8 rounded-lg bg-primary flex items-center justify-center shadow-lg shadow-primary/20">
+              <BookOpen className="w-4 h-4 text-white" />
             </div>
             <span className="text-xl font-bold tracking-tight text-foreground">
-              Overleaf AI
+              Bil<span className="text-primary">Rev</span>
             </span>
           </button>
           {showDocsBreadcrumb && (

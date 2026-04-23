@@ -6,9 +6,9 @@ import { motion, AnimatePresence } from "framer-motion";
 
 const faqs = [
   {
-    question: "How does the AI integration with Overleaf work?",
+    question: "How does the AI review process work?",
     answer:
-      "Our AI model connects securely to your Overleaf project. Once a review is requested, it acts as an automated reviewer, scanning your LaTeX source code and leaving constructive comments directly in your document's review panel.",
+      "Our AI model connects securely to your paper. Once a review is requested, it acts as an automated reviewer, scanning your document and leaving constructive comments directly in the review panel.",
   },
   {
     question: "Can I manage multiple lab groups?",

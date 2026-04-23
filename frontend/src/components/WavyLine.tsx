@@ -6,7 +6,7 @@ import AIDeadlineDemo from "@/components/demos/AIDeadlineDemo";
 import AIReviewDemo from "@/components/demos/AIReviewDemo";
 import AIReadingDemo from "@/components/demos/AIReadingDemo";
 import { motion } from "framer-motion";
-import { Leaf } from "lucide-react";
+import { Sparkles } from "lucide-react";
 
 export function WavyScrollLine() {
   const containerRef = useRef<HTMLDivElement>(null);
@@ -79,7 +79,7 @@ export function WavyScrollLine() {
     },
     {
       title: "AI Feedback",
-      desc: "Leaves comments in Overleaf",
+      desc: "Delivers inline comments to reviewers",
       align: "right",
     },
   ];
@@ -106,7 +106,7 @@ export function WavyScrollLine() {
       {/* Animated glowing path */}
       <svg
         viewBox="0 0 200 1050"
-        className="absolute left-1/2 -translate-x-1/2 w-[200px] h-full stroke-primary drop-shadow-[0_0_12px_rgba(71,161,65,0.6)] pointer-events-none"
+        className="absolute left-1/2 -translate-x-1/2 w-[200px] h-full stroke-primary drop-shadow-[0_0_12px_rgba(65,120,192,0.6)] pointer-events-none"
         preserveAspectRatio="none"
         fill="transparent"
       >
@@ -119,7 +119,7 @@ export function WavyScrollLine() {
         />
       </svg>
 
-      {/* Leaf that follows the path perfectly */}
+      {/* Icon that follows the path perfectly */}
       <div className="absolute left-1/2 -translate-x-1/2 w-[200px] h-full pointer-events-none z-10 hidden xl:block">
         <motion.div
           className="absolute flex items-center justify-center w-12 h-12 bg-background border border-border/50 rounded-full shadow-lg pointer-events-auto"
@@ -134,7 +134,7 @@ export function WavyScrollLine() {
           }}
           transition={{ duration: moveMs / 1000, ease: "easeInOut" }}
         >
-          <Leaf className="w-6 h-6 text-primary" />
+          <Sparkles className="w-6 h-6 text-primary" />
         </motion.div>
       </div>
 

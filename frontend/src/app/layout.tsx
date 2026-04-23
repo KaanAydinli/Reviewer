@@ -14,7 +14,7 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Overleaf AI",
+  title: "BilRev",
   description: "Automated Academic Review Platform",
 };
 
