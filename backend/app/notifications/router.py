@@ -1,6 +1,13 @@
 from fastapi import APIRouter
-from .service import create_notification, get_user_notifications, mark_as_read
-from .schema import CreateNotification
+from .service import (
+    create_notification,
+    get_user_notifications,
+    mark_as_read,
+    mark_as_important,
+    remove_notification,
+    remove_all_notifications_for_user,
+)
+from .schema import CreateNotification, MarkImportantPayload
 
 router = APIRouter(prefix="/notifications", tags=["notifications"])
 
@@ -18,3 +25,18 @@ def get_notifications(user_id: str):
 @router.patch("/{notification_id}/read")
 def read(notification_id: str):
     return mark_as_read(notification_id)
+
+
+@router.patch("/{notification_id}/important")
+def important(notification_id: str, payload: MarkImportantPayload):
+    return mark_as_important(notification_id, payload.is_important)
+
+
+@router.delete("/{notification_id}")
+def delete(notification_id: str):
+    return remove_notification(notification_id)
+
+
+@router.delete("/user/{user_id}")
+def delete_all_for_user(user_id: str):
+    return remove_all_notifications_for_user(user_id)

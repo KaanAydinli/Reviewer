@@ -299,6 +299,30 @@ export const dismissNotification = (reviewerId: string, notificationId: string):
     method: 'DELETE',
   });
 
+export const markNotificationRead = (notificationId: string): Promise<{ id: string; is_read: boolean }> =>
+  apiFetch<{ id: string; is_read: boolean }>(`/notifications/${notificationId}/read`, {
+    method: 'PATCH',
+  });
+
+export const markNotificationImportant = (
+  notificationId: string,
+  isImportant: boolean,
+): Promise<{ id: string; is_important: boolean }> =>
+  apiFetch<{ id: string; is_important: boolean }>(`/notifications/${notificationId}/important`, {
+    method: 'PATCH',
+    body: JSON.stringify({ is_important: isImportant }),
+  });
+
+export const deleteNotification = (notificationId: string): Promise<{ ok: boolean }> =>
+  apiFetch<{ ok: boolean }>(`/notifications/${notificationId}`, {
+    method: 'DELETE',
+  });
+
+export const deleteAllNotificationsForUser = (userId: string): Promise<{ ok: boolean }> =>
+  apiFetch<{ ok: boolean }>(`/notifications/user/${userId}`, {
+    method: 'DELETE',
+  });
+
 // ---- Auth endpoints ----
 
 function parseErrorDetail(detail: any, defaultMsg: string): string {

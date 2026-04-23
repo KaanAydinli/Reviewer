@@ -30,6 +30,7 @@ create table if not exists notifications (
   message text not null,
 
   is_read boolean default false,
+  is_important boolean default false,
 
   created_at timestamp default now()
 );

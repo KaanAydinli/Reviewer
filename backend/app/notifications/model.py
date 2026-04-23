@@ -9,6 +9,7 @@ class Notification(BaseModel):
     message: str
     created_at: datetime
     is_read: bool = False
+    is_important: bool = False
 
     @staticmethod
     def create(user_id: str, type: str, message: str):
@@ -18,5 +19,6 @@ class Notification(BaseModel):
             type=type,
             message=message,
             created_at=datetime.utcnow(),
-            is_read=False
+            is_read=False,
+            is_important=False,
         )
