@@ -11,13 +11,72 @@ from app.paper.paper_models import (
     ReviewerCompletionRequest,
 )
 from fastapi import HTTPException
-from datetime import datetime
+from datetime import datetime, timedelta
 from app.lab.lab_service import get_user_role
 from app.database import get_db_connection
+from app.notifications.service import create_notification, get_user_notifications
 
 
 def _today_str() -> str:
     return datetime.utcnow().strftime("%Y-%m-%d")
+
+
+def _review_deadline_notify_at(deadline_date: str) -> datetime:
+    # Deadlines are day-based (YYYY-MM-DD). Consider the due point end-of-day,
+    # then send overdue notification one hour later.
+    due = datetime.strptime(deadline_date, "%Y-%m-%d").replace(hour=23, minute=59, second=59)
+    return due + timedelta(hours=1)
+
+
+def _has_overdue_notification(user_id: str, message: str) -> bool:
+    existing = get_user_notifications(user_id)
+    return any(n.get("type") == "overdue" and n.get("message") == message for n in existing)
+
+
+def emit_overdue_notifications_for_user(user_id: str):
+    """Create missing overdue notifications for review deadlines older than 1 hour."""
+    now = datetime.utcnow()
+
+    for ev in _calendar_events:
+        if ev.get("type") != "review_deadline":
+            continue
+        if ev.get("reviewer_id") != user_id:
+            continue
+
+        paper_id = ev.get("paper_id")
+        deadline_date = ev.get("date")
+        if not paper_id or not deadline_date:
+            continue
+
+        paper = _papers.get(paper_id)
+        if not paper:
+            continue
+
+        # Skip if reviewer is no longer assigned.
+        if user_id not in paper.get("reviewer_ids", []):
+            continue
+
+        # Skip if this reviewer already completed the review.
+        completions = paper.get("reviewer_completions", {})
+        if completions.get(user_id, False):
+            continue
+
+        try:
+            notify_at = _review_deadline_notify_at(deadline_date)
+        except ValueError:
+            continue
+
+        if now < notify_at:
+            continue
+
+        message = (
+            f"Your review time is over for '{paper['title']}'. "
+            f"Deadline passed on {deadline_date}."
+        )
+        if _has_overdue_notification(user_id, message):
+            continue
+
+        create_notification(user_id, "overdue", message)
 
 
 def _parse_date(date_str: str) -> datetime:
@@ -363,6 +422,18 @@ def _author_names_from_ids(author_ids: list[str], fallback_names: list[str] | No
                 names.append(resolved)
         return names
     return list(fallback_names or [])
+
+
+def _notify_users(user_ids: list[str], notification_type: str, message: str):
+    """Best-effort fan-out notification; skips invalid/empty user ids."""
+    for user_id in user_ids:
+        if not user_id:
+            continue
+        try:
+            create_notification(user_id, notification_type, message)
+        except Exception:
+            # Notification should not block core paper workflow.
+            continue
 
 
 def _actor_roles_for_paper(paper: dict, actor_user_id: str, actor_email: str | None) -> set[str]:
@@ -1100,6 +1171,13 @@ def assign_reviewer(paper_id: str, reviewer_id: str, deadline_date: str) -> Pape
 
     upsert_reviewer_deadline(paper_id, reviewer_id, deadline_date)
 
+    # Notify reviewer in the shared notifications panel.
+    _notify_users(
+        [reviewer_id],
+        "task",
+        f"Task assigned: Review '{paper['title']}' by {deadline_date}.",
+    )
+
     return _build_paper_out(paper)
 
 
@@ -1273,6 +1351,18 @@ def create_reviewer_request(paper_id: str, reviewer_id: str, req: ReviewerReques
         "requested_date": req.requested_date,
         "status": "pending"
     }
+
+    if req.type == "decline":
+        reviewer_name = _reviewers.get(reviewer_id, {}).get("name", reviewer_id)
+        reason_text = (req.reason or "No reason provided").strip()
+        host_message = (
+            f"Reviewer {reviewer_name} declined review for '{paper['title']}'. "
+            f"Reason: {reason_text}"
+        )
+        # Host identity is not explicitly stored in this in-memory paper model;
+        # notify paper owners (author_ids) so the host view can surface the event.
+        recipients = [uid for uid in paper.get("author_ids", []) if uid != reviewer_id]
+        _notify_users(recipients, "task", host_message)
 
     return _build_paper_out(paper)
 

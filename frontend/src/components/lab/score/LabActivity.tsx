@@ -11,7 +11,6 @@ type UserScore = {
 };
 
 type LeaderboardData = {
-  authors: UserScore[];
   reviewers: UserScore[];
 };
 
@@ -21,17 +20,9 @@ type ActivityItem = {
   points: number;
 };
 
-type UserTotal = {
-  user_id: string;
-  author: number;
-  reviewer: number;
-  total: number;
-};
-
 export default function LabActivity({ labId }: { labId: string }) {
   const [leaderboard, setLeaderboard] = useState<LeaderboardData | null>(null);
   const [activity, setActivity] = useState<ActivityItem[]>([]);
-  const [totals, setTotals] = useState<UserTotal[]>([]);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -41,11 +32,9 @@ export default function LabActivity({ labId }: { labId: string }) {
     Promise.all([
       fetch(apiUrl(`/score/lab/${labId}`), fetchOptions).then(res => res.json()),
       fetch(apiUrl(`/score/lab/${labId}/activity`), fetchOptions).then(res => res.json()),
-      fetch(apiUrl(`/score/lab/${labId}/totals`), fetchOptions).then(res => res.json()),
-    ]).then(([leaderboardData, activityData, totalsData]) => {
+    ]).then(([leaderboardData, activityData]) => {
       setLeaderboard(leaderboardData);
       setActivity(activityData);
-      setTotals(totalsData);
       setLoading(false);
     }).catch(() => setLoading(false));
   }, [labId]);
@@ -62,32 +51,7 @@ export default function LabActivity({ labId }: { labId: string }) {
     <div className="space-y-8">
 
       {/* LEADERBOARD */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-
-        {/* AUTHORS */}
-        <div className="rounded-2xl border border-neutral-200 dark:border-neutral-800 p-4 bg-white/60 dark:bg-white/5 backdrop-blur">
-          <h3 className="mb-4 text-sm uppercase tracking-wide opacity-70">
-            Authors
-          </h3>
-
-          {leaderboard?.authors?.length ? (
-            leaderboard.authors.map((u, i) => (
-              <div
-                key={i}
-                className="flex justify-between items-center py-2 border-b border-neutral-200 dark:border-neutral-800 last:border-none text-sm"
-              >
-                <span className="flex gap-2">
-                  <span className="opacity-50">{i + 1}.</span>
-                  {u.user_id}
-                </span>
-                <span className="font-medium">{u.score}</span>
-              </div>
-            ))
-          ) : (
-            <div className="text-sm opacity-50">No author scores</div>
-          )}
-        </div>
-
+      <div className="grid grid-cols-1 gap-6">
         {/* REVIEWERS */}
         <div className="rounded-2xl border border-neutral-200 dark:border-neutral-800 p-4 bg-white/60 dark:bg-white/5 backdrop-blur">
           <h3 className="mb-4 text-sm uppercase tracking-wide opacity-70">

@@ -22,13 +22,9 @@ export default function LabActivityChart({ labId }: { labId: string }) {
     fetch(apiUrl(`/score/lab/${labId}`), { credentials: 'include' })
       .then(res => res.json())
       .then(res => {
-        const all = [
-          ...res.authors.map((u: any) => u.user_id),
-          ...res.reviewers.map((u: any) => u.user_id),
-        ];
-        const unique = [...new Set(all)];
+        const unique = (res.reviewers || []).map((u: any) => u.user_id);
         setUsers(unique);
-        setSelectedUser(unique[0]);
+        setSelectedUser(unique[0] || "");
       });
   }, [labId]);
 
@@ -75,16 +71,6 @@ export default function LabActivityChart({ labId }: { labId: string }) {
 
         <Tooltip />
         <Legend />
-
-        {/* AUTHOR */}
-        <Area
-          type="monotone"
-          dataKey="author"
-          stroke="#4ade80"
-          fill="#4ade80"
-          fillOpacity={0.2}
-          name="Author"
-        />
 
         {/* REVIEWER */}
         <Area

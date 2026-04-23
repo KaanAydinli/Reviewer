@@ -23,9 +23,11 @@ def lab_heatmap(lab_id: str):
 @router.get("/lab/{lab_id}/activity-timeseries")
 def activity_timeseries(lab_id: str):
     return get_lab_activity_timeseries(lab_id)
+
+
 @router.post("/")
-def create_score(lab_id: str, user_id: str, role: str, points: int, reason: str):
-    return add_score(lab_id, user_id, role, points, reason)
+def create_score(lab_id: str, user_id: str, points: int, reason: str):
+    return add_score(lab_id, user_id, points, reason)
 
 @router.get("/lab/{lab_id}")
 def lab_leaderboard(lab_id: str):

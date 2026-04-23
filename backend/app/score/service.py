@@ -21,11 +21,18 @@ def seed_mock_data():
     # Supabase-backed flow does not require local seeding on startup.
     return
 
-def add_score(lab_id: str, user_id: str, role: str, points: int, reason: str):
-    result = insert_score(lab_id=lab_id, user_id=user_id, role=role, points=points, reason=reason)
+def add_score(lab_id: str, user_id: str, points: int, reason: str):
+    # Score system is reviewer-only.
+    result = insert_score(
+        lab_id=lab_id,
+        user_id=user_id,
+        role="reviewer",
+        points=points,
+        reason=reason,
+    )
     if result.data:
         return result.data[0]
-    return Score.create(lab_id, user_id, role, points, reason).model_dump()
+    return Score.create(lab_id, user_id, "reviewer", points, reason).model_dump()
 
 
 def get_user_score(user_id: str):
@@ -38,14 +45,11 @@ def get_lab_leaderboard(lab_id: str):
     result = list_scores_by_lab(lab_id)
     rows = result.data or []
 
-    author_scores = {}
     reviewer_scores = {}
 
     for row in rows:
         s = dict(row)
-        if s["role"] == "author":
-            author_scores[s["user_id"]] = author_scores.get(s["user_id"], 0) + s["points"]
-        elif s["role"] == "reviewer":
+        if s.get("role") == "reviewer":
             reviewer_scores[s["user_id"]] = reviewer_scores.get(s["user_id"], 0) + s["points"]
 
     def sort_scores(scores):
@@ -55,10 +59,7 @@ def get_lab_leaderboard(lab_id: str):
             reverse=True
         )
 
-    return {
-        "authors": sort_scores(author_scores),
-        "reviewers": sort_scores(reviewer_scores)
-    }
+    return {"reviewers": sort_scores(reviewer_scores)}
 
 def get_lab_heatmap(lab_id: str):
     result = list_scores_by_lab(lab_id)
@@ -80,13 +81,12 @@ def get_user_role_timeseries(lab_id: str, user_id: str):
 
     data = {}
     for row in rows:
+        if row.get("role") != "reviewer":
+            continue
         d = _date_str(row.get("created_at"))
         if d not in data:
-            data[d] = {"date": d, "author": 0, "reviewer": 0}
-        if row.get("role") == "author":
-            data[d]["author"] += row.get("points") or 0
-        else:
-            data[d]["reviewer"] += row.get("points") or 0
+            data[d] = {"date": d, "reviewer": 0}
+        data[d]["reviewer"] += row.get("points") or 0
 
     return sorted(data.values(), key=lambda x: x["date"])
 

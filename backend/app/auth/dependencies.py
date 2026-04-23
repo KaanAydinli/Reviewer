@@ -11,6 +11,7 @@ from app.config import get_settings
 from .auth_service import get_user_by_id
 
 _settings = get_settings()
+DEV_BYPASS_USER_ID = "00000000-0000-0000-0000-000000000001"
 
 # Custom Hybrid OAuth2 Scanner (Checks Headers AND Cookies secretly)
 class OAuth2PasswordBearerWithCookie(OAuth2PasswordBearer):
@@ -37,7 +38,7 @@ def get_current_user(token: str | None = Depends(oauth2_scheme)) -> User:
     def debug_bypass() -> User:
         """Returns the stable developer bypass user for dev mode."""
         return User(
-            id="00000000-0000-0000-0000-000000000001",
+            id=DEV_BYPASS_USER_ID,
             email="developer@localhost.com",
             password_hash="bypass",
             created_at=datetime.fromisoformat("2026-01-01T00:00:00")

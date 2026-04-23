@@ -43,7 +43,7 @@ create table if not exists scores (
   id uuid primary key default gen_random_uuid(),
   lab_id text not null,
   user_id text not null,
-  role text not null check (role in ('author', 'reviewer')),
+  role text not null check (role in ('reviewer')),
   points int not null check (points >= 0),
   reason text not null,
   created_at timestamptz default now()
