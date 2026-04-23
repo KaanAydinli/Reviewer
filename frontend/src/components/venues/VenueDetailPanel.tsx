@@ -1,8 +1,8 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { X, FileText, BookOpen, Cpu } from 'lucide-react';
-import { getVenue, type VenueDetailOut } from '@/lib/api';
+import { X, FileText, BookOpen, Cpu, Shield } from 'lucide-react';
+import { getVenue, type VenueDetailOut, type FormatSpecOut, type ReferenceSpecOut } from '@/lib/api';
 
 type Props = {
   venueId: number | null;
@@ -10,27 +10,117 @@ type Props = {
   theme: any;
 };
 
-function Row({ label, value }: { label: string; value: React.ReactNode }) {
-  if (value === null || value === undefined || value === '' || (Array.isArray(value) && value.length === 0)) return null;
+function FieldRow({ label, value }: { label: string; value: React.ReactNode }) {
+  const empty = value === null || value === undefined || value === '' || (Array.isArray(value) && value.length === 0);
   return (
-    <div className="flex justify-between items-start gap-4 py-2" style={{ borderBottom: '1px solid var(--row-border)' }}>
+    <div className="flex justify-between items-start gap-4 py-2 border-b" style={{ borderColor: 'var(--row-border)' }}>
       <span className="text-xs font-medium shrink-0 w-48" style={{ color: 'var(--muted)' }}>{label}</span>
-      <span className="text-xs text-right" style={{ color: 'var(--text)' }}>
-        {Array.isArray(value) ? value.join(', ') : String(value)}
+      <span className="text-xs text-right" style={{ color: empty ? 'var(--muted)' : 'var(--text)', opacity: empty ? 0.4 : 1 }}>
+        {empty ? '— not set' : Array.isArray(value) ? value.join(', ') : String(value)}
       </span>
     </div>
   );
 }
 
-function Section({ icon, title, children }: { icon: React.ReactNode; title: string; children: React.ReactNode }) {
+function BoolRow({ label, value }: { label: string; value: boolean }) {
   return (
-    <div className="mb-6">
-      <div className="flex items-center gap-2 mb-3">
-        {icon}
-        <h4 className="text-sm font-semibold" style={{ color: 'var(--text)' }}>{title}</h4>
-      </div>
-      <div>{children}</div>
+    <div className="flex justify-between items-start gap-4 py-2 border-b" style={{ borderColor: 'var(--row-border)' }}>
+      <span className="text-xs font-medium shrink-0 w-48" style={{ color: 'var(--muted)' }}>{label}</span>
+      <span className="text-xs font-semibold" style={{ color: value ? '#22c55e' : '#ef4444' }}>
+        {value ? 'Yes' : 'No'}
+      </span>
     </div>
+  );
+}
+
+function SectionHeader({ icon, title }: { icon: React.ReactNode; title: string }) {
+  return (
+    <div className="flex items-center gap-2 mt-6 mb-2">
+      {icon}
+      <h4 className="text-xs font-bold uppercase tracking-wider" style={{ color: 'var(--muted)' }}>{title}</h4>
+    </div>
+  );
+}
+
+function FormatSpecView({ spec, theme }: { spec: FormatSpecOut; theme: any }) {
+  return (
+    <>
+      <SectionHeader icon={<FileText size={12} style={{ color: theme.primary }} />} title="Document & Class" />
+      <FieldRow label="Document class" value={spec.required_document_class} />
+      <FieldRow label="Class options (required)" value={spec.required_class_options} />
+      <FieldRow label="Class options (forbidden)" value={spec.forbidden_class_options} />
+      <FieldRow label="Class options (allowed)" value={spec.allowed_class_options} />
+      <FieldRow label="Required packages" value={spec.required_packages} />
+      <FieldRow label="Forbidden packages" value={spec.forbidden_packages} />
+
+      <SectionHeader icon={<FileText size={12} style={{ color: theme.primary }} />} title="Layout" />
+      <FieldRow label="Font size (pt)" value={spec.required_font_size_pt} />
+      <FieldRow label="Column count" value={spec.required_column_count} />
+      <FieldRow label="Paper size" value={spec.required_paper_size} />
+
+      <SectionHeader icon={<FileText size={12} style={{ color: theme.primary }} />} title="Content Limits" />
+      <FieldRow label="Min pages" value={spec.min_pages || null} />
+      <FieldRow label="Max pages" value={spec.max_pages} />
+      <FieldRow label="Min words" value={spec.min_words || null} />
+      <FieldRow label="Max words" value={spec.max_words} />
+      <FieldRow label="Word count target" value={spec.word_count_target} />
+      <BoolRow label="Count references" value={spec.include_references_in_word_count} />
+      <BoolRow label="Count appendices" value={spec.include_appendices_in_word_count} />
+      <BoolRow label="Count footnotes" value={spec.include_footnotes_in_word_count} />
+
+      <SectionHeader icon={<FileText size={12} style={{ color: theme.primary }} />} title="Authorship & Sections" />
+      <BoolRow label="Title required" value={spec.title_required} />
+      <FieldRow label="Min authors" value={spec.min_authors > 1 ? spec.min_authors : null} />
+      <FieldRow label="Required sections" value={spec.required_sections} />
+      <FieldRow label="Section order" value={spec.section_order} />
+
+      <SectionHeader icon={<Shield size={12} style={{ color: theme.primary }} />} title="Override Permissions" />
+      <BoolRow label="Allow geometry override" value={spec.allow_geometry_override} />
+      <BoolRow label="Allow margin setlength" value={spec.allow_margin_setlength} />
+      <BoolRow label="Allow line spacing override" value={spec.allow_line_spacing_override} />
+      <BoolRow label="Allow negative vspace" value={spec.allow_negative_vspace} />
+      <BoolRow label="Allow fontsize override" value={spec.allow_fontsize_override} />
+
+      {((spec.llm_inferred && spec.llm_inferred.length > 0) || (spec.llm_notes && spec.llm_notes.length > 0)) && (
+        <>
+          <SectionHeader icon={<Cpu size={12} style={{ color: theme.muted }} />} title="LLM Notes" />
+          {spec.llm_inferred && spec.llm_inferred.length > 0 && (
+            <div className="mb-2 p-3 rounded-xl" style={{ backgroundColor: theme.innerBg }}>
+              <p className="text-[10px] font-bold uppercase tracking-wider mb-1.5" style={{ color: theme.muted }}>Inferred fields</p>
+              <p className="text-xs" style={{ color: theme.muted }}>{spec.llm_inferred.join(', ')}</p>
+            </div>
+          )}
+          {spec.llm_notes && spec.llm_notes.map((note, i) => (
+            <p key={i} className="text-xs py-1" style={{ color: theme.muted }}>• {note}</p>
+          ))}
+        </>
+      )}
+    </>
+  );
+}
+
+function ReferenceSpecView({ spec, theme }: { spec: ReferenceSpecOut; theme: any }) {
+  return (
+    <>
+      <SectionHeader icon={<BookOpen size={12} style={{ color: theme.primary }} />} title="Reference Rules" />
+      <FieldRow label="Citation ordering" value={spec.citation_ordering} />
+      <BoolRow label="Verify via CrossRef" value={spec.verify_via_crossref} />
+      <FieldRow label="Description" value={spec.description} />
+
+      {spec.accepted_styles.length > 0 && (
+        <div className="mt-3">
+          <p className="text-xs font-medium mb-2" style={{ color: theme.muted }}>Accepted citation styles</p>
+          <div className="flex flex-wrap gap-2">
+            {spec.accepted_styles.map((s) => (
+              <span key={s.id} className="text-[10px] font-semibold px-2.5 py-1 rounded-full"
+                style={{ backgroundColor: theme.chipBgHost, color: theme.primary }}>
+                {s.name}
+              </span>
+            ))}
+          </div>
+        </div>
+      )}
+    </>
   );
 }
 
@@ -53,14 +143,12 @@ export function VenueDetailPanel({ venueId, onClose, theme }: Props) {
 
   return (
     <>
-      {isOpen && (
-        <div className="fixed inset-0 z-20 bg-black/20 backdrop-blur-sm" onClick={onClose} />
-      )}
+      {isOpen && <div className="fixed inset-0 z-20 bg-black/20 backdrop-blur-sm" onClick={onClose} />}
 
       <div
         className="fixed top-0 right-0 h-full z-30 flex flex-col transition-transform duration-300 ease-in-out shadow-2xl"
         style={{
-          width: '420px',
+          width: '480px',
           transform: isOpen ? 'translateX(0)' : 'translateX(100%)',
           backgroundColor: theme.surface,
           borderLeft: `1px solid ${theme.border}`,
@@ -70,20 +158,11 @@ export function VenueDetailPanel({ venueId, onClose, theme }: Props) {
         } as React.CSSProperties}
       >
         {/* Header */}
-        <div className="flex items-center justify-between px-6 py-4" style={{ borderBottom: `1px solid ${theme.border}` }}>
+        <div className="flex items-center justify-between px-6 py-4 shrink-0" style={{ borderBottom: `1px solid ${theme.border}` }}>
           <div>
-            <h3 className="text-base font-semibold" style={{ color: theme.text }}>
-              {venue?.name ?? 'Venue Details'}
-            </h3>
-            {venue && (
-              <p className="text-xs font-mono mt-0.5" style={{ color: theme.muted }}>{venue.slug}</p>
-            )}
+            <h3 className="text-base font-semibold" style={{ color: theme.text }}>{venue?.name ?? 'Venue Details'}</h3>
           </div>
-          <button
-            onClick={onClose}
-            className="p-2 rounded-xl transition-colors hover:bg-black/5 dark:hover:bg-white/5"
-            style={{ color: theme.muted }}
-          >
+          <button onClick={onClose} className="p-2 rounded-xl transition-colors hover:bg-black/5 dark:hover:bg-white/5" style={{ color: theme.muted }}>
             <X size={16} />
           </button>
         </div>
@@ -93,84 +172,27 @@ export function VenueDetailPanel({ venueId, onClose, theme }: Props) {
           {loading && (
             <div className="flex items-center justify-center py-16" style={{ color: theme.muted }}>
               <div className="w-5 h-5 border-2 border-current border-t-transparent rounded-full animate-spin mr-3" />
-              <span className="text-sm">Loading...</span>
+              <span className="text-sm">Loading…</span>
             </div>
           )}
 
-          {error && (
-            <p className="text-sm text-red-500 py-8 text-center">{error}</p>
-          )}
+          {error && <p className="text-sm text-red-500 py-8 text-center">{error}</p>}
 
           {venue && !loading && (
             <>
               {venue.description && (
-                <p className="text-sm mb-6 leading-relaxed" style={{ color: theme.muted }}>
-                  {venue.description}
-                </p>
+                <p className="text-sm mb-4 leading-relaxed" style={{ color: theme.muted }}>{venue.description}</p>
               )}
 
-              {/* Format Spec */}
-              {venue.format_spec ? (
-                <Section icon={<FileText size={14} style={{ color: theme.primary }} />} title="Format Spec">
-                  <Row label="Document class" value={venue.format_spec.required_document_class} />
-                  <Row label="Required packages" value={venue.format_spec.required_packages} />
-                  <Row label="Forbidden packages" value={venue.format_spec.forbidden_packages} />
-                  <Row label="Font size (pt)" value={venue.format_spec.required_font_size_pt} />
-                  <Row label="Column count" value={venue.format_spec.required_column_count} />
-                  <Row label="Paper size" value={venue.format_spec.required_paper_size} />
-                  <Row label="Min pages" value={venue.format_spec.min_pages || null} />
-                  <Row label="Max pages" value={venue.format_spec.max_pages} />
-                  <Row label="Min words" value={venue.format_spec.min_words || null} />
-                  <Row label="Max words" value={venue.format_spec.max_words} />
-                  <Row label="Word count target" value={venue.format_spec.word_count_target} />
-                  <Row label="Required sections" value={venue.format_spec.required_sections} />
-                  <Row label="Section order" value={venue.format_spec.section_order} />
-                  {venue.format_spec.llm_inferred && venue.format_spec.llm_inferred.length > 0 && (
-                    <div className="mt-3 p-3 rounded-xl" style={{ backgroundColor: theme.innerBg }}>
-                      <div className="flex items-center gap-1.5 mb-2">
-                        <Cpu size={11} style={{ color: theme.muted }} />
-                        <span className="text-[10px] font-bold uppercase tracking-wider" style={{ color: theme.muted }}>LLM inferred</span>
-                      </div>
-                      <p className="text-xs" style={{ color: theme.muted }}>
-                        {venue.format_spec.llm_inferred.join(', ')}
-                      </p>
-                    </div>
-                  )}
-                </Section>
-              ) : (
-                <div className="mb-6 p-4 rounded-xl text-sm text-center" style={{ backgroundColor: theme.innerBg, color: theme.muted }}>
-                  No format spec attached
-                </div>
-              )}
+              {venue.format_spec
+                ? <FormatSpecView spec={venue.format_spec} theme={theme} />
+                : <div className="mt-4 p-4 rounded-xl text-sm text-center" style={{ backgroundColor: theme.innerBg, color: theme.muted }}>No format spec attached</div>
+              }
 
-              {/* Reference Spec */}
-              {venue.reference_spec ? (
-                <Section icon={<BookOpen size={14} style={{ color: theme.primary }} />} title="Reference Spec">
-                  <Row label="Citation ordering" value={venue.reference_spec.citation_ordering} />
-                  <Row label="Verify via CrossRef" value={venue.reference_spec.verify_via_crossref ? 'Yes' : 'No'} />
-                  <Row label="Description" value={venue.reference_spec.description} />
-                  {venue.reference_spec.accepted_styles.length > 0 && (
-                    <div className="mt-2">
-                      <p className="text-xs font-medium mb-2" style={{ color: theme.muted }}>Accepted styles</p>
-                      <div className="flex flex-wrap gap-2">
-                        {venue.reference_spec.accepted_styles.map((s) => (
-                          <span
-                            key={s.id}
-                            className="text-[10px] font-semibold px-2 py-0.5 rounded-full"
-                            style={{ backgroundColor: theme.chipBgHost, color: theme.primary }}
-                          >
-                            {s.name}
-                          </span>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-                </Section>
-              ) : (
-                <div className="p-4 rounded-xl text-sm text-center" style={{ backgroundColor: theme.innerBg, color: theme.muted }}>
-                  No reference spec attached
-                </div>
-              )}
+              {venue.reference_spec
+                ? <ReferenceSpecView spec={venue.reference_spec} theme={theme} />
+                : <div className="mt-4 p-4 rounded-xl text-sm text-center" style={{ backgroundColor: theme.innerBg, color: theme.muted }}>No reference spec attached</div>
+              }
             </>
           )}
         </div>
