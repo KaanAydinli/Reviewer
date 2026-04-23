@@ -143,10 +143,11 @@ class GitProjectLoader:
         """
         lower = stderr.lower()
 
+        bot_email = os.getenv("OVERLEAF_BOT_EMAIL", "the bot account")
         if "401" in lower or "403" in lower or "authentication" in lower:
             message = (
                 f"Access denied for project '{project_id}'. "
-                "Make sure the bot account has been invited as a collaborator."
+                f"Please invite {bot_email} as a collaborator on your Overleaf project, then try again."
             )
         elif "repository not found" in lower or "not found" in lower:
             message = (
@@ -156,9 +157,10 @@ class GitProjectLoader:
         elif "could not resolve host" in lower or "unable to connect" in lower:
             message = "Could not reach Overleaf. Check your network connection."
         else:
+            bot_email = os.getenv("OVERLEAF_BOT_EMAIL", "the bot account")
             message = (
                 f"git clone failed for project '{project_id}'. "
-                "Check that the project ID is correct and the bot account has access."
+                f"Check the project ID is correct and that {bot_email} has been invited as a collaborator."
             )
 
         return ProjectLoadResult(

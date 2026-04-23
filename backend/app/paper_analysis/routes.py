@@ -65,7 +65,7 @@ def create_template(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    return template_service.create(db, body, created_by=current_user.id)
+    return template_service.create(db, body)
 
 
 @router.post("/templates/{template_id}/extract", response_model=TemplateExtractOut)
@@ -119,7 +119,7 @@ def create_venue_custom(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    return venue_service.create_custom(db, body, created_by=current_user.id)
+    return venue_service.create_custom(db, body)
 
 
 @router.post("/venues/from-template", response_model=VenueDetailOut, status_code=201)
@@ -128,7 +128,7 @@ def create_venue_from_template(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    return venue_service.create_from_template(db, body, created_by=current_user.id)
+    return venue_service.create_from_template(db, body)
 
 
 @router.put("/venues/{venue_id}/format-spec", response_model=FormatSpecOut)
