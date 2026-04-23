@@ -337,7 +337,7 @@ export function CreateVenueModal({ open, theme, labId, onClose, onCreated, onExt
             <h2 className="text-base font-semibold">Create Venue</h2>
             <p className="text-xs mt-0.5" style={{ color: theme.muted }}>
               {mode === 'pick' && 'Choose how to set up this venue'}
-              {mode === 'template' && 'Extract spec from a template'}
+              {mode === 'template' && 'Configure format & reference specs from a template'}
               {mode === 'existing' && 'Attach existing specs from this lab'}
               {mode === 'manual' && 'Fill in every field manually'}
             </p>
@@ -351,7 +351,7 @@ export function CreateVenueModal({ open, theme, labId, onClose, onCreated, onExt
           {mode === 'pick' && (
             <div className="space-y-3">
               {[
-                { key: 'template', icon: <Layers size={18} />, title: 'From Template', desc: 'Pick a template and extract its format spec automatically.' },
+                { key: 'template', icon: <Layers size={18} />, title: 'From Template', desc: 'Pick a template and configure its format and reference specs.' },
                 { key: 'existing', icon: <Database size={18} />, title: 'From Existing Specs', desc: 'Attach format and reference specs already saved in this lab.' },
                 { key: 'manual', icon: <PenLine size={18} />, title: 'Manual', desc: 'Fill in every format and reference spec field yourself.' },
               ].map(({ key, icon, title, desc }) => (
@@ -399,7 +399,7 @@ export function CreateVenueModal({ open, theme, labId, onClose, onCreated, onExt
                   <button onClick={handleExtract} disabled={!selectedTemplateId || extracting}
                     className="px-4 py-2 rounded-xl text-xs font-semibold transition-all hover:opacity-80 disabled:opacity-40"
                     style={{ backgroundColor: theme.chipBgHost, color: theme.primary }}>
-                    {extracting ? 'Extracting…' : 'Extract'}
+                    {extracting ? 'Loading…' : 'Configure'}
                   </button>
                 </div>
                 <button onClick={() => setShowRegisterTemplate(true)}
@@ -413,7 +413,7 @@ export function CreateVenueModal({ open, theme, labId, onClose, onCreated, onExt
                 <>
                   <div className="rounded-xl overflow-hidden" style={{ border: `1px solid ${theme.border}` }}>
                     <div className="px-3 py-2 text-[10px] font-bold uppercase tracking-wider" style={{ backgroundColor: theme.innerBg, color: theme.muted }}>
-                      Extracted Format Spec
+                      Format Spec
                     </div>
                     <div className="px-3 pb-2 max-h-52 overflow-y-auto">
                       <FieldRow label="Document class" value={extracted.format_spec_draft.required_document_class} theme={theme} />
