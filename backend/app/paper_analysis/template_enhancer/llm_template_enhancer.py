@@ -78,6 +78,7 @@ class LLMTemplateEnhancer:
         draft = SpecDraft(
             spec=extractor_draft.spec,
             unresolvable=extractor_draft.unresolvable,
+            detected_bib_style=extractor_draft.detected_bib_style,
         )
         return self.enhance(draft, project)
 
