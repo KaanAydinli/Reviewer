@@ -24,7 +24,7 @@ def get_paper_reviewers(paper_id: str) -> list[ReviewerInfo]:
     return paper.reviewers
 
 
-def get_reviewer_stats(reviewer_id: str) -> ReviewerStats:
+def get_reviewer_stats(reviewer_id: str, lab_id: str | None = None) -> ReviewerStats:
     reviewer = _get_reviewer_info(reviewer_id)
     if not reviewer:
         raise HTTPException(status_code=404, detail=f"Reviewer '{reviewer_id}' not found")
@@ -34,6 +34,7 @@ def get_reviewer_stats(reviewer_id: str) -> ReviewerStats:
         _build_paper_out(p)
         for p in _papers.values()
         if reviewer_id in p["reviewer_ids"]
+        if not (lab_id is not None and p.get("lab_id") != lab_id)
     ]
 
     active_count = sum(1 for p in assigned_papers if p.status in ["waiting", "reviewing", "review_done"])
@@ -54,7 +55,14 @@ def assign_reviewer(paper_id: str, reviewer_id: str, deadline_date: str) -> Pape
     
     reviewer = _get_reviewer_info(reviewer_id)
     if not reviewer:
-        raise HTTPException(status_code=404, detail=f"Reviewer '{reviewer_id}' not found")
+        initials = "".join(part[:1] for part in reviewer_id.split("-") if part)[:2].upper() or "RV"
+        reviewer = {
+            "id": reviewer_id,
+            "name": reviewer_id,
+            "avatar": initials,
+            "email": "",
+        }
+        _reviewers[reviewer_id] = reviewer
 
     paper = _papers[paper_id]
 
@@ -66,7 +74,7 @@ def assign_reviewer(paper_id: str, reviewer_id: str, deadline_date: str) -> Pape
             status_code=400,
             detail="An author of the paper cannot be assigned as its reviewer."
         )
-    if _reviewers[reviewer_id]["name"] in paper.get("authors", []):
+    if reviewer["name"] in paper.get("authors", []):
         raise HTTPException(
             status_code=400,
             detail="An author of the paper cannot be assigned as its reviewer."

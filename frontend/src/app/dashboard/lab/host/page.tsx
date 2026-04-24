@@ -53,6 +53,7 @@ export default function HostLabPage() {
     name: m.name,
     role: m.role === 'host' ? 'Host' : 'Attendee',
     is_me: m.is_me,
+    user_id: m.user_id,
   }));
 
   return (

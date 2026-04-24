@@ -7,13 +7,13 @@ import { TabNavigation } from './TabNavigation';
 import { PaperCard } from './PaperCard';
 import { PaperDetailPanel, PaperData, PaperStatusType } from './paper/PaperDetailPanel';
 import { Leaf, Bell, X } from 'lucide-react';
-import { getAllPapers, getReviewerNotifications, dismissNotification } from '@/lib/api';
+import { getAllPapers, getReviewerNotifications, dismissNotification, getCurrentUser } from '@/lib/api';
 import type { UserNotification } from '@/lib/api';
 import { NewPaperModal } from './NewPaperModal';
 import { LabCalendar } from './calendar/LabCalendar';
 import LabActivity from './score/LabActivity';
 
-type MemberItem = { name: string; role: string; is_me?: boolean };
+type MemberItem = { name: string; role: string; is_me?: boolean; user_id?: string };
 
 export default function MemberLabContent({
   labId,
@@ -46,10 +46,8 @@ export default function MemberLabContent({
   const [papersError, setPapersError] = useState<string | null>(null);
   const [showNewPaper, setShowNewPaper] = useState(false);
 
-  // Demo: current logged-in user name (replace with real auth later)
-  const CURRENT_USER = 'Emma Wilson';
-  // Demo ID for fetching notifications: 'Emma Wilson' -> 'r1'
-  const CURRENT_USER_ID = 'r1';
+  const [currentUserId, setCurrentUserId] = useState<string | null>(null);
+  const [currentUserName, setCurrentUserName] = useState('Emma Wilson');
 
   const [notifications, setNotifications] = useState<UserNotification[]>([]);
 
@@ -57,11 +55,28 @@ export default function MemberLabContent({
     setMounted(true);
   }, []);
 
+  useEffect(() => {
+    if (!mounted) return;
+    getCurrentUser()
+      .then((user) => {
+        if (!user) return;
+        if (typeof user.id === 'string' && user.id) {
+          setCurrentUserId(user.id);
+        }
+        if (typeof user.email === 'string' && user.email) {
+          setCurrentUserName(user.email);
+        }
+      })
+      .catch(() => {
+        // Keep fallback identity for local/demo mode.
+      });
+  }, [mounted]);
+
   // Fetch all papers from backend (includes drafts — author view)
   useEffect(() => {
     if (!mounted) return;
     setPapersLoading(true);
-    getAllPapers()
+    getAllPapers(false, labId)
       .then((data) => {
         const mapped = data.map((p) => ({
           id: p.id,
@@ -79,7 +94,7 @@ export default function MemberLabContent({
           collaborators: p.authors,
           role: 'reviewer' as const,
           lastEdited: 'recently',
-          members: members.map(m => ({ name: m.name, user_id: m.is_me ? (m as any).user_id || '00000000-0000-0000-0000-000000000001' : (m as any).user_id || m.name })),
+          members: members.map(m => ({ name: m.name, user_id: m.user_id || m.name })),
         }));
         setAllPapers(mapped);
       })
@@ -87,14 +102,19 @@ export default function MemberLabContent({
       .finally(() => setPapersLoading(false));
       
     // Fetch notifications
-    getReviewerNotifications(CURRENT_USER_ID)
-      .then(setNotifications)
-      .catch(console.error);
-  }, [mounted]);
+    if (currentUserId) {
+      getReviewerNotifications(currentUserId)
+        .then(setNotifications)
+        .catch(() => setNotifications([]));
+    } else {
+      setNotifications([]);
+    }
+  }, [mounted, labId, currentUserId]);
 
   const handleDismissNotification = async (notifId: string) => {
+    if (!currentUserId) return;
     try {
-      await dismissNotification(CURRENT_USER_ID, notifId);
+      await dismissNotification(currentUserId, notifId);
       setNotifications(prev => prev.filter(n => n.id !== notifId));
     } catch (err) {
       console.error(err);
@@ -122,7 +142,7 @@ export default function MemberLabContent({
     danger: '#ef4444',
   };
 
-  const fallbackMembers = [
+  const fallbackMembers: MemberItem[] = [
     { name: 'Lara Moon', role: 'Lab Lead', is_me: false },
     { name: 'Emma Wilson', role: 'Researcher', is_me: false },
     { name: 'James Taylor', role: 'ML Engineer', is_me: false },
@@ -138,23 +158,28 @@ export default function MemberLabContent({
   // - Author tab: papers where current user appears in the authors list
   // - Papers where user is neither author nor reviewer are NOT shown
   const reviewerPapers = allPapers
-    .filter((p) => p.reviewers.some((r) => r.name === CURRENT_USER) && p.title.toLowerCase().includes(searchTerm.toLowerCase()))
+    .filter((p) => {
+      const isReviewer = currentUserId
+        ? p.reviewers.some((r) => r.id === currentUserId)
+        : p.reviewers.some((r) => r.name === currentUserName);
+      return isReviewer && p.title.toLowerCase().includes(searchTerm.toLowerCase());
+    })
     .map((p) => ({ ...p, role: 'reviewer' as const }));
 
   const authorPapers = allPapers
     .filter(
       (p) =>
-        (p.author_ids?.includes(CURRENT_USER_ID) || p.authors.includes(CURRENT_USER)) &&
+        ((currentUserId ? p.author_ids?.includes(currentUserId) : false) || p.authors.includes(currentUserName)) &&
         p.title.toLowerCase().includes(searchTerm.toLowerCase())
     )
     .map((p) => ({ ...p, role: 'author' as const }));
 
   const reviewerPaperIds = allPapers
-    .filter((p) => p.reviewers.some((r) => r.name === CURRENT_USER))
+    .filter((p) => currentUserId ? p.reviewers.some((r) => r.id === currentUserId) : p.reviewers.some((r) => r.name === currentUserName))
     .map((p) => p.id);
 
   const authorPaperIds = allPapers
-    .filter((p) => p.author_ids?.includes(CURRENT_USER_ID) || p.authors.includes(CURRENT_USER))
+    .filter((p) => ((currentUserId ? p.author_ids?.includes(currentUserId) : false) || p.authors.includes(currentUserName)))
     .map((p) => p.id);
 
   const activePapers = paperView === 'reviewer' ? reviewerPapers : authorPapers;
@@ -447,8 +472,8 @@ export default function MemberLabContent({
                 <LabCalendar
                   focusVersion={calendarFocusVersion}
                   role="reviewer"
-                  reviewerId={CURRENT_USER_ID}
-                  userName={CURRENT_USER}
+                  reviewerId={currentUserId ?? undefined}
+                  userName={currentUserName}
                   authorPaperIds={authorPaperIds}
                   reviewerPaperIds={reviewerPaperIds}
                   theme={theme}
@@ -460,7 +485,7 @@ export default function MemberLabContent({
                 <LabActivity
                   labId={labId}
                   mode="attendee"
-                  currentUserId={CURRENT_USER_ID}
+                  currentUserId={currentUserId ?? 'anonymous-user'}
                 />
               )}
             </div>
@@ -508,7 +533,8 @@ export default function MemberLabContent({
       <NewPaperModal
         open={showNewPaper}
         onClose={() => setShowNewPaper(false)}
-        currentUserName={CURRENT_USER}
+        labId={labId}
+        currentUserName={currentUserName}
         onCreated={(paper) => {
           setAllPapers((prev) => [
             ...prev,
@@ -527,7 +553,7 @@ export default function MemberLabContent({
               collaborators: paper.authors,
               role: 'author' as const,
               lastEdited: 'just now',
-              members: members.map(m => ({ name: m.name, user_id: m.is_me ? (m as any).user_id || '00000000-0000-0000-0000-000000000001' : (m as any).user_id || m.name })),
+              members: members.map(m => ({ name: m.name, user_id: m.user_id || m.name })),
             },
           ]);
         }}

@@ -1,5 +1,11 @@
+import re
 import uuid
 from datetime import datetime, timedelta
+
+_UUID_RE = re.compile(r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$', re.I)
+
+def _is_uuid(s: str) -> bool:
+    return bool(_UUID_RE.match(s))
 from fastapi import HTTPException
 from app.paper.paper_models import (
     ReviewerInfo, PaperOut, ReviewerStats, CreatePaperRequest,
@@ -161,6 +167,83 @@ def _migrate_seed_authors_to_author_ids() -> None:
 _migrate_seed_authors_to_author_ids()
 
 
+def _migrate_reviewer_ids_to_uuids() -> None:
+    """Resolve any reviewer_id that is a display name (not a UUID) to the real user UUID.
+
+    Legacy assignments sent the member's display name as reviewer_id. This migration
+    queries the users table and replaces those name-based ids with real UUIDs so the
+    attendee reviewer-filter in the frontend can match against getCurrentUser().id.
+    """
+    changed_papers: set[str] = set()
+
+    for paper_id, paper in _papers.items():
+        def _resolve(rid: str) -> str:
+            if _is_uuid(rid):
+                return rid
+            # Try users table (display_name / email)
+            real_id = paper_repository.lookup_user_id(rid)
+            if real_id:
+                return real_id
+            # Try memberships table display_name (this is what legacy assignments stored)
+            real_id = paper_repository.lookup_user_id_by_membership_name(rid)
+            return real_id if real_id else rid
+
+        # reviewer_ids list
+        new_reviewer_ids = [_resolve(rid) for rid in paper.get("reviewer_ids", [])]
+        if new_reviewer_ids != paper.get("reviewer_ids", []):
+            paper["reviewer_ids"] = new_reviewer_ids
+            changed_papers.add(paper_id)
+
+        # declined_reviewer_ids list
+        new_declined = [_resolve(rid) for rid in paper.get("declined_reviewer_ids", [])]
+        if new_declined != paper.get("declined_reviewer_ids", []):
+            paper["declined_reviewer_ids"] = new_declined
+            changed_papers.add(paper_id)
+
+        # past_round_reviewer_ids list
+        new_past = [_resolve(rid) for rid in paper.get("past_round_reviewer_ids", [])]
+        if new_past != paper.get("past_round_reviewer_ids", []):
+            paper["past_round_reviewer_ids"] = new_past
+            changed_papers.add(paper_id)
+
+        # reviewer_assignments dict  { old_rid: date }
+        old_assignments = paper.get("reviewer_assignments", {})
+        new_assignments = {_resolve(rid): date for rid, date in old_assignments.items()}
+        if new_assignments != old_assignments:
+            paper["reviewer_assignments"] = new_assignments
+            changed_papers.add(paper_id)
+
+        # reviewer_completions dict  { old_rid: bool }
+        old_completions = paper.get("reviewer_completions", {})
+        new_completions = {_resolve(rid): val for rid, val in old_completions.items()}
+        if new_completions != old_completions:
+            paper["reviewer_completions"] = new_completions
+            changed_papers.add(paper_id)
+
+        # requests dict  { old_rid: request_obj }
+        old_requests = paper.get("requests", {})
+        new_requests = {_resolve(rid): req for rid, req in old_requests.items()}
+        if new_requests != old_requests:
+            paper["requests"] = new_requests
+            changed_papers.add(paper_id)
+
+    # Also fix calendar events reviewer_id
+    changed_events: list[dict] = []
+    for event in _calendar_events:
+        rid = event.get("reviewer_id")
+        if rid and not _is_uuid(rid):
+            real_id = paper_repository.lookup_user_id(rid) or paper_repository.lookup_user_id_by_membership_name(rid)
+            if real_id:
+                event["reviewer_id"] = real_id
+                changed_events.append(event)
+
+    for paper_id in changed_papers:
+        paper_repository.upsert_paper(_papers[paper_id])
+
+    for event in changed_events:
+        paper_repository.upsert_calendar_event(event)
+
+
 def _persist_state_to_repository():
     """Best-effort sync of in-memory paper/calendar state to Supabase."""
     global _STATE_REPOSITORY_READY
@@ -220,3 +303,4 @@ def _load_state_from_repository():
 
 
 _load_state_from_repository()
+_migrate_reviewer_ids_to_uuids()

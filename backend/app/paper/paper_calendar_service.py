@@ -99,12 +99,23 @@ def _validate_deadline_not_before_today(candidate_date: str):
             status_code=400,
             detail="Reviewer deadline cannot be earlier than today.",
         )
-def get_calendar_events(reviewer_id: str | None = None, user_name: str | None = None) -> list[CalendarEvent]:
+def get_calendar_events(
+    reviewer_id: str | None = None,
+    user_name: str | None = None,
+    lab_id: str | None = None,
+) -> list[CalendarEvent]:
     """Return events filtered by role.
     - reviewer_id=None  → host view: all paper_deadline + all review_deadline events
     - reviewer_id given → attendee view: paper_deadlines + only this reviewer's review_deadlines
     """
     def is_relevant_paper(paper_id: str | None) -> bool:
+        if lab_id is not None:
+            if not paper_id:
+                return False
+            paper_for_lab = _papers.get(paper_id)
+            if not paper_for_lab or paper_for_lab.get("lab_id") != lab_id:
+                return False
+
         if reviewer_id is None:
             return True
         if not paper_id:
@@ -118,6 +129,16 @@ def get_calendar_events(reviewer_id: str | None = None, user_name: str | None = 
 
     results = []
     for ev in _calendar_events:
+        ev_paper_id = ev.get("paper_id")
+        if lab_id is not None:
+            if ev_paper_id:
+                ev_paper = _papers.get(ev_paper_id)
+                if not ev_paper or ev_paper.get("lab_id") != lab_id:
+                    continue
+            else:
+                # Paperless shared events are global demo data; hide them in lab-scoped view.
+                continue
+
         if ev["type"] == "paper_deadline":
             if reviewer_id is None or is_relevant_paper(ev.get("paper_id")):
                 results.append(ev)
@@ -142,6 +163,9 @@ def get_calendar_events(reviewer_id: str | None = None, user_name: str | None = 
 
     # Ensure review start milestone events exist for current papers.
     for paper in _papers.values():
+        if lab_id is not None and paper.get("lab_id") != lab_id:
+            continue
+
         review_started_at = paper.get("review_started_at")
         if not review_started_at:
             continue

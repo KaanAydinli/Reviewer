@@ -12,7 +12,7 @@ import { getAllPapers } from '@/lib/api';
 import { NewPaperModal } from './NewPaperModal';
 import { LabCalendar } from './calendar/LabCalendar';
 
-type MemberItem = { name: string; role: string };
+type MemberItem = { name: string; role: string; user_id?: string };
 
 export default function LabContent({
   labId,
@@ -52,7 +52,7 @@ export default function LabContent({
   const syncPapers = async (withLoading = false) => {
     if (withLoading) setPapersLoading(true);
     try {
-      const data = await getAllPapers(false); // host view: include drafts
+      const data = await getAllPapers(false, labId); // host view: include drafts for current lab
       const mapped = data.map((p) => ({
         id: p.id,
         title: p.title,
@@ -68,7 +68,7 @@ export default function LabContent({
         role: 'host' as const,
         collaborators: p.reviewers.map((r) => r.name),
         lastEdited: 'recently',
-        members: members.map(m => ({ name: m.name, user_id: m.is_me ? '00000000-0000-0000-0000-000000000001' : (m as any).user_id || m.name })),
+        members: members.map(m => ({ name: m.name, user_id: m.user_id || m.name })),
       }));
       setPapers(mapped);
       setPapersError(null);
@@ -86,7 +86,7 @@ export default function LabContent({
   useEffect(() => {
     if (!mounted) return;
     void syncPapers(true);
-  }, [mounted]);
+  }, [mounted, labId]);
 
   useEffect(() => {
     if (!mounted || activeTab !== 'papers') return;
@@ -105,7 +105,7 @@ export default function LabContent({
     tick();
 
     return () => clearInterval(id);
-  }, [mounted, activeTab]);
+  }, [mounted, activeTab, labId]);
 
   useEffect(() => {
     setDefinitionDraft(labDefinition ?? '');
@@ -132,7 +132,7 @@ export default function LabContent({
     danger: '#ef4444',
   };
 
-  const fallbackMembers = [
+  const fallbackMembers: (MemberItem & { is_me: boolean })[] = [
     { name: 'Lara Moon', role: 'Lab Lead', is_me: false },
     { name: 'Emma Wilson', role: 'Researcher', is_me: false },
     { name: 'James Taylor', role: 'ML Engineer', is_me: false },
@@ -464,6 +464,7 @@ export default function LabContent({
       <NewPaperModal
         open={showNewPaper}
         onClose={() => setShowNewPaper(false)}
+        labId={labId}
         onCreated={(paper) => {
           setPapers((prev) => [
             ...prev,
@@ -482,7 +483,7 @@ export default function LabContent({
               role: 'host' as const,
               collaborators: paper.authors,
               lastEdited: 'just now',
-              members: members.map(m => ({ name: m.name, user_id: m.is_me ? '00000000-0000-0000-0000-000000000001' : (m as any).user_id || m.name })),
+              members: members.map(m => ({ name: m.name, user_id: m.user_id || m.name })),
             },
           ]);
         }}

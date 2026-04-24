@@ -58,17 +58,18 @@ def update_paper_status(
         upsert_paper_deadline_range(paper_id)
 
     # If paper goes back to waiting, we treat it as a new revision round.
-    if normalized == "waiting":
-        if prev_status != "waiting":
-            current_reviewers = paper.get("reviewer_ids", [])
-            if current_reviewers:
-                past = set(paper.get("past_round_reviewer_ids", []))
-                past.update(current_reviewers)
-                paper["past_round_reviewer_ids"] = list(past)
-            
-            paper["reviewer_ids"] = []
-            paper["reviewer_assignments"] = {}
-            paper["reviewer_completions"] = {}
+    if normalized == "waiting" and prev_status != "waiting":
+        # Only clear reviewers if we're actually transitioning from a later stage back to waiting
+        current_reviewers = paper.get("reviewer_ids", [])
+        if current_reviewers:
+            past = set(paper.get("past_round_reviewer_ids", []))
+            past.update(current_reviewers)
+            paper["past_round_reviewer_ids"] = list(past)
+        
+        paper["reviewer_ids"] = []
+        paper["reviewer_assignments"] = {}
+        paper["reviewer_completions"] = {}
+        # Also remove all child deadlines ONLY when starting a new round
         remove_all_review_deadlines_for_paper(paper_id)
 
     if normalized == "review_done":

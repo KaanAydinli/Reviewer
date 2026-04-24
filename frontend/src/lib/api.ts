@@ -88,6 +88,7 @@ export type ReviewerStats = {
 async function apiFetch<T>(path: string, options?: RequestInit): Promise<T> {
   const res = await fetch(`${BASE_URL}${path}`, {
     headers: { 'Content-Type': 'application/json' },
+    credentials: 'include',
     ...options,
   });
   if (!res.ok) {
@@ -107,8 +108,11 @@ async function apiFetch<T>(path: string, options?: RequestInit): Promise<T> {
 
 // ---- Paper endpoints ----
 
-export const getAllPapers = (excludeDrafts = false): Promise<PaperOut[]> =>
-  apiFetch<PaperOut[]>(`/papers?exclude_drafts=${excludeDrafts}`);
+export const getAllPapers = (excludeDrafts = false, labId?: string): Promise<PaperOut[]> => {
+  const params = new URLSearchParams({ exclude_drafts: String(excludeDrafts) });
+  if (labId) params.set('lab_id', labId);
+  return apiFetch<PaperOut[]>(`/papers?${params.toString()}`);
+};
 
 export type CreatePaperRequest = {
   title: string;
@@ -116,6 +120,7 @@ export type CreatePaperRequest = {
   abstract?: string;
   author_ids?: string[];
   authors?: string[];
+  lab_id?: string;
 };
 
 export const createPaper = (req: CreatePaperRequest): Promise<PaperOut> =>

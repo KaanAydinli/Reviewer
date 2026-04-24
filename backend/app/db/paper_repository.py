@@ -167,11 +167,28 @@ def get_reviewer_info(user_id: str) -> dict | None:
 
 
 def lookup_user_id(name_or_email: str) -> str | None:
+    """Resolve a display name or email to a user UUID, checking users table first."""
     try:
-        # Supabase filtering: display_name = x OR email = x
-        response = supabase.table("users").select("id").or_(f"display_name.eq.{name_or_email},email.eq.{name_or_email}").execute()
-        if response.data:
-            return response.data[0]["id"]
+        resp = supabase.table("users").select("id").eq("display_name", name_or_email).execute()
+        if resp.data:
+            return resp.data[0]["id"]
+    except Exception:
+        pass
+    try:
+        resp = supabase.table("users").select("id").eq("email", name_or_email).execute()
+        if resp.data:
+            return resp.data[0]["id"]
+    except Exception:
+        pass
+    return None
+
+
+def lookup_user_id_by_membership_name(display_name: str) -> str | None:
+    """Resolve a membership display name to a user UUID via the memberships table."""
+    try:
+        resp = supabase.table("lab_management_memberships").select("user_id").eq("display_name", display_name).execute()
+        if resp.data:
+            return resp.data[0]["user_id"]
     except Exception:
         pass
     return None

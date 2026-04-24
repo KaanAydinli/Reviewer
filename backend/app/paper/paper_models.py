@@ -8,14 +8,14 @@ class MainPaperRecord(BaseModel):
     id: str
     title: str
     created_by: str
-    lab_id: int
+    lab_id: str | int
     created_at: Optional[datetime] = None
 
 
 class PaperSubmissionBase(BaseModel):
     main_paper_id: str
     venue_id: int
-    lab_id: int
+    lab_id: str | int
     overleaf_url: str
     title: Optional[str] = None
     abstract: Optional[str] = None
@@ -78,7 +78,7 @@ class PaperOut(BaseModel):
     id: str
     main_paper_id: Optional[str] = None
     venue_id: Optional[int] = None
-    lab_id: Optional[int] = None
+    lab_id: Optional[str | int] = None
     title: Optional[str] = None
     status: Literal["draft", "waiting", "reviewing", "review_done", "submitted", "accepted", "rejected"]
     overleaf_url: str
@@ -137,7 +137,7 @@ class ReviewerCompletionRequest(BaseModel):
 class CreatePaperRequest(BaseModel):
     main_paper_id: Optional[str] = None
     venue_id: Optional[int] = None
-    lab_id: Optional[int] = None
+    lab_id: Optional[str | int] = None
     title: str
     overleaf_url: str = "https://www.overleaf.com"
     abstract: Optional[str] = None
