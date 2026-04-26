@@ -5,6 +5,7 @@ import re
 import shutil
 import subprocess
 import tempfile
+from pathlib import Path
 
 from ..models.enums import Severity
 from ..models.issues import Issue
@@ -27,6 +28,7 @@ class GitProjectLoader:
         project_id: str,
         main_file: str | None = None,
         include_md: bool = False,
+        persist_to: Path | None = None,
     ) -> ProjectLoadResult:
         """
         Clone the Overleaf project identified by project_id and return a ProjectLoadResult.
@@ -63,6 +65,13 @@ class GitProjectLoader:
             clone_error = self._clone(project_id, creds, temp_dir)
             if clone_error is not None:
                 return clone_error
+
+            if persist_to is not None:
+                persist_to = Path(persist_to)
+                if persist_to.exists():
+                    shutil.rmtree(persist_to)
+                shutil.copytree(temp_dir, persist_to)
+
             extra = frozenset({".md"}) if include_md else frozenset()
             return OverleafProjectLoader().load(
                 temp_dir,

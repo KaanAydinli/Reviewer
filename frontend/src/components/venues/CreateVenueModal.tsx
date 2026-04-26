@@ -658,6 +658,7 @@ export function CreateVenueModal({ open, theme, labId, onClose, onCreated, onExt
       onCreated={(t) => {
         setTemplates((prev) => [...prev, t]);
         setSelectedTemplateId(t.id);
+        setExtracted(t);
         setShowRegisterTemplate(false);
       }}
     />

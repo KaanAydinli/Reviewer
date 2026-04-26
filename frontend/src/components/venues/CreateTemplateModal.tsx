@@ -1,54 +1,64 @@
 'use client';
 
 import { useState } from 'react';
-import { createTemplate } from '@/lib/api';
-import type { TemplateOut } from '@/lib/api';
+import { registerTemplate } from '@/lib/api';
+import type { TemplateExtractOut } from '@/lib/api';
 
 type Props = {
   open: boolean;
   theme: any;
   onClose: () => void;
-  onCreated: (t: TemplateOut) => void;
+  onCreated: (t: TemplateExtractOut) => void;
 };
 
 const toSlug = (v: string) => v.toLowerCase().replace(/\s+/g, '-').replace(/[^a-z0-9-]/g, '');
 
-const parseOverleafProjectId = (url: string): string | null => {
-  const match = url.match(/overleaf\.com\/project\/([a-f0-9]+)/i);
-  return match ? match[1] : null;
-};
+function parseOverleafProjectId(input: string): string | null {
+  const trimmed = input.trim();
+  // Raw 24-char hex ID
+  if (/^[0-9a-f]{24}$/i.test(trimmed)) return trimmed;
+  // overleaf.com/project/{id}
+  const projectMatch = trimmed.match(/overleaf\.com\/project\/([a-f0-9]{24})/i);
+  if (projectMatch) return projectMatch[1];
+  // git.overleaf.com/{id}
+  const gitMatch = trimmed.match(/git\.overleaf\.com\/([a-f0-9]{24})/i);
+  if (gitMatch) return gitMatch[1];
+  return null;
+}
 
 export function CreateTemplateModal({ open, theme, onClose, onCreated }: Props) {
   const [name, setName] = useState('');
-  const [overleafUrl, setOverleafUrl] = useState('');
+  const [overleafInput, setOverleafInput] = useState('');
+  const [inviteUrl, setInviteUrl] = useState('');
   const [isSystem, setIsSystem] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
   if (!open) return null;
 
-  const projectId = parseOverleafProjectId(overleafUrl);
+  const projectId = parseOverleafProjectId(overleafInput);
 
   const handleSubmit = async () => {
-    if (!name.trim() || !overleafUrl.trim()) {
-      setError('Name and Overleaf URL are required.');
-      return;
-    }
+    if (!name.trim()) { setError('Name is required.'); return; }
+    if (!overleafInput.trim()) { setError('Overleaf URL or project ID is required.'); return; }
     if (!projectId) {
-      setError('Could not find a project ID in that URL. Make sure it looks like overleaf.com/project/...');
+      setError('Could not find a project ID. Paste overleaf.com/project/... or git.overleaf.com/...');
       return;
     }
+    if (!inviteUrl.trim()) { setError('Invite link is required.'); return; }
+
     setLoading(true);
     setError('');
     try {
-      const result = await createTemplate({
+      const result = await registerTemplate({
         name: name.trim(),
         slug: toSlug(name.trim()),
-        git_url: `https://git.overleaf.com/${projectId}`,
+        overleaf_input: overleafInput.trim(),
+        invite_url: inviteUrl.trim(),
         is_system: isSystem,
       });
       onCreated(result);
-      setName(''); setOverleafUrl(''); setIsSystem(false);
+      setName(''); setOverleafInput(''); setInviteUrl(''); setIsSystem(false);
       onClose();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to register template');
@@ -68,15 +78,8 @@ export function CreateTemplateModal({ open, theme, onClose, onCreated }: Props) 
         <div>
           <h2 className="text-lg font-semibold">Register Template</h2>
           <p className="text-xs mt-1" style={{ color: theme.muted }}>
-            Paste your Overleaf project URL — we'll handle the rest.
+            Invite the bot, paste the invite link, and we'll handle the rest.
           </p>
-          <div className="mt-3 p-3 rounded-xl text-xs leading-relaxed" style={{ backgroundColor: theme.innerBg, color: theme.muted }}>
-            Before clicking Configure, invite{' '}
-            <span className="font-mono font-semibold select-all" style={{ color: theme.text }}>
-              checker@example.com
-            </span>{' '}
-            as a collaborator on your Overleaf project so we can access it.
-          </div>
         </div>
 
         <div className="space-y-3">
@@ -85,16 +88,37 @@ export function CreateTemplateModal({ open, theme, onClose, onCreated }: Props) 
             <input value={name} onChange={(e) => setName(e.target.value)}
               placeholder="NeurIPS 2025" className="w-full rounded-xl border px-3 py-2 text-sm focus:outline-none" style={inp} />
           </div>
+
           <div>
-            <label className="text-xs font-medium mb-1 block" style={{ color: theme.muted }}>Overleaf Project URL</label>
-            <input value={overleafUrl} onChange={(e) => setOverleafUrl(e.target.value)}
-              placeholder="https://www.overleaf.com/project/abc123..." className="w-full rounded-xl border px-3 py-2 text-sm font-mono focus:outline-none" style={inp} />
-            {overleafUrl && (
+            <label className="text-xs font-medium mb-1 block" style={{ color: theme.muted }}>
+              Overleaf URL or project ID
+            </label>
+            <input value={overleafInput} onChange={(e) => setOverleafInput(e.target.value)}
+              placeholder="https://www.overleaf.com/project/abc123… or git.overleaf.com/…"
+              className="w-full rounded-xl border px-3 py-2 text-sm font-mono focus:outline-none" style={inp} />
+            {overleafInput && (
               <p className="text-[11px] mt-1.5 font-mono" style={{ color: projectId ? '#22c55e' : theme.danger }}>
-                {projectId ? `✓ git.overleaf.com/${projectId}` : '✗ No project ID found in URL'}
+                {projectId ? `✓ project ID: ${projectId}` : '✗ No project ID found'}
               </p>
             )}
           </div>
+
+          <div>
+            <label className="text-xs font-medium mb-1 block" style={{ color: theme.muted }}>
+              Collaborator invite link
+            </label>
+            <input value={inviteUrl} onChange={(e) => setInviteUrl(e.target.value)}
+              placeholder="https://www.overleaf.com/project/.../invite/…"
+              className="w-full rounded-xl border px-3 py-2 text-sm font-mono focus:outline-none" style={inp} />
+            <p className="text-[11px] mt-1" style={{ color: theme.muted }}>
+              Invite{' '}
+              <span className="font-semibold select-all" style={{ color: theme.text }}>
+                checker@example.com
+              </span>{' '}
+              as a collaborator on Overleaf, then paste the invite link here.
+            </p>
+          </div>
+
           <label className="flex items-center gap-2 cursor-pointer select-none">
             <input type="checkbox" checked={isSystem} onChange={(e) => setIsSystem(e.target.checked)} className="rounded" />
             <span className="text-sm" style={{ color: theme.muted }}>Mark as system template</span>
@@ -112,7 +136,7 @@ export function CreateTemplateModal({ open, theme, onClose, onCreated }: Props) 
           <button type="button" onClick={handleSubmit} disabled={loading}
             className="flex-[2] rounded-xl px-4 py-2.5 text-sm font-bold transition-all hover:opacity-90 active:scale-[0.98] disabled:opacity-50"
             style={{ backgroundColor: theme.primary, color: 'white' }}>
-            {loading ? 'Registering…' : 'Register Template'}
+            {loading ? 'Accepting invite & cloning…' : 'Register Template'}
           </button>
         </div>
       </div>
