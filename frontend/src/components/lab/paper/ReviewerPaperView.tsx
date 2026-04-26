@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { ExternalLink, CheckCircle2, XCircle, Clock, ListChecks, UserCheck } from 'lucide-react';
 import { markReviewerCompletion, submitReviewerRequest, respondToAssignment } from '@/lib/api';
 import type { ReviewerInfo, ReviewerRequestOut, PaperOut } from '@/lib/api';
@@ -44,7 +44,21 @@ export function ReviewerPaperView({
   onPaperUpdated,
   currentReviewerId = 'r1',
 }: ReviewerPaperViewProps) {
-  const [actionState, setActionState] = useState<ActionState>('idle');
+  const myReviewerInfo = reviewers.find(r => r.id === currentReviewerId);
+  const isReviewerComplete = Boolean(
+    (myReviewerInfo as ReviewerInfo & { review_complete?: boolean; reviewComplete?: boolean } | undefined)
+      ?.review_complete ??
+      (myReviewerInfo as ReviewerInfo & { review_complete?: boolean; reviewComplete?: boolean } | undefined)
+        ?.reviewComplete,
+  );
+  const [actionState, setActionState] = useState<ActionState>(
+    isReviewerComplete ? 'completed' : 'idle',
+  );
+  useEffect(() => {
+    if (isReviewerComplete) {
+      setActionState((prev) => (prev === 'idle' ? 'completed' : prev));
+    }
+  }, [isReviewerComplete]);
   const [modalType, setModalType] = useState<'decline' | 'reschedule' | null>(null);
   const [modalReason, setModalReason] = useState('');
   const [requestedDate, setRequestedDate] = useState('');

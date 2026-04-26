@@ -55,6 +55,7 @@ class ReviewerInfo(BaseModel):
     avatar: str
     email: str
     deadline: Optional[str] = None
+    review_complete: bool = False
 
 
 class PastRoundInfo(BaseModel):

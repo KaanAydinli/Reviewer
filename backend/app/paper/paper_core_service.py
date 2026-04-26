@@ -76,13 +76,14 @@ def _resolve_reviewer_info(reviewer_id: str, paper: dict | None = None) -> Revie
             "avatar": initials,
             "email": "",
         }
-    
-    # Populate deadline if paper context is provided
+
     deadline = None
-    if paper and "reviewer_deadlines" in paper:
-        deadline = paper["reviewer_deadlines"].get(reviewer_id)
-        
-    return ReviewerInfo(**info, deadline=deadline)
+    review_complete = False
+    if paper:
+        deadline = (paper.get("reviewer_deadlines") or {}).get(reviewer_id)
+        review_complete = bool((paper.get("reviewer_completions") or {}).get(reviewer_id, False))
+
+    return ReviewerInfo(**info, deadline=deadline, review_complete=review_complete)
 
 
 def _build_paper_out(paper: dict) -> PaperOut:

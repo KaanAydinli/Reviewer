@@ -5,13 +5,11 @@ import { ExternalLink, Star, CheckCircle, Clock, Trophy, XCircle, RefreshCw } fr
 import type { ReviewerInfo, PaperOut, AuthorSubmissionRequestOut } from '@/lib/api';
 import { PaperStatusType } from './PaperDetailPanel';
 
-type ReviewerWithCompletion = ReviewerInfo & { reviewComplete?: boolean };
-
 type AuthorPaperViewProps = {
   paperId: string;
   overleafUrl: string;
   status: PaperStatusType;
-  reviewers: ReviewerWithCompletion[];
+  reviewers: ReviewerInfo[];
   authorSubmissionRequest?: AuthorSubmissionRequestOut;
   onPaperUpdated?: (paper: PaperOut) => void;
 };
@@ -145,7 +143,7 @@ export function AuthorPaperView({ paperId: _paperId, overleafUrl, status, review
                 </div>
                 <div className="flex-1 min-w-0 flex flex-col gap-0.5">
                   <span className="text-xs text-neutral-900 dark:text-white font-medium block">{r.name}</span>
-                  {r.reviewComplete ? (
+                  {r.review_complete ? (
                     <span className="text-[10px] text-green-600 dark:text-green-400 font-semibold flex items-center gap-1">
                       <CheckCircle size={10} /> Review complete
                     </span>
@@ -154,7 +152,7 @@ export function AuthorPaperView({ paperId: _paperId, overleafUrl, status, review
                   )}
                 </div>
               </div>
-              {r.reviewComplete && (
+              {r.review_complete && (
                 <div className="flex items-center justify-between border-t border-neutral-100 dark:border-neutral-800 pt-2">
                   <span className="text-xs text-neutral-400">Rate this reviewer</span>
                   <div className="flex items-center gap-1.5">

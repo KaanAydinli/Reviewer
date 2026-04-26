@@ -225,7 +225,7 @@ def create_author_submission_request(
         "requested_by_user_id": actor_user_id,
         "requested_by_name": _display_name_for_user_id(actor_user_id),
         "status": "pending",
-        "requested_at": datetime.utcnow(),
+        "requested_at": datetime.utcnow().isoformat(),
         "resolved_at": None,
     }
     _persist_paper(paper_id)
@@ -249,7 +249,7 @@ def resolve_author_submission_request(
         raise HTTPException(status_code=404, detail="No pending submission request found.")
 
     req["status"] = "approved" if accept else "rejected"
-    req["resolved_at"] = datetime.utcnow()
+    req["resolved_at"] = datetime.utcnow().isoformat()
 
     paper["status"] = "review_done" if accept else "in_review"
     _persist_paper(paper_id)

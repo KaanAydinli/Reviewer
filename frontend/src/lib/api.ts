@@ -12,6 +12,7 @@ export type ReviewerInfo = {
   avatar: string;
   email: string;
   deadline?: string;
+  review_complete?: boolean;
 };
 
 export type ReviewerRequestOut = {

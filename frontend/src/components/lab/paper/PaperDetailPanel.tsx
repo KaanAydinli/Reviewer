@@ -240,7 +240,7 @@ export function PaperDetailPanel({ paper, onClose, onPaperUpdated }: PaperDetail
                   paperId={paper.id}
                   overleafUrl={paper.overleafUrl}
                   status={paper.status}
-                  reviewers={paper.reviewers as ((typeof paper.reviewers)[0] & { reviewComplete: boolean })[]}
+                  reviewers={paper.reviewers}
                   authorSubmissionRequest={paper.author_submission_request}
                   onPaperUpdated={onPaperUpdated}
                 />

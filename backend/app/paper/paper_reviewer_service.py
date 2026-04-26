@@ -198,9 +198,9 @@ def mark_reviewer_completion(
     )
 
     if all_completed:
-        _refresh_status_from_checklist(paper)
+        paper["status"] = "review_done"
     elif _normalize_status(paper.get("status")) == "review_done":
-        paper["status"] = "reviewing"
+        paper["status"] = "in_review"
 
     _persist_paper(paper_id)
 
