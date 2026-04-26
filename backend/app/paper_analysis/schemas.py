@@ -232,6 +232,16 @@ class TemplateCreateRequest(BaseModel):
     name: str
     slug: str
     git_url: str
+    invite_url: Optional[str] = None
+    is_system: bool = False
+
+
+class TemplateRegisterRequest(BaseModel):
+    """One-shot: accept invite + clone + extract in a single call."""
+    name: str
+    slug: str
+    overleaf_input: str  # accepts overleaf.com/project/... or git.overleaf.com/... or raw hex ID
+    invite_url: str
     is_system: bool = False
 
 
@@ -240,6 +250,7 @@ class TemplateOut(BaseModel):
     name: str
     slug: str
     git_url: str
+    invite_url: Optional[str] = None
     is_system: bool
     created_by: Optional[int] = None
     last_synced_at: Optional[datetime] = None

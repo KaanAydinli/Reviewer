@@ -14,7 +14,7 @@ from .schemas import (
     FormatReportSchema, FormatSpecIn, FormatSpecOut,
     ReferenceReportSchema, ReferenceSpecIn, ReferenceSpecOut,
     RunAnalysisRequest, RunCheckRequest,
-    TemplateCreateRequest, TemplateExtractOut, TemplateOut,
+    TemplateCreateRequest, TemplateExtractOut, TemplateOut, TemplateRegisterRequest,
     VenueCustomRequest, VenueDetailOut, VenueFromTemplateConfirmRequest, VenueOut,
 )
 from .services import analysis_service, citation_style_service, converter_service, format_spec_service, reference_spec_service, template_service, venue_service
@@ -63,9 +63,18 @@ def list_templates(db: Session = Depends(get_db)):
 def create_template(
     body: TemplateCreateRequest,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    _: User = Depends(get_current_user),
 ):
     return template_service.create(db, body)
+
+
+@router.post("/templates/register", response_model=TemplateExtractOut, status_code=201)
+def register_template(
+    body: TemplateRegisterRequest,
+    db: Session = Depends(get_db),
+    _: User = Depends(get_current_user),
+):
+    return template_service.register(db, body)
 
 
 @router.post("/templates/{template_id}/extract", response_model=TemplateExtractOut)

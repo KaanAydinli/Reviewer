@@ -388,6 +388,12 @@ export const extractTemplate = (templateId: number): Promise<TemplateExtractOut>
     method: 'POST',
   });
 
+export const registerTemplate = (body: RegisterTemplateRequest): Promise<TemplateExtractOut> =>
+  apiFetch<TemplateExtractOut>('/paper-analysis/templates/register', {
+    method: 'POST',
+    body: JSON.stringify(body),
+  });
+
 export const listFormatSpecs = (labId?: number): Promise<FormatSpecOut[]> =>
   apiFetch<FormatSpecOut[]>(`/paper-analysis/format-specs${labId !== undefined ? `?lab_id=${labId}` : ''}`);
 
@@ -512,10 +518,19 @@ export type TemplateOut = {
   name: string;
   slug: string;
   git_url: string;
+  invite_url?: string;
   is_system: boolean;
   created_by?: number;
   last_synced_at?: string;
   created_at: string;
+};
+
+export type RegisterTemplateRequest = {
+  name: string;
+  slug: string;
+  overleaf_input: string;
+  invite_url: string;
+  is_system?: boolean;
 };
 
 export type VenueDetailOut = VenueOut & {

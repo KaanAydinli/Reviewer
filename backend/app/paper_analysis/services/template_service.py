@@ -1,15 +1,25 @@
 from __future__ import annotations
 
+import os
+
+import httpx
 from fastapi import HTTPException
 from sqlalchemy.orm import Session
 
 from ..database.models import Template
+from ..git_loader.constants import SNAPSHOTS_DIR
 from ..git_loader.git_project_loader import GitProjectLoader
 from ..models.enums import ProjectFileType
 from ..models.project import OverleafProject
 from ..parser.project_loader import OverleafProjectLoader
 from ..parser.template_spec_extractor import TemplateSpecExtractor
-from ..schemas import FormatSpecIn, TemplateCreateRequest, TemplateExtractOut, TemplateOut
+from ..schemas import (
+    FormatSpecIn,
+    TemplateCreateRequest,
+    TemplateExtractOut,
+    TemplateOut,
+    TemplateRegisterRequest,
+)
 from ..template_enhancer.llm_template_enhancer import LLMTemplateEnhancer
 from ..template_enhancer.models import SpecDraft as EnhancerSpecDraft
 
@@ -20,6 +30,7 @@ def _to_out(t: Template) -> TemplateOut:
         name=t.name,
         slug=t.slug,
         git_url=t.git_url,
+        invite_url=t.invite_url,
         is_system=t.is_system,
         created_by=t.created_by,
         last_synced_at=t.last_synced_at,
@@ -31,7 +42,7 @@ def get_all(db: Session) -> list[TemplateOut]:
     return [_to_out(t) for t in db.query(Template).order_by(Template.name).all()]
 
 
-def create(db: Session, body: TemplateCreateRequest, created_by: int | None = None) -> TemplateOut:
+def create(db: Session, body: TemplateCreateRequest) -> TemplateOut:
     if db.query(Template).filter_by(slug=body.slug).first():
         raise HTTPException(status_code=409, detail="Slug already exists")
 
@@ -39,8 +50,8 @@ def create(db: Session, body: TemplateCreateRequest, created_by: int | None = No
         name=body.name,
         slug=body.slug,
         git_url=body.git_url,
+        invite_url=body.invite_url,
         is_system=body.is_system,
-        created_by=created_by,
     )
     db.add(template)
     db.commit()
@@ -48,12 +59,53 @@ def create(db: Session, body: TemplateCreateRequest, created_by: int | None = No
     return _to_out(template)
 
 
+def register(db: Session, body: TemplateRegisterRequest) -> TemplateExtractOut:
+    """
+    One-shot registration:
+      1. Parse project ID from any Overleaf URL format
+      2. Call ai/ service to navigate to invite URL (auto-accepts the invite)
+      3. Create template DB record
+      4. Git clone → snapshot → extract spec
+      5. Return full TemplateExtractOut
+    """
+    project_id = GitProjectLoader.extract_project_id(body.overleaf_input)
+    if not project_id:
+        raise HTTPException(
+            status_code=422,
+            detail="Could not parse an Overleaf project ID from the URL you provided.",
+        )
+
+    git_url = f"https://git.overleaf.com/{project_id}"
+    slug = body.slug
+
+    if db.query(Template).filter_by(slug=slug).first():
+        raise HTTPException(status_code=409, detail="Slug already exists")
+
+    # Step 1 — accept invite via Playwright
+    _accept_invite_via_ai(body.invite_url)
+
+    # Step 2 — create DB record
+    template = Template(
+        name=body.name,
+        slug=slug,
+        git_url=git_url,
+        invite_url=body.invite_url,
+        is_system=body.is_system,
+    )
+    db.add(template)
+    db.commit()
+    db.refresh(template)
+
+    # Step 3 — clone + snapshot + extract
+    return extract(db, template.id)
+
+
 def extract(db: Session, template_id: int) -> TemplateExtractOut:
     template = db.get(Template, template_id)
     if not template:
         raise HTTPException(status_code=404, detail="Template not found")
 
-    project = _load_project(template)
+    project = _load_project(template, db=db)
 
     # Step 1 — deterministic extraction
     main_content = _main_tex_content(project)
@@ -94,14 +146,49 @@ def extract(db: Session, template_id: int) -> TemplateExtractOut:
     )
 
 
-def _load_project(template: Template) -> OverleafProject:
+def _accept_invite_via_ai(invite_url: str) -> None:
+    """Navigate to the Overleaf invite URL via the Playwright service, which auto-accepts the invite."""
+    ai_url = os.getenv("AI_SERVICE_URL", "http://localhost:2500")
+    secret = os.getenv("PLAYWRIGHT_HANDSHAKE_SECRET", "").strip()
+    header_name = os.getenv("PLAYWRIGHT_HANDSHAKE_HEADER", "x-playwright-handshake")
+
+    if not secret:
+        raise HTTPException(
+            status_code=503,
+            detail="PLAYWRIGHT_HANDSHAKE_SECRET is not configured — cannot accept Overleaf invite.",
+        )
+
+    try:
+        resp = httpx.post(
+            f"{ai_url}/api/project/accept-invite",
+            json={"projectUrl": invite_url},
+            headers={header_name: secret},
+            timeout=60.0,
+        )
+    except httpx.RequestError as e:
+        raise HTTPException(status_code=502, detail=f"Could not reach AI service: {e}")
+
+    if resp.status_code != 200:
+        detail = resp.json().get("error", "unknown error") if resp.content else "no response"
+        raise HTTPException(status_code=502, detail=f"AI service failed to accept invite: {detail}")
+
+
+def _load_project(template: Template, db: Session | None = None) -> OverleafProject:
     if template.local_path:
         result = OverleafProjectLoader().load(template.local_path, project_name=template.slug)
     else:
         project_id = GitProjectLoader.extract_project_id(template.git_url)
         if not project_id:
             raise HTTPException(status_code=422, detail="Could not parse Overleaf project ID from git_url")
-        result = GitProjectLoader().load(project_id, include_md=True)
+
+        snapshot_path = SNAPSHOTS_DIR / project_id
+        SNAPSHOTS_DIR.mkdir(parents=True, exist_ok=True)
+
+        result = GitProjectLoader().load(project_id, include_md=True, persist_to=snapshot_path)
+
+        if result.success and db is not None:
+            template.local_path = str(snapshot_path)
+            db.commit()
 
     if not result.success:
         msgs = "; ".join(i.message for i in result.issues)
