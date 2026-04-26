@@ -33,41 +33,62 @@ type NotificationItem = {
   is_important?: boolean;
 };
 
-function useBreadcrumb(): { label: string; href: string } | null {
+type Crumb = { label: string; href: string };
+
+function useBreadcrumbs(): Crumb[] {
   const pathname = usePathname();
-  const { role } = useLab();
+  const { role, selectedLabId, labData } = useLab();
 
-  if (!pathname) return null;
+  if (!pathname) return [];
 
-  const labMatch = pathname.match(/^\/dashboard\/labs\/([^/]+)/);
-  if (labMatch) {
-    const labId = labMatch[1];
-    return { label: 'Lab Dashboard', href: pathname };
+  const currentLabName = (() => {
+    if (!labData) return null;
+    if (labData.hosted_lab && labData.hosted_lab.id === selectedLabId) {
+      return labData.hosted_lab.name;
+    }
+    const joined = labData.joined_labs?.find((l) => l.id === selectedLabId);
+    return joined?.name ?? null;
+  })();
+
+  const labsHubHref = '/dashboard?view=selector';
+  const currentLabHref = role === 'host' ? '/dashboard/lab/host' : '/dashboard/lab/attendee';
+
+  if (pathname.startsWith('/dashboard/lab/') || pathname.match(/^\/dashboard\/labs\//)) {
+    const crumbs: Crumb[] = [{ label: 'Lab Dashboard', href: labsHubHref }];
+    if (currentLabName) crumbs.push({ label: currentLabName, href: currentLabHref });
+    return crumbs;
   }
 
   if (pathname === '/dashboard') {
-    return { label: 'My Labs', href: '/dashboard' };
+    return [{ label: 'Lab Dashboard', href: labsHubHref }];
   }
 
   if (pathname === '/dashboard/settings') {
-    return { label: 'Settings', href: '/dashboard/settings' };
+    return [{ label: 'Settings', href: '/dashboard/settings' }];
   }
 
-  if (pathname.startsWith('/dashboard/lab/')) {
-    return { label: 'Lab Dashboard', href: pathname };
+  if (pathname.startsWith('/calendar')) {
+    return [{ label: 'Calendar', href: '/calendar' }];
   }
 
-  return null;
+  if (pathname.startsWith('/todo_list')) {
+    return [{ label: 'Todo', href: '/todo_list' }];
+  }
+
+  if (pathname.startsWith('/docs')) {
+    return [{ label: 'Docs', href: '/docs' }];
+  }
+
+  return [];
 }
 
 export default function Navigation() {
-  const { role, selectedLabId } = useLab();
   const [showNotifications, setShowNotifications] = useState(false);
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
   const [loadingNotifications, setLoadingNotifications] = useState(true);
   const [currentUserId, setCurrentUserId] = useState<string | null>(null);
   const pathname = usePathname();
-  const breadcrumb = useBreadcrumb();
+  const breadcrumbs = useBreadcrumbs();
   const calendarHref = pathname?.startsWith('/calendar') ? '/dashboard' : '/calendar';
 
   const iconBtn =
@@ -166,49 +187,25 @@ export default function Navigation() {
               <Leaf className="w-4 h-4 text-white" />
             </div>
             <span className="text-xl font-bold tracking-tight text-neutral-900 dark:text-white">
-              Overleaf AI
+              BilRev
             </span>
           </Link>
 
-          {breadcrumb && (
-            <>
+          {breadcrumbs.map((crumb, idx) => (
+            <span key={`${crumb.href}-${idx}`} className="flex items-center">
               <ChevronRight className="w-4 h-4 text-neutral-400 dark:text-neutral-500 mx-1 flex-shrink-0" />
               <Link
-                href={breadcrumb.href}
+                href={crumb.href}
                 className="text-sm text-neutral-500 dark:text-neutral-400 hover:text-neutral-800 dark:hover:text-neutral-200 transition-colors"
               >
-                {breadcrumb.label}
+                {crumb.label}
               </Link>
-            </>
-          )}
+            </span>
+          ))}
         </div>
 
         {/* RIGHT */}
         <div className="flex items-center gap-6">
-          {/* Main Dashboard / Selector — only for attendees who can switch labs */}
-          {role === 'attendee' && (
-            <Link 
-              href="/dashboard?view=selector" 
-              className={`text-sm font-semibold transition hover:text-primary ${
-                pathname === '/dashboard' ? 'text-primary' : 'text-neutral-500'
-              }`}
-            >
-              My Labs
-            </Link>
-          )}
-          
-          {/* Active Lab Link */}
-          {(role === 'host' || (role === 'attendee' && selectedLabId)) && (
-            <Link 
-              href={role === 'host' ? '/dashboard/lab/host' : '/dashboard/lab/attendee'} 
-              className={`text-sm font-semibold transition hover:text-primary ${
-                pathname.startsWith('/dashboard/lab/') ? 'text-primary' : 'text-neutral-500'
-              }`}
-            >
-              Lab Dashboard
-            </Link>
-          )}
-
           <Link href={calendarHref} className={iconBtn}>
             <CalendarFold size={20} />
           </Link>
