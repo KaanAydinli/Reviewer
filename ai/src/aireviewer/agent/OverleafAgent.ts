@@ -69,11 +69,27 @@ export class OverleafAgent {
     const reviewerSnapshot = hasHumanReviewers
       ? `=== HUMAN REVIEWER COMMENT SNAPSHOT (taken before your review; excludes AI Reviewer) ===
 ${humanReviewerThreads
-  .map(
-    (thread, idx) =>
-      `Thread ${idx + 1} (line ${thread.lineNumber}, by ${thread.mainComment.author}): ${thread.mainComment.text}`,
-  )
-  .join("\n")}
+  .map((thread) => {
+    const ctx = thread.lineContext;
+    const prevLine =
+      ctx.previousLineText === null
+        ? `      Line ${ctx.currentLineNumber - 1}: (start of document)`
+        : `      Line ${ctx.previousLineNumber}: ${JSON.stringify(ctx.previousLineText)}`;
+    const curLine = `    > Line ${ctx.currentLineNumber} (ANCHOR — this is what the comment is about): ${JSON.stringify(ctx.currentLineText)}`;
+    const nextLine =
+      ctx.nextLineText === null
+        ? `      Line ${ctx.currentLineNumber + 1}: (end of document)`
+        : `      Line ${ctx.nextLineNumber}: ${JSON.stringify(ctx.nextLineText)}`;
+    return `Thread (commentIndex=${thread.domIndex}, anchored on line ${thread.lineNumber}, by ${thread.mainComment.author}):
+  Comment text: ${thread.mainComment.text}
+  Anchor context:
+${prevLine}
+${curLine}
+${nextLine}`;
+  })
+  .join("\n\n")}
+
+When calling 'post_response_comment', use the 'commentIndex' value shown for each thread above — these indices match the actual comments in Overleaf. Do NOT renumber threads sequentially.
 
 Reviewers to score: ${uniqueReviewers.join(", ")}`
       : "";

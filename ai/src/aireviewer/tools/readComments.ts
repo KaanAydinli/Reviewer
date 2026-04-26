@@ -6,8 +6,19 @@ export interface CommentEntry {
   time: string;
 }
 
+export interface LineContext {
+  previousLineNumber: number | null;
+  previousLineText: string | null;
+  currentLineNumber: number;
+  currentLineText: string;
+  nextLineNumber: number | null;
+  nextLineText: string | null;
+}
+
 export interface CommentThread {
+  domIndex: number;
   lineNumber: number;
+  lineContext: LineContext;
   mainComment: CommentEntry;
   replies: CommentEntry[];
 }
@@ -71,7 +82,9 @@ export async function readCommentThreads(page: Page): Promise<CommentThread[]> {
       .textContent();
 
     const thread: CommentThread = {
+      domIndex: i + 1,
       lineNumber: lineNum,
+      lineContext: buildLineContext(lines, lineNum),
       mainComment: {
         text: mainText?.trim() || "",
         author: mainAuthor?.trim() || "Unknown",
@@ -105,8 +118,37 @@ export async function readCommentThreads(page: Page): Promise<CommentThread[]> {
     commentThreads.push(thread);
   }
 
-  commentThreads.sort((a, b) => a.lineNumber - b.lineNumber);
   return commentThreads;
+}
+
+function buildLineContext(lines: string[], lineNumber: number): LineContext {
+  const idx = lineNumber - 1;
+  const hasPrev = idx - 1 >= 0;
+  const hasNext = idx + 1 < lines.length;
+  const inRange = idx >= 0 && idx < lines.length;
+
+  return {
+    previousLineNumber: hasPrev ? lineNumber - 1 : null,
+    previousLineText: hasPrev ? lines[idx - 1] : null,
+    currentLineNumber: lineNumber,
+    currentLineText: inRange ? lines[idx] : "",
+    nextLineNumber: hasNext ? lineNumber + 1 : null,
+    nextLineText: hasNext ? lines[idx + 1] : null,
+  };
+}
+
+function formatLineContext(context: LineContext): string {
+  const prev =
+    context.previousLineText === null
+      ? `    Line ${context.currentLineNumber - 1}: (start of document — no previous line)`
+      : `    Line ${context.previousLineNumber}: ${JSON.stringify(context.previousLineText)}`;
+  const current = `  > Line ${context.currentLineNumber} (anchor): ${JSON.stringify(context.currentLineText)}`;
+  const next =
+    context.nextLineText === null
+      ? `    Line ${context.currentLineNumber + 1}: (end of document — no next line)`
+      : `    Line ${context.nextLineNumber}: ${JSON.stringify(context.nextLineText)}`;
+
+  return [prev, current, next].join("\n");
 }
 
 export function formatCommentThreads(threads: CommentThread[]): string {
@@ -115,10 +157,13 @@ export function formatCommentThreads(threads: CommentThread[]): string {
   }
 
   const formatted = threads
-    .map((thread, idx) => {
+    .map((thread) => {
       let output =
-        `Comment ${idx + 1}:\n` +
+        `Comment ${thread.domIndex}:\n` +
         `  Line: ${thread.lineNumber}\n` +
+        `  Anchor context (the comment is anchored to the line marked with '>'):\n` +
+        formatLineContext(thread.lineContext) +
+        `\n` +
         `  Text: ${thread.mainComment.text}\n` +
         `  Author: ${thread.mainComment.author}\n` +
         `  Time: ${thread.mainComment.time}`;
