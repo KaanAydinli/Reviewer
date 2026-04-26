@@ -2,6 +2,17 @@ import type { Page } from "playwright";
 
 export async function readComments(page: Page): Promise<string> {
   try {
+    await page
+      .locator('[data-testid="review-panel"]')
+      .first()
+      .waitFor({ timeout: 10000 });
+
+    await page
+      .locator(".review-panel-entry-comment")
+      .first()
+      .waitFor({ timeout: 5000 })
+      .catch(() => {});
+
     const lines = await page.locator(".cm-line").allTextContents();
 
     let currentPos = 0;
