@@ -16,12 +16,17 @@ const statusColors: Record<string, { bg: string, text: string, dot: string }> = 
     text: 'text-neutral-500 dark:text-neutral-400',
     dot: 'bg-neutral-400',
   },
-  waiting: {
+  reviewer_assignment: {
     bg: 'bg-blue-50 dark:bg-blue-900/20',
     text: 'text-blue-600 dark:text-blue-400',
     dot: 'bg-blue-400',
   },
-  reviewing: {
+  venue_decision: {
+    bg: 'bg-violet-50 dark:bg-violet-900/20',
+    text: 'text-violet-600 dark:text-violet-400',
+    dot: 'bg-violet-400',
+  },
+  in_review: {
     bg: 'bg-amber-50 dark:bg-amber-900/20',
     text: 'text-amber-600 dark:text-amber-400',
     dot: 'bg-amber-400',
@@ -31,10 +36,20 @@ const statusColors: Record<string, { bg: string, text: string, dot: string }> = 
     text: 'text-indigo-600 dark:text-indigo-400',
     dot: 'bg-indigo-400',
   },
-  published: {
+  accepted: {
     bg: 'bg-emerald-50 dark:bg-emerald-900/20',
     text: 'text-emerald-600 dark:text-emerald-400',
     dot: 'bg-emerald-400',
+  },
+  rejected: {
+    bg: 'bg-red-50 dark:bg-red-900/20',
+    text: 'text-red-600 dark:text-red-400',
+    dot: 'bg-red-400',
+  },
+  change_required: {
+    bg: 'bg-orange-50 dark:bg-orange-900/20',
+    text: 'text-orange-600 dark:text-orange-400',
+    dot: 'bg-orange-400',
   },
 };
 
@@ -186,7 +201,7 @@ export function ReviewerProfilePanel({ reviewer, onClose }: ReviewerProfilePanel
                 ) : (
                   stats.papers.map((paper) => {
                     const sc = statusColors[paper.status] ?? statusColors.draft;
-                    const isActive = paper.status !== 'published';
+                    const isActive = !['accepted', 'rejected'].includes(paper.status);
                     return (
                       <div
                         key={paper.id}

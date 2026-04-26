@@ -11,13 +11,14 @@ export type ReviewerInfo = {
   name: string;
   avatar: string;
   email: string;
+  deadline?: string;
 };
 
 export type ReviewerRequestOut = {
-  type: 'decline' | 'reschedule';
+  type: 'decline' | 'reschedule' | 'assignment';
   reason: string;
   requested_date?: string;
-  status: 'pending' | 'approved' | 'rejected';
+  status: 'pending' | 'approved' | 'rejected' | 'accepted' | 'declined';
   reviewer_info: ReviewerInfo;
 };
 
@@ -45,6 +46,7 @@ export type CalendarEvent = {
   type:
     | 'paper_deadline'
     | 'review_deadline'
+    | 'response_deadline'
     | 'review_start'
     | 'conference'
     | 'meeting'
@@ -58,10 +60,25 @@ export type CalendarEvent = {
   range_start?: string;
 };
 
+export type PaperStatus =
+  | 'draft'
+  | 'reviewer_assignment'
+  | 'venue_decision'
+  | 'in_review'
+  | 'review_done'
+  | 'accepted'
+  | 'rejected'
+  | 'change_required';
+
+export type PastRoundInfo = {
+  round: number;
+  reviewers: ReviewerInfo[];
+};
+
 export type PaperOut = {
   id: string;
   title: string;
-  status: 'draft' | 'waiting' | 'reviewing' | 'review_done' | 'published';
+  status: PaperStatus;
   overleaf_url: string;
   abstract?: string;
   author_ids: string[];
@@ -72,6 +89,9 @@ export type PaperOut = {
   requests?: ReviewerRequestOut[];
   author_submission_request?: AuthorSubmissionRequestOut;
   deadline_date?: string;
+  response_deadline?: string;
+  round: number;
+  past_round_reviewers: PastRoundInfo[];
 };
 
 export type ReviewerStats = {
@@ -135,14 +155,30 @@ export const getPaper = (paperId: string): Promise<PaperOut> =>
 export const getPaperReviewers = (paperId: string): Promise<ReviewerInfo[]> =>
   apiFetch<ReviewerInfo[]>(`/papers/${paperId}/reviewers`);
 
-export const updatePaperStatus = (
-  paperId: string,
-  status: 'draft' | 'waiting' | 'reviewing' | 'review_done' | 'submitted' | 'accepted' | 'rejected',
-): Promise<PaperOut> =>
+export const updatePaperStatus = (paperId: string, status: PaperStatus): Promise<PaperOut> =>
   apiFetch<PaperOut>(`/papers/${paperId}/status`, {
     method: 'PATCH',
     body: JSON.stringify({ status }),
   });
+
+export const setResponseDeadline = (paperId: string, responseDeadline: string): Promise<PaperOut> =>
+  apiFetch<PaperOut>(`/papers/${paperId}/response-deadline`, {
+    method: 'PATCH',
+    body: JSON.stringify({ response_deadline: responseDeadline }),
+  });
+
+export const recordRoundOutcome = (
+  paperId: string,
+  decision: 'accepted' | 'rejected' | 'change_required',
+  venue?: string,
+): Promise<PaperOut> =>
+  apiFetch<PaperOut>(`/papers/${paperId}/outcome`, {
+    method: 'POST',
+    body: JSON.stringify({ decision, venue }),
+  });
+
+export const startNewRound = (paperId: string): Promise<PaperOut> =>
+  apiFetch<PaperOut>(`/papers/${paperId}/new-round`, { method: 'POST' });
 
 export const assignReviewer = (
   paperId: string,
@@ -169,6 +205,16 @@ export const submitReviewerRequest = (
   apiFetch<PaperOut>(`/papers/${paperId}/reviewers/${reviewerId}/requests`, {
     method: 'POST',
     body: JSON.stringify({ type, reason, requested_date: requestedDate }),
+  });
+
+export const respondToAssignment = (
+  paperId: string,
+  reviewerId: string,
+  accept: boolean,
+): Promise<PaperOut> =>
+  apiFetch<PaperOut>(`/papers/${paperId}/reviewers/${reviewerId}/respond`, {
+    method: 'POST',
+    body: JSON.stringify({ accept }),
   });
 
 export const resolveReviewerRequest = (
@@ -318,12 +364,16 @@ export async function logoutUser() {
 export async function getCalendarEvents(
   reviewerId?: string,
   userName?: string,
+  labId?: string,
 ): Promise<CalendarEvent[]> {
   const query = new URLSearchParams();
   if (reviewerId) query.set('reviewer_id', reviewerId);
   if (userName) query.set('user_name', userName);
+  if (labId) query.set('lab_id', labId);
   const params = query.toString() ? `?${query.toString()}` : '';
-  const res = await fetch(`${BASE_URL}/calendar${params}`);
+  const res = await fetch(`${BASE_URL}/calendar${params}`, {
+    credentials: 'include',
+  });
   if (!res.ok) throw new Error('Failed to fetch calendar events');
   return res.json();
 }
@@ -334,6 +384,7 @@ export async function createCalendarEvent(body: {
   type?:
     | 'paper_deadline'
     | 'review_deadline'
+    | 'response_deadline'
     | 'review_start'
     | 'conference'
     | 'meeting'
@@ -349,6 +400,7 @@ export async function createCalendarEvent(body: {
   const res = await fetch(`${BASE_URL}/calendar`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
+    credentials: 'include',
     body: JSON.stringify(body),
   });
   if (!res.ok) throw new Error('Failed to create calendar event');
@@ -356,7 +408,10 @@ export async function createCalendarEvent(body: {
 }
 
 export async function deleteCalendarEvent(eventId: string): Promise<void> {
-  const res = await fetch(`${BASE_URL}/calendar/${eventId}`, { method: 'DELETE' });
+  const res = await fetch(`${BASE_URL}/calendar/${eventId}`, {
+    method: 'DELETE',
+    credentials: 'include',
+  });
   if (!res.ok) throw new Error('Failed to delete calendar event');
 }
 
@@ -367,6 +422,7 @@ export async function updateCalendarEventDate(
   const res = await fetch(`${BASE_URL}/calendar/${eventId}`, {
     method: 'PATCH',
     headers: { 'Content-Type': 'application/json' },
+    credentials: 'include',
     body: JSON.stringify({ date }),
   });
   if (!res.ok) throw new Error('Failed to update calendar event date');
@@ -392,8 +448,7 @@ export const extractTemplate = (templateId: number): Promise<TemplateExtractOut>
     method: 'POST',
   });
 
-export const listVenues = (): Promise<VenueOut[]> =>
-  apiFetch<VenueOut[]>('/paper-analysis/venues');
+export const listVenues = (): Promise<VenueOut[]> => apiFetch<VenueOut[]>('/paper-analysis/venues');
 
 export const getVenue = (id: number): Promise<VenueDetailOut> =>
   apiFetch<VenueDetailOut>(`/paper-analysis/venues/${id}`);

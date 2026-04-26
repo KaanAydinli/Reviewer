@@ -11,6 +11,7 @@ type OccasionType = CalendarEvent['type'];
 const OCCASIONS: { type: OccasionType; label: string; color: string; emoji: string }[] = [
   { type: 'paper_deadline',  label: 'Paper Deadline',  color: '#ef4444', emoji: '📄' },
   { type: 'review_deadline', label: 'Review Deadline', color: '#f97316', emoji: '🔍' },
+  { type: 'response_deadline', label: 'Invitation Response', color: '#8b5cf6', emoji: '📩' },
   { type: 'review_start',    label: 'Review Started',  color: '#0ea5e9', emoji: '🚀' },
   { type: 'conference',      label: 'Conference',      color: '#3b82f6', emoji: '🎤' },
   { type: 'meeting',         label: 'Meeting',         color: '#22c55e', emoji: '💬' },
@@ -37,6 +38,7 @@ type Props = {
   role: 'host' | 'reviewer';
   reviewerId?: string;
   userName?: string;
+  labId?: string;
   authorPaperIds?: string[];
   reviewerPaperIds?: string[];
   theme: any;
@@ -144,6 +146,7 @@ function tooltipAlignClass(colIndex: number): string {
 function paperNameFromEventTitle(title: string): string {
   if (title.startsWith('Review Started: ')) return title.replace(/^Review Started:\s*/, '').trim();
   if (title.startsWith('Review: ')) return title.replace(/^Review:\s*/, '').trim();
+  if (title.startsWith('Invitation Response: ')) return title.replace(/^Invitation Response:\s*/, '').trim();
   if (title.endsWith(' Paper Deadline')) return title.replace(/\s*Paper Deadline$/, '').trim();
   return title.trim();
 }
@@ -230,6 +233,7 @@ export function LabCalendar({
   role,
   reviewerId,
   userName,
+  labId,
   authorPaperIds,
   reviewerPaperIds,
   theme,
@@ -278,11 +282,12 @@ export function LabCalendar({
       const data = await getCalendarEvents(
         role === 'reviewer' ? reviewerId : undefined,
         role === 'reviewer' ? userName : undefined,
+        labId,
       );
       setEvents(data);
     } catch (e) { console.error(e); }
     finally { setLoading(false); }
-  }, [role, reviewerId, userName]);
+  }, [role, reviewerId, userName, labId]);
 
   useEffect(() => { fetchEvents(); }, [fetchEvents]);
 
@@ -399,7 +404,7 @@ export function LabCalendar({
   const timelineRanges: TimelineRange[] = (() => {
     if (role === 'host') {
       return filteredEvents
-        .filter((ev) => ev.type === 'paper_deadline' && !!ev.range_start)
+        .filter((ev) => (ev.type === 'paper_deadline' || ev.type === 'response_deadline') && !!ev.range_start)
         .map((ev) => ({
           id: ev.id,
           title: fullPaperNameForEvent(ev, events),

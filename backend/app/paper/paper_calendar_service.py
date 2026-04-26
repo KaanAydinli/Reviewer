@@ -85,11 +85,30 @@ def _paper_deadline_date(paper_id: str) -> str | None:
 def _validate_deadline_not_after_paper(paper_id: str, candidate_date: str):
     paper_deadline = _paper_deadline_date(paper_id)
     if not paper_deadline:
-        return
+        raise HTTPException(
+            status_code=400,
+            detail="Paper deadline must be set before assigning reviewers or setting response deadlines."
+        )
     if _parse_date(candidate_date) > _parse_date(paper_deadline):
         raise HTTPException(
             status_code=400,
-            detail=f"Reviewer deadline cannot be later than paper deadline ({paper_deadline}).",
+            detail=f"Deadline ({candidate_date}) cannot be later than paper deadline ({paper_deadline}).",
+        )
+
+def _validate_deadline_after_response(paper_id: str, candidate_date: str):
+    paper = _papers.get(paper_id)
+    if not paper:
+        return
+    response_deadline = paper.get("response_deadline")
+    if not response_deadline:
+        # If no response deadline is set, we still allow assigning reviewers,
+        # but modern workflow usually requires response deadline first.
+        return
+    
+    if _parse_date(candidate_date) <= _parse_date(response_deadline):
+        raise HTTPException(
+            status_code=400,
+            detail=f"Reviewer deadline ({candidate_date}) must be strictly after the invitation response deadline ({response_deadline}).",
         )
 
 
@@ -143,6 +162,12 @@ def get_calendar_events(
             if reviewer_id is None or is_relevant_paper(ev.get("paper_id")):
                 results.append(ev)
         elif ev["type"] == "review_deadline":
+            if reviewer_id is None:
+                results.append(ev)
+            elif ev.get("reviewer_id") == reviewer_id and is_relevant_paper(ev.get("paper_id")):
+                results.append(ev)
+        elif ev["type"] == "response_deadline":
+            # Visible to both host and all assigned reviewers on that paper
             if reviewer_id is None:
                 results.append(ev)
             elif is_relevant_paper(ev.get("paper_id")):
@@ -284,21 +309,43 @@ def upsert_reviewer_deadline(paper_id: str, reviewer_id: str, deadline_date: str
     paper_repository.upsert_calendar_event(new_event)
 
 
-def upsert_paper_deadline_range(paper_id: str):
-    """Ensure paper_deadline event has a review-window start date for host timeline visualization."""
+def upsert_paper_deadline_event(paper_id: str):
+    """Ensure a paper_deadline event exists for the paper's deadline_date."""
     paper = _papers.get(paper_id)
-    if not paper:
+    if not paper or not paper.get("deadline_date"):
         return
 
+    deadline_date = paper["deadline_date"]
+    
+    # Check if event exists
+    existing = next((ev for ev in _calendar_events 
+                     if ev["type"] == "paper_deadline" and ev.get("paper_id") == paper_id), None)
+    
     review_start = paper.get("review_started_at")
-    if not review_start:
-        return
 
-    for ev in _calendar_events:
-        if ev["type"] == "paper_deadline" and ev.get("paper_id") == paper_id:
-            ev["range_start"] = review_start
-            paper_repository.upsert_calendar_event(ev)
-            return
+    if existing:
+        existing["date"] = deadline_date
+        if review_start:
+            existing["range_start"] = review_start
+        paper_repository.upsert_calendar_event(existing)
+    else:
+        new_event = {
+            "id": str(uuid.uuid4()),
+            "title": f"Deadline: {paper['title']}",
+            "date": deadline_date,
+            "type": "paper_deadline",
+            "color": "#ef4444",
+            "paper_id": paper_id,
+            "reviewer_id": None,
+            "description": f"Final submission deadline for '{paper['title']}'.",
+            "range_start": review_start,
+        }
+        _calendar_events.append(new_event)
+        paper_repository.upsert_calendar_event(new_event)
+
+def upsert_paper_deadline_range(paper_id: str):
+    """Alias for backward compatibility, now ensures full event presence."""
+    upsert_paper_deadline_event(paper_id)
 
 
 def remove_reviewer_deadline(paper_id: str, reviewer_id: str):
@@ -326,6 +373,56 @@ def remove_all_review_deadlines_for_paper(paper_id: str):
         if not (e["type"] == "review_deadline" and e.get("paper_id") == paper_id)
     ]
     _persist_calendar_events_for_paper(paper_id)
+
+
+def upsert_response_deadline(paper_id: str, response_deadline: str):
+    """Create or update the shared response deadline event for all reviewers on a paper."""
+    paper = _papers.get(paper_id)
+    if not paper:
+        return
+
+    title = f"Invitation Response: {paper['title']}"
+    description = "All reviewers must respond to their assignment by this date."
+    # Use today or assignment date as start of the invitation window
+    range_start = paper.get("response_deadline_set_at") or _today_str()
+
+    for ev in _calendar_events:
+        if ev.get("type") == "response_deadline" and ev.get("paper_id") == paper_id:
+            ev["date"] = response_deadline
+            ev["title"] = title
+            ev["description"] = description
+            ev["range_start"] = range_start
+            paper_repository.upsert_calendar_event(ev)
+            return
+
+    new_event = {
+        "id": str(uuid.uuid4()),
+        "title": title,
+        "date": response_deadline,
+        "type": "response_deadline",
+        "color": "#8b5cf6",
+        "paper_id": paper_id,
+        "reviewer_id": None,
+        "description": description,
+        "range_start": range_start,
+    }
+    _calendar_events.append(new_event)
+    paper_repository.upsert_calendar_event(new_event)
+
+
+def remove_response_deadline(paper_id: str):
+    """Remove the response deadline event for a paper (called on new round start)."""
+    global _calendar_events
+    to_delete = [
+        e["id"] for e in _calendar_events
+        if e.get("type") == "response_deadline" and e.get("paper_id") == paper_id
+    ]
+    _calendar_events = [
+        e for e in _calendar_events
+        if not (e.get("type") == "response_deadline" and e.get("paper_id") == paper_id)
+    ]
+    for eid in to_delete:
+        paper_repository.delete_calendar_event(eid)
 
 
 def update_calendar_event_date(event_id: str, new_date: str) -> CalendarEvent:

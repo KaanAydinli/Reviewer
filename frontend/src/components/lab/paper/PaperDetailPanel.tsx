@@ -1,15 +1,21 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import { X, FileText, ListChecks, CheckSquare, Square } from 'lucide-react';
 import { HostPaperView } from './HostPaperView';
 import { ReviewerPaperView } from './ReviewerPaperView';
 import { AuthorPaperView } from './AuthorPaperView';
 import type { AuthorSubmissionRequestOut, ReviewerInfo, PaperOut, ReviewerRequestOut } from '@/lib/api';
-import { getPaper } from '@/lib/api';
-import { PaperStatusStepper } from '../../ui/PaperStatusStepper';
 
-export type PaperStatusType = 'draft' | 'waiting' | 'reviewing' | 'review_done' | 'submitted' | 'accepted' | 'rejected';
+export type PaperStatusType =
+  | 'draft'
+  | 'reviewer_assignment'
+  | 'venue_decision'
+  | 'in_review'
+  | 'review_done'
+  | 'accepted'
+  | 'rejected'
+  | 'change_required';
 
 export type PaperRole = 'host' | 'reviewer' | 'author';
 
@@ -27,6 +33,12 @@ export type PaperData = {
   role: PaperRole;
   abstract?: string;
   members?: { name: string; user_id: string }[];
+  response_deadline?: string;
+  round?: number;
+  past_round_reviewers?: import('@/lib/api').PastRoundInfo[];
+  currentUserId?: string;
+  deadline_date?: string;
+  paperTitle?: string;
 };
 
 type PaperDetailPanelProps = {
@@ -116,8 +128,8 @@ export function PaperDetailPanel({ paper, onClose, onPaperUpdated }: PaperDetail
       {/* Backdrop */}
       <div className="absolute inset-0 bg-black/50 backdrop-blur-sm" onClick={onClose} />
 
-      {/* Centered modal — 85vw, 70vh */}
-      <div className="relative z-10 w-auto h-[78vh] bg-white dark:bg-neutral-950 rounded-3xl shadow-2xl border border-neutral-200 dark:border-neutral-800 flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-200">
+      {/* Centered modal */}
+      <div className="relative z-10 w-auto max-w-[95vw] h-[82vh] bg-white dark:bg-neutral-950 rounded-3xl shadow-2xl border border-neutral-200 dark:border-neutral-800 flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-200">
         {/* Header */}
         <div className="flex items-center justify-between px-5 py-3.5 border-b border-neutral-200 dark:border-neutral-800 flex-shrink-0">
           <div className="flex items-center gap-2.5 min-w-0">
@@ -136,55 +148,31 @@ export function PaperDetailPanel({ paper, onClose, onPaperUpdated }: PaperDetail
           </button>
         </div>
 
-        <div className="px-10 pt-6 pb-2 bg-gradient-to-br from-neutral-50/50 to-white dark:from-neutral-900/50 dark:to-neutral-950 border-b border-neutral-200 dark:border-neutral-800">
-          <PaperStatusStepper status={paper.status} />
-        </div>
-
-
-
         {/* Body */}
         <div className="flex flex-1 overflow-hidden">
           {/* Left — Paper Preview */}
-          <div className="w-[500px] bg-neutral-50 dark:bg-neutral-900 overflow-hidden flex flex-col p-6">
-            <div className="w-full bg-white dark:bg-neutral-950 shadow-sm rounded-2xl p-8 border border-neutral-200 dark:border-neutral-800 flex-1 overflow-hidden">
-              <div className="text-center mb-6">
-                <h1 className="text-base font-bold text-neutral-900 dark:text-white leading-snug">
+          <div className="w-[420px] flex-shrink-0 bg-neutral-50 dark:bg-neutral-900 overflow-hidden flex flex-col p-5">
+            <div className="w-full bg-white dark:bg-neutral-950 shadow-sm rounded-2xl p-7 border border-neutral-200 dark:border-neutral-800 flex-1 overflow-y-auto">
+              <div className="text-center mb-5">
+                <h1 className="text-sm font-bold text-neutral-900 dark:text-white leading-snug">
                   {paper.title}
                 </h1>
-                <p className="text-xs text-neutral-500 dark:text-neutral-400 mt-1">
-                  Academic Research Paper
-                </p>
+                <p className="text-xs text-neutral-500 dark:text-neutral-400 mt-1">Academic Research Paper</p>
               </div>
-
-              <div className="mb-5">
-                <h2 className="text-xs font-bold text-neutral-600 dark:text-neutral-400 uppercase tracking-wide mb-1.5">
-                  Abstract
-                </h2>
+              <div className="mb-4">
+                <h2 className="text-[10px] font-bold text-neutral-600 dark:text-neutral-400 uppercase tracking-wide mb-1.5">Abstract</h2>
                 <p className="text-xs text-neutral-600 dark:text-neutral-400 leading-relaxed">
-                  {paper.abstract ??
-                    'This paper presents a comprehensive study exploring the fundamental aspects of the research domain. The methodology involves rigorous analysis and systematic evaluation of existing approaches. Our results demonstrate significant improvements over baseline methods.'}
+                  {paper.abstract ?? 'This paper presents a comprehensive study exploring the fundamental aspects of the research domain. The methodology involves rigorous analysis and systematic evaluation of existing approaches.'}
                 </p>
               </div>
-
-              <div className="space-y-4">
-                {[
-                  '1. Introduction',
-                  '2. Related Work',
-                  '3. Methodology',
-                  '4. Experiments',
-                  '5. Results & Discussion',
-                  '6. Conclusion',
-                  '7. References',
-                ].map((section) => (
+              <div className="space-y-3">
+                {['1. Introduction','2. Related Work','3. Methodology','4. Experiments','5. Results & Discussion','6. Conclusion','7. References'].map((section) => (
                   <div key={section}>
-                    <h2 className="text-xs font-bold text-neutral-600 dark:text-neutral-300 mb-1.5">
-                      {section}
-                    </h2>
-                    <div className="space-y-1.5">
-                      <div className="h-2 bg-neutral-100 dark:bg-neutral-800 rounded-full w-full" />
-                      <div className="h-2 bg-neutral-100 dark:bg-neutral-800 rounded-full w-11/12" />
-                      <div className="h-2 bg-neutral-100 dark:bg-neutral-800 rounded-full w-5/6" />
-                      <div className="h-2 bg-neutral-100 dark:bg-neutral-800 rounded-full w-4/5" />
+                    <h2 className="text-[10px] font-bold text-neutral-600 dark:text-neutral-300 mb-1">{section}</h2>
+                    <div className="space-y-1">
+                      <div className="h-1.5 bg-neutral-100 dark:bg-neutral-800 rounded-full w-full" />
+                      <div className="h-1.5 bg-neutral-100 dark:bg-neutral-800 rounded-full w-11/12" />
+                      <div className="h-1.5 bg-neutral-100 dark:bg-neutral-800 rounded-full w-4/5" />
                     </div>
                   </div>
                 ))}
@@ -196,7 +184,6 @@ export function PaperDetailPanel({ paper, onClose, onPaperUpdated }: PaperDetail
           <div className="w-80 flex-shrink-0 border-l border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-950 overflow-y-auto">
             <div className="p-5">
               {paper.role === 'host' && (
-                <>
                 <HostPaperView
                   paperId={paper.id}
                   overleafUrl={paper.overleafUrl}
@@ -205,14 +192,16 @@ export function PaperDetailPanel({ paper, onClose, onPaperUpdated }: PaperDetail
                   authors={paper.authors}
                   declinedReviewers={paper.declined_reviewers}
                   requests={paper.requests}
-                  authorSubmissionRequest={paper.author_submission_request}
+                  responseDeadline={paper.response_deadline}
+                  round={paper.round ?? 1}
+                  pastRoundReviewers={paper.past_round_reviewers ?? []}
                   onPaperUpdated={onPaperUpdated}
                   members={paper.members}
+                  deadlineDate={paper.deadline_date}
+                  paperTitle={paper.title}
                 />
-                </>
               )}
               {paper.role === 'reviewer' && (
-                <>
                 <ReviewerPaperView
                   paperId={paper.id}
                   overleafUrl={paper.overleafUrl}
@@ -222,30 +211,24 @@ export function PaperDetailPanel({ paper, onClose, onPaperUpdated }: PaperDetail
                   onPaperUpdated={onPaperUpdated}
                   onOpenChecklist={() => setShowChecklist((v) => !v)}
                   checklistOpen={showChecklist}
+                  currentReviewerId={paper.currentUserId}
                 />
-                </>
               )}
               {paper.role === 'author' && (
-                <>
                 <AuthorPaperView
                   paperId={paper.id}
                   overleafUrl={paper.overleafUrl}
                   status={paper.status}
-                  reviewers={
-                    paper.reviewers as ((typeof paper.reviewers)[0] & { reviewComplete: boolean })[]
-                  }
+                  reviewers={paper.reviewers as ((typeof paper.reviewers)[0] & { reviewComplete: boolean })[]}
                   authorSubmissionRequest={paper.author_submission_request}
                   onPaperUpdated={onPaperUpdated}
                 />
-                </>
               )}
             </div>
           </div>
 
-          {/* Checklist slide-in panel (reviewer only) */}
-          <div
-            className={`overflow-hidden transition-all duration-300 ease-in-out ${showChecklist ? 'w-72' : 'w-0'}`}
-          >
+          {/* Checklist slide-in (reviewer only) */}
+          <div className={`overflow-hidden transition-all duration-300 ease-in-out ${showChecklist ? 'w-72' : 'w-0'}`}>
             {showChecklist && <ChecklistPanel onClose={() => setShowChecklist(false)} />}
           </div>
         </div>

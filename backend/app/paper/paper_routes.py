@@ -4,8 +4,9 @@ import json
 from fastapi import APIRouter, Query, Depends, HTTPException, Request
 from typing import Optional
 from pydantic import BaseModel
-from app.paper.paper_models import PaperOut, ReviewerInfo, ReviewerStats, AssignReviewerRequest, CreatePaperRequest, UpdatePaperStatusRequest, ReviewerRequestCreate, ResolveReviewerRequest, ResolveAuthorSubmissionRequest, ReviewerCompletionRequest, UserNotification, CalendarEvent, CreateCalendarEventRequest
+from app.paper.paper_models import PaperOut, ReviewerInfo, ReviewerStats, AssignReviewerRequest, CreatePaperRequest, UpdatePaperStatusRequest, ReviewerRequestCreate, ResolveReviewerRequest, ResolveAuthorSubmissionRequest, ReviewerCompletionRequest, UserNotification, CalendarEvent, CreateCalendarEventRequest, SetResponseDeadlineRequest, RoundOutcomeRequest
 from app.paper import paper_core_service, paper_status_service, paper_calendar_service, paper_reviewer_service
+from app.paper.paper_calendar_service import upsert_response_deadline
 from app.auth.dependencies import get_current_user
 from app.auth.auth_model import User
 from app.config import get_settings
@@ -161,6 +162,19 @@ def unassign_reviewer(
     return paper_reviewer_service.unassign_reviewer(paper_id, reviewer_id)
 
 
+@router.post("/{paper_id}/reviewers/{reviewer_id}/respond", response_model=PaperOut)
+def reviewer_respond_to_assignment(
+    paper_id: str,
+    reviewer_id: str,
+    body: ResolveReviewerRequest,
+    request: Request,
+    current_user: User = Depends(get_current_user),
+):
+    """Reviewer accepts or declines their assignment request."""
+    _assert_paper_in_selected_lab(request, paper_id, current_user.id)
+    return paper_reviewer_service.respond_to_assignment(paper_id, reviewer_id, body.accept)
+
+
 @router.post("/{paper_id}/reviewers/{reviewer_id}/requests", response_model=PaperOut)
 def create_reviewer_request(
     paper_id: str,
@@ -241,7 +255,7 @@ def record_submission_decision(
     body: SubmissionDecisionRequest,
     current_user: User = Depends(get_current_user),
 ):
-    """Host or Author records the venue's decision (accepted, declined, change_required)."""
+    """Legacy: Host or Author records the venue's decision."""
     _assert_paper_in_selected_lab(request, paper_id, current_user.id)
     return paper_status_service.record_submission_decision(
         paper_id,
@@ -249,6 +263,64 @@ def record_submission_decision(
         current_user.id,
         current_user.email,
     )
+
+
+@router.post("/{paper_id}/outcome", response_model=PaperOut)
+def record_round_outcome(
+    paper_id: str,
+    request: Request,
+    body: RoundOutcomeRequest,
+    current_user: User = Depends(get_current_user),
+):
+    """Record venue outcome after Review Done: accepted / rejected / change_required."""
+    _assert_paper_in_selected_lab(request, paper_id, current_user.id)
+    return paper_status_service.record_round_outcome(
+        paper_id,
+        body.decision,
+        body.venue,
+        current_user.id,
+        current_user.email,
+    )
+
+
+@router.post("/{paper_id}/new-round", response_model=PaperOut)
+def start_new_round(
+    paper_id: str,
+    request: Request,
+    current_user: User = Depends(get_current_user),
+):
+    """Start a new review round after rejected / change_required outcome."""
+    _assert_paper_in_selected_lab(request, paper_id, current_user.id)
+    return paper_status_service.start_new_round(
+        paper_id,
+        current_user.id,
+        current_user.email,
+    )
+
+
+@router.patch("/{paper_id}/response-deadline", response_model=PaperOut)
+def set_response_deadline(
+    paper_id: str,
+    request: Request,
+    body: SetResponseDeadlineRequest,
+    current_user: User = Depends(get_current_user),
+):
+    """Set shared response deadline for all reviewers on this paper."""
+    selected_lab_id = _assert_paper_in_selected_lab(request, paper_id, current_user.id)
+    from app.paper.paper_store import _papers, _persist_paper, _today_str
+    from app.paper.paper_core_service import _build_paper_out
+    paper = _papers[paper_id]
+    
+    # Validation: Response deadline must not be after paper deadline
+    from app.paper.paper_calendar_service import _parse_date, _validate_deadline_not_after_paper
+    # Explicitly check for paper deadline existence first
+    _validate_deadline_not_after_paper(paper_id, body.response_deadline)
+            
+    paper["response_deadline"] = body.response_deadline
+    paper["response_deadline_set_at"] = _today_str()
+    upsert_response_deadline(paper_id, body.response_deadline)
+    _persist_paper(paper_id)
+    return _build_paper_out(paper)
 
 
 # ---------- Reviewer endpoints ----------
@@ -294,10 +366,19 @@ def get_calendar_events(
     request: Request,
     reviewer_id: Optional[str] = Query(None, description="If set, filters events by reviewer id"),
     user_name: Optional[str] = Query(None, description="If set with reviewer_id, includes papers authored by this user"),
+    lab_id: Optional[str] = Query(None, description="Optional explicit lab id to scope calendar events"),
     current_user: User = Depends(get_current_user),
 ):
     """Get calendar events. Pass reviewer_id (and optionally user_name) for attendee view; omit for host view."""
-    selected_lab_id = _selected_lab_id_or_raise(request, current_user.id)
+    if lab_id:
+        return paper_calendar_service.get_calendar_events(reviewer_id, user_name, lab_id=lab_id)
+
+    try:
+        selected_lab_id = _selected_lab_id_or_raise(request, current_user.id)
+    except HTTPException:
+        # Avoid hard-failing calendar UI when session cookie is temporarily missing/stale.
+        return []
+
     return paper_calendar_service.get_calendar_events(reviewer_id, user_name, lab_id=selected_lab_id)
 
 

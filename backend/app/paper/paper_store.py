@@ -92,24 +92,30 @@ _papers: dict[str, dict] = {
     "p1": {
         "id": "p1",
         "title": "Transformer Architectures for Natural Language Understanding",
-        "status": "published",
+        "status": "review_done",
         "overleaf_url": "https://www.overleaf.com",
         "abstract": "This paper presents a comprehensive study on transformer architectures and their applications in natural language understanding tasks.",
         "authors": ["Alex Chen", "Sarah Lee", "Michael Park"],
         "reviewer_ids": ["r1", "r2"],
+        "reviewer_deadlines": {"r1": "2026-05-15", "r2": "2026-05-18"},
         "deadline_date": "2026-05-30",
+        "round": 1,
+        "past_round_reviewers": [],
     },
     "p2": {
         "id": "p2",
         "title": "Ethical Considerations in AI Decision Making Systems",
-        "status": "reviewing",
+        "status": "in_review",
         "overleaf_url": "https://www.overleaf.com",
         "abstract": "We explore the ethical implications of autonomous decision-making systems powered by artificial intelligence.",
         "authors": ["Emma Wilson", "James Taylor"],
         "reviewer_ids": ["r3"],
         "review_started_at": "2026-05-22",
         "reviewer_assignments": {"r3": "2026-05-22"},
+        "reviewer_deadlines": {"r3": "2026-06-01"},
         "deadline_date": "2026-06-15",
+        "round": 1,
+        "past_round_reviewers": [],
     },
     "p3": {
         "id": "p3",
@@ -120,11 +126,13 @@ _papers: dict[str, dict] = {
         "authors": ["Lara Moon", "Michael Park", "Alex Chen"],
         "reviewer_ids": [],
         "deadline_date": "2026-07-01",
+        "round": 1,
+        "past_round_reviewers": [],
     },
     "p4": {
         "id": "p4",
         "title": "Causal Inference Methods in Observational Studies",
-        "status": "reviewing",
+        "status": "in_review",
         "overleaf_url": "https://www.overleaf.com",
         "abstract": "Novel methods for causal inference from observational data, with applications in social science research.",
         "authors": ["Lara Moon", "Alex Chen"],
@@ -132,7 +140,10 @@ _papers: dict[str, dict] = {
         "declined_reviewer_ids": [],
         "review_started_at": "2026-06-04",
         "reviewer_assignments": {"r3": "2026-06-06", "r4": "2026-06-08"},
+        "reviewer_deadlines": {"r3": "2026-06-20", "r4": "2026-06-22"},
         "deadline_date": "2026-06-28",
+        "round": 1,
+        "past_round_reviewers": [],
     },
 }
 
@@ -302,5 +313,35 @@ def _load_state_from_repository():
         _persist_state_to_repository()
 
 
+def _migrate_add_round_field() -> None:
+    """Backfill round=1 and past_round_reviewers=[] on legacy papers that lack these fields."""
+    changed: set[str] = set()
+    for paper_id, paper in _papers.items():
+        if "round" not in paper:
+            paper["round"] = 1
+            changed.add(paper_id)
+        if "past_round_reviewers" not in paper:
+            paper["past_round_reviewers"] = []
+            changed.add(paper_id)
+        if "reviewer_deadlines" not in paper:
+            paper["reviewer_deadlines"] = {}
+            changed.add(paper_id)
+        # Normalize old status values
+        old_status = paper.get("status", "draft")
+        from app.paper.paper_utils import _normalize_status
+        new_status = _normalize_status(old_status)
+        if new_status != old_status:
+            paper["status"] = new_status
+            changed.add(paper_id)
+        
+        # Ensure paper deadlines are on the calendar
+        if paper.get("deadline_date"):
+            from app.paper.paper_calendar_service import upsert_paper_deadline_event
+            upsert_paper_deadline_event(paper_id)
+    for paper_id in changed:
+        paper_repository.upsert_paper(_papers[paper_id])
+
+
 _load_state_from_repository()
 _migrate_reviewer_ids_to_uuids()
+_migrate_add_round_field()

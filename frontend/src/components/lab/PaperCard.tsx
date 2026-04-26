@@ -8,6 +8,7 @@ import { PaperStatusType } from './paper/PaperDetailPanel';
 type PaperCardProps = {
   title: string;
   status: PaperStatusType;
+  round?: number;
   collaborators: string[];
   lastEdited: string;
   onClick: () => void;
@@ -23,10 +24,11 @@ type PaperCardProps = {
 export function PaperCard({
   title,
   status,
+  round,
   collaborators,
   lastEdited,
   theme,
-  darkMode,
+  darkMode: _darkMode,
   onClick,
   pendingRequests = 0,
   collaboratorsLabel,
@@ -36,22 +38,24 @@ export function PaperCard({
 }: PaperCardProps) {
   const statusColors: Record<PaperStatusType, string> = {
     draft: 'bg-gray-200 text-gray-700',
-    waiting: 'bg-yellow-200 text-yellow-700',
-    reviewing: 'bg-blue-200 text-blue-700',
+    reviewer_assignment: 'bg-indigo-200 text-indigo-700',
+    venue_decision: 'bg-purple-200 text-purple-700',
+    in_review: 'bg-blue-200 text-blue-700',
     review_done: 'bg-green-200 text-green-700',
-    submitted: 'bg-purple-200 text-purple-700',
     accepted: 'bg-emerald-200 text-emerald-700',
     rejected: 'bg-red-200 text-red-700',
+    change_required: 'bg-orange-200 text-orange-700',
   };
 
   const statusLabels: Record<PaperStatusType, string> = {
     draft: 'Draft',
-    waiting: 'Waiting',
-    reviewing: 'In Review',
+    reviewer_assignment: 'Assigning',
+    venue_decision: 'Venue',
+    in_review: 'In Review',
     review_done: 'Review Done',
-    submitted: 'Submitted',
     accepted: 'Accepted',
     rejected: 'Rejected',
+    change_required: 'Change Req.',
   };
 
   return (
@@ -89,6 +93,11 @@ export function PaperCard({
           >
             {statusLabels[status]}
           </span>
+          {typeof round === 'number' && round >= 1 && (
+            <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-400">
+              Round {round}
+            </span>
+          )}
           {pendingRequests > 0 && (
             <span className="bg-red-500 text-white text-[10px] font-bold px-2 py-0.5 rounded-full flex items-center shadow-sm">
               <span className="w-1.5 h-1.5 bg-white rounded-full mr-1 animate-pulse" />

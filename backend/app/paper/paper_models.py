@@ -3,6 +3,28 @@ from typing import Optional, Literal
 from datetime import datetime
 import uuid
 
+PAPER_STATUS = Literal[
+    "draft",
+    "reviewer_assignment",
+    "venue_decision",
+    "in_review",
+    "review_done",
+    "accepted",
+    "rejected",
+    "change_required",
+]
+
+STAGE_ORDER = [
+    "draft",
+    "reviewer_assignment",
+    "venue_decision",
+    "in_review",
+    "review_done",
+    "accepted",
+    "rejected",
+    "change_required",
+]
+
 
 class MainPaperRecord(BaseModel):
     id: str
@@ -32,10 +54,16 @@ class ReviewerInfo(BaseModel):
     name: str
     avatar: str
     email: str
+    deadline: Optional[str] = None
+
+
+class PastRoundInfo(BaseModel):
+    round: int
+    reviewers: list[ReviewerInfo]
 
 
 class ReviewerRequestBase(BaseModel):
-    type: Literal["decline", "reschedule"]
+    type: Literal["decline", "reschedule", "assignment"]
     reason: str
     requested_date: Optional[str] = None
 
@@ -46,7 +74,7 @@ class ReviewerRequestCreate(ReviewerRequestBase):
 
 class ReviewerRequestOut(ReviewerRequestBase):
     reviewer_info: ReviewerInfo
-    status: Literal["pending", "approved", "rejected"]
+    status: Literal["pending", "approved", "rejected", "accepted", "declined"]
 
 
 class AuthorSubmissionRequestOut(BaseModel):
@@ -66,7 +94,6 @@ class UserNotification(BaseModel):
     read: bool = False
 
 
-
 class ReviewDoneChecklist(BaseModel):
     ai_review_done: bool = False
     reference_check_done: bool = False
@@ -80,7 +107,7 @@ class PaperOut(BaseModel):
     venue_id: Optional[int] = None
     lab_id: Optional[str | int] = None
     title: Optional[str] = None
-    status: Literal["draft", "waiting", "reviewing", "review_done", "submitted", "accepted", "rejected"]
+    status: PAPER_STATUS
     overleaf_url: str
     abstract: Optional[str] = None
     word_count: Optional[int] = None
@@ -89,14 +116,17 @@ class PaperOut(BaseModel):
     is_converted: bool = False
     deadline: Optional[datetime] = None
     author_ids: list[str] = []
-    authors: list[str]        # names of the paper's authors
+    authors: list[str]
     reviewer_count: int
     reviewers: list[ReviewerInfo]
     declined_reviewers: list[ReviewerInfo] = []
     requests: list[ReviewerRequestOut] = []
     author_submission_request: Optional[AuthorSubmissionRequestOut] = None
     deadline_date: Optional[str] = None
+    response_deadline: Optional[str] = None
     review_done_checklist: ReviewDoneChecklist = ReviewDoneChecklist()
+    round: int = 1
+    past_round_reviewers: list[PastRoundInfo] = []
 
 
 class ReviewerStats(BaseModel):
@@ -122,6 +152,19 @@ class AssignReviewerRequest(BaseModel):
         return v
 
 
+class SetResponseDeadlineRequest(BaseModel):
+    response_deadline: str
+
+    @field_validator('response_deadline')
+    @classmethod
+    def validate_response_deadline(cls, v: str) -> str:
+        try:
+            datetime.strptime(v, "%Y-%m-%d")
+        except ValueError as exc:
+            raise ValueError("response_deadline must be in YYYY-MM-DD format") from exc
+        return v
+
+
 class ResolveReviewerRequest(BaseModel):
     accept: bool
 
@@ -132,6 +175,11 @@ class ResolveAuthorSubmissionRequest(BaseModel):
 
 class ReviewerCompletionRequest(BaseModel):
     completed: bool = True
+
+
+class RoundOutcomeRequest(BaseModel):
+    decision: Literal["accepted", "rejected", "change_required"]
+    venue: Optional[str] = None
 
 
 class CreatePaperRequest(BaseModel):
@@ -153,19 +201,18 @@ class CreatePaperRequest(BaseModel):
 
 
 class UpdatePaperStatusRequest(BaseModel):
-    status: Literal["draft", "waiting", "reviewing", "review_done", "submitted", "accepted", "rejected"]
+    status: PAPER_STATUS
 
 
 class SubmissionDecisionRequest(BaseModel):
     decision: Literal["accepted", "rejected", "change_required"]
 
 
-
 class CalendarEvent(BaseModel):
     id: str = Field(default_factory=lambda: str(uuid.uuid4()))
     title: str
     date: str
-    type: Literal["paper_deadline", "review_deadline", "review_start", "conference", "meeting", "workshop", "other", "custom"]
+    type: Literal["paper_deadline", "review_deadline", "response_deadline", "review_start", "conference", "meeting", "workshop", "other", "custom"]
     color: str
     paper_id: Optional[str] = None
     reviewer_id: Optional[str] = None
@@ -176,7 +223,7 @@ class CalendarEvent(BaseModel):
 class CreateCalendarEventRequest(BaseModel):
     title: str
     date: str
-    type: Literal["paper_deadline", "review_deadline", "review_start", "conference", "meeting", "workshop", "other", "custom"] = "custom"
+    type: Literal["paper_deadline", "review_deadline", "response_deadline", "review_start", "conference", "meeting", "workshop", "other", "custom"] = "custom"
     color: str = "#22c55e"
     paper_id: Optional[str] = None
     reviewer_id: Optional[str] = None

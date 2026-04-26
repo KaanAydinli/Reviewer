@@ -21,6 +21,7 @@ def _reviewer_by_email(email: str | None) -> dict | None:
         if reviewer.get("email", "").lower() == lowered:
             return reviewer
     return None
+
 def _notify_users(user_ids: list[str], notification_type: str, message: str):
     """Best-effort fan-out notification; skips invalid/empty user ids."""
     for user_id in user_ids:
@@ -29,7 +30,6 @@ def _notify_users(user_ids: list[str], notification_type: str, message: str):
         try:
             create_notification(user_id, notification_type, message)
         except Exception:
-            # Notification should not block core paper workflow.
             continue
 
 def _actor_roles_for_paper(paper: dict, actor_user_id: str, actor_email: str | None) -> set[str]:
@@ -38,7 +38,6 @@ def _actor_roles_for_paper(paper: dict, actor_user_id: str, actor_email: str | N
         if get_user_role(actor_user_id) == "host":
             roles.add("host")
     except HTTPException:
-        # If user is not associated with lab data, they are not host here.
         pass
 
     if actor_user_id in paper.get("author_ids", []):
@@ -56,6 +55,7 @@ def _actor_roles_for_paper(paper: dict, actor_user_id: str, actor_email: str | N
             roles.add("reviewer")
 
     return roles
+
 def _require_paper_role(
     paper: dict,
     actor_user_id: str,
@@ -72,15 +72,18 @@ def _require_paper_role(
             f"Detected roles: {', '.join(sorted(roles)) if roles else 'none'}."
         ),
     )
+
 def _normalize_status(status: str | None) -> str:
     mapping = {
-        # Canonical backend → frontend-friendly
-        "waiting_review": "waiting",
-        "in_review": "reviewing",
-        # Legacy seed data aliases
+        # Legacy → new canonical names
+        "waiting_review": "reviewer_assignment",
+        "waiting": "reviewer_assignment",
+        "waiting_response": "venue_decision",
+        "reviewing": "in_review",
+        "submitted": "venue_decision",
+        # Seed data aliases
         "paper_submitted": "review_done",
         "published": "review_done",
-        # "draft" stays "draft", "waiting" stays "waiting", "reviewing" stays "reviewing"
     }
     if not status:
         return "draft"
