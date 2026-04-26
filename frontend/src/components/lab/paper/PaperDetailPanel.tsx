@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { X, FileText, ListChecks, CheckSquare, Square } from 'lucide-react';
 import { HostPaperView } from './HostPaperView';
 import { ReviewerPaperView } from './ReviewerPaperView';
@@ -60,8 +60,29 @@ const checklistItems = [
   'Writing quality is adequate',
 ];
 
-function ChecklistPanel({ onClose }: { onClose: () => void }) {
-  const [checks, setChecks] = useState<boolean[]>(Array(checklistItems.length).fill(false));
+function ChecklistPanel({ paperId, onClose }: { paperId: string; onClose: () => void }) {
+  const storageKey = `reviewer-checklist:${paperId}`;
+  const [checks, setChecks] = useState<boolean[]>(() => {
+    if (typeof window === 'undefined') return Array(checklistItems.length).fill(false);
+    try {
+      const raw = window.localStorage.getItem(storageKey);
+      if (!raw) return Array(checklistItems.length).fill(false);
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed) && parsed.length === checklistItems.length) {
+        return parsed.map(Boolean);
+      }
+    } catch {
+      // fall through to default
+    }
+    return Array(checklistItems.length).fill(false);
+  });
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(storageKey, JSON.stringify(checks));
+    } catch {
+      // ignore quota / privacy-mode errors
+    }
+  }, [checks, storageKey]);
   const toggle = (i: number) => setChecks((prev) => prev.map((v, idx) => (idx === i ? !v : v)));
   const count = checks.filter(Boolean).length;
 
@@ -229,7 +250,7 @@ export function PaperDetailPanel({ paper, onClose, onPaperUpdated }: PaperDetail
 
           {/* Checklist slide-in (reviewer only) */}
           <div className={`overflow-hidden transition-all duration-300 ease-in-out ${showChecklist ? 'w-72' : 'w-0'}`}>
-            {showChecklist && <ChecklistPanel onClose={() => setShowChecklist(false)} />}
+            {showChecklist && <ChecklistPanel paperId={paper.id} onClose={() => setShowChecklist(false)} />}
           </div>
         </div>
       </div>

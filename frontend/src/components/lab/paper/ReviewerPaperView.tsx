@@ -1,8 +1,8 @@
 'use client';
 
-import { useState, useEffect } from 'react';
-import { ExternalLink, CheckCircle2, XCircle, Clock, ListChecks, BookOpen, UserCheck } from 'lucide-react';
-import { getReviewerStats, markReviewerCompletion, submitReviewerRequest, respondToAssignment } from '@/lib/api';
+import { useState } from 'react';
+import { ExternalLink, CheckCircle2, XCircle, Clock, ListChecks, UserCheck } from 'lucide-react';
+import { markReviewerCompletion, submitReviewerRequest, respondToAssignment } from '@/lib/api';
 import type { ReviewerInfo, ReviewerRequestOut, PaperOut } from '@/lib/api';
 import { PaperStatusType } from './PaperDetailPanel';
 
@@ -45,7 +45,6 @@ export function ReviewerPaperView({
   currentReviewerId = 'r1',
 }: ReviewerPaperViewProps) {
   const [actionState, setActionState] = useState<ActionState>('idle');
-  const [activePaperCount, setActivePaperCount] = useState<number | null>(null);
   const [modalType, setModalType] = useState<'decline' | 'reschedule' | null>(null);
   const [modalReason, setModalReason] = useState('');
   const [requestedDate, setRequestedDate] = useState('');
@@ -111,13 +110,7 @@ export function ReviewerPaperView({
     }
   };
 
-  useEffect(() => {
-    getReviewerStats(currentReviewerId)
-      .then((stats) => setActivePaperCount(stats.active_paper_count))
-      .catch(() => setActivePaperCount(null));
-  }, [currentReviewerId]);
-
-  const statusCfg = STATUS_CONFIG[status] ?? STATUS_CONFIG.draft;
+const statusCfg = STATUS_CONFIG[status] ?? STATUS_CONFIG.draft;
 
   return (
     <div className="flex flex-col gap-5">
@@ -131,15 +124,6 @@ export function ReviewerPaperView({
           {status.replace(/_/g, ' ')}
         </span>
       </div>
-
-      {activePaperCount !== null && (
-        <div className="flex items-center gap-2 px-3 py-2 rounded-xl border border-border bg-muted/30">
-          <BookOpen size={13} className="text-primary flex-shrink-0" />
-          <span className="text-xs font-semibold text-foreground">
-            You are reviewing <span className="text-primary">{activePaperCount}</span> active paper{activePaperCount !== 1 ? 's' : ''}
-          </span>
-        </div>
-      )}
 
       <div className="flex flex-col gap-3">
         <a
