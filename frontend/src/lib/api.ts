@@ -412,6 +412,14 @@ export const registerTemplate = (body: RegisterTemplateRequest): Promise<Templat
     body: JSON.stringify(body),
   });
 
+export type TemplateCopyRequest = { name: string; slug: string; main_file?: string };
+
+export const copyTemplate = (templateId: number, body: TemplateCopyRequest): Promise<TemplateExtractOut> =>
+  apiFetch<TemplateExtractOut>(`/paper-analysis/templates/${templateId}/copy`, {
+    method: 'POST',
+    body: JSON.stringify(body),
+  });
+
 export const listFormatSpecs = (labId?: number): Promise<FormatSpecOut[]> =>
   apiFetch<FormatSpecOut[]>(`/paper-analysis/format-specs${labId !== undefined ? `?lab_id=${labId}` : ''}`);
 

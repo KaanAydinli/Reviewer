@@ -15,6 +15,7 @@ from ..parser.template_spec_extractor import TemplateSpecExtractor
 from ..schemas import (
     FormatSpecIn,
     TemplateCreateRequest,
+    TemplateCopyRequest,
     TemplateExtractOut,
     TemplateOut,
     TemplateRegisterRequest,
@@ -151,6 +152,32 @@ def retry(db: Session, template_id: int, body: TemplateRetryRequest | None = Non
         raise
 
     return extract(db, template_id, force=True)
+
+
+def copy(db: Session, template_id: int, body: TemplateCopyRequest) -> TemplateExtractOut:
+    """Duplicate a template under a new name/slug, optionally with a different main file."""
+    source = db.get(Template, template_id)
+    if not source:
+        raise HTTPException(status_code=404, detail="Template not found")
+
+    if db.query(Template).filter_by(slug=body.slug).first():
+        raise HTTPException(status_code=409, detail="Slug already exists")
+
+    new_template = Template(
+        name=body.name,
+        slug=body.slug,
+        git_url=source.git_url,
+        invite_url=source.invite_url,
+        local_path=source.local_path,  # reuse snapshot — no re-clone needed
+        main_file=body.main_file or source.main_file,
+        is_system=False,
+        status="pending",
+    )
+    db.add(new_template)
+    db.commit()
+    db.refresh(new_template)
+
+    return extract(db, new_template.id, force=True)
 
 
 def update_spec(db: Session, template_id: int, spec: FormatSpecIn) -> TemplateOut:
