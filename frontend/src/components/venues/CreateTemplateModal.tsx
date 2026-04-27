@@ -9,6 +9,7 @@ type Props = {
   theme: any;
   onClose: () => void;
   onCreated: (t: TemplateExtractOut) => void;
+  onFailed?: () => void;
 };
 
 const toSlug = (v: string) => v.toLowerCase().replace(/\s+/g, '-').replace(/[^a-z0-9-]/g, '');
@@ -26,7 +27,7 @@ function parseOverleafProjectId(input: string): string | null {
   return null;
 }
 
-export function CreateTemplateModal({ open, theme, onClose, onCreated }: Props) {
+export function CreateTemplateModal({ open, theme, onClose, onCreated, onFailed }: Props) {
   const [name, setName] = useState('');
   const [overleafInput, setOverleafInput] = useState('');
   const [inviteUrl, setInviteUrl] = useState('');
@@ -62,6 +63,7 @@ export function CreateTemplateModal({ open, theme, onClose, onCreated }: Props) 
       onClose();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to register template');
+      onFailed?.();
     } finally {
       setLoading(false);
     }

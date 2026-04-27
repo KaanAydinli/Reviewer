@@ -99,22 +99,28 @@ def register(db: Session, body: TemplateRegisterRequest) -> TemplateExtractOut:
     if db.query(Template).filter_by(slug=slug).first():
         raise HTTPException(status_code=409, detail="Slug already exists")
 
-    # Step 1 — accept invite via Playwright
-    _accept_invite_via_ai(body.invite_url)
-
-    # Step 2 — create DB record
+    # Step 1 — create DB record immediately so failures are traceable
     template = Template(
         name=body.name,
         slug=slug,
         git_url=git_url,
         invite_url=body.invite_url,
         is_system=body.is_system,
+        status="pending",
     )
     db.add(template)
     db.commit()
     db.refresh(template)
 
-    # Step 3 — clone + snapshot + extract
+    # Step 2 — accept invite via Playwright
+    try:
+        _accept_invite_via_ai(body.invite_url)
+    except HTTPException:
+        template.status = "failed"
+        db.commit()
+        raise
+
+    # Step 3 — clone + snapshot + extract (sets ready/failed internally)
     return extract(db, template.id)
 
 
