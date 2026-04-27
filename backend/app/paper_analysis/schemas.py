@@ -251,11 +251,21 @@ class TemplateOut(BaseModel):
     slug: str
     git_url: str
     invite_url: Optional[str] = None
+    main_file: Optional[str] = None
     status: str = "pending"
     is_system: bool
     created_by: Optional[int] = None
     last_synced_at: Optional[datetime] = None
     created_at: datetime
+
+
+class TemplateRetryRequest(BaseModel):
+    main_file: Optional[str] = None
+
+
+class TemplateMultipleCandidatesError(BaseModel):
+    detail: str
+    candidates: list[str]
 
 
 class TemplateExtractOut(TemplateOut):
