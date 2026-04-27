@@ -124,6 +124,26 @@ def register(db: Session, body: TemplateRegisterRequest) -> TemplateExtractOut:
     return extract(db, template.id)
 
 
+def retry(db: Session, template_id: int) -> TemplateExtractOut:
+    """Re-run registration for a pending/failed template using stored invite_url."""
+    template = db.get(Template, template_id)
+    if not template:
+        raise HTTPException(status_code=404, detail="Template not found")
+
+    template.status = "pending"
+    db.commit()
+
+    try:
+        if not template.local_path and template.invite_url:
+            _accept_invite_via_ai(template.invite_url)
+    except HTTPException:
+        template.status = "failed"
+        db.commit()
+        raise
+
+    return extract(db, template_id)
+
+
 def extract(db: Session, template_id: int) -> TemplateExtractOut:
     template = db.get(Template, template_id)
     if not template:
@@ -195,12 +215,17 @@ def _accept_invite_via_ai(invite_url: str) -> None:
             headers={header_name: secret},
             timeout=60.0,
         )
-    except httpx.RequestError as e:
-        raise HTTPException(status_code=502, detail=f"Could not reach AI service: {e}")
+    except httpx.RequestError:
+        raise HTTPException(status_code=502, detail="Could not reach the automation service. Make sure it is running.")
 
     if resp.status_code != 200:
-        detail = resp.json().get("error", "unknown error") if resp.content else "no response"
-        raise HTTPException(status_code=502, detail=f"AI service failed to accept invite: {detail}")
+        raise HTTPException(
+            status_code=502,
+            detail=(
+                "Could not accept the Overleaf invite. "
+                "Make sure the invite link is correct and that the bot account has been invited as a collaborator."
+            ),
+        )
 
 
 def _load_project(template: Template, db: Session | None = None) -> OverleafProject:
