@@ -251,6 +251,7 @@ class TemplateOut(BaseModel):
     slug: str
     git_url: str
     invite_url: Optional[str] = None
+    status: str = "pending"
     is_system: bool
     created_by: Optional[int] = None
     last_synced_at: Optional[datetime] = None
