@@ -48,21 +48,35 @@ export function TemplateDetailPanel({ template, onClose, onStatusChange, theme }
   const [extract, setExtract] = useState<TemplateExtractOut | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const [candidates, setCandidates] = useState<string[]>([]);
+  const [mainFile, setMainFile] = useState('');
 
   useEffect(() => {
-    if (!template) { setExtract(null); setError(''); return; }
+    if (!template) { setExtract(null); setError(''); setCandidates([]); setMainFile(''); return; }
     if (template.status === 'ready') loadExtract(template.id);
-    else { setExtract(null); setError(''); }
+    else { setExtract(null); setError(''); setCandidates([]); }
+    if (template.main_file) setMainFile(template.main_file);
   }, [template?.id]);
 
-  const loadExtract = async (id: number) => {
-    setLoading(true); setError('');
+  const loadExtract = async (id: number, selectedMainFile?: string) => {
+    setLoading(true); setError(''); setCandidates([]);
     try {
-      const result = await retryTemplate(id);
+      const result = await retryTemplate(id, selectedMainFile || mainFile || undefined);
       setExtract(result);
       onStatusChange({ ...template!, status: 'ready' });
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to load spec');
+      const msg = err instanceof Error ? err.message : 'Failed to load spec';
+      // detect candidates error (409 with JSON detail)
+      try {
+        const parsed = JSON.parse(msg);
+        if (parsed?.candidates?.length) {
+          setCandidates(parsed.candidates);
+          setError(parsed.message ?? 'Multiple main file candidates found — pick one below.');
+          onStatusChange({ ...template!, status: 'failed' });
+          return;
+        }
+      } catch { /* not JSON, fall through */ }
+      setError(msg);
       onStatusChange({ ...template!, status: 'failed' });
     } finally {
       setLoading(false);
@@ -149,15 +163,37 @@ export function TemplateDetailPanel({ template, onClose, onStatusChange, theme }
                     Parsing failed.
                   </p>
                   {error && <p className="text-xs mb-3" style={{ color: theme.muted }}>{error}</p>}
-                  <button
-                    onClick={() => loadExtract(template.id)}
-                    disabled={loading}
-                    className="flex items-center gap-2 mx-auto px-4 py-2 rounded-xl text-sm font-semibold transition-all hover:opacity-80 disabled:opacity-40"
-                    style={{ backgroundColor: theme.chipBgHost, color: theme.primary }}
-                  >
-                    <RefreshCw size={13} className={loading ? 'animate-spin' : ''} />
-                    {loading ? 'Retrying…' : 'Retry'}
-                  </button>
+
+                  {candidates.length > 0 ? (
+                    <div className="text-left space-y-2 mt-2">
+                      <p className="text-xs font-medium mb-1" style={{ color: theme.muted }}>Select the main .tex file:</p>
+                      {candidates.map((c) => (
+                        <button
+                          key={c}
+                          onClick={() => { setMainFile(c); loadExtract(template.id, c); }}
+                          disabled={loading}
+                          className="w-full text-left px-3 py-2 rounded-xl border text-xs font-mono transition-all hover:opacity-80 disabled:opacity-40"
+                          style={{
+                            borderColor: mainFile === c ? theme.primary : theme.border,
+                            backgroundColor: mainFile === c ? theme.chipBgHost : 'transparent',
+                            color: mainFile === c ? theme.primary : theme.text,
+                          }}
+                        >
+                          {c}
+                        </button>
+                      ))}
+                    </div>
+                  ) : (
+                    <button
+                      onClick={() => loadExtract(template.id)}
+                      disabled={loading}
+                      className="flex items-center gap-2 mx-auto px-4 py-2 rounded-xl text-sm font-semibold transition-all hover:opacity-80 disabled:opacity-40"
+                      style={{ backgroundColor: theme.chipBgHost, color: theme.primary }}
+                    >
+                      <RefreshCw size={13} className={loading ? 'animate-spin' : ''} />
+                      {loading ? 'Retrying…' : 'Retry'}
+                    </button>
+                  )}
                 </>
               )}
             </div>

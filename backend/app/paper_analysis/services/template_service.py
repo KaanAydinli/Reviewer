@@ -19,6 +19,7 @@ from ..schemas import (
     TemplateExtractOut,
     TemplateOut,
     TemplateRegisterRequest,
+    TemplateRetryRequest,
 )
 from ..template_enhancer.llm_template_enhancer import LLMTemplateEnhancer
 from ..template_enhancer.models import SpecDraft as EnhancerSpecDraft
@@ -31,6 +32,7 @@ def _to_out(t: Template) -> TemplateOut:
         slug=t.slug,
         git_url=t.git_url,
         invite_url=t.invite_url,
+        main_file=t.main_file,
         status=t.status,
         is_system=t.is_system,
         created_by=t.created_by,
@@ -124,11 +126,14 @@ def register(db: Session, body: TemplateRegisterRequest) -> TemplateExtractOut:
     return extract(db, template.id)
 
 
-def retry(db: Session, template_id: int) -> TemplateExtractOut:
+def retry(db: Session, template_id: int, body: TemplateRetryRequest | None = None) -> TemplateExtractOut:
     """Re-run registration for a pending/failed template using stored invite_url."""
     template = db.get(Template, template_id)
     if not template:
         raise HTTPException(status_code=404, detail="Template not found")
+
+    if body and body.main_file:
+        template.main_file = body.main_file
 
     template.status = "pending"
     db.commit()
@@ -229,8 +234,12 @@ def _accept_invite_via_ai(invite_url: str) -> None:
 
 
 def _load_project(template: Template, db: Session | None = None) -> OverleafProject:
+    main_file = template.main_file or None
+
     if template.local_path:
-        result = OverleafProjectLoader().load(template.local_path, project_name=template.slug)
+        result = OverleafProjectLoader().load(
+            template.local_path, project_name=template.slug, main_file=main_file
+        )
     else:
         project_id = GitProjectLoader.extract_project_id(template.git_url)
         if not project_id:
@@ -239,7 +248,9 @@ def _load_project(template: Template, db: Session | None = None) -> OverleafProj
         snapshot_path = SNAPSHOTS_DIR / project_id
         SNAPSHOTS_DIR.mkdir(parents=True, exist_ok=True)
 
-        result = GitProjectLoader().load(project_id, include_md=True, persist_to=snapshot_path)
+        result = GitProjectLoader().load(
+            project_id, main_file=main_file, include_md=True, persist_to=snapshot_path
+        )
 
         if result.success and db is not None:
             template.local_path = str(snapshot_path)
@@ -247,6 +258,11 @@ def _load_project(template: Template, db: Session | None = None) -> OverleafProj
 
     if not result.success:
         msgs = "; ".join(i.message for i in result.issues)
+        if result.candidates:
+            raise HTTPException(
+                status_code=409,
+                detail={"message": msgs, "candidates": result.candidates},
+            )
         raise HTTPException(status_code=422, detail=f"Could not load template: {msgs}")
 
     return result.project

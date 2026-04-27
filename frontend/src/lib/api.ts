@@ -538,8 +538,11 @@ export const extractTemplate = (templateId: number): Promise<TemplateExtractOut>
 export const deleteTemplate = (templateId: number): Promise<void> =>
   apiFetch<void>(`/paper-analysis/templates/${templateId}`, { method: 'DELETE' });
 
-export const retryTemplate = (templateId: number): Promise<TemplateExtractOut> =>
-  apiFetch<TemplateExtractOut>(`/paper-analysis/templates/${templateId}/retry`, { method: 'POST' });
+export const retryTemplate = (templateId: number, mainFile?: string): Promise<TemplateExtractOut> =>
+  apiFetch<TemplateExtractOut>(`/paper-analysis/templates/${templateId}/retry`, {
+    method: 'POST',
+    body: JSON.stringify({ main_file: mainFile ?? null }),
+  });
 
 export const registerTemplate = (body: RegisterTemplateRequest): Promise<TemplateExtractOut> =>
   apiFetch<TemplateExtractOut>('/paper-analysis/templates/register', {
@@ -672,6 +675,7 @@ export type TemplateOut = {
   slug: string;
   git_url: string;
   invite_url?: string;
+  main_file?: string;
   status: 'pending' | 'ready' | 'failed';
   is_system: boolean;
   created_by?: number;

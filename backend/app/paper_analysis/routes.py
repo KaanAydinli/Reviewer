@@ -14,7 +14,7 @@ from .schemas import (
     FormatReportSchema, FormatSpecIn, FormatSpecOut,
     ReferenceReportSchema, ReferenceSpecIn, ReferenceSpecOut,
     RunAnalysisRequest, RunCheckRequest,
-    TemplateCreateRequest, TemplateExtractOut, TemplateOut, TemplateRegisterRequest,
+    TemplateCreateRequest, TemplateExtractOut, TemplateOut, TemplateRegisterRequest, TemplateRetryRequest,
     VenueCustomRequest, VenueDetailOut, VenueFromTemplateConfirmRequest, VenueOut,
 )
 from .services import analysis_service, citation_style_service, converter_service, format_spec_service, reference_spec_service, template_service, venue_service
@@ -89,10 +89,11 @@ def register_template(
 @router.post("/templates/{template_id}/retry", response_model=TemplateExtractOut)
 def retry_template(
     template_id: int,
+    body: TemplateRetryRequest = TemplateRetryRequest(),
     db: Session = Depends(get_db),
     _: User = Depends(get_current_user),
 ):
-    return template_service.retry(db, template_id)
+    return template_service.retry(db, template_id, body)
 
 
 @router.post("/templates/{template_id}/extract", response_model=TemplateExtractOut)
