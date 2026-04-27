@@ -270,10 +270,16 @@ class LLMTemplateEnhancer:
         last_error: Exception | None = None
 
         for _ in range(ENHANCEMENT_MAX_ATTEMPTS):
-            raw = self._client.complete(prompt, max_tokens=max_tokens)
+            try:
+                raw = self._client.complete(prompt, max_tokens=max_tokens)
+            except Exception as exc:
+                last_error = exc
+                continue
+
             if not raw or not raw.strip():
                 last_error = ValueError("LLM returned empty response")
                 continue
+
             try:
                 cleaned = raw.strip()
                 if cleaned.startswith("```"):
@@ -281,6 +287,8 @@ class LLMTemplateEnhancer:
                     if cleaned.startswith("json"):
                         cleaned = cleaned[4:]
                     cleaned = cleaned.strip()
+                if not cleaned:
+                    raise ValueError("LLM response was empty after stripping markdown fences")
                 parsed = json.loads(cleaned)
                 if not isinstance(parsed, dict):
                     raise ValueError(f"Response must be a JSON object, got {type(parsed).__name__}")
