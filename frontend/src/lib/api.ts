@@ -544,6 +544,12 @@ export const retryTemplate = (templateId: number, mainFile?: string): Promise<Te
     body: JSON.stringify({ main_file: mainFile ?? null }),
   });
 
+export const updateTemplateSpec = (templateId: number, spec: VenueSpecIn): Promise<TemplateOut> =>
+  apiFetch<TemplateOut>(`/paper-analysis/templates/${templateId}/spec`, {
+    method: 'PUT',
+    body: JSON.stringify(spec),
+  });
+
 export const registerTemplate = (body: RegisterTemplateRequest): Promise<TemplateExtractOut> =>
   apiFetch<TemplateExtractOut>('/paper-analysis/templates/register', {
     method: 'POST',
@@ -676,6 +682,7 @@ export type TemplateOut = {
   git_url: string;
   invite_url?: string;
   main_file?: string;
+  spec_override?: VenueSpecIn;
   status: 'pending' | 'ready' | 'failed';
   is_system: boolean;
   created_by?: number;

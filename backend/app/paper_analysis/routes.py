@@ -96,6 +96,16 @@ def retry_template(
     return template_service.retry(db, template_id, body)
 
 
+@router.put("/templates/{template_id}/spec", response_model=TemplateOut)
+def update_template_spec(
+    template_id: int,
+    body: FormatSpecIn,
+    db: Session = Depends(get_db),
+    _: User = Depends(get_current_user),
+):
+    return template_service.update_spec(db, template_id, body)
+
+
 @router.post("/templates/{template_id}/extract", response_model=TemplateExtractOut)
 def extract_template(
     template_id: int,
