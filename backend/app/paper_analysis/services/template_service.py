@@ -147,7 +147,7 @@ def retry(db: Session, template_id: int, body: TemplateRetryRequest | None = Non
         db.commit()
         raise
 
-    return extract(db, template_id)
+    return extract(db, template_id, force=True)
 
 
 def update_spec(db: Session, template_id: int, spec: FormatSpecIn) -> TemplateOut:
@@ -161,10 +161,18 @@ def update_spec(db: Session, template_id: int, spec: FormatSpecIn) -> TemplateOu
     return _to_out(template)
 
 
-def extract(db: Session, template_id: int) -> TemplateExtractOut:
+def extract(db: Session, template_id: int, force: bool = False) -> TemplateExtractOut:
     template = db.get(Template, template_id)
     if not template:
         raise HTTPException(status_code=404, detail="Template not found")
+
+    # Return cached result if we already have one — skip LLM entirely
+    if not force and template.status == "ready" and template.spec_override:
+        cached_spec = FormatSpecIn(**template.spec_override)
+        return TemplateExtractOut(
+            **_to_out(template).model_dump(),
+            format_spec_draft=cached_spec,
+        )
 
     try:
         project = _load_project(template, db=db)

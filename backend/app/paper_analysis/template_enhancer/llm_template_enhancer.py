@@ -271,6 +271,9 @@ class LLMTemplateEnhancer:
 
         for _ in range(ENHANCEMENT_MAX_ATTEMPTS):
             raw = self._client.complete(prompt, max_tokens=max_tokens)
+            if not raw or not raw.strip():
+                last_error = ValueError("LLM returned empty response")
+                continue
             try:
                 cleaned = raw.strip()
                 if cleaned.startswith("```"):
