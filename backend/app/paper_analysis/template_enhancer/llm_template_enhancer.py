@@ -118,7 +118,15 @@ class LLMTemplateEnhancer:
         """
 
 
-        return self._file_block(project.main_tex_file.name, project.main_tex_file.content)
+        parts: list[str] = [
+            self._file_block(project.main_tex_file.name, project.main_tex_file.content)
+        ]
+
+        for f in project.project_files:
+            if f.name.lower() in {"readme.md", "readme"}:
+                parts.append(self._file_block(f.name, f.content))
+
+        return "\n\n".join(parts)
 
     def _enhance_multi_candidate(
         self, project_id: str, candidates: list[str], style_id: str
