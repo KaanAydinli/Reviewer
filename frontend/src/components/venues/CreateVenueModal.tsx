@@ -191,6 +191,12 @@ export function CreateVenueModal({ open, theme, labId, onClose, onCreated, onExt
     listCitationStyles().then(setCitationStyles).catch(() => {});
   }, [open, labId]);
 
+  useEffect(() => {
+    if (!selectedTemplateId) return;
+    const tpl = templates.find(t => String(t.id) === String(selectedTemplateId));
+    if (tpl?.status === 'ready' && !extracted && !extracting) handleExtract();
+  }, [selectedTemplateId]);
+
   if (!open) return null;
 
   const reset = () => {
@@ -391,16 +397,33 @@ export function CreateVenueModal({ open, theme, labId, onClose, onCreated, onExt
               <div>
                 <Label theme={theme}>Template</Label>
                 <div className="flex gap-2">
-                  <select value={selectedTemplateId} onChange={(e) => { setSelectedTemplateId(e.target.value as any); setExtracted(null); }}
+                  <select value={selectedTemplateId} onChange={(e) => {
+                    setSelectedTemplateId(e.target.value as any);
+                    setExtracted(null);
+                  }}
                     className="flex-1 rounded-xl border px-3 py-2 text-sm focus:outline-none" style={inp(theme)}>
                     <option value="">Select a template…</option>
-                    {templates.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
+                    {templates.map(t => (
+                      <option key={t.id} value={t.id}>
+                        {t.status === 'ready' ? '✓ ' : t.status === 'failed' ? '✗ ' : '◷ '}
+                        {t.name}
+                      </option>
+                    ))}
                   </select>
-                  <button onClick={handleExtract} disabled={!selectedTemplateId || extracting}
-                    className="px-4 py-2 rounded-xl text-xs font-semibold transition-all hover:opacity-80 disabled:opacity-40"
-                    style={{ backgroundColor: theme.chipBgHost, color: theme.primary }}>
-                    {extracting ? 'Loading…' : 'Configure'}
-                  </button>
+                  {selectedTemplateId && templates.find(t => String(t.id) === String(selectedTemplateId))?.status !== 'ready' && (
+                    <button onClick={handleExtract} disabled={!selectedTemplateId || extracting}
+                      className="px-4 py-2 rounded-xl text-xs font-semibold transition-all hover:opacity-80 disabled:opacity-40"
+                      style={{ backgroundColor: theme.chipBgHost, color: theme.primary }}>
+                      {extracting ? 'Parsing…' : 'Configure'}
+                    </button>
+                  )}
+                  {selectedTemplateId && templates.find(t => String(t.id) === String(selectedTemplateId))?.status === 'ready' && !extracted && (
+                    <button onClick={handleExtract} disabled={extracting}
+                      className="px-4 py-2 rounded-xl text-xs font-semibold transition-all hover:opacity-80 disabled:opacity-40"
+                      style={{ backgroundColor: theme.chipBgHost, color: '#22c55e' }}>
+                      {extracting ? 'Loading…' : '✓ Ready'}
+                    </button>
+                  )}
                 </div>
                 <button onClick={() => setShowRegisterTemplate(true)}
                   className="mt-2 text-xs transition-colors hover:underline"

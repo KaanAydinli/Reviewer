@@ -31,6 +31,7 @@ def _to_out(t: Template) -> TemplateOut:
         slug=t.slug,
         git_url=t.git_url,
         invite_url=t.invite_url,
+        status=t.status,
         is_system=t.is_system,
         created_by=t.created_by,
         last_synced_at=t.last_synced_at,
@@ -105,45 +106,51 @@ def extract(db: Session, template_id: int) -> TemplateExtractOut:
     if not template:
         raise HTTPException(status_code=404, detail="Template not found")
 
-    project = _load_project(template, db=db)
+    try:
+        project = _load_project(template, db=db)
 
-    # Step 1 — deterministic extraction
-    main_content = _main_tex_content(project)
-    extractor_draft = TemplateSpecExtractor().extract(main_content, style_id=template.slug)
+        main_content = _main_tex_content(project)
+        extractor_draft = TemplateSpecExtractor().extract(main_content, style_id=template.slug)
 
-    # Step 2 — LLM enhancement fills in unresolvable fields; detected_bib_style is carried through
-    enhancer_input = EnhancerSpecDraft(
-        spec=extractor_draft.spec,
-        unresolvable=extractor_draft.unresolvable,
-        detected_bib_style=extractor_draft.detected_bib_style,
-    )
-    enhanced = LLMTemplateEnhancer().enhance(enhancer_input, project)
+        enhancer_input = EnhancerSpecDraft(
+            spec=extractor_draft.spec,
+            unresolvable=extractor_draft.unresolvable,
+            detected_bib_style=extractor_draft.detected_bib_style,
+        )
+        enhanced = LLMTemplateEnhancer().enhance(enhancer_input, project)
 
-    spec = enhanced.spec
-    format_spec_draft = FormatSpecIn(
-        required_document_class=spec.required_document_class,
-        required_class_options=spec.required_class_options or None,
-        forbidden_class_options=spec.forbidden_class_options or None,
-        required_packages=spec.required_packages or None,
-        forbidden_packages=spec.forbidden_packages or None,
-        required_font_size_pt=spec.required_font_size_pt,
-        required_column_count=spec.required_column_count,
-        required_paper_size=spec.required_paper_size,
-        max_pages=spec.max_pages,
-        max_words=spec.max_words,
-        required_sections=spec.required_sections or None,
-        section_order=spec.section_order or None,
-        llm_inferred=enhanced.llm_inferred or None,
-        llm_notes=enhanced.llm_notes or None,
-    )
+        spec = enhanced.spec
+        format_spec_draft = FormatSpecIn(
+            required_document_class=spec.required_document_class,
+            required_class_options=spec.required_class_options or None,
+            forbidden_class_options=spec.forbidden_class_options or None,
+            required_packages=spec.required_packages or None,
+            forbidden_packages=spec.forbidden_packages or None,
+            required_font_size_pt=spec.required_font_size_pt,
+            required_column_count=spec.required_column_count,
+            required_paper_size=spec.required_paper_size,
+            max_pages=spec.max_pages,
+            max_words=spec.max_words,
+            required_sections=spec.required_sections or None,
+            section_order=spec.section_order or None,
+            llm_inferred=enhanced.llm_inferred or None,
+            llm_notes=enhanced.llm_notes or None,
+        )
 
-    return TemplateExtractOut(
-        **_to_out(template).model_dump(),
-        format_spec_draft=format_spec_draft,
-        detected_bib_style=enhanced.detected_bib_style.value,
-        detected_bib_style_confidence=enhanced.detected_bib_style.confidence,
-        unresolvable=enhanced.unresolvable,
-    )
+        template.status = "ready"
+        db.commit()
+
+        return TemplateExtractOut(
+            **_to_out(template).model_dump(),
+            format_spec_draft=format_spec_draft,
+            detected_bib_style=enhanced.detected_bib_style.value,
+            detected_bib_style_confidence=enhanced.detected_bib_style.confidence,
+            unresolvable=enhanced.unresolvable,
+        )
+    except HTTPException:
+        template.status = "failed"
+        db.commit()
+        raise
 
 
 def _accept_invite_via_ai(invite_url: str) -> None:

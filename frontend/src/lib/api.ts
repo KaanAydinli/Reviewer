@@ -663,6 +663,7 @@ export type TemplateOut = {
   slug: string;
   git_url: string;
   invite_url?: string;
+  status: 'pending' | 'ready' | 'failed';
   is_system: boolean;
   created_by?: number;
   last_synced_at?: string;
