@@ -111,11 +111,7 @@ export function CreateTemplateModal({ open, theme, onClose, onCreated }: Props) 
               placeholder="https://www.overleaf.com/project/.../invite/…"
               className="w-full rounded-xl border px-3 py-2 text-sm font-mono focus:outline-none" style={inp} />
             <p className="text-[11px] mt-1" style={{ color: theme.muted }}>
-              Invite{' '}
-              <span className="font-semibold select-all" style={{ color: theme.text }}>
-                checker@example.com
-              </span>{' '}
-              as a collaborator on Overleaf, then paste the invite link here.
+              Needed to access and parse the template project.
             </p>
           </div>
 
