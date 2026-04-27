@@ -57,6 +57,10 @@ export function TemplatesTab({ theme }: Props) {
     setShowRegister(false);
   };
 
+  const handleFailed = () => {
+    listTemplates().then(setTemplates).catch(() => {});
+  };
+
   return (
     <>
       <div className="flex items-center justify-between mb-5">
@@ -155,6 +159,7 @@ export function TemplatesTab({ theme }: Props) {
         theme={theme}
         onClose={() => setShowRegister(false)}
         onCreated={handleCreated}
+        onFailed={handleFailed}
       />
     </>
   );

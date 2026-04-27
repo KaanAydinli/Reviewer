@@ -243,8 +243,13 @@ class GitProjectLoader:
         if re.fullmatch(r"[0-9a-f]{24}", url):
             return url
 
-        # Extract last path segment from an Overleaf URL
+        # git.overleaf.com/{id}
         match = re.search(r"git\.overleaf\.com/([0-9a-f]{24})", url)
+        if match:
+            return match.group(1)
+
+        # overleaf.com/project/{id}
+        match = re.search(r"overleaf\.com/project/([0-9a-f]{24})", url)
         if match:
             return match.group(1)
 
