@@ -33,6 +33,9 @@ def _to_out(t: Template) -> TemplateOut:
         invite_url=t.invite_url,
         main_file=t.main_file,
         spec_override=FormatSpecIn(**t.spec_override) if t.spec_override else None,
+        detected_bib_style=t.detected_bib_style,
+        detected_bib_style_confidence=t.detected_bib_style_confidence,
+        unresolvable=t.unresolvable or [],
         status=t.status,
         is_system=t.is_system,
         created_by=t.created_by,
@@ -172,6 +175,9 @@ def extract(db: Session, template_id: int, force: bool = False) -> TemplateExtra
         return TemplateExtractOut(
             **_to_out(template).model_dump(),
             format_spec_draft=cached_spec,
+            detected_bib_style=template.detected_bib_style,
+            detected_bib_style_confidence=template.detected_bib_style_confidence,
+            unresolvable=template.unresolvable or [],
         )
 
     try:
@@ -206,15 +212,18 @@ def extract(db: Session, template_id: int, force: bool = False) -> TemplateExtra
         )
 
         template.spec_override = format_spec_draft.model_dump(exclude_none=True)
+        template.detected_bib_style = enhanced.detected_bib_style.value
+        template.detected_bib_style_confidence = enhanced.detected_bib_style.confidence
+        template.unresolvable = enhanced.unresolvable or []
         template.status = "ready"
         db.commit()
 
         return TemplateExtractOut(
             **_to_out(template).model_dump(),
             format_spec_draft=format_spec_draft,
-            detected_bib_style=enhanced.detected_bib_style.value,
-            detected_bib_style_confidence=enhanced.detected_bib_style.confidence,
-            unresolvable=enhanced.unresolvable,
+            detected_bib_style=template.detected_bib_style,
+            detected_bib_style_confidence=template.detected_bib_style_confidence,
+            unresolvable=template.unresolvable,
         )
     except HTTPException:
         template.status = "failed"

@@ -683,6 +683,9 @@ export type TemplateOut = {
   invite_url?: string;
   main_file?: string;
   spec_override?: VenueSpecIn;
+  detected_bib_style?: string;
+  detected_bib_style_confidence?: number;
+  unresolvable: string[];
   status: 'pending' | 'ready' | 'failed';
   is_system: boolean;
   created_by?: number;

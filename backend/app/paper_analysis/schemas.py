@@ -253,6 +253,9 @@ class TemplateOut(BaseModel):
     invite_url: Optional[str] = None
     main_file: Optional[str] = None
     spec_override: Optional[FormatSpecIn] = None
+    detected_bib_style: Optional[str] = None
+    detected_bib_style_confidence: Optional[float] = None
+    unresolvable: list[str] = []
     status: str = "pending"
     is_system: bool
     created_by: Optional[int] = None
