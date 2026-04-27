@@ -9,6 +9,7 @@ type Props = {
   template: TemplateOut | null;
   onClose: () => void;
   onStatusChange: (updated: TemplateOut) => void;
+  onCreated: (t: TemplateOut) => void;
   theme: any;
 };
 
@@ -120,7 +121,7 @@ function formToSpec(f: ReturnType<typeof specToForm>): VenueSpecIn {
 
 const emptyForm = () => specToForm({});
 
-export function TemplateDetailPanel({ template, onClose, onStatusChange, theme }: Props) {
+export function TemplateDetailPanel({ template, onClose, onStatusChange, onCreated, theme }: Props) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [candidates, setCandidates] = useState<string[]>([]);
@@ -222,7 +223,7 @@ export function TemplateDetailPanel({ template, onClose, onStatusChange, theme }
         main_file: copyMainFile.trim() || undefined,
       });
       setShowCopy(false); setCopyName(''); setCopySlug(''); setCopyMainFile('');
-      onStatusChange(result);
+      onCreated(result);
     } catch (err) {
       setCopyError(err instanceof Error ? err.message : 'Copy failed');
     } finally {

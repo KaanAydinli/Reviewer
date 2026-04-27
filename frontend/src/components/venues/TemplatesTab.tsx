@@ -172,6 +172,10 @@ export function TemplatesTab({ theme }: Props) {
           setTemplates((prev) => prev.map((t) => t.id === updated.id ? updated : t));
           setSelectedTemplate(updated);
         }}
+        onCreated={(t) => {
+          setTemplates((prev) => [t, ...prev]);
+          setSelectedTemplate(t);
+        }}
         theme={theme}
       />
     </>
