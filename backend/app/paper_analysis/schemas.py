@@ -267,6 +267,12 @@ class TemplateRetryRequest(BaseModel):
     main_file: Optional[str] = None
 
 
+class TemplateCopyRequest(BaseModel):
+    name: str
+    slug: str
+    main_file: Optional[str] = None
+
+
 class TemplateMultipleCandidatesError(BaseModel):
     detail: str
     candidates: list[str]

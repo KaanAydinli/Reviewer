@@ -1,9 +1,9 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { X, ExternalLink, FileText, RefreshCw, Pencil, Check, ChevronDown, ChevronUp } from 'lucide-react';
-import { retryTemplate, updateTemplateSpec } from '@/lib/api';
-import type { TemplateOut, TemplateExtractOut, VenueSpecIn } from '@/lib/api';
+import { X, ExternalLink, FileText, RefreshCw, Pencil, Check, ChevronDown, ChevronUp, Copy } from 'lucide-react';
+import { retryTemplate, updateTemplateSpec, copyTemplate } from '@/lib/api';
+import type { TemplateOut, VenueSpecIn } from '@/lib/api';
 
 type Props = {
   template: TemplateOut | null;
@@ -121,7 +121,6 @@ function formToSpec(f: ReturnType<typeof specToForm>): VenueSpecIn {
 const emptyForm = () => specToForm({});
 
 export function TemplateDetailPanel({ template, onClose, onStatusChange, theme }: Props) {
-  const [extract, setExtract] = useState<TemplateExtractOut | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [candidates, setCandidates] = useState<string[]>([]);
@@ -136,8 +135,15 @@ export function TemplateDetailPanel({ template, onClose, onStatusChange, theme }
   const [newMainFile, setNewMainFile] = useState('');
   const [reextracting, setReextracting] = useState(false);
 
+  const [showCopy, setShowCopy] = useState(false);
+  const [copyName, setCopyName] = useState('');
+  const [copySlug, setCopySlug] = useState('');
+  const [copyMainFile, setCopyMainFile] = useState('');
+  const [copying, setCopying] = useState(false);
+  const [copyError, setCopyError] = useState('');
+
   useEffect(() => {
-    if (!template) { setExtract(null); setError(''); setCandidates([]); setEditing(false); return; }
+    if (!template) { setError(''); setCandidates([]); setEditing(false); return; }
     setEditing(false); setSaveError('');
     if (template.main_file) setMainFile(template.main_file);
 
@@ -147,14 +153,13 @@ export function TemplateDetailPanel({ template, onClose, onStatusChange, theme }
       return;
     }
     if (template.status === 'ready') loadExtract(template.id);
-    else { setExtract(null); setError(''); setCandidates([]); }
+    else { setError(''); setCandidates([]); }
   }, [template?.id]);
 
   const loadExtract = async (id: number, selectedMainFile?: string) => {
     setLoading(true); setError(''); setCandidates([]);
     try {
       const result = await retryTemplate(id, selectedMainFile || mainFile || undefined);
-      setExtract(result);
       setForm(specToForm(result.format_spec_draft));
       onStatusChange({ ...template!, status: 'ready', spec_override: result.format_spec_draft });
     } catch (err) {
@@ -195,7 +200,6 @@ export function TemplateDetailPanel({ template, onClose, onStatusChange, theme }
     setReextracting(true); setShowChangeMainFile(false);
     try {
       const result = await retryTemplate(template.id, newMainFile.trim() || undefined);
-      setExtract(result);
       setForm(specToForm(result.format_spec_draft));
       setEditing(false);
       onStatusChange({ ...template!, status: 'ready', main_file: newMainFile.trim() || template.main_file, spec_override: result.format_spec_draft });
@@ -205,6 +209,24 @@ export function TemplateDetailPanel({ template, onClose, onStatusChange, theme }
     } finally {
       setReextracting(false);
       setNewMainFile('');
+    }
+  };
+
+  const handleCopy = async () => {
+    if (!template || !copyName.trim() || !copySlug.trim()) return;
+    setCopying(true); setCopyError('');
+    try {
+      const result = await copyTemplate(template.id, {
+        name: copyName.trim(),
+        slug: copySlug.trim(),
+        main_file: copyMainFile.trim() || undefined,
+      });
+      setShowCopy(false); setCopyName(''); setCopySlug(''); setCopyMainFile('');
+      onStatusChange(result);
+    } catch (err) {
+      setCopyError(err instanceof Error ? err.message : 'Copy failed');
+    } finally {
+      setCopying(false);
     }
   };
 
@@ -283,6 +305,55 @@ export function TemplateDetailPanel({ template, onClose, onStatusChange, theme }
                 <RefreshCw size={11} className={reextracting ? 'animate-spin' : ''} />
                 {reextracting ? 'Extracting…' : 'Re-extract'}
               </button>
+            </div>
+          )}
+
+          {/* Duplicate template */}
+          <button
+            onClick={() => setShowCopy(v => !v)}
+            className="flex items-center gap-1.5 mt-3 text-xs transition-colors hover:underline"
+            style={{ color: theme.muted }}
+          >
+            {showCopy ? <ChevronUp size={12} /> : <ChevronDown size={12} />}
+            Duplicate as new template
+          </button>
+          {showCopy && (
+            <div className="mt-2 space-y-2">
+              <div className="grid grid-cols-2 gap-2">
+                <input
+                  value={copyName}
+                  onChange={(e) => setCopyName(e.target.value)}
+                  placeholder="Name"
+                  className="rounded-lg border px-2.5 py-1.5 text-xs focus:outline-none"
+                  style={inp(theme)}
+                />
+                <input
+                  value={copySlug}
+                  onChange={(e) => setCopySlug(e.target.value)}
+                  placeholder="slug"
+                  className="rounded-lg border px-2.5 py-1.5 text-xs font-mono focus:outline-none"
+                  style={inp(theme)}
+                />
+              </div>
+              <div className="flex gap-2">
+                <input
+                  value={copyMainFile}
+                  onChange={(e) => setCopyMainFile(e.target.value)}
+                  placeholder={`Main file override (default: ${template.main_file ?? 'auto'})`}
+                  className="flex-1 rounded-lg border px-2.5 py-1.5 text-xs font-mono focus:outline-none"
+                  style={inp(theme)}
+                />
+                <button
+                  onClick={handleCopy}
+                  disabled={copying || !copyName.trim() || !copySlug.trim()}
+                  className="px-3 py-1.5 rounded-lg text-xs font-semibold transition-all hover:opacity-80 disabled:opacity-40 flex items-center gap-1.5 shrink-0"
+                  style={{ backgroundColor: theme.chipBgHost, color: theme.primary }}
+                >
+                  <Copy size={11} />
+                  {copying ? 'Duplicating…' : 'Duplicate'}
+                </button>
+              </div>
+              {copyError && <p className="text-xs" style={{ color: theme.danger ?? '#ef4444' }}>{copyError}</p>}
             </div>
           )}
 
@@ -433,20 +504,20 @@ export function TemplateDetailPanel({ template, onClose, onStatusChange, theme }
                 </div>
               )}
 
-              {/* Bib style + unresolvable from latest extraction */}
-              {extract?.detected_bib_style && (
+              {/* Bib style + unresolvable — always from stored template fields */}
+              {template.detected_bib_style && (
                 <>
                   <SectionTitle theme={theme}>Bibliography</SectionTitle>
                   <FieldRow label="Detected style"
-                    value={`${extract.detected_bib_style}${extract.detected_bib_style_confidence !== undefined ? ` (${Math.round(extract.detected_bib_style_confidence * 100)}%)` : ''}`}
+                    value={`${template.detected_bib_style}${template.detected_bib_style_confidence !== undefined ? ` (${Math.round(template.detected_bib_style_confidence * 100)}%)` : ''}`}
                     theme={theme} />
                 </>
               )}
-              {extract?.unresolvable?.length ? (
+              {template.unresolvable?.length ? (
                 <>
                   <SectionTitle theme={theme}>Unresolvable Fields</SectionTitle>
                   <div className="flex flex-wrap gap-1.5 mt-1">
-                    {extract.unresolvable.map((f) => (
+                    {template.unresolvable.map((f) => (
                       <span key={f} className="text-[10px] px-2 py-0.5 rounded-full bg-amber-100 text-amber-700 font-medium">{f}</span>
                     ))}
                   </div>
