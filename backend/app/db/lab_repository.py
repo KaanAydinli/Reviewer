@@ -108,3 +108,26 @@ def delete_memberships_by_lab(lab_id: str):
     return _execute_with_retry(
         lambda: supabase.table(MEMBERSHIP_TABLE).delete().eq("lab_id", lab_id)
     )
+
+
+def get_all_labs_raw():
+    """Return all rows from the labs table (admin use)."""
+    return _execute_with_retry(
+        lambda: supabase.table(LAB_TABLE).select("*").order("created_at")
+    )
+
+
+def get_all_host_ids() -> list[str]:
+    """Return a deduplicated list of host_id values from all labs."""
+    result = _execute_with_retry(
+        lambda: supabase.table(LAB_TABLE).select("host_id")
+    )
+    rows = result.data or []
+    seen: set[str] = set()
+    out: list[str] = []
+    for row in rows:
+        hid = row.get("host_id")
+        if hid and hid not in seen:
+            seen.add(hid)
+            out.append(hid)
+    return out

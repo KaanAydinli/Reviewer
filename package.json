@@ -4,8 +4,8 @@
   "version": "0.0.0",
   "description": "Workspace root — hosts db/migration scripts.",
   "scripts": {
-    "db:migrate": "python3 backend/scripts/migrate_supabase.py",
-    "db:migrate:dry": "python3 backend/scripts/migrate_supabase.py --dry-run",
-    "db:status": "python3 backend/scripts/migrate_supabase.py --status"
+    "db:migrate": "python backend/scripts/migrate_supabase.py",
+    "db:migrate:dry": "python backend/scripts/migrate_supabase.py --dry-run",
+    "db:status": "python backend/scripts/migrate_supabase.py --status"
   }
 }

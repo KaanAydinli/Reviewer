@@ -13,6 +13,7 @@ from app.auth.auth_routes import router as auth_router
 from app.overleafai.ai_service import router as ai_router
 from app.lab.lab_routes import router as lab_router
 from app.paper_analysis.routes import router as paper_analysis_router
+from app.admin.admin_routes import router as admin_router
 
 from app.database import init_db
 
@@ -46,6 +47,7 @@ app.include_router(auth_router)
 app.include_router(calendar_router)
 app.include_router(ai_router)
 app.include_router(paper_analysis_router)
+app.include_router(admin_router)
 
 @app.get("/")
 def root():

@@ -32,6 +32,7 @@ from app.db.lab_repository import (
     get_lab_by_invite_code,
     get_lab_by_name_case_insensitive,
     get_membership,
+    get_all_labs_raw,
     insert_lab,
     insert_membership,
     list_memberships_by_lab,
@@ -56,7 +57,15 @@ def _parse_datetime(value: object) -> datetime:
     if isinstance(value, datetime):
         return value
     if isinstance(value, str):
-        return datetime.fromisoformat(value.replace("Z", "+00:00"))
+        # Python 3.10's fromisoformat only handles 0, 3, or 6 fractional digits.
+        # Supabase can return 5 or 7 digits, so we normalize to exactly 6.
+        import re
+        normalized = re.sub(
+            r'\.(\d+)',
+            lambda m: '.' + (m.group(1) + '000000')[:6],
+            value.replace('Z', '+00:00'),
+        )
+        return datetime.fromisoformat(normalized)
     return datetime.utcnow()
 
 
@@ -186,12 +195,24 @@ def get_my_labs(user_id: str, selected_lab_id: str | None = None) -> MyLabsRespo
 # ---------------------------------------------------------------------------
 
 
-def create_lab(user_id: str, name: str, display_name: str | None = None) -> LabRecord:
+def create_lab(
+    user_id: str,
+    name: str,
+    display_name: str | None = None,
+    definition: str | None = None,
+    admin_override: bool = False,
+) -> LabRecord:
     """
-    Rules:
-    - A user can own at most ONE lab.
-    - A user who has joined any lab (attendee) cannot become a host.
-    - Lab names must be UNIQUE (case-insensitive).
+    Create a new lab owned by user_id.
+
+    The normal rules are:
+      - One lab per user (strict).
+      - If someone already joined a lab as an attendee, they can't flip to host.
+
+    When admin_override=True (only passed from admin routes), the attendee
+    check is skipped — the admin is assigning a lab to a user who might not
+    have any lab yet but whose account was just created as a host-to-be.
+    The one-lab-per-host rule still applies even for admins.
     """
     if _hosted_lab(user_id) is not None:
         raise HTTPException(
@@ -199,7 +220,8 @@ def create_lab(user_id: str, name: str, display_name: str | None = None) -> LabR
             detail="You already own a lab. A host can only create one lab.",
         )
 
-    if len(_joined_lab_ids(user_id)) > 0:
+    # Only block attendees from becoming hosts when this is a regular (non-admin) request.
+    if not admin_override and len(_joined_lab_ids(user_id)) > 0:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Attendees cannot create labs. Your role is fixed once set.",
@@ -215,7 +237,7 @@ def create_lab(user_id: str, name: str, display_name: str | None = None) -> LabR
     lab = LabRecord(
         id=_new_lab_id(),
         name=name.strip() or "Untitled Lab",
-        definition="A collaborative research lab.",
+        definition=definition.strip() if definition else "A collaborative research lab.",
         host_id=user_id,
         host_display_name=display_name.strip() if display_name else user_id,
         invite_code=_new_invite_code(),
@@ -450,3 +472,16 @@ def delete_lab(host_user_id: str, lab_id: str) -> None:
     _require_host(host_user_id, lab_id)
     delete_memberships_by_lab(lab_id)
     repo_delete_lab(lab_id)
+
+
+#
+# Admin read helpers — exposed to admin routes only, never called from
+# user-facing endpoints.
+#
+
+
+def get_all_labs() -> list[LabRecord]:
+    """Fetches every lab in the system. Intended for the admin overview only."""
+    result = get_all_labs_raw()
+    rows = result.data or []
+    return [_lab_with_member_count(row) for row in rows]

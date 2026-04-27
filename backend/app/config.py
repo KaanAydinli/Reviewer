@@ -50,6 +50,10 @@ class Settings:
     # Standardizing on 'access_token' as it's already used in many places.
     AUTH_COOKIE: str = "access_token"
 
+    # Admin secret — a shared token that must be sent along with admin login.
+    # Set a long random string in .env. Default is only safe for local dev.
+    ADMIN_SECRET: str = os.getenv("ADMIN_SECRET", "change-me-admin-secret")
+
 
 @lru_cache(maxsize=1)
 def get_settings() -> Settings:
