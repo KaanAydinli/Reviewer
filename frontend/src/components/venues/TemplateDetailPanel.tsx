@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { X, ExternalLink, FileText, RefreshCw } from 'lucide-react';
-import { extractTemplate } from '@/lib/api';
+import { retryTemplate } from '@/lib/api';
 import type { TemplateOut, TemplateExtractOut } from '@/lib/api';
 
 type Props = {
@@ -58,7 +58,7 @@ export function TemplateDetailPanel({ template, onClose, onStatusChange, theme }
   const loadExtract = async (id: number) => {
     setLoading(true); setError('');
     try {
-      const result = await extractTemplate(id);
+      const result = await retryTemplate(id);
       setExtract(result);
       onStatusChange({ ...template!, status: 'ready' });
     } catch (err) {

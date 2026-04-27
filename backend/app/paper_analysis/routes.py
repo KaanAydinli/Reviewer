@@ -86,6 +86,15 @@ def register_template(
     return template_service.register(db, body)
 
 
+@router.post("/templates/{template_id}/retry", response_model=TemplateExtractOut)
+def retry_template(
+    template_id: int,
+    db: Session = Depends(get_db),
+    _: User = Depends(get_current_user),
+):
+    return template_service.retry(db, template_id)
+
+
 @router.post("/templates/{template_id}/extract", response_model=TemplateExtractOut)
 def extract_template(
     template_id: int,
