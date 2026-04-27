@@ -175,9 +175,6 @@ def extract(db: Session, template_id: int, force: bool = False) -> TemplateExtra
         return TemplateExtractOut(
             **_to_out(template).model_dump(),
             format_spec_draft=cached_spec,
-            detected_bib_style=template.detected_bib_style,
-            detected_bib_style_confidence=template.detected_bib_style_confidence,
-            unresolvable=template.unresolvable or [],
         )
 
     try:
@@ -221,9 +218,6 @@ def extract(db: Session, template_id: int, force: bool = False) -> TemplateExtra
         return TemplateExtractOut(
             **_to_out(template).model_dump(),
             format_spec_draft=format_spec_draft,
-            detected_bib_style=template.detected_bib_style,
-            detected_bib_style_confidence=template.detected_bib_style_confidence,
-            unresolvable=template.unresolvable,
         )
     except HTTPException:
         template.status = "failed"
