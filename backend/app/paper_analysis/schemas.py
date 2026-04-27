@@ -252,6 +252,7 @@ class TemplateOut(BaseModel):
     git_url: str
     invite_url: Optional[str] = None
     main_file: Optional[str] = None
+    spec_override: Optional[FormatSpecIn] = None
     status: str = "pending"
     is_system: bool
     created_by: Optional[int] = None

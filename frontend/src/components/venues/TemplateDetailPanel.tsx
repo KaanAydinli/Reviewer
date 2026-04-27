@@ -1,9 +1,9 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { X, ExternalLink, FileText, RefreshCw } from 'lucide-react';
-import { retryTemplate } from '@/lib/api';
-import type { TemplateOut, TemplateExtractOut } from '@/lib/api';
+import { X, ExternalLink, FileText, RefreshCw, Pencil, Check, ChevronDown, ChevronUp } from 'lucide-react';
+import { retryTemplate, updateTemplateSpec } from '@/lib/api';
+import type { TemplateOut, TemplateExtractOut, VenueSpecIn } from '@/lib/api';
 
 type Props = {
   template: TemplateOut | null;
@@ -18,11 +18,16 @@ const STATUS_BADGE: Record<TemplateOut['status'], { label: string; colors: strin
   failed:  { label: 'Failed',  colors: 'bg-red-100 text-red-600' },
 };
 
+function overleafProjectUrl(gitUrl: string): string {
+  const match = gitUrl.match(/git\.overleaf\.com\/([a-f0-9]+)/i);
+  return match ? `https://www.overleaf.com/project/${match[1]}` : gitUrl;
+}
+
 function FieldRow({ label, value, theme }: { label: string; value: React.ReactNode; theme: any }) {
   const empty = value === null || value === undefined || value === '' || (Array.isArray(value) && value.length === 0);
   return (
     <div className="flex justify-between items-start gap-4 py-2 border-b" style={{ borderColor: theme.border }}>
-      <span className="text-xs font-medium shrink-0 w-48" style={{ color: theme.muted }}>{label}</span>
+      <span className="text-xs font-medium shrink-0 w-44" style={{ color: theme.muted }}>{label}</span>
       <span className="text-xs text-right" style={{ color: empty ? theme.muted : theme.text, opacity: empty ? 0.4 : 1 }}>
         {empty ? '— not set' : Array.isArray(value) ? value.join(', ') : String(value)}
       </span>
@@ -39,10 +44,81 @@ function SectionTitle({ children, theme }: { children: React.ReactNode; theme: a
   );
 }
 
-function overleafProjectUrl(gitUrl: string): string {
-  const match = gitUrl.match(/git\.overleaf\.com\/([a-f0-9]+)/i);
-  return match ? `https://www.overleaf.com/project/${match[1]}` : gitUrl;
+function inp(theme: any) {
+  return { borderColor: theme.border, backgroundColor: theme.innerBg, color: theme.text };
 }
+
+function TagInput({ value, onChange, theme, placeholder }: { value: string; onChange: (v: string) => void; theme: any; placeholder?: string }) {
+  return (
+    <input value={value} onChange={(e) => onChange(e.target.value)}
+      placeholder={placeholder ?? 'comma-separated…'}
+      className="w-full rounded-lg border px-2.5 py-1.5 text-xs focus:outline-none"
+      style={inp(theme)} />
+  );
+}
+
+function NumInput({ value, onChange, theme, placeholder }: { value: string; onChange: (v: string) => void; theme: any; placeholder?: string }) {
+  return (
+    <input type="number" value={value} onChange={(e) => onChange(e.target.value)}
+      placeholder={placeholder}
+      className="w-full rounded-lg border px-2.5 py-1.5 text-xs focus:outline-none"
+      style={inp(theme)} />
+  );
+}
+
+function CheckRow({ label, checked, onChange, theme }: { label: string; checked: boolean; onChange: (v: boolean) => void; theme: any }) {
+  return (
+    <label className="flex items-center gap-2 cursor-pointer py-1">
+      <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} className="rounded" />
+      <span className="text-xs" style={{ color: theme.muted }}>{label}</span>
+    </label>
+  );
+}
+
+function EditLabel({ children, theme }: { children: React.ReactNode; theme: any }) {
+  return <label className="text-[11px] font-medium mb-1 block" style={{ color: theme.muted }}>{children}</label>;
+}
+
+function splitTags(v: string) { return v.split(',').map(s => s.trim()).filter(Boolean); }
+function joinTags(v?: string[]) { return v?.join(', ') ?? ''; }
+
+function specToForm(s: VenueSpecIn) {
+  return {
+    docClass: s.required_document_class ?? '',
+    reqClassOpts: joinTags(s.required_class_options),
+    forbClassOpts: joinTags(s.forbidden_class_options),
+    allowedClassOpts: joinTags(s.allowed_class_options),
+    reqPackages: joinTags(s.required_packages),
+    forbPackages: joinTags(s.forbidden_packages),
+    fontSize: s.required_font_size_pt?.toString() ?? '',
+    columnCount: s.required_column_count?.toString() ?? '',
+    paperSize: s.required_paper_size ?? '',
+    maxPages: s.max_pages?.toString() ?? '',
+    maxWords: s.max_words?.toString() ?? '',
+    reqSections: joinTags(s.required_sections),
+    sectionOrder: joinTags(s.section_order),
+  };
+}
+
+function formToSpec(f: ReturnType<typeof specToForm>): VenueSpecIn {
+  return {
+    required_document_class: f.docClass.trim() || undefined,
+    required_class_options: f.reqClassOpts ? splitTags(f.reqClassOpts) : undefined,
+    forbidden_class_options: f.forbClassOpts ? splitTags(f.forbClassOpts) : undefined,
+    allowed_class_options: f.allowedClassOpts ? splitTags(f.allowedClassOpts) : undefined,
+    required_packages: f.reqPackages ? splitTags(f.reqPackages) : undefined,
+    forbidden_packages: f.forbPackages ? splitTags(f.forbPackages) : undefined,
+    required_font_size_pt: f.fontSize ? Number(f.fontSize) : undefined,
+    required_column_count: f.columnCount ? Number(f.columnCount) : undefined,
+    required_paper_size: f.paperSize.trim() || undefined,
+    max_pages: f.maxPages ? Number(f.maxPages) : undefined,
+    max_words: f.maxWords ? Number(f.maxWords) : undefined,
+    required_sections: f.reqSections ? splitTags(f.reqSections) : undefined,
+    section_order: f.sectionOrder ? splitTags(f.sectionOrder) : undefined,
+  };
+}
+
+const emptyForm = () => specToForm({});
 
 export function TemplateDetailPanel({ template, onClose, onStatusChange, theme }: Props) {
   const [extract, setExtract] = useState<TemplateExtractOut | null>(null);
@@ -51,11 +127,27 @@ export function TemplateDetailPanel({ template, onClose, onStatusChange, theme }
   const [candidates, setCandidates] = useState<string[]>([]);
   const [mainFile, setMainFile] = useState('');
 
+  const [editing, setEditing] = useState(false);
+  const [form, setForm] = useState(emptyForm());
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState('');
+
+  const [showChangeMainFile, setShowChangeMainFile] = useState(false);
+  const [newMainFile, setNewMainFile] = useState('');
+  const [reextracting, setReextracting] = useState(false);
+
   useEffect(() => {
-    if (!template) { setExtract(null); setError(''); setCandidates([]); setMainFile(''); return; }
+    if (!template) { setExtract(null); setError(''); setCandidates([]); setEditing(false); return; }
+    setEditing(false); setSaveError('');
+    if (template.main_file) setMainFile(template.main_file);
+
+    // If spec_override already stored — no need to call API
+    if (template.spec_override) {
+      setForm(specToForm(template.spec_override));
+      return;
+    }
     if (template.status === 'ready') loadExtract(template.id);
     else { setExtract(null); setError(''); setCandidates([]); }
-    if (template.main_file) setMainFile(template.main_file);
   }, [template?.id]);
 
   const loadExtract = async (id: number, selectedMainFile?: string) => {
@@ -63,10 +155,10 @@ export function TemplateDetailPanel({ template, onClose, onStatusChange, theme }
     try {
       const result = await retryTemplate(id, selectedMainFile || mainFile || undefined);
       setExtract(result);
-      onStatusChange({ ...template!, status: 'ready' });
+      setForm(specToForm(result.format_spec_draft));
+      onStatusChange({ ...template!, status: 'ready', spec_override: result.format_spec_draft });
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Failed to load spec';
-      // detect candidates error (409 with JSON detail)
       try {
         const parsed = JSON.parse(msg);
         if (parsed?.candidates?.length) {
@@ -75,7 +167,7 @@ export function TemplateDetailPanel({ template, onClose, onStatusChange, theme }
           onStatusChange({ ...template!, status: 'failed' });
           return;
         }
-      } catch { /* not JSON, fall through */ }
+      } catch { /* not JSON */ }
       setError(msg);
       onStatusChange({ ...template!, status: 'failed' });
     } finally {
@@ -83,11 +175,45 @@ export function TemplateDetailPanel({ template, onClose, onStatusChange, theme }
     }
   };
 
+  const handleSave = async () => {
+    if (!template) return;
+    setSaving(true); setSaveError('');
+    try {
+      const spec = formToSpec(form);
+      const updated = await updateTemplateSpec(template.id, spec);
+      onStatusChange(updated);
+      setEditing(false);
+    } catch (err) {
+      setSaveError(err instanceof Error ? err.message : 'Save failed');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleReextract = async () => {
+    if (!template) return;
+    setReextracting(true); setShowChangeMainFile(false);
+    try {
+      const result = await retryTemplate(template.id, newMainFile.trim() || undefined);
+      setExtract(result);
+      setForm(specToForm(result.format_spec_draft));
+      setEditing(false);
+      onStatusChange({ ...template!, status: 'ready', main_file: newMainFile.trim() || template.main_file, spec_override: result.format_spec_draft });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Re-extraction failed');
+      onStatusChange({ ...template!, status: 'failed' });
+    } finally {
+      setReextracting(false);
+      setNewMainFile('');
+    }
+  };
+
   if (!template) return null;
 
   const badge = STATUS_BADGE[template.status];
   const projectUrl = overleafProjectUrl(template.git_url);
-  const spec = extract?.format_spec_draft;
+  const spec = template.spec_override;
+  const canEdit = !template.is_system && template.status === 'ready';
 
   return (
     <div className="fixed inset-0 z-40 flex justify-end" onClick={onClose}>
@@ -100,26 +226,16 @@ export function TemplateDetailPanel({ template, onClose, onStatusChange, theme }
         <div className="sticky top-0 z-10 flex items-start justify-between px-6 py-5"
           style={{ backgroundColor: theme.surface, borderBottom: `1px solid ${theme.border}` }}>
           <div className="flex-1 min-w-0 pr-4">
-            <div className="flex items-center gap-2 mb-1">
-              <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${badge.colors}`}>
-                {badge.label}
-              </span>
+            <div className="flex items-center gap-2 mb-1 flex-wrap">
+              <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${badge.colors}`}>{badge.label}</span>
               {template.is_system && (
-                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-700">
-                  System
-                </span>
+                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-700">System</span>
               )}
             </div>
             <h2 className="text-lg font-semibold truncate" style={{ color: theme.text }}>{template.name}</h2>
-            <a
-              href={projectUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="flex items-center gap-1 text-xs mt-1 hover:underline"
-              style={{ color: theme.primary }}
-            >
-              <ExternalLink size={11} />
-              Open in Overleaf
+            <a href={projectUrl} target="_blank" rel="noopener noreferrer"
+              className="flex items-center gap-1 text-xs mt-1 hover:underline" style={{ color: theme.primary }}>
+              <ExternalLink size={11} /> Open in Overleaf
             </a>
           </div>
           <button onClick={onClose}
@@ -135,23 +251,50 @@ export function TemplateDetailPanel({ template, onClose, onStatusChange, theme }
           {/* Meta */}
           <SectionTitle theme={theme}>Details</SectionTitle>
           <FieldRow label="Git URL" value={template.git_url} theme={theme} />
-          <FieldRow label="Invite URL" value={template.invite_url} theme={theme} />
+          <FieldRow label="Main file" value={template.main_file} theme={theme} />
           <FieldRow label="Registered" value={new Date(template.created_at).toLocaleString()} theme={theme} />
+
+          {/* Change main file */}
+          {canEdit && (
+            <button
+              onClick={() => setShowChangeMainFile(v => !v)}
+              className="flex items-center gap-1.5 mt-3 text-xs transition-colors hover:underline"
+              style={{ color: theme.muted }}
+            >
+              {showChangeMainFile ? <ChevronUp size={12} /> : <ChevronDown size={12} />}
+              Change main file &amp; re-extract
+            </button>
+          )}
+          {showChangeMainFile && (
+            <div className="mt-2 flex gap-2">
+              <input
+                value={newMainFile}
+                onChange={(e) => setNewMainFile(e.target.value)}
+                placeholder={template.main_file ?? 'main.tex'}
+                className="flex-1 rounded-lg border px-2.5 py-1.5 text-xs font-mono focus:outline-none"
+                style={inp(theme)}
+              />
+              <button
+                onClick={handleReextract}
+                disabled={reextracting}
+                className="px-3 py-1.5 rounded-lg text-xs font-semibold transition-all hover:opacity-80 disabled:opacity-40 flex items-center gap-1.5"
+                style={{ backgroundColor: theme.chipBgHost, color: theme.primary }}
+              >
+                <RefreshCw size={11} className={reextracting ? 'animate-spin' : ''} />
+                {reextracting ? 'Extracting…' : 'Re-extract'}
+              </button>
+            </div>
+          )}
 
           {/* Pending / failed state */}
           {template.status !== 'ready' && (
             <div className="mt-6 rounded-xl p-4 text-center" style={{ backgroundColor: theme.innerBg }}>
               {template.status === 'pending' && (
                 <>
-                  <p className="text-sm mb-3" style={{ color: theme.muted }}>
-                    This template hasn't been parsed yet.
-                  </p>
-                  <button
-                    onClick={() => loadExtract(template.id)}
-                    disabled={loading}
+                  <p className="text-sm mb-3" style={{ color: theme.muted }}>This template hasn't been parsed yet.</p>
+                  <button onClick={() => loadExtract(template.id)} disabled={loading}
                     className="flex items-center gap-2 mx-auto px-4 py-2 rounded-xl text-sm font-semibold transition-all hover:opacity-80 disabled:opacity-40"
-                    style={{ backgroundColor: theme.chipBgHost, color: theme.primary }}
-                  >
+                    style={{ backgroundColor: theme.chipBgHost, color: theme.primary }}>
                     <RefreshCw size={13} className={loading ? 'animate-spin' : ''} />
                     {loading ? 'Parsing…' : 'Parse now'}
                   </button>
@@ -159,37 +302,27 @@ export function TemplateDetailPanel({ template, onClose, onStatusChange, theme }
               )}
               {template.status === 'failed' && (
                 <>
-                  <p className="text-sm mb-1" style={{ color: theme.danger ?? '#ef4444' }}>
-                    Parsing failed.
-                  </p>
+                  <p className="text-sm mb-1" style={{ color: theme.danger ?? '#ef4444' }}>Parsing failed.</p>
                   {error && <p className="text-xs mb-3" style={{ color: theme.muted }}>{error}</p>}
-
                   {candidates.length > 0 ? (
                     <div className="text-left space-y-2 mt-2">
                       <p className="text-xs font-medium mb-1" style={{ color: theme.muted }}>Select the main .tex file:</p>
                       {candidates.map((c) => (
-                        <button
-                          key={c}
-                          onClick={() => { setMainFile(c); loadExtract(template.id, c); }}
-                          disabled={loading}
+                        <button key={c} onClick={() => { setMainFile(c); loadExtract(template.id, c); }} disabled={loading}
                           className="w-full text-left px-3 py-2 rounded-xl border text-xs font-mono transition-all hover:opacity-80 disabled:opacity-40"
                           style={{
                             borderColor: mainFile === c ? theme.primary : theme.border,
                             backgroundColor: mainFile === c ? theme.chipBgHost : 'transparent',
                             color: mainFile === c ? theme.primary : theme.text,
-                          }}
-                        >
+                          }}>
                           {c}
                         </button>
                       ))}
                     </div>
                   ) : (
-                    <button
-                      onClick={() => loadExtract(template.id)}
-                      disabled={loading}
+                    <button onClick={() => loadExtract(template.id)} disabled={loading}
                       className="flex items-center gap-2 mx-auto px-4 py-2 rounded-xl text-sm font-semibold transition-all hover:opacity-80 disabled:opacity-40"
-                      style={{ backgroundColor: theme.chipBgHost, color: theme.primary }}
-                    >
+                      style={{ backgroundColor: theme.chipBgHost, color: theme.primary }}>
                       <RefreshCw size={13} className={loading ? 'animate-spin' : ''} />
                       {loading ? 'Retrying…' : 'Retry'}
                     </button>
@@ -199,47 +332,117 @@ export function TemplateDetailPanel({ template, onClose, onStatusChange, theme }
             </div>
           )}
 
-          {/* Loading spec */}
-          {template.status === 'ready' && loading && (
+          {/* Loading */}
+          {template.status === 'ready' && loading && !spec && (
             <div className="flex items-center gap-2 mt-6" style={{ color: theme.muted }}>
               <div className="w-4 h-4 border-2 border-current border-t-transparent rounded-full animate-spin" />
               <span className="text-sm">Loading spec…</span>
             </div>
           )}
 
-          {/* Format spec */}
-          {spec && (
+          {/* Spec — view or edit */}
+          {template.status === 'ready' && spec && (
             <>
-              <SectionTitle theme={theme}>Document &amp; Class</SectionTitle>
-              <FieldRow label="Document class" value={spec.required_document_class} theme={theme} />
-              <FieldRow label="Required class options" value={spec.required_class_options} theme={theme} />
-              <FieldRow label="Forbidden class options" value={spec.forbidden_class_options} theme={theme} />
-              <FieldRow label="Required packages" value={spec.required_packages} theme={theme} />
-              <FieldRow label="Forbidden packages" value={spec.forbidden_packages} theme={theme} />
+              <div className="flex items-center justify-between mt-6 mb-1">
+                <div className="flex items-center gap-2">
+                  <FileText size={12} style={{ color: theme.primary }} />
+                  <h4 className="text-xs font-bold uppercase tracking-wider" style={{ color: theme.muted }}>Format Spec</h4>
+                </div>
+                {canEdit && !editing && (
+                  <button onClick={() => setEditing(true)}
+                    className="flex items-center gap-1 text-xs px-2 py-1 rounded-lg transition-colors hover:bg-black/5 dark:hover:bg-white/5"
+                    style={{ color: theme.primary }}>
+                    <Pencil size={11} /> Edit
+                  </button>
+                )}
+                {editing && (
+                  <div className="flex gap-2">
+                    <button onClick={() => { setEditing(false); setSaveError(''); setForm(specToForm(spec)); }}
+                      className="text-xs px-2 py-1 rounded-lg hover:bg-black/5 dark:hover:bg-white/5"
+                      style={{ color: theme.muted }}>
+                      Cancel
+                    </button>
+                    <button onClick={handleSave} disabled={saving}
+                      className="flex items-center gap-1 text-xs px-3 py-1 rounded-lg font-semibold transition-all hover:opacity-80 disabled:opacity-40"
+                      style={{ backgroundColor: theme.primary, color: 'white' }}>
+                      <Check size={11} />{saving ? 'Saving…' : 'Save'}
+                    </button>
+                  </div>
+                )}
+              </div>
+              {saveError && <p className="text-xs mb-2" style={{ color: theme.danger ?? '#ef4444' }}>{saveError}</p>}
 
-              <SectionTitle theme={theme}>Layout</SectionTitle>
-              <FieldRow label="Font size (pt)" value={spec.required_font_size_pt} theme={theme} />
-              <FieldRow label="Column count" value={spec.required_column_count} theme={theme} />
-              <FieldRow label="Paper size" value={spec.required_paper_size} theme={theme} />
-
-              <SectionTitle theme={theme}>Content Limits</SectionTitle>
-              <FieldRow label="Max pages" value={spec.max_pages} theme={theme} />
-              <FieldRow label="Max words" value={spec.max_words} theme={theme} />
-              <FieldRow label="Required sections" value={spec.required_sections} theme={theme} />
-              <FieldRow label="Section order" value={spec.section_order} theme={theme} />
-
-              {extract.detected_bib_style && (
+              {!editing ? (
                 <>
-                  <SectionTitle theme={theme}>Bibliography</SectionTitle>
-                  <FieldRow
-                    label="Detected style"
-                    value={`${extract.detected_bib_style}${extract.detected_bib_style_confidence !== undefined ? ` (${Math.round(extract.detected_bib_style_confidence * 100)}% confidence)` : ''}`}
-                    theme={theme}
-                  />
+                  <FieldRow label="Document class" value={spec.required_document_class} theme={theme} />
+                  <FieldRow label="Required class options" value={spec.required_class_options} theme={theme} />
+                  <FieldRow label="Forbidden class options" value={spec.forbidden_class_options} theme={theme} />
+                  <FieldRow label="Allowed class options" value={spec.allowed_class_options} theme={theme} />
+                  <FieldRow label="Required packages" value={spec.required_packages} theme={theme} />
+                  <FieldRow label="Forbidden packages" value={spec.forbidden_packages} theme={theme} />
+                  <FieldRow label="Font size (pt)" value={spec.required_font_size_pt} theme={theme} />
+                  <FieldRow label="Column count" value={spec.required_column_count} theme={theme} />
+                  <FieldRow label="Paper size" value={spec.required_paper_size} theme={theme} />
+                  <FieldRow label="Max pages" value={spec.max_pages} theme={theme} />
+                  <FieldRow label="Max words" value={spec.max_words} theme={theme} />
+                  <FieldRow label="Required sections" value={spec.required_sections} theme={theme} />
+                  <FieldRow label="Section order" value={spec.section_order} theme={theme} />
+                  {spec.llm_notes?.length ? (
+                    <>
+                      <SectionTitle theme={theme}>LLM Notes</SectionTitle>
+                      <ul className="space-y-1">
+                        {spec.llm_notes.map((n, i) => <li key={i} className="text-xs" style={{ color: theme.muted }}>{n}</li>)}
+                      </ul>
+                    </>
+                  ) : null}
                 </>
+              ) : (
+                <div className="space-y-3 mt-2">
+                  <div><EditLabel theme={theme}>Document class</EditLabel>
+                    <input value={form.docClass} onChange={(e) => setForm(f => ({ ...f, docClass: e.target.value }))}
+                      placeholder="article, IEEEtran…" className="w-full rounded-lg border px-2.5 py-1.5 text-xs font-mono focus:outline-none" style={inp(theme)} /></div>
+                  <div><EditLabel theme={theme}>Required class options</EditLabel>
+                    <TagInput value={form.reqClassOpts} onChange={(v) => setForm(f => ({ ...f, reqClassOpts: v }))} theme={theme} placeholder="twocolumn, 10pt…" /></div>
+                  <div><EditLabel theme={theme}>Forbidden class options</EditLabel>
+                    <TagInput value={form.forbClassOpts} onChange={(v) => setForm(f => ({ ...f, forbClassOpts: v }))} theme={theme} /></div>
+                  <div><EditLabel theme={theme}>Allowed class options</EditLabel>
+                    <TagInput value={form.allowedClassOpts} onChange={(v) => setForm(f => ({ ...f, allowedClassOpts: v }))} theme={theme} /></div>
+                  <div><EditLabel theme={theme}>Required packages</EditLabel>
+                    <TagInput value={form.reqPackages} onChange={(v) => setForm(f => ({ ...f, reqPackages: v }))} theme={theme} placeholder="graphicx, amsmath…" /></div>
+                  <div><EditLabel theme={theme}>Forbidden packages</EditLabel>
+                    <TagInput value={form.forbPackages} onChange={(v) => setForm(f => ({ ...f, forbPackages: v }))} theme={theme} /></div>
+                  <div className="grid grid-cols-3 gap-2">
+                    <div><EditLabel theme={theme}>Font size (pt)</EditLabel>
+                      <NumInput value={form.fontSize} onChange={(v) => setForm(f => ({ ...f, fontSize: v }))} theme={theme} placeholder="10" /></div>
+                    <div><EditLabel theme={theme}>Columns</EditLabel>
+                      <NumInput value={form.columnCount} onChange={(v) => setForm(f => ({ ...f, columnCount: v }))} theme={theme} placeholder="2" /></div>
+                    <div><EditLabel theme={theme}>Paper size</EditLabel>
+                      <input value={form.paperSize} onChange={(e) => setForm(f => ({ ...f, paperSize: e.target.value }))}
+                        placeholder="letter" className="w-full rounded-lg border px-2.5 py-1.5 text-xs focus:outline-none" style={inp(theme)} /></div>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <div><EditLabel theme={theme}>Max pages</EditLabel>
+                      <NumInput value={form.maxPages} onChange={(v) => setForm(f => ({ ...f, maxPages: v }))} theme={theme} placeholder="8" /></div>
+                    <div><EditLabel theme={theme}>Max words</EditLabel>
+                      <NumInput value={form.maxWords} onChange={(v) => setForm(f => ({ ...f, maxWords: v }))} theme={theme} placeholder="10000" /></div>
+                  </div>
+                  <div><EditLabel theme={theme}>Required sections</EditLabel>
+                    <TagInput value={form.reqSections} onChange={(v) => setForm(f => ({ ...f, reqSections: v }))} theme={theme} placeholder="Abstract, Introduction…" /></div>
+                  <div><EditLabel theme={theme}>Section order</EditLabel>
+                    <TagInput value={form.sectionOrder} onChange={(v) => setForm(f => ({ ...f, sectionOrder: v }))} theme={theme} placeholder="Abstract, Introduction…" /></div>
+                </div>
               )}
 
-              {extract.unresolvable?.length > 0 && (
+              {/* Bib style + unresolvable from latest extraction */}
+              {extract?.detected_bib_style && (
+                <>
+                  <SectionTitle theme={theme}>Bibliography</SectionTitle>
+                  <FieldRow label="Detected style"
+                    value={`${extract.detected_bib_style}${extract.detected_bib_style_confidence !== undefined ? ` (${Math.round(extract.detected_bib_style_confidence * 100)}%)` : ''}`}
+                    theme={theme} />
+                </>
+              )}
+              {extract?.unresolvable?.length ? (
                 <>
                   <SectionTitle theme={theme}>Unresolvable Fields</SectionTitle>
                   <div className="flex flex-wrap gap-1.5 mt-1">
@@ -248,18 +451,7 @@ export function TemplateDetailPanel({ template, onClose, onStatusChange, theme }
                     ))}
                   </div>
                 </>
-              )}
-
-              {spec.llm_notes?.length && (
-                <>
-                  <SectionTitle theme={theme}>LLM Notes</SectionTitle>
-                  <ul className="space-y-1 mt-1">
-                    {spec.llm_notes.map((n, i) => (
-                      <li key={i} className="text-xs" style={{ color: theme.muted }}>{n}</li>
-                    ))}
-                  </ul>
-                </>
-              )}
+              ) : null}
             </>
           )}
         </div>

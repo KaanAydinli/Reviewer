@@ -9,7 +9,6 @@ from sqlalchemy.orm import Session
 from ..database.models import Template
 from ..git_loader.constants import SNAPSHOTS_DIR
 from ..git_loader.git_project_loader import GitProjectLoader
-from ..models.enums import ProjectFileType
 from ..models.project import OverleafProject
 from ..parser.project_loader import OverleafProjectLoader
 from ..parser.template_spec_extractor import TemplateSpecExtractor
@@ -33,6 +32,7 @@ def _to_out(t: Template) -> TemplateOut:
         git_url=t.git_url,
         invite_url=t.invite_url,
         main_file=t.main_file,
+        spec_override=FormatSpecIn(**t.spec_override) if t.spec_override else None,
         status=t.status,
         is_system=t.is_system,
         created_by=t.created_by,
@@ -135,6 +135,7 @@ def retry(db: Session, template_id: int, body: TemplateRetryRequest | None = Non
     if body and body.main_file:
         template.main_file = body.main_file
 
+    template.spec_override = None  # clear so fresh LLM output comes through
     template.status = "pending"
     db.commit()
 
@@ -147,6 +148,17 @@ def retry(db: Session, template_id: int, body: TemplateRetryRequest | None = Non
         raise
 
     return extract(db, template_id)
+
+
+def update_spec(db: Session, template_id: int, spec: FormatSpecIn) -> TemplateOut:
+    template = db.get(Template, template_id)
+    if not template:
+        raise HTTPException(status_code=404, detail="Template not found")
+    if template.is_system:
+        raise HTTPException(status_code=403, detail="System templates cannot be edited.")
+    template.spec_override = spec.model_dump(exclude_none=True)
+    db.commit()
+    return _to_out(template)
 
 
 def extract(db: Session, template_id: int) -> TemplateExtractOut:
@@ -185,6 +197,7 @@ def extract(db: Session, template_id: int) -> TemplateExtractOut:
             llm_notes=enhanced.llm_notes or None,
         )
 
+        template.spec_override = format_spec_draft.model_dump(exclude_none=True)
         template.status = "ready"
         db.commit()
 
@@ -252,7 +265,8 @@ def _load_project(template: Template, db: Session | None = None) -> OverleafProj
             project_id, main_file=main_file, include_md=True, persist_to=snapshot_path
         )
 
-        if result.success and db is not None:
+        # Save snapshot path as soon as it's on disk so retries skip the invite step
+        if snapshot_path.exists() and db is not None and not template.local_path:
             template.local_path = str(snapshot_path)
             db.commit()
 
@@ -269,7 +283,4 @@ def _load_project(template: Template, db: Session | None = None) -> OverleafProj
 
 
 def _main_tex_content(project: OverleafProject) -> str:
-    main = next((f for f in project.files if f.type == ProjectFileType.MAIN_TEX), None)
-    if main is None:
-        raise HTTPException(status_code=422, detail="No main .tex file found in template")
-    return main.content
+    return project.main_tex_file.content

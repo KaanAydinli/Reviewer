@@ -180,7 +180,7 @@ def _load_template_tex(template: Template) -> str:
         msgs = "; ".join(i.message for i in load_result.issues)
         raise HTTPException(status_code=422, detail=f"Could not load template: {msgs}")
     main_file = next(
-        (f for f in load_result.project.files if f.type == ProjectFileType.MAIN_TEX), None
+        (f for f in load_result.project.project_files if f.type == ProjectFileType.MAIN_TEX), None
     )
     if not main_file:
         raise HTTPException(status_code=422, detail="No main .tex file found in template")

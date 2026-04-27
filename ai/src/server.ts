@@ -164,7 +164,7 @@ const server = createServer(async (req, res) => {
       try {
         const result = await goToProject(page, projectUrl);
         if (result.startsWith("Error")) {
-          sendJson(res, 500, { error: result });
+          sendJson(res, 500, { error: "Could not open the invite link. Check the URL is correct and the bot was invited." });
           return;
         }
         sendJson(res, 200, { message: result });
