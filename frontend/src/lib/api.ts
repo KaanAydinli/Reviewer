@@ -532,6 +532,9 @@ export const extractTemplate = (templateId: number): Promise<TemplateExtractOut>
     method: 'POST',
   });
 
+export const deleteTemplate = (templateId: number): Promise<void> =>
+  apiFetch<void>(`/paper-analysis/templates/${templateId}`, { method: 'DELETE' });
+
 export const registerTemplate = (body: RegisterTemplateRequest): Promise<TemplateExtractOut> =>
   apiFetch<TemplateExtractOut>('/paper-analysis/templates/register', {
     method: 'POST',

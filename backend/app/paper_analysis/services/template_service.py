@@ -60,6 +60,23 @@ def create(db: Session, body: TemplateCreateRequest) -> TemplateOut:
     return _to_out(template)
 
 
+def delete(db: Session, template_id: int) -> None:
+    template = db.get(Template, template_id)
+    if not template:
+        raise HTTPException(status_code=404, detail="Template not found")
+
+    from ..database.models import Venue as VenueModel
+    attached = db.query(VenueModel).filter_by(template_id=template_id).count()
+    if attached:
+        raise HTTPException(
+            status_code=409,
+            detail=f"Cannot delete: {attached} venue(s) are linked to this template.",
+        )
+
+    db.delete(template)
+    db.commit()
+
+
 def register(db: Session, body: TemplateRegisterRequest) -> TemplateExtractOut:
     """
     One-shot registration:

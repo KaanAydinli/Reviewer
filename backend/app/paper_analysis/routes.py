@@ -68,6 +68,15 @@ def create_template(
     return template_service.create(db, body)
 
 
+@router.delete("/templates/{template_id}", status_code=204)
+def delete_template(
+    template_id: int,
+    db: Session = Depends(get_db),
+    _: User = Depends(get_current_user),
+):
+    template_service.delete(db, template_id)
+
+
 @router.post("/templates/register", response_model=TemplateExtractOut, status_code=201)
 def register_template(
     body: TemplateRegisterRequest,
