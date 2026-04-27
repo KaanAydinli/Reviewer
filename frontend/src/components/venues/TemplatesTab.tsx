@@ -5,6 +5,7 @@ import { Plus, ExternalLink, Trash2 } from 'lucide-react';
 import { listTemplates, deleteTemplate } from '@/lib/api';
 import type { TemplateOut, TemplateExtractOut } from '@/lib/api';
 import { CreateTemplateModal } from './CreateTemplateModal';
+import { TemplateDetailPanel } from './TemplateDetailPanel';
 
 type Props = {
   theme: any;
@@ -26,6 +27,7 @@ export function TemplatesTab({ theme }: Props) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [showRegister, setShowRegister] = useState(false);
+  const [selectedTemplate, setSelectedTemplate] = useState<TemplateOut | null>(null);
   const [deletingId, setDeletingId] = useState<number | null>(null);
   const [deleteError, setDeleteError] = useState<Record<number, string>>({});
 
@@ -98,7 +100,8 @@ export function TemplatesTab({ theme }: Props) {
             return (
               <div
                 key={t.id}
-                className="flex items-center gap-4 rounded-2xl border px-5 py-4"
+                onClick={() => setSelectedTemplate(t)}
+                className="flex items-center gap-4 rounded-2xl border px-5 py-4 cursor-pointer transition-shadow hover:shadow-md"
                 style={{ borderColor: theme.border, backgroundColor: theme.surface }}
               >
                 {/* Status badge */}
@@ -137,7 +140,7 @@ export function TemplatesTab({ theme }: Props) {
 
                 {/* Delete */}
                 <button
-                  onClick={() => handleDelete(t.id)}
+                  onClick={(e) => { e.stopPropagation(); handleDelete(t.id); }}
                   disabled={deletingId === t.id}
                   className="p-1.5 rounded-lg transition-colors hover:bg-red-50 dark:hover:bg-red-950 shrink-0 disabled:opacity-40"
                   style={{ color: theme.danger ?? '#ef4444' }}
@@ -160,6 +163,16 @@ export function TemplatesTab({ theme }: Props) {
         onClose={() => setShowRegister(false)}
         onCreated={handleCreated}
         onFailed={handleFailed}
+      />
+
+      <TemplateDetailPanel
+        template={selectedTemplate}
+        onClose={() => setSelectedTemplate(null)}
+        onStatusChange={(updated) => {
+          setTemplates((prev) => prev.map((t) => t.id === updated.id ? updated : t));
+          setSelectedTemplate(updated);
+        }}
+        theme={theme}
       />
     </>
   );
