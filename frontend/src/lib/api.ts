@@ -395,6 +395,9 @@ export const extractTemplate = (templateId: number, mainFile?: string): Promise<
     body: mainFile ? JSON.stringify({ main_file: mainFile }) : undefined,
   });
 
+export const getTemplateMainFileCandidates = (templateId: number): Promise<string[]> =>
+  apiFetch<string[]>(`/paper-analysis/templates/${templateId}/main-file-candidates`);
+
 export const deleteTemplate = (templateId: number): Promise<void> =>
   apiFetch<void>(`/paper-analysis/templates/${templateId}`, { method: 'DELETE' });
 
@@ -408,6 +411,12 @@ export const updateTemplateSpec = (templateId: number, spec: VenueSpecIn): Promi
   apiFetch<TemplateOut>(`/paper-analysis/templates/${templateId}/spec`, {
     method: 'PUT',
     body: JSON.stringify(spec),
+  });
+
+export const updateTemplateBibStyles = (templateId: number, accepted_bib_styles: string[]): Promise<TemplateOut> =>
+  apiFetch<TemplateOut>(`/paper-analysis/templates/${templateId}/bib-styles`, {
+    method: 'PUT',
+    body: JSON.stringify({ accepted_bib_styles }),
   });
 
 export const registerTemplate = (body: RegisterTemplateRequest): Promise<TemplateExtractOut> =>
@@ -440,6 +449,18 @@ export type VenueCopyRequest = { name: string; slug: string };
 export const copyVenue = (venueId: number, body: VenueCopyRequest): Promise<VenueDetailOut> =>
   apiFetch<VenueDetailOut>(`/paper-analysis/venues/${venueId}/copy`, {
     method: 'POST',
+    body: JSON.stringify(body),
+  });
+
+export const updateFormatSpec = (venueId: number, body: VenueSpecIn): Promise<FormatSpecOut> =>
+  apiFetch<FormatSpecOut>(`/paper-analysis/venues/${venueId}/format-spec`, {
+    method: 'PUT',
+    body: JSON.stringify(body),
+  });
+
+export const updateReferenceSpec = (venueId: number, body: VenueRefSpecIn): Promise<ReferenceSpecOut> =>
+  apiFetch<ReferenceSpecOut>(`/paper-analysis/venues/${venueId}/reference-spec`, {
+    method: 'PUT',
     body: JSON.stringify(body),
   });
 
@@ -560,6 +581,7 @@ export type TemplateOut = {
   spec_override?: VenueSpecIn;
   detected_bib_style?: string;
   detected_bib_style_confidence?: number;
+  accepted_bib_styles: string[];
   unresolvable: string[];
   status: 'pending' | 'ready' | 'failed';
   is_system: boolean;

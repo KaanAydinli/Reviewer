@@ -16,6 +16,7 @@ from ..parser.project_loader import OverleafProjectLoader
 from ..parser.template_spec_extractor import TemplateSpecExtractor
 from ..schemas import (
     FormatSpecIn,
+    TemplateBibStylesRequest,
     TemplateCreateRequest,
     TemplateCopyRequest,
     TemplateExtractOut,
@@ -38,6 +39,7 @@ def _to_out(t: Template) -> TemplateOut:
         spec_override=FormatSpecIn(**t.spec_override) if t.spec_override else None,
         detected_bib_style=t.detected_bib_style,
         detected_bib_style_confidence=t.detected_bib_style_confidence,
+        accepted_bib_styles=t.accepted_bib_styles or [],
         unresolvable=t.unresolvable or [],
         status=t.status,
         is_system=t.is_system,
@@ -184,6 +186,30 @@ def copy(db: Session, template_id: int, body: TemplateCopyRequest) -> TemplateEx
     return extract(db, new_template.id, force=True)
 
 
+def get_main_file_candidates(db: Session, template_id: int) -> list[str]:
+    template = db.get(Template, template_id)
+    if not template:
+        raise HTTPException(status_code=404, detail="Template not found")
+
+    result = _load_project_result(template, db=db, main_file=None)
+    if result.success and result.project:
+        return [result.project.main_tex_file.path]
+    if result.candidates:
+        return result.candidates
+
+    msgs = "; ".join(i.message for i in result.issues) or "Could not detect main tex candidates."
+    raise HTTPException(status_code=422, detail=msgs)
+
+
+def update_bib_styles(db: Session, template_id: int, body: TemplateBibStylesRequest) -> TemplateOut:
+    template = db.get(Template, template_id)
+    if not template:
+        raise HTTPException(status_code=404, detail="Template not found")
+    template.accepted_bib_styles = body.accepted_bib_styles or None
+    db.commit()
+    return _to_out(template)
+
+
 def update_spec(db: Session, template_id: int, spec: FormatSpecIn) -> TemplateOut:
     template = db.get(Template, template_id)
     if not template:
@@ -293,35 +319,18 @@ def _accept_invite_via_ai(invite_url: str) -> None:
 
 
 def _load_project(template: Template, db: Session | None = None) -> OverleafProject:
-    main_file = template.main_file or None
-
-    if template.local_path:
-        result = OverleafProjectLoader().load(
-            template.local_path, project_name=template.slug, main_file=main_file
-        )
-    else:
-        project_id = GitProjectLoader.extract_project_id(template.git_url)
-        if not project_id:
-            raise HTTPException(status_code=422, detail="Could not parse Overleaf project ID from git_url")
-
-        snapshot_path = SNAPSHOTS_DIR / project_id
-        SNAPSHOTS_DIR.mkdir(parents=True, exist_ok=True)
-
-        result = GitProjectLoader().load(
-            project_id, main_file=main_file, include_md=True, persist_to=snapshot_path
-        )
-
-        # Save snapshot path as soon as it's on disk so retries skip the invite step
-        if snapshot_path.exists() and db is not None and not template.local_path:
-            template.local_path = str(snapshot_path)
-            db.commit()
+    result = _load_project_result(template, db=db, main_file=template.main_file or None)
 
     if not result.success:
         msgs = "; ".join(i.message for i in result.issues)
         if result.candidates:
             raise HTTPException(
                 status_code=409,
-                detail={"message": msgs, "candidates": result.candidates},
+                detail={
+                    "message": msgs,
+                    "candidates": result.candidates,
+                    "template_id": template.id,
+                },
             )
         raise HTTPException(status_code=422, detail=f"Could not load template: {msgs}")
 
@@ -330,3 +339,32 @@ def _load_project(template: Template, db: Session | None = None) -> OverleafProj
 
 def _main_tex_content(project: OverleafProject) -> str:
     return project.main_tex_file.content
+
+
+def _load_project_result(
+    template: Template,
+    db: Session | None = None,
+    main_file: str | None = None,
+):
+    if template.local_path:
+        return OverleafProjectLoader().load(
+            template.local_path, project_name=template.slug, main_file=main_file
+        )
+
+    project_id = GitProjectLoader.extract_project_id(template.git_url)
+    if not project_id:
+        raise HTTPException(status_code=422, detail="Could not parse Overleaf project ID from git_url")
+
+    snapshot_path = SNAPSHOTS_DIR / project_id
+    SNAPSHOTS_DIR.mkdir(parents=True, exist_ok=True)
+
+    result = GitProjectLoader().load(
+        project_id, main_file=main_file, include_md=True, persist_to=snapshot_path
+    )
+
+    # Save snapshot path as soon as it's on disk so retries skip the invite step
+    if snapshot_path.exists() and db is not None and not template.local_path:
+        template.local_path = str(snapshot_path)
+        db.commit()
+
+    return result
