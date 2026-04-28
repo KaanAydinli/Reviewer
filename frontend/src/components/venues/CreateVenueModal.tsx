@@ -1,14 +1,13 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import { Layers, Database, PenLine, ChevronLeft } from 'lucide-react';
+import { Layers, PenLine, ChevronLeft, ChevronDown, ChevronUp } from 'lucide-react';
 import {
   createVenue, createVenueFromTemplate,
-  listTemplates, listFormatSpecs, listReferenceSpecs,
-  listCitationStyles, extractTemplate,
+  listTemplates, listCitationStyles, extractTemplate,
 } from '@/lib/api';
 import type {
-  VenueDetailOut, TemplateOut, FormatSpecOut, ReferenceSpecOut,
+  VenueDetailOut, VenueSpecIn, TemplateOut,
   TemplateExtractOut, CitationStyleOut,
 } from '@/lib/api';
 import { CreateTemplateModal } from './CreateTemplateModal';
@@ -22,7 +21,7 @@ type Props = {
   onExtracted?: (extract: TemplateExtractOut) => void;
 };
 
-type Mode = 'pick' | 'template' | 'existing' | 'manual';
+type Mode = 'pick' | 'template' | 'manual';
 
 const toSlug = (v: string) => v.toLowerCase().replace(/\s+/g, '-').replace(/[^a-z0-9-]/g, '');
 const splitTags = (v: string) => v.split(',').map(s => s.trim()).filter(Boolean);
@@ -64,64 +63,6 @@ function CheckRow({ label, checked, onChange, theme }: { label: string; checked:
   );
 }
 
-function FieldRow({ label, value, theme }: { label: string; value: React.ReactNode; theme: any }) {
-  const empty = value === null || value === undefined || value === '' || (Array.isArray(value) && value.length === 0);
-  return (
-    <div className="flex justify-between items-start gap-4 py-2 border-b" style={{ borderColor: theme.border }}>
-      <span className="text-xs font-medium shrink-0 w-44" style={{ color: theme.muted }}>{label}</span>
-      <span className="text-xs text-right" style={{ color: empty ? theme.muted : theme.text, opacity: empty ? 0.4 : 1 }}>
-        {empty ? '— not set' : Array.isArray(value) ? value.join(', ') : String(value)}
-      </span>
-    </div>
-  );
-}
-
-function BoolRow({ label, value, theme }: { label: string; value: boolean; theme: any }) {
-  return (
-    <div className="flex justify-between items-start gap-4 py-2 border-b" style={{ borderColor: theme.border }}>
-      <span className="text-xs font-medium shrink-0 w-44" style={{ color: theme.muted }}>{label}</span>
-      <span className="text-xs font-semibold" style={{ color: value ? '#22c55e' : '#ef4444' }}>{value ? 'Yes' : 'No'}</span>
-    </div>
-  );
-}
-
-function FormatSpecPreview({ spec, theme }: { spec: FormatSpecOut; theme: any }) {
-  return (
-    <div className="mt-2 rounded-xl p-3 overflow-y-auto max-h-52" style={{ backgroundColor: theme.innerBg }}>
-      <FieldRow label="Document class" value={spec.required_document_class} theme={theme} />
-      <FieldRow label="Required packages" value={spec.required_packages} theme={theme} />
-      <FieldRow label="Forbidden packages" value={spec.forbidden_packages} theme={theme} />
-      <FieldRow label="Font size (pt)" value={spec.required_font_size_pt} theme={theme} />
-      <FieldRow label="Column count" value={spec.required_column_count} theme={theme} />
-      <FieldRow label="Paper size" value={spec.required_paper_size} theme={theme} />
-      <FieldRow label="Max pages" value={spec.max_pages} theme={theme} />
-      <FieldRow label="Max words" value={spec.max_words} theme={theme} />
-      <FieldRow label="Word count target" value={spec.word_count_target} theme={theme} />
-      <FieldRow label="Required sections" value={spec.required_sections} theme={theme} />
-      <BoolRow label="Allow geometry override" value={spec.allow_geometry_override} theme={theme} />
-      <BoolRow label="Allow fontsize override" value={spec.allow_fontsize_override} theme={theme} />
-    </div>
-  );
-}
-
-function ReferenceSpecPreview({ spec, theme }: { spec: ReferenceSpecOut; theme: any }) {
-  return (
-    <div className="mt-2 rounded-xl p-3" style={{ backgroundColor: theme.innerBg }}>
-      <FieldRow label="Citation ordering" value={spec.citation_ordering} theme={theme} />
-      <BoolRow label="Verify via CrossRef" value={spec.verify_via_crossref} theme={theme} />
-      <FieldRow label="Description" value={spec.description} theme={theme} />
-      {spec.accepted_styles.length > 0 && (
-        <div className="mt-2 flex flex-wrap gap-1.5">
-          {spec.accepted_styles.map((s) => (
-            <span key={s.id} className="text-[10px] font-semibold px-2 py-0.5 rounded-full"
-              style={{ backgroundColor: theme.chipBgHost, color: theme.primary }}>{s.name}</span>
-          ))}
-        </div>
-      )}
-    </div>
-  );
-}
-
 export function CreateVenueModal({ open, theme, labId, onClose, onCreated, onExtracted }: Props) {
   const [mode, setMode] = useState<Mode>('pick');
 
@@ -133,21 +74,15 @@ export function CreateVenueModal({ open, theme, labId, onClose, onCreated, onExt
 
   // remote data
   const [templates, setTemplates] = useState<TemplateOut[]>([]);
-  const [formatSpecs, setFormatSpecs] = useState<FormatSpecOut[]>([]);
-  const [referenceSpecs, setReferenceSpecs] = useState<ReferenceSpecOut[]>([]);
   const [citationStyles, setCitationStyles] = useState<CitationStyleOut[]>([]);
 
   // template path
   const [selectedTemplateId, setSelectedTemplateId] = useState<number | ''>('');
   const [extracting, setExtracting] = useState(false);
   const [extracted, setExtracted] = useState<TemplateExtractOut | null>(null);
-  const [tplCitationOrdering, setTplCitationOrdering] = useState('NONE');
-  const [tplVerifyCrossref, setTplVerifyCrossref] = useState(false);
   const [showRegisterTemplate, setShowRegisterTemplate] = useState(false);
 
   // existing specs path
-  const [selectedFsId, setSelectedFsId] = useState<number | ''>('');
-  const [selectedRsId, setSelectedRsId] = useState<number | ''>('');
 
   // manual — format spec
   const [docClass, setDocClass] = useState('');
@@ -178,16 +113,16 @@ export function CreateVenueModal({ open, theme, labId, onClose, onCreated, onExt
   const [allowFontsize, setAllowFontsize] = useState(true);
 
   // manual — reference spec
+  const [showFormatSpec, setShowFormatSpec] = useState(true);
+  const [showRefSpec, setShowRefSpec] = useState(true);
   const [citationOrdering, setCitationOrdering] = useState('NONE');
-  const [verifyCrossref, setVerifyCrossref] = useState(false);
+  const [verifyCrossref, setVerifyCrossref] = useState(true);
   const [refDescription, setRefDescription] = useState('');
   const [selectedStyleIds, setSelectedStyleIds] = useState<number[]>([]);
 
   useEffect(() => {
     if (!open) return;
     listTemplates().then(setTemplates).catch(() => {});
-    listFormatSpecs(labId).then(setFormatSpecs).catch(() => {});
-    listReferenceSpecs(labId).then(setReferenceSpecs).catch(() => {});
     listCitationStyles().then(setCitationStyles).catch(() => {});
   }, [open, labId]);
 
@@ -202,8 +137,6 @@ export function CreateVenueModal({ open, theme, labId, onClose, onCreated, onExt
   const reset = () => {
     setMode('pick'); setName(''); setDescription('');
     setSelectedTemplateId(''); setExtracted(null);
-    setTplCitationOrdering('NONE'); setTplVerifyCrossref(false);
-    setSelectedFsId(''); setSelectedRsId('');
     setDocClass(''); setReqClassOptions(''); setForbClassOptions(''); setAllowedClassOptions('');
     setReqPackages(''); setForbPackages(''); setFontSize(''); setColumnCount(''); setPaperSize('');
     setMinPages(''); setMaxPages(''); setMinWords(''); setMaxWords('');
@@ -211,11 +144,57 @@ export function CreateVenueModal({ open, theme, labId, onClose, onCreated, onExt
     setTitleRequired(true); setMinAuthors('1'); setReqSections(''); setSectionOrder('');
     setAllowGeometry(true); setAllowMargin(true); setAllowLineSpacing(true);
     setAllowNegVspace(true); setAllowFontsize(true);
-    setCitationOrdering('NONE'); setVerifyCrossref(false); setRefDescription(''); setSelectedStyleIds([]);
+    setShowFormatSpec(true); setShowRefSpec(true);
+    setCitationOrdering('NONE'); setVerifyCrossref(true); setRefDescription(''); setSelectedStyleIds([]);
     setError('');
   };
 
   const handleClose = () => { reset(); onClose(); };
+
+  const buildFormatSpec = () => ({
+    required_document_class: docClass.trim() || undefined,
+    required_class_options: reqClassOptions ? splitTags(reqClassOptions) : undefined,
+    forbidden_class_options: forbClassOptions ? splitTags(forbClassOptions) : undefined,
+    allowed_class_options: allowedClassOptions ? splitTags(allowedClassOptions) : undefined,
+    required_packages: reqPackages ? splitTags(reqPackages) : undefined,
+    forbidden_packages: forbPackages ? splitTags(forbPackages) : undefined,
+    required_font_size_pt: fontSize ? Number(fontSize) : undefined,
+    required_column_count: columnCount ? Number(columnCount) : undefined,
+    required_paper_size: paperSize.trim() || undefined,
+    min_pages: minPages ? Number(minPages) : undefined,
+    max_pages: maxPages ? Number(maxPages) : undefined,
+    min_words: minWords ? Number(minWords) : undefined,
+    max_words: maxWords ? Number(maxWords) : undefined,
+    word_count_target: wordCountTarget,
+    include_references_in_word_count: incRefs,
+    include_appendices_in_word_count: incAppendices,
+    include_footnotes_in_word_count: incFootnotes,
+    title_required: titleRequired,
+    min_authors: minAuthors ? Number(minAuthors) : undefined,
+    required_sections: reqSections ? splitTags(reqSections) : undefined,
+    section_order: sectionOrder ? splitTags(sectionOrder) : undefined,
+    allow_geometry_override: allowGeometry,
+    allow_margin_setlength: allowMargin,
+    allow_line_spacing_override: allowLineSpacing,
+    allow_negative_vspace: allowNegVspace,
+    allow_fontsize_override: allowFontsize,
+  });
+
+  const populateFromSpec = (spec: VenueSpecIn) => {
+    setDocClass(spec.required_document_class ?? '');
+    setReqClassOptions(spec.required_class_options?.join(', ') ?? '');
+    setForbClassOptions(spec.forbidden_class_options?.join(', ') ?? '');
+    setAllowedClassOptions(spec.allowed_class_options?.join(', ') ?? '');
+    setReqPackages(spec.required_packages?.join(', ') ?? '');
+    setForbPackages(spec.forbidden_packages?.join(', ') ?? '');
+    setFontSize(spec.required_font_size_pt?.toString() ?? '');
+    setColumnCount(spec.required_column_count?.toString() ?? '');
+    setPaperSize(spec.required_paper_size ?? '');
+    setMaxPages(spec.max_pages?.toString() ?? '');
+    setMaxWords(spec.max_words?.toString() ?? '');
+    setReqSections(spec.required_sections?.join(', ') ?? '');
+    setSectionOrder(spec.section_order?.join(', ') ?? '');
+  };
 
   const handleExtract = async () => {
     if (!selectedTemplateId) return;
@@ -223,6 +202,16 @@ export function CreateVenueModal({ open, theme, labId, onClose, onCreated, onExt
     try {
       const result = await extractTemplate(Number(selectedTemplateId));
       setExtracted(result);
+      populateFromSpec(result.format_spec_draft);
+      setVerifyCrossref(true);
+      // Auto-detect citation ordering from bib style
+      if (result.detected_bib_style) {
+        const s = result.detected_bib_style.toLowerCase();
+        if (['apa', 'apalike', 'chicago', 'harvard', 'natbib', 'author-year'].some(k => s.includes(k)))
+          setCitationOrdering('AUTHOR_YEAR');
+        else if (['ieee', 'acm', 'plain', 'abbrv', 'unsrt', 'alpha', 'numbered'].some(k => s.includes(k)))
+          setCitationOrdering('NUMBERED');
+      }
       onExtracted?.(result);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Extraction failed');
@@ -246,62 +235,14 @@ export function CreateVenueModal({ open, theme, labId, onClose, onCreated, onExt
           template_id: extracted.id,
           name: name.trim(), slug,
           description: description.trim() || undefined,
-          format_spec: extracted.format_spec_draft,
-          reference_spec: { citation_ordering: tplCitationOrdering, verify_via_crossref: tplVerifyCrossref },
-        });
-      } else if (mode === 'existing') {
-        const fs = formatSpecs.find(s => s.id === Number(selectedFsId));
-        const rs = referenceSpecs.find(s => s.id === Number(selectedRsId));
-        result = await createVenue({
-          name: name.trim(), slug,
-          description: description.trim() || undefined,
-          format_spec: fs ? {
-            required_document_class: fs.required_document_class,
-            required_packages: fs.required_packages,
-            forbidden_packages: fs.forbidden_packages,
-            max_pages: fs.max_pages, max_words: fs.max_words,
-            word_count_target: fs.word_count_target,
-            required_sections: fs.required_sections,
-          } : {},
-          reference_spec: rs ? {
-            citation_ordering: rs.citation_ordering,
-            verify_via_crossref: rs.verify_via_crossref,
-            accepted_style_ids: rs.accepted_styles.map(s => s.id),
-            description: rs.description,
-          } : {},
+          format_spec: buildFormatSpec(),
+          reference_spec: { citation_ordering: citationOrdering, verify_via_crossref: verifyCrossref, description: refDescription.trim() || undefined, accepted_style_ids: selectedStyleIds.length ? selectedStyleIds : undefined },
         });
       } else {
         result = await createVenue({
           name: name.trim(), slug,
           description: description.trim() || undefined,
-          format_spec: {
-            required_document_class: docClass.trim() || undefined,
-            required_class_options: reqClassOptions ? splitTags(reqClassOptions) : undefined,
-            forbidden_class_options: forbClassOptions ? splitTags(forbClassOptions) : undefined,
-            allowed_class_options: allowedClassOptions ? splitTags(allowedClassOptions) : undefined,
-            required_packages: reqPackages ? splitTags(reqPackages) : undefined,
-            forbidden_packages: forbPackages ? splitTags(forbPackages) : undefined,
-            required_font_size_pt: fontSize ? Number(fontSize) : undefined,
-            required_column_count: columnCount ? Number(columnCount) : undefined,
-            required_paper_size: paperSize.trim() || undefined,
-            min_pages: minPages ? Number(minPages) : undefined,
-            max_pages: maxPages ? Number(maxPages) : undefined,
-            min_words: minWords ? Number(minWords) : undefined,
-            max_words: maxWords ? Number(maxWords) : undefined,
-            word_count_target: wordCountTarget,
-            include_references_in_word_count: incRefs,
-            include_appendices_in_word_count: incAppendices,
-            include_footnotes_in_word_count: incFootnotes,
-            title_required: titleRequired,
-            min_authors: minAuthors ? Number(minAuthors) : undefined,
-            required_sections: reqSections ? splitTags(reqSections) : undefined,
-            section_order: sectionOrder ? splitTags(sectionOrder) : undefined,
-            allow_geometry_override: allowGeometry,
-            allow_margin_setlength: allowMargin,
-            allow_line_spacing_override: allowLineSpacing,
-            allow_negative_vspace: allowNegVspace,
-            allow_fontsize_override: allowFontsize,
-          },
+          format_spec: buildFormatSpec(),
           reference_spec: {
             citation_ordering: citationOrdering,
             verify_via_crossref: verifyCrossref,
@@ -319,9 +260,6 @@ export function CreateVenueModal({ open, theme, labId, onClose, onCreated, onExt
       setLoading(false);
     }
   };
-
-  const selectedFs = formatSpecs.find(s => s.id === Number(selectedFsId));
-  const selectedRs = referenceSpecs.find(s => s.id === Number(selectedRsId));
 
   return (
     <>
@@ -345,7 +283,6 @@ export function CreateVenueModal({ open, theme, labId, onClose, onCreated, onExt
             <p className="text-xs mt-0.5" style={{ color: theme.muted }}>
               {mode === 'pick' && 'Choose how to set up this venue'}
               {mode === 'template' && 'Configure format & reference specs from a template'}
-              {mode === 'existing' && 'Attach existing specs from this lab'}
               {mode === 'manual' && 'Fill in every field manually'}
             </p>
           </div>
@@ -359,7 +296,6 @@ export function CreateVenueModal({ open, theme, labId, onClose, onCreated, onExt
             <div className="space-y-3">
               {[
                 { key: 'template', icon: <Layers size={18} />, title: 'From Template', desc: 'Pick a template and configure its format and reference specs.' },
-                { key: 'existing', icon: <Database size={18} />, title: 'From Existing Specs', desc: 'Attach format and reference specs already saved in this lab.' },
                 { key: 'manual', icon: <PenLine size={18} />, title: 'Manual', desc: 'Fill in every format and reference spec field yourself.' },
               ].map(({ key, icon, title, desc }) => (
                 <button key={key} onClick={() => setMode(key as Mode)}
@@ -434,72 +370,28 @@ export function CreateVenueModal({ open, theme, labId, onClose, onCreated, onExt
               </div>
 
               {extracted && (
-                <>
-                  <div className="rounded-xl overflow-hidden" style={{ border: `1px solid ${theme.border}` }}>
-                    <div className="px-3 py-2 text-[10px] font-bold uppercase tracking-wider" style={{ backgroundColor: theme.innerBg, color: theme.muted }}>
-                      Format Spec
-                    </div>
-                    <div className="px-3 pb-2 max-h-52 overflow-y-auto">
-                      <FieldRow label="Document class" value={extracted.format_spec_draft.required_document_class} theme={theme} />
-                      <FieldRow label="Required packages" value={extracted.format_spec_draft.required_packages} theme={theme} />
-                      <FieldRow label="Forbidden packages" value={extracted.format_spec_draft.forbidden_packages} theme={theme} />
-                      <FieldRow label="Font size (pt)" value={extracted.format_spec_draft.required_font_size_pt} theme={theme} />
-                      <FieldRow label="Column count" value={extracted.format_spec_draft.required_column_count} theme={theme} />
-                      <FieldRow label="Paper size" value={extracted.format_spec_draft.required_paper_size} theme={theme} />
-                      <FieldRow label="Max pages" value={extracted.format_spec_draft.max_pages} theme={theme} />
-                      <FieldRow label="Max words" value={extracted.format_spec_draft.max_words} theme={theme} />
-                      <FieldRow label="Required sections" value={extracted.format_spec_draft.required_sections} theme={theme} />
-                      {extracted.detected_bib_style && (
-                        <FieldRow label="Detected bib style" value={`${extracted.detected_bib_style}${extracted.detected_bib_style_confidence !== undefined ? ` (${Math.round(extracted.detected_bib_style_confidence * 100)}%)` : ''}`} theme={theme} />
-                      )}
-                    </div>
-                  </div>
-
-                  <div className="grid grid-cols-2 gap-3 items-end">
-                    <div>
-                      <Label theme={theme}>Citation ordering</Label>
-                      <select value={tplCitationOrdering} onChange={(e) => setTplCitationOrdering(e.target.value)}
-                        className="w-full rounded-xl border px-3 py-2 text-sm focus:outline-none" style={inp(theme)}>
-                        <option value="NONE">None</option>
-                        <option value="NUMBERED">Numbered</option>
-                        <option value="AUTHOR_YEAR">Author-Year</option>
-                      </select>
-                    </div>
-                    <CheckRow label="Verify via CrossRef" checked={tplVerifyCrossref} onChange={setTplVerifyCrossref} theme={theme} />
-                  </div>
-                </>
+                <p className="text-xs px-1" style={{ color: theme.muted }}>
+                  Spec pre-filled from template — edit below before creating.
+                  {extracted.detected_bib_style && (
+                    <span className="ml-1">Detected bib style: <strong>{extracted.detected_bib_style}</strong>{extracted.detected_bib_style_confidence !== undefined ? ` (${Math.round(extracted.detected_bib_style_confidence * 100)}%)` : ''}.</span>
+                  )}
+                </p>
               )}
             </div>
           )}
 
-          {/* Existing specs path */}
-          {mode === 'existing' && (
-            <div className="space-y-4">
-              <div>
-                <Label theme={theme}>Format Spec</Label>
-                <select value={selectedFsId} onChange={(e) => setSelectedFsId(e.target.value as any)}
-                  className="w-full rounded-xl border px-3 py-2 text-sm focus:outline-none" style={inp(theme)}>
-                  <option value="">None</option>
-                  {formatSpecs.map(s => <option key={s.id} value={s.id}>#{s.id} — {s.required_document_class ?? 'no document class'}</option>)}
-                </select>
-                {selectedFs && <FormatSpecPreview spec={selectedFs} theme={theme} />}
-              </div>
-              <div>
-                <Label theme={theme}>Reference Spec</Label>
-                <select value={selectedRsId} onChange={(e) => setSelectedRsId(e.target.value as any)}
-                  className="w-full rounded-xl border px-3 py-2 text-sm focus:outline-none" style={inp(theme)}>
-                  <option value="">None</option>
-                  {referenceSpecs.map(s => <option key={s.id} value={s.id}>#{s.id} — {s.citation_ordering}</option>)}
-                </select>
-                {selectedRs && <ReferenceSpecPreview spec={selectedRs} theme={theme} />}
-              </div>
-            </div>
-          )}
-
-          {/* Manual path — full form */}
-          {mode === 'manual' && (
+          {/* Format + reference spec form — shown for both template (once extracted) and manual */}
+          {(mode === 'manual' || (mode === 'template' && !!extracted)) && (
             <div>
-              <SectionTitle theme={theme}>Document &amp; Class</SectionTitle>
+              <button
+                type="button"
+                onClick={() => setShowFormatSpec(v => !v)}
+                className="flex items-center gap-2 w-full mt-4 mb-1"
+              >
+                <span className="text-[10px] font-bold uppercase tracking-wider" style={{ color: theme.muted }}>Format Spec</span>
+                {showFormatSpec ? <ChevronUp size={12} style={{ color: theme.muted }} /> : <ChevronDown size={12} style={{ color: theme.muted }} />}
+              </button>
+              {showFormatSpec && <><SectionTitle theme={theme}>Document &amp; Class</SectionTitle>
               <div className="space-y-3">
                 <div>
                   <Label theme={theme}>Document class</Label>
@@ -613,9 +505,17 @@ export function CreateVenueModal({ open, theme, labId, onClose, onCreated, onExt
                 <CheckRow label="Allow negative vspace" checked={allowNegVspace} onChange={setAllowNegVspace} theme={theme} />
                 <CheckRow label="Allow fontsize override" checked={allowFontsize} onChange={setAllowFontsize} theme={theme} />
               </div>
+              </>}
 
-              <SectionTitle theme={theme}>Reference Spec</SectionTitle>
-              <div className="space-y-3">
+              <button
+                type="button"
+                onClick={() => setShowRefSpec(v => !v)}
+                className="flex items-center gap-2 w-full mt-4 mb-1"
+              >
+                <span className="text-[10px] font-bold uppercase tracking-wider" style={{ color: theme.muted }}>Reference Spec</span>
+                {showRefSpec ? <ChevronUp size={12} style={{ color: theme.muted }} /> : <ChevronDown size={12} style={{ color: theme.muted }} />}
+              </button>
+              {showRefSpec && <div className="space-y-3">
                 <div>
                   <Label theme={theme}>Citation ordering</Label>
                   <select value={citationOrdering} onChange={(e) => setCitationOrdering(e.target.value)}
@@ -650,7 +550,7 @@ export function CreateVenueModal({ open, theme, labId, onClose, onCreated, onExt
                     </div>
                   </div>
                 )}
-              </div>
+              </div>}
             </div>
           )}
 
