@@ -71,6 +71,8 @@ export function ReviewerPaperView({
   const myRequest = requests.find(r => r.reviewer_info.id === currentReviewerId);
   const myRequestStatus = myRequest?.status;
   const hasPendingAssignment = myRequest?.type === 'assignment' && myRequestStatus === 'pending';
+  const hasRejectedDeclineRequest = myRequest?.type === 'decline' && myRequestStatus === 'rejected';
+  const hasPendingDeclineRequest = myRequest?.type === 'decline' && myRequestStatus === 'pending';
   const canRespondToInvitation = status === 'reviewer_assignment';
 
   const handleRespondToAssignment = async (accept: boolean) => {
@@ -104,13 +106,21 @@ export function ReviewerPaperView({
     setIsSubmitting(true);
     setRequestError(null);
     try {
-      const updated = await submitReviewerRequest(
-        paperId,
-        currentReviewerId,
-        modalType,
-        modalReason.trim(),
-        modalType === 'reschedule' ? requestedDate : undefined,
-      );
+      const declineFromAssignment =
+        modalType === 'decline' &&
+        canRespondToInvitation &&
+        (hasPendingAssignment || hasRejectedDeclineRequest);
+
+      const updated = declineFromAssignment
+        ? await respondToAssignment(paperId, currentReviewerId, false, modalReason.trim())
+        : await submitReviewerRequest(
+            paperId,
+            currentReviewerId,
+            modalType,
+            modalReason.trim(),
+            modalType === 'reschedule' ? requestedDate : undefined,
+          );
+
       if (modalType === 'decline') setActionState('declined');
       else setActionState('rescheduled');
       setModalType(null);
@@ -177,12 +187,12 @@ const statusCfg = STATUS_CONFIG[status] ?? STATUS_CONFIG.draft;
               {respondLoading ? 'Accepting...' : 'Accept Assignment'}
             </button>
             <button
-              onClick={() => handleRespondToAssignment(false)}
+              onClick={() => setModalType('decline')}
               disabled={respondLoading}
               className="flex items-center justify-center gap-2 border border-border bg-card hover:bg-muted/60 text-foreground text-xs font-medium px-4 py-2.5 rounded-xl transition disabled:opacity-50"
             >
               <XCircle size={13} className="text-red-500" />
-              {respondLoading ? 'Declining...' : 'Decline Assignment'}
+              {respondLoading ? 'Sending...' : 'Request Decline'}
             </button>
             <button
               onClick={() => setModalType('reschedule')}
@@ -194,6 +204,46 @@ const statusCfg = STATUS_CONFIG[status] ?? STATUS_CONFIG.draft;
             </button>
             {requestError && <p className="text-[10px] text-red-500">{requestError}</p>}
           </>
+        )}
+
+        {canRespondToInvitation && hasRejectedDeclineRequest && (
+          <>
+            <div className="p-3 rounded-xl bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800">
+              <p className="text-xs text-amber-800 dark:text-amber-200 font-semibold mb-1">Decline Request Rejected</p>
+              <p className="text-[10px] text-amber-700 dark:text-amber-300">Host rejected your decline request. You can accept assignment or submit a new request.</p>
+            </div>
+            <button
+              onClick={() => handleRespondToAssignment(true)}
+              disabled={respondLoading}
+              className="flex items-center justify-center gap-2 bg-gradient-to-r from-emerald-500 to-green-400 hover:opacity-90 text-white text-xs font-semibold px-4 py-2.5 rounded-xl transition disabled:opacity-50"
+            >
+              <CheckCircle2 size={13} />
+              {respondLoading ? 'Accepting...' : 'Accept Assignment'}
+            </button>
+            <button
+              onClick={() => setModalType('decline')}
+              disabled={respondLoading}
+              className="flex items-center justify-center gap-2 border border-border bg-card hover:bg-muted/60 text-foreground text-xs font-medium px-4 py-2.5 rounded-xl transition disabled:opacity-50"
+            >
+              <XCircle size={13} className="text-red-500" />
+              Request Decline Again
+            </button>
+            <button
+              onClick={() => setModalType('reschedule')}
+              disabled={respondLoading}
+              className="flex items-center justify-center gap-2 text-xs font-medium px-4 py-2.5 rounded-xl border border-border bg-card hover:bg-muted/60 text-foreground transition-all disabled:opacity-50"
+            >
+              <Clock size={13} className="text-amber-500" />
+              Request Reschedule
+            </button>
+          </>
+        )}
+
+        {canRespondToInvitation && hasPendingDeclineRequest && (
+          <div className="p-4 text-center bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-800 rounded-xl">
+            <span className="text-xs text-blue-700 dark:text-blue-400 font-medium">Decline Requested</span>
+            <p className="text-[10px] text-blue-700/80 dark:text-blue-400/80 mt-1">Waiting for host approval.</p>
+          </div>
         )}
 
         {status === 'venue_decision' && (
@@ -313,7 +363,9 @@ const statusCfg = STATUS_CONFIG[status] ?? STATUS_CONFIG.draft;
           <div className="bg-white dark:bg-neutral-900 border border-border rounded-2xl w-[400px] overflow-hidden flex flex-col shadow-xl">
             <div className="p-5 border-b border-border">
               <h3 className="text-sm font-bold text-foreground">
-                {modalType === 'decline' ? 'Decline Review' : 'Reschedule Review'}
+                {modalType === 'decline'
+                  ? (canRespondToInvitation ? 'Request Assignment Decline' : 'Decline Review')
+                  : 'Reschedule Review'}
               </h3>
               <p className="text-xs text-muted-foreground mt-1">
                 {modalType === 'decline'

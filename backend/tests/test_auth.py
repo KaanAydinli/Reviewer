@@ -212,6 +212,26 @@ def test_google_login_existing_user():
         assert data["is_new_user"] is False
 
 
+def test_forgot_password_sends_reset_email():
+    client.post(
+        "/auth/register",
+        json={"email": "resetme@example.com", "password": "password123"},
+    )
+
+    with patch("app.auth.auth_service.send_email") as mock_send_email:
+        response = client.post(
+            "/auth/forgot-password",
+            json={"email": "resetme@example.com"},
+        )
+
+    assert response.status_code == 200
+    mock_send_email.assert_called_once()
+    args, kwargs = mock_send_email.call_args
+    assert kwargs.get("to") == "resetme@example.com"
+    assert kwargs.get("subject") == "Password Reset Request"
+    assert "reset-password?token=" in kwargs.get("message", "")
+
+
 # ── Logout ─────────────────────────────────────────────────────────────────────
 
 # Helper: register + login and return (token, cookie_jar_response)

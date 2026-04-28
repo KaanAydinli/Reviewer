@@ -4,7 +4,7 @@ import json
 from fastapi import APIRouter, Query, Depends, HTTPException, Request
 from typing import Optional
 from pydantic import BaseModel
-from app.paper.paper_models import PaperOut, ReviewerInfo, ReviewerStats, AssignReviewerRequest, CreatePaperRequest, UpdatePaperStatusRequest, ReviewerRequestCreate, ResolveReviewerRequest, ResolveAuthorSubmissionRequest, ReviewerCompletionRequest, UserNotification, CalendarEvent, CreateCalendarEventRequest, SetResponseDeadlineRequest, RoundOutcomeRequest
+from app.paper.paper_models import PaperOut, ReviewerInfo, ReviewerStats, AssignReviewerRequest, CreatePaperRequest, UpdatePaperStatusRequest, ReviewerRequestCreate, ResolveReviewerRequest, ResolveAuthorSubmissionRequest, ReviewerCompletionRequest, UserNotification, CalendarEvent, CreateCalendarEventRequest, SetResponseDeadlineRequest, RoundOutcomeRequest, AssignmentResponseRequest
 from app.paper import paper_core_service, paper_status_service, paper_calendar_service, paper_reviewer_service
 from app.paper.paper_calendar_service import upsert_response_deadline
 from app.auth.dependencies import get_current_user
@@ -166,13 +166,13 @@ def unassign_reviewer(
 def reviewer_respond_to_assignment(
     paper_id: str,
     reviewer_id: str,
-    body: ResolveReviewerRequest,
+    body: AssignmentResponseRequest,
     request: Request,
     current_user: User = Depends(get_current_user),
 ):
     """Reviewer accepts or declines their assignment request."""
     _assert_paper_in_selected_lab(request, paper_id, current_user.id)
-    return paper_reviewer_service.respond_to_assignment(paper_id, reviewer_id, body.accept)
+    return paper_reviewer_service.respond_to_assignment(paper_id, reviewer_id, body.accept, body.reason)
 
 
 @router.post("/{paper_id}/reviewers/{reviewer_id}/requests", response_model=PaperOut)

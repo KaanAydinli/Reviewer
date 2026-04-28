@@ -1,6 +1,7 @@
 from .auth_model import User
 from .auth_schema import RegisterRequest, LoginRequest
 from .security import hash_password, verify_password, create_access_token
+from app.email.email_service import send_email
 
 from app.db.auth_repository import (
     get_user_by_email,
@@ -83,13 +84,11 @@ def forgot_password(email: str) -> bool:
     reset_link = f"{settings.FRONTEND_BASE_URL}/auth/reset-password?token={reset_token}"
     
     message = f"Hello,\n\nYou requested a password reset. Please click the link below to set a new password:\n\n{reset_link}\n\nThis link will expire in 15 minutes."
-    
-    insert_email(
-        to_email=user.email,
+
+    send_email(
+        to=user.email,
         subject="Password Reset Request",
         message=message,
-        status="sent",
-        error=None
     )
     
     # Also print to console in dev mode so the developer can grab the link

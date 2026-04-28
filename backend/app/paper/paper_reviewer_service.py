@@ -112,6 +112,10 @@ def assign_reviewer(paper_id: str, reviewer_id: str, deadline_date: str) -> Pape
             paper["reviewer_ids"] = []
         paper["reviewer_ids"].append(reviewer_id)
 
+    # Re-assignment should clear historical decline marker for this reviewer.
+    if "declined_reviewer_ids" in paper and reviewer_id in paper["declined_reviewer_ids"]:
+        paper["declined_reviewer_ids"].remove(reviewer_id)
+
     if "reviewer_deadlines" not in paper:
         paper["reviewer_deadlines"] = {}
     paper["reviewer_deadlines"][reviewer_id] = deadline_date
@@ -121,13 +125,13 @@ def assign_reviewer(paper_id: str, reviewer_id: str, deadline_date: str) -> Pape
     # Create a pending assignment request so the reviewer can explicitly accept/decline
     if "requests" not in paper:
         paper["requests"] = {}
-    if reviewer_id not in paper["requests"]:
-        paper["requests"][reviewer_id] = {
-            "type": "assignment",
-            "reason": "",
-            "requested_date": None,
-            "status": "pending",
-        }
+    # Always reset to a fresh pending assignment request when assigning.
+    paper["requests"][reviewer_id] = {
+        "type": "assignment",
+        "reason": "",
+        "requested_date": None,
+        "status": "pending",
+    }
 
     _persist_paper(paper_id)
     _persist_calendar_events_for_paper(paper_id)
@@ -214,7 +218,7 @@ def mark_reviewer_completion(
     _persist_paper(paper_id)
 
     return _build_paper_out(paper)
-def respond_to_assignment(paper_id: str, reviewer_id: str, accept: bool) -> PaperOut:
+def respond_to_assignment(paper_id: str, reviewer_id: str, accept: bool, reason: str | None = None) -> PaperOut:
     """Reviewer accepts or declines their assignment."""
     if paper_id not in _papers:
         raise HTTPException(status_code=404, detail=f"Paper '{paper_id}' not found")
@@ -240,24 +244,21 @@ def respond_to_assignment(paper_id: str, reviewer_id: str, accept: bool) -> Pape
             f"Reviewer {reviewer_name} accepted the review assignment for '{paper['title']}'.",
         )
     else:
+        reason_text = (reason or "").strip()
+        if not reason_text:
+            raise HTTPException(status_code=400, detail="Decline reason is required")
+
         paper["requests"][reviewer_id] = {
-            "type": "assignment",
-            "reason": "Declined by reviewer",
+            "type": "decline",
+            "reason": reason_text,
             "requested_date": None,
-            "status": "declined",
+            "status": "pending",
         }
         reviewer_name = (_get_reviewer_info(reviewer_id) or {}).get("name", reviewer_id)
-        if reviewer_id in paper.get("reviewer_ids", []):
-            paper["reviewer_ids"].remove(reviewer_id)
-        if "declined_reviewer_ids" not in paper:
-            paper["declined_reviewer_ids"] = []
-        if reviewer_id not in paper["declined_reviewer_ids"]:
-            paper["declined_reviewer_ids"].append(reviewer_id)
-        remove_reviewer_deadline(paper_id, reviewer_id)
         _notify_users(
             [uid for uid in paper.get("author_ids", []) if uid != reviewer_id],
             "task",
-            f"Reviewer {reviewer_name} declined the review assignment for '{paper['title']}'.",
+            f"Reviewer {reviewer_name} requested to decline the review assignment for '{paper['title']}'. Reason: {reason_text}",
         )
 
     # If all currently assigned reviewers answered during assignment stage,
@@ -289,6 +290,9 @@ def create_reviewer_request(paper_id: str, reviewer_id: str, req: ReviewerReques
     paper = _papers[paper_id]
     if reviewer_id not in paper.get("reviewer_ids", []):
         raise HTTPException(status_code=400, detail="Reviewer is not assigned to this paper")
+
+    if req.type == "decline" and not (req.reason or "").strip():
+        raise HTTPException(status_code=400, detail="Decline reason is required")
 
     if req.type == "reschedule":
         if not req.requested_date:

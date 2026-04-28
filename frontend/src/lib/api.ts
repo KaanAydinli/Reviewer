@@ -212,10 +212,11 @@ export const respondToAssignment = (
   paperId: string,
   reviewerId: string,
   accept: boolean,
+  reason?: string,
 ): Promise<PaperOut> =>
   apiFetch<PaperOut>(`/papers/${paperId}/reviewers/${reviewerId}/respond`, {
     method: 'POST',
-    body: JSON.stringify({ accept }),
+    body: JSON.stringify({ accept, reason }),
   });
 
 export const resolveReviewerRequest = (

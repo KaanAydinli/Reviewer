@@ -8,7 +8,7 @@ from app.paper.paper_models import (
     CreateCalendarEventRequest, ReviewerCompletionRequest, ReviewDoneChecklist,
 )
 from app.lab.lab_service import get_user_role
-from app.notifications.service import create_notification, get_user_notifications
+from app.notifications.service import create_notification_with_optional_email, get_user_notifications
 from app.db import paper_repository
 
 from app.paper.paper_store import _papers, _reviewers, _calendar_events, _persist_state_to_repository, _persist_paper, _persist_calendar_events_for_paper, _today_str, _parse_date
@@ -20,9 +20,55 @@ def _review_deadline_notify_at(deadline_date: str) -> datetime:
     return due + timedelta(hours=1)
 
 
-def _has_overdue_notification(user_id: str, message: str) -> bool:
+def _has_notification(user_id: str, notification_type: str, message: str) -> bool:
     existing = get_user_notifications(user_id)
-    return any(n.get("type") == "overdue" and n.get("message") == message for n in existing)
+    return any(
+        n.get("type") == notification_type and n.get("message") == message
+        for n in existing
+    )
+
+
+def emit_review_deadline_reminders_for_user(user_id: str):
+    """Create missing reminder notifications for reviews due tomorrow (D-1)."""
+    tomorrow = (datetime.utcnow() + timedelta(days=1)).strftime("%Y-%m-%d")
+
+    for ev in _calendar_events:
+        if ev.get("type") != "review_deadline":
+            continue
+        if ev.get("reviewer_id") != user_id:
+            continue
+
+        paper_id = ev.get("paper_id")
+        deadline_date = ev.get("date")
+        if not paper_id or not deadline_date:
+            continue
+        if deadline_date != tomorrow:
+            continue
+
+        paper = _papers.get(paper_id)
+        if not paper:
+            continue
+
+        if user_id not in paper.get("reviewer_ids", []):
+            continue
+
+        completions = paper.get("reviewer_completions", {})
+        if completions.get(user_id, False):
+            continue
+
+        message = (
+            f"Reminder: Your review deadline for '{paper['title']}' is tomorrow ({deadline_date})."
+        )
+        if _has_notification(user_id, "deadline", message):
+            continue
+
+        create_notification_with_optional_email(
+            user_id=user_id,
+            type="deadline",
+            message=message,
+            send_mail=True,
+            subject="Review Deadline Reminder (D-1)",
+        )
 
 
 def emit_overdue_notifications_for_user(user_id: str):
@@ -65,10 +111,16 @@ def emit_overdue_notifications_for_user(user_id: str):
             f"Your review time is over for '{paper['title']}'. "
             f"Deadline passed on {deadline_date}."
         )
-        if _has_overdue_notification(user_id, message):
+        if _has_notification(user_id, "overdue", message):
             continue
 
-        create_notification(user_id, "overdue", message)
+        create_notification_with_optional_email(
+            user_id=user_id,
+            type="overdue",
+            message=message,
+            send_mail=True,
+            subject="Review Overdue Notice",
+        )
 
 def _paper_deadline_date(paper_id: str) -> str | None:
     paper = _papers.get(paper_id)

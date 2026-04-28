@@ -170,6 +170,11 @@ class ResolveReviewerRequest(BaseModel):
     accept: bool
 
 
+class AssignmentResponseRequest(BaseModel):
+    accept: bool
+    reason: Optional[str] = None
+
+
 class ResolveAuthorSubmissionRequest(BaseModel):
     accept: bool
 

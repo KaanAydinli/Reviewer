@@ -8,7 +8,7 @@ from app.paper.paper_models import (
     CreateCalendarEventRequest, ReviewerCompletionRequest, ReviewDoneChecklist,
 )
 from app.lab.lab_service import get_user_role
-from app.notifications.service import create_notification, get_user_notifications
+from app.notifications.service import create_notification_with_optional_email, get_user_notifications
 from app.db import paper_repository
 
 from app.paper.paper_store import _reviewers, _papers
@@ -24,12 +24,19 @@ def _reviewer_by_email(email: str | None) -> dict | None:
 
 def _notify_users(user_ids: list[str], notification_type: str, message: str):
     """Best-effort fan-out notification; skips invalid/empty user ids."""
+    import sys
     for user_id in user_ids:
         if not user_id:
             continue
         try:
-            create_notification(user_id, notification_type, message)
-        except Exception:
+            create_notification_with_optional_email(
+                user_id,
+                notification_type,
+                message,
+                send_mail=True,
+            )
+        except Exception as e:
+            print(f"[_notify_users] Error notifying {user_id}: {e!r}", file=sys.stderr, flush=True)
             continue
 
 def _actor_roles_for_paper(paper: dict, actor_user_id: str, actor_email: str | None) -> set[str]:
