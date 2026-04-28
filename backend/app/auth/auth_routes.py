@@ -123,6 +123,10 @@ def google_login(data: GoogleLoginRequest, response: Response):
             import secrets
             random_password = secrets.token_urlsafe(32)
             user = register_user(RegisterRequest(email=email, password=random_password))
+            # Manually update to google provider
+            from app.db.auth_repository import update_user_profile
+            update_user_profile(user.id, {"auth_provider": "google"})
+            user.auth_provider = "google"
 
         # 3. Generate OUR secure access token
         access_token = create_access_token(data={"sub": user.id})
@@ -166,6 +170,7 @@ def get_my_profile(current_user: User = Depends(get_current_user)):
         "research_area": current_user.research_area,
         "language": current_user.language,
         "region": current_user.region,
+        "auth_provider": current_user.auth_provider,
         "created_at": current_user.created_at,
         "is_debug": is_debug
     }

@@ -11,6 +11,7 @@ class User(BaseModel):
     research_area: str | None = None
     language: str | None = "English"
     region: str | None = "GMT+3 (Istanbul)"
+    auth_provider: str = "local"
     created_at: datetime
 
     # Create a new user object with a unique ID and timestamp.

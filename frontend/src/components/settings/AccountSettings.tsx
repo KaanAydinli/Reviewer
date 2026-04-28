@@ -133,6 +133,7 @@ export default function AccountSettingsPage({
   initialInstitution = "",
 }: AccountSettingsPageProps) {
   const [activeSection, setActiveSection] = useState("account");
+  const [authProvider, setAuthProvider] = useState("local");
   const [isLoading, setIsLoading] = useState(false);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -172,6 +173,7 @@ export default function AccountSettingsPage({
           setResearchArea(user.research_area || "");
           if (user.language) setLanguage(user.language);
           if (user.region) setRegion(user.region);
+          if (user.auth_provider) setAuthProvider(user.auth_provider);
         }
       } catch (err) {
         console.error("Settings: Failed to load user profile", err);
@@ -412,38 +414,81 @@ export default function AccountSettingsPage({
                         )}
                       </AnimatePresence>
 
-                      <form onSubmit={handleChangePassword} className="space-y-4">
-                        <Input
-                          type="password"
-                          placeholder="Current Password"
-                          autoFocus
-                          value={pwdData.old}
-                          onChange={(e: any) => setPwdData({ ...pwdData, old: e.target.value })}
-                          required
-                        />
-                        <Input
-                          type="password"
-                          placeholder="New Password"
-                          value={pwdData.new}
-                          onChange={(e: any) => setPwdData({ ...pwdData, new: e.target.value })}
-                          required
-                        />
-                        <Input
-                          type="password"
-                          placeholder="Confirm New Password"
-                          value={pwdData.confirm}
-                          onChange={(e: any) => setPwdData({ ...pwdData, confirm: e.target.value })}
-                          required
-                        />
-                        <div className="flex gap-3 pt-2">
-                          <PrimaryButton type="submit" isLoading={isLoading} disabled={isLoading} className="flex-1">
-                            Update Password
+                      {authProvider === 'google' ? (
+                        <div className="p-6 bg-secondary/20 rounded-2xl border border-border space-y-4">
+                          <div className="flex items-center gap-3 text-primary">
+                            <div className="w-10 h-10 rounded-full bg-primary/10 flex items-center justify-center">
+                              <Shield className="w-5 h-5" />
+                            </div>
+                            <div>
+                              <h4 className="font-semibold text-foreground">Google Account Linked</h4>
+                              <p className="text-sm text-muted-foreground">You are currently using Google to sign in.</p>
+                            </div>
+                          </div>
+                          <p className="text-sm text-muted-foreground leading-relaxed">
+                            To set a password for your account (which allows you to sign in with your email directly), 
+                            we will send a secure link to your email address <strong>{email}</strong>.
+                          </p>
+                          <PrimaryButton 
+                            onClick={async () => {
+                              try {
+                                setIsLoading(true);
+                                const { forgotPassword } = await import("@/lib/api");
+                                await forgotPassword(email);
+                                setSuccessMsg("A password setup link has been sent to your email.");
+                              } catch (err: any) {
+                                setErrorMsg(err.message || "Failed to send setup link.");
+                              } finally {
+                                setIsLoading(false);
+                              }
+                            }}
+                            isLoading={isLoading}
+                          >
+                            Set Account Password
                           </PrimaryButton>
-                          <OutlineButton type="button" onClick={() => setShowPasswordModal(false)} className="flex-1">
-                            Cancel
-                          </OutlineButton>
                         </div>
-                      </form>
+                      ) : (
+                        <form onSubmit={handleChangePassword} className="space-y-4">
+                          <div className="space-y-1">
+                            <label className="text-sm font-medium text-muted-foreground ml-1">Current Password</label>
+                            <Input
+                              type="password"
+                              value={pwdData.old}
+                              onChange={(e: any) => setPwdData({ ...pwdData, old: e.target.value })}
+                              placeholder="••••••••"
+                              required
+                            />
+                          </div>
+                          <div className="space-y-1">
+                            <label className="text-sm font-medium text-muted-foreground ml-1">New Password</label>
+                            <Input
+                              type="password"
+                              value={pwdData.new}
+                              onChange={(e: any) => setPwdData({ ...pwdData, new: e.target.value })}
+                              placeholder="••••••••"
+                              required
+                            />
+                          </div>
+                          <div className="space-y-1">
+                            <label className="text-sm font-medium text-muted-foreground ml-1">Confirm New Password</label>
+                            <Input
+                              type="password"
+                              value={pwdData.confirm}
+                              onChange={(e: any) => setPwdData({ ...pwdData, confirm: e.target.value })}
+                              placeholder="••••••••"
+                              required
+                            />
+                          </div>
+                          <div className="pt-2 flex gap-3">
+                            <PrimaryButton type="submit" isLoading={isLoading} disabled={isLoading} className="flex-1">
+                              Update Password
+                            </PrimaryButton>
+                            <OutlineButton type="button" onClick={() => setShowPasswordModal(false)} className="flex-1">
+                              Cancel
+                            </OutlineButton>
+                          </div>
+                        </form>
+                      )}
                     </motion.div>
                   </div>
                 )}
