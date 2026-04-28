@@ -28,11 +28,28 @@ def dispatch_event(event_type: str, user_id: str, user_email: str, data: dict):
         # Also attempt to send an email notification when an email address is available
         user_email = user_email or data.get("user_email")
         if user_email:
+            from app.config import get_settings
+            settings = get_settings()
+            base_url = settings.FRONTEND_BASE_URL.rstrip('/')
+            dashboard_url = f"{base_url}/dashboard/lab/attendee"
+            
+            reviewer_name = data.get("reviewer_name", "Researcher")
+            deadline = data.get("deadline", "TBD")
+            paper_title = data.get("paper_title", "the paper")
+            
             print(f"[email-fanout] event=task_assigned user_id={user_id} recipient={user_email}", file=sys.stderr, flush=True)
             send_email(
                 to=user_email,
-                subject=f"Team13 Notification: task",
-                message=f"You have been assigned to {data.get('task_name')}.",
+                subject=f"Review Assignment: {paper_title}",
+                message=(
+                    f"Hello {reviewer_name},\n\n"
+                    f"You have been assigned as a reviewer for the paper: '{paper_title}'.\n\n"
+                    f"Deadline: {deadline}\n\n"
+                    f"Please log in to your dashboard to accept or decline this assignment:\n"
+                    f"{dashboard_url}\n\n"
+                    f"Best regards,\n"
+                    f"Lab Management System"
+                ),
             )
 
     elif event_type == "reviewer_declined":

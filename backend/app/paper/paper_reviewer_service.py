@@ -139,31 +139,13 @@ def assign_reviewer(paper_id: str, reviewer_id: str, deadline_date: str) -> Pape
         reviewer_id,
         (reviewer or {}).get("email") or None,
         {
+            "reviewer_name": (reviewer or {}).get("name") or "Researcher",
             "task_name": f"review '{paper['title']}'",
             "paper_title": paper['title'],
             "deadline": deadline_date,
             "user_email": (reviewer or {}).get("email") or None,
         },
     )
-
-    # Send email notification
-    reviewer_email = reviewer.get("email")
-    if reviewer_email:
-        from app.email.email_service import send_email
-        try:
-            send_email(
-                to=reviewer_email,
-                subject=f"Review Assignment: {paper['title']}",
-                message=(
-                    f"Hello {reviewer.get('name', 'Researcher')},\n\n"
-                    f"You have been assigned as a reviewer for the paper titled '{paper['title']}' in your research lab.\n"
-                    f"Please log in to the dashboard to accept or decline this assignment.\n\n"
-                    f"Review Deadline: {deadline_date}\n\n"
-                    f"Best regards,\nLab Management System"
-                )
-            )
-        except Exception as e:
-            print(f"Failed to send assignment email to {reviewer_email}: {e}")
 
     return _build_paper_out(paper)
 
