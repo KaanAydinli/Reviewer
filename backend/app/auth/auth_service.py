@@ -122,8 +122,8 @@ def reset_password_with_token(token: str, new_password: str) -> None:
     except JWTError:
         raise ValueError("Invalid or expired reset token")
 
-def update_profile(user_id: str, data: dict) -> None:
-    from app.db.auth_repository import update_user_profile
+def update_profile(user_id: str, data: dict) -> User:
+    from app.db.auth_repository import update_user_profile, get_user_by_id
     from app.db.lab_repository import update_membership_display_name, update_lab_host_display_name
 
     payload = {k: v for k, v in data.items() if v is not None}
@@ -135,6 +135,11 @@ def update_profile(user_id: str, data: dict) -> None:
             name = payload["display_name"]
             update_membership_display_name(user_id, name)
             update_lab_host_display_name(user_id, name)
+    
+    updated_user = get_user_by_id(user_id)
+    if not updated_user:
+        raise ValueError("User not found after update")
+    return updated_user
 
 def change_password(user_id: str, old_password: str, new_password: str) -> None:
     from app.db.auth_repository import update_user_password

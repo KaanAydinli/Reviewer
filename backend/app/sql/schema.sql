@@ -26,6 +26,10 @@ create table if not exists users (
   email text not null unique,
   password_hash text not null,
   display_name text,
+  institution text,
+  research_area text,
+  language text default 'English',
+  region text default 'GMT+3 (Istanbul)',
   created_at timestamptz default now()
 );
 

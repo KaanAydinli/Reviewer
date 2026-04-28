@@ -185,13 +185,18 @@ export default function AccountSettingsPage({
     setErrorMsg(null);
     setSuccessMsg(null);
     try {
-      await updateProfile({
+      const updated = await updateProfile({
         display_name: fullName,
         institution: institution,
         research_area: researchArea,
         language: language,
         region: region
       });
+      
+      // Sync to localStorage
+      if (updated.display_name) localStorage.setItem('user:displayName', updated.display_name);
+      if (updated.institution) localStorage.setItem('user:institution', updated.institution);
+      
       setSuccessMsg("Profile settings updated successfully.");
     } catch (err: any) {
       setErrorMsg(err.message || "Failed to update profile.");

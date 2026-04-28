@@ -46,7 +46,8 @@ def get_user_by_email(email: str):
 
 
 def insert_user(payload: dict):
-    return supabase.table(USERS_TABLE).insert(payload).execute()
+    res = supabase.table(USERS_TABLE).insert(payload).execute()
+    return res
 
 
 def clear_users() -> None:
@@ -54,12 +55,14 @@ def clear_users() -> None:
 
 
 def update_user_password(user_id: str, password_hash: str):
-    return supabase.table(USERS_TABLE).update({"password_hash": password_hash}).eq("id", user_id).execute()
+    res = supabase.table(USERS_TABLE).update({"password_hash": password_hash}).eq("id", user_id).execute()
+    return res
 
 
 def update_user_profile(user_id: str, payload: dict):
     """Update user profile fields like display_name, institution, language, region."""
-    return supabase.table(USERS_TABLE).update(payload).eq("id", user_id).execute()
+    res = supabase.table(USERS_TABLE).update(payload).eq("id", user_id).execute()
+    return res
 
 
 def delete_user(user_id: str):
