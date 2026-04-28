@@ -260,6 +260,7 @@ class TemplateOut(BaseModel):
     spec_override: Optional[FormatSpecIn] = None
     detected_bib_style: Optional[str] = None
     detected_bib_style_confidence: Optional[float] = None
+    accepted_bib_styles: list[str] = []
     unresolvable: list[str] = []
     status: str = "pending"
     is_system: bool
@@ -270,6 +271,10 @@ class TemplateOut(BaseModel):
 
 class TemplateRetryRequest(BaseModel):
     main_file: Optional[str] = None
+
+
+class TemplateBibStylesRequest(BaseModel):
+    accepted_bib_styles: list[str]
 
 
 class TemplateCopyRequest(BaseModel):

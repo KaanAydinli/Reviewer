@@ -29,6 +29,36 @@ function inp(theme: any) {
   return { borderColor: theme.border, backgroundColor: theme.innerBg, color: theme.text };
 }
 
+function detectCitationOrdering(style?: string): 'NONE' | 'AUTHOR_YEAR' | 'NUMBERED' {
+  if (!style) return 'NONE';
+  const s = style.toLowerCase();
+  if (['apa', 'apalike', 'chicago', 'harvard', 'natbib', 'author-year'].some((k) => s.includes(k))) {
+    return 'AUTHOR_YEAR';
+  }
+  if (['ieee', 'acm', 'plain', 'abbrv', 'unsrt', 'alpha', 'numbered'].some((k) => s.includes(k))) {
+    return 'NUMBERED';
+  }
+  return 'NONE';
+}
+
+function inferCitationStyleIds(style: string | undefined, citationStyles: CitationStyleOut[]): number[] {
+  if (!style) return [];
+
+  const normalized = style.toLowerCase();
+  return citationStyles
+    .filter((candidate) => {
+      if (candidate.slug.toLowerCase() === normalized) return true;
+      if (candidate.name.toLowerCase() === normalized) return true;
+      if (normalized.includes(candidate.slug.toLowerCase())) return true;
+      if (normalized.includes(candidate.name.toLowerCase())) return true;
+      return candidate.bib_names.some((bibName) => {
+        const lowerBibName = bibName.toLowerCase();
+        return normalized === lowerBibName || normalized.includes(lowerBibName);
+      });
+    })
+    .map((candidate) => candidate.id);
+}
+
 function Label({ children, theme }: { children: React.ReactNode; theme: any }) {
   return <label className="text-xs font-medium mb-1 block" style={{ color: theme.muted }}>{children}</label>;
 }
@@ -119,6 +149,7 @@ export function CreateVenueModal({ open, theme, labId, onClose, onCreated }: Pro
   const [verifyCrossref, setVerifyCrossref] = useState(true);
   const [refDescription, setRefDescription] = useState('');
   const [selectedStyleIds, setSelectedStyleIds] = useState<number[]>([]);
+  const [typedStyles, setTypedStyles] = useState('');
 
   useEffect(() => {
     if (!open) return;
@@ -145,7 +176,7 @@ export function CreateVenueModal({ open, theme, labId, onClose, onCreated }: Pro
     setAllowGeometry(true); setAllowMargin(true); setAllowLineSpacing(true);
     setAllowNegVspace(true); setAllowFontsize(true);
     setShowFormatSpec(true); setShowRefSpec(true);
-    setCitationOrdering('NONE'); setVerifyCrossref(true); setRefDescription(''); setSelectedStyleIds([]);
+    setCitationOrdering('NONE'); setVerifyCrossref(true); setRefDescription(''); setSelectedStyleIds([]); setTypedStyles('');
     setError('');
   };
 
@@ -196,21 +227,27 @@ export function CreateVenueModal({ open, theme, labId, onClose, onCreated }: Pro
     setSectionOrder(spec.section_order?.join(', ') ?? '');
   };
 
+  const applyDetectedReferenceStyle = (result: TemplateExtractOut) => {
+    setVerifyCrossref(true);
+
+    const ordering = detectCitationOrdering(result.detected_bib_style);
+    setCitationOrdering(ordering);
+
+    const inferredStyleIds = inferCitationStyleIds(result.detected_bib_style, citationStyles);
+    setSelectedStyleIds(inferredStyleIds);
+  };
+
   const handleExtract = async (mainFile?: string) => {
     if (!selectedTemplateId) return;
     setExtracting(true); setExtracted(null); setError(''); setCandidates([]);
     try {
       const result = await extractTemplate(Number(selectedTemplateId), mainFile);
       setExtracted(result);
+      setTemplates((prev) => prev.map((template) => (
+        template.id === result.id ? { ...template, ...result } : template
+      )));
       populateFromSpec(result.format_spec_draft);
-      setVerifyCrossref(true);
-      if (result.detected_bib_style) {
-        const s = result.detected_bib_style.toLowerCase();
-        if (['apa', 'apalike', 'chicago', 'harvard', 'natbib', 'author-year'].some(k => s.includes(k)))
-          setCitationOrdering('AUTHOR_YEAR');
-        else if (['ieee', 'acm', 'plain', 'abbrv', 'unsrt', 'alpha', 'numbered'].some(k => s.includes(k)))
-          setCitationOrdering('NUMBERED');
-      }
+      applyDetectedReferenceStyle(result);
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Extraction failed';
       try {
@@ -230,8 +267,23 @@ export function CreateVenueModal({ open, theme, labId, onClose, onCreated }: Pro
   const toggleStyle = (id: number) =>
     setSelectedStyleIds(prev => prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]);
 
+  const resolveStyleIds = (): number[] => {
+    const ids = new Set(selectedStyleIds);
+    const typed = splitTags(typedStyles).map(s => s.toLowerCase());
+    for (const cs of citationStyles) {
+      const matches = typed.some(t =>
+        cs.name.toLowerCase() === t ||
+        cs.slug.toLowerCase() === t ||
+        cs.bib_names?.some((bn: string) => bn.toLowerCase() === t)
+      );
+      if (matches) ids.add(cs.id);
+    }
+    return [...ids];
+  };
+
   const handleSubmit = async () => {
     if (!name.trim()) { setError('Name is required.'); return; }
+    if (mode === 'manual' && !docClass.trim()) { setError('Document class is required.'); return; }
     const slug = toSlug(name.trim());
     setLoading(true); setError('');
     try {
@@ -243,7 +295,7 @@ export function CreateVenueModal({ open, theme, labId, onClose, onCreated }: Pro
           name: name.trim(), slug,
           description: description.trim() || undefined,
           format_spec: buildFormatSpec(),
-          reference_spec: { citation_ordering: citationOrdering, verify_via_crossref: verifyCrossref, description: refDescription.trim() || undefined, accepted_style_ids: selectedStyleIds.length ? selectedStyleIds : undefined },
+          reference_spec: { citation_ordering: citationOrdering, verify_via_crossref: verifyCrossref, description: refDescription.trim() || undefined, accepted_style_ids: resolveStyleIds() },
         });
       } else {
         result = await createVenue({
@@ -254,7 +306,7 @@ export function CreateVenueModal({ open, theme, labId, onClose, onCreated }: Pro
             citation_ordering: citationOrdering,
             verify_via_crossref: verifyCrossref,
             description: refDescription.trim() || undefined,
-            accepted_style_ids: selectedStyleIds.length ? selectedStyleIds : undefined,
+            accepted_style_ids: resolveStyleIds(),
           },
         });
       }
@@ -414,7 +466,9 @@ export function CreateVenueModal({ open, theme, labId, onClose, onCreated }: Pro
               {showFormatSpec && <><SectionTitle theme={theme}>Document &amp; Class</SectionTitle>
               <div className="space-y-3">
                 <div>
-                  <Label theme={theme}>Document class</Label>
+                  <label className="text-xs font-medium mb-1 block" style={{ color: theme.muted }}>
+                    Document class{mode === 'manual' && <span style={{ color: theme.danger }}> *</span>}
+                  </label>
                   <input value={docClass} onChange={(e) => setDocClass(e.target.value)}
                     placeholder="e.g. article, IEEEtran" className="w-full rounded-xl border px-3 py-2 text-sm font-mono focus:outline-none" style={inp(theme)} />
                 </div>
@@ -552,9 +606,14 @@ export function CreateVenueModal({ open, theme, labId, onClose, onCreated }: Pro
                     placeholder="IEEE citation style required…"
                     className="w-full rounded-xl border px-3 py-2 text-sm focus:outline-none" style={inp(theme)} />
                 </div>
+                <div>
+                  <Label theme={theme}>Accepted bibliography styles</Label>
+                  <TagInput value={typedStyles} onChange={setTypedStyles} placeholder="ieee, apalike, natbib…" theme={theme} />
+                  <p className="text-[11px] mt-1" style={{ color: theme.muted }}>Comma-separated .bib style names</p>
+                </div>
                 {citationStyles.length > 0 && (
                   <div>
-                    <Label theme={theme}>Accepted citation styles</Label>
+                    <Label theme={theme}>Or pick from known styles</Label>
                     <div className="flex flex-wrap gap-2 mt-1">
                       {citationStyles.map(s => (
                         <button key={s.id} type="button" onClick={() => toggleStyle(s.id)}
@@ -598,11 +657,14 @@ export function CreateVenueModal({ open, theme, labId, onClose, onCreated }: Pro
     <CreateTemplateModal
       open={showRegisterTemplate}
       theme={theme}
+      labId={labId}
       onClose={() => setShowRegisterTemplate(false)}
       onCreated={(t) => {
-        setTemplates((prev) => [...prev, t]);
+        setTemplates((prev) => [t, ...prev.filter((template) => template.id !== t.id)]);
         setSelectedTemplateId(t.id);
         setExtracted(t);
+        populateFromSpec(t.format_spec_draft);
+        applyDetectedReferenceStyle(t);
         setShowRegisterTemplate(false);
       }}
     />

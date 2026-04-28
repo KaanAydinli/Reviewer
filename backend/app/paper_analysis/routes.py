@@ -14,7 +14,7 @@ from .schemas import (
     FormatReportSchema, FormatSpecIn, FormatSpecOut,
     ReferenceReportSchema, ReferenceSpecIn, ReferenceSpecOut,
     RunAnalysisRequest, RunCheckRequest,
-    TemplateCreateRequest, TemplateCopyRequest, TemplateExtractOut, TemplateOut, TemplateRegisterRequest, TemplateRetryRequest,
+    TemplateBibStylesRequest, TemplateCreateRequest, TemplateCopyRequest, TemplateExtractOut, TemplateOut, TemplateRegisterRequest, TemplateRetryRequest,
     VenueCopyRequest, VenueCustomRequest, VenueDetailOut, VenueFromTemplateConfirmRequest, VenueOut,
 )
 from .services import analysis_service, citation_style_service, converter_service, format_spec_service, reference_spec_service, template_service, venue_service
@@ -106,6 +106,16 @@ def copy_template(
     return template_service.copy(db, template_id, body)
 
 
+@router.put("/templates/{template_id}/bib-styles", response_model=TemplateOut)
+def update_template_bib_styles(
+    template_id: int,
+    body: TemplateBibStylesRequest,
+    db: Session = Depends(get_db),
+    _: User = Depends(get_current_user),
+):
+    return template_service.update_bib_styles(db, template_id, body)
+
+
 @router.put("/templates/{template_id}/spec", response_model=TemplateOut)
 def update_template_spec(
     template_id: int,
@@ -124,6 +134,15 @@ def extract_template(
     _: User = Depends(get_current_user),
 ):
     return template_service.extract(db, template_id, main_file=body.main_file)
+
+
+@router.get("/templates/{template_id}/main-file-candidates", response_model=list[str])
+def get_template_main_file_candidates(
+    template_id: int,
+    db: Session = Depends(get_db),
+    _: User = Depends(get_current_user),
+):
+    return template_service.get_main_file_candidates(db, template_id)
 
 
 # ---------- Format specs ----------

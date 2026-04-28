@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { X, ExternalLink, FileText, RefreshCw, Pencil, Check, ChevronDown, ChevronUp, Copy } from 'lucide-react';
-import { retryTemplate, updateTemplateSpec, copyTemplate } from '@/lib/api';
+import { retryTemplate, updateTemplateSpec, updateTemplateBibStyles, copyTemplate, getTemplateMainFileCandidates } from '@/lib/api';
 import type { TemplateOut, VenueSpecIn } from '@/lib/api';
 
 type Props = {
@@ -136,6 +136,7 @@ export function TemplateDetailPanel({ template, onClose, onStatusChange, onCreat
   const [showChangeMainFile, setShowChangeMainFile] = useState(false);
   const [newMainFile, setNewMainFile] = useState('');
   const [reextracting, setReextracting] = useState(false);
+  const [loadingCandidates, setLoadingCandidates] = useState(false);
 
   const [showCopy, setShowCopy] = useState(false);
   const [copyName, setCopyName] = useState('');
@@ -143,10 +144,16 @@ export function TemplateDetailPanel({ template, onClose, onStatusChange, onCreat
   const [copying, setCopying] = useState(false);
   const [copyError, setCopyError] = useState('');
 
+  const [bibStylesInput, setBibStylesInput] = useState('');
+  const [savingBibStyles, setSavingBibStyles] = useState(false);
+  const [bibStylesError, setBibStylesError] = useState('');
+  const [editingBibStyles, setEditingBibStyles] = useState(false);
+
   useEffect(() => {
-    if (!template) { setError(''); setCandidates([]); setEditing(false); return; }
-    setEditing(false); setSaveError('');
+    if (!template) { setError(''); setCandidates([]); setEditing(false); setEditingBibStyles(false); return; }
+    setEditing(false); setSaveError(''); setEditingBibStyles(false); setBibStylesError('');
     if (template.main_file) setMainFile(template.main_file);
+    setBibStylesInput(template.accepted_bib_styles?.join(', ') ?? '');
 
     // If spec_override already stored — no need to call API
     if (template.spec_override) {
@@ -196,20 +203,58 @@ export function TemplateDetailPanel({ template, onClose, onStatusChange, onCreat
     }
   };
 
-  const handleReextract = async () => {
+  const handleReextract = async (selectedMainFile?: string) => {
     if (!template) return;
-    setReextracting(true); setShowChangeMainFile(false);
+    setReextracting(true);
+    setError('');
+    setCandidates([]);
+    const requestedMainFile = selectedMainFile ?? (newMainFile.trim() || undefined);
     try {
-      const result = await retryTemplate(template.id, newMainFile.trim() || undefined);
+      const result = await retryTemplate(template.id, requestedMainFile);
       setForm(specToForm(result.format_spec_draft));
       setEditing(false);
-      onStatusChange({ ...template!, status: 'ready', main_file: newMainFile.trim() || template.main_file, spec_override: result.format_spec_draft });
+      setMainFile(result.main_file ?? requestedMainFile ?? template.main_file ?? '');
+      setShowChangeMainFile(false);
+      onStatusChange({
+        ...template!,
+        status: 'ready',
+        main_file: result.main_file ?? requestedMainFile ?? template.main_file,
+        spec_override: result.format_spec_draft,
+        detected_bib_style: result.detected_bib_style,
+        detected_bib_style_confidence: result.detected_bib_style_confidence,
+        unresolvable: result.unresolvable,
+      });
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Re-extraction failed');
+      const msg = err instanceof Error ? err.message : 'Re-extraction failed';
+      try {
+        const parsed = JSON.parse(msg);
+        if (parsed?.candidates?.length) {
+          setCandidates(parsed.candidates);
+          setError(parsed.message ?? 'Multiple main file candidates found — pick one below.');
+          return;
+        }
+      } catch { /* not JSON */ }
+      setError(msg);
       onStatusChange({ ...template!, status: 'failed' });
     } finally {
       setReextracting(false);
-      setNewMainFile('');
+    }
+  };
+
+  const loadMainFileCandidates = async () => {
+    if (!template) return;
+    setLoadingCandidates(true);
+    setError('');
+    try {
+      const result = await getTemplateMainFileCandidates(template.id);
+      setCandidates(result);
+      if (!newMainFile.trim() && result.length === 1) {
+        setNewMainFile(result[0]);
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to load main file candidates');
+    } finally {
+      setLoadingCandidates(false);
     }
   };
 
@@ -228,6 +273,21 @@ export function TemplateDetailPanel({ template, onClose, onStatusChange, onCreat
       setCopyError(err instanceof Error ? err.message : 'Copy failed');
     } finally {
       setCopying(false);
+    }
+  };
+
+  const handleSaveBibStyles = async () => {
+    if (!template) return;
+    setSavingBibStyles(true); setBibStylesError('');
+    try {
+      const styles = bibStylesInput.split(',').map(s => s.trim()).filter(Boolean);
+      const updated = await updateTemplateBibStyles(template.id, styles);
+      onStatusChange({ ...template, accepted_bib_styles: updated.accepted_bib_styles });
+      setEditingBibStyles(false);
+    } catch (err) {
+      setBibStylesError(err instanceof Error ? err.message : 'Save failed');
+    } finally {
+      setSavingBibStyles(false);
     }
   };
 
@@ -280,7 +340,11 @@ export function TemplateDetailPanel({ template, onClose, onStatusChange, onCreat
           {/* Change main file */}
           {canEdit && (
             <button
-              onClick={() => setShowChangeMainFile(v => !v)}
+              onClick={() => {
+                const next = !showChangeMainFile;
+                setShowChangeMainFile(next);
+                if (next) loadMainFileCandidates();
+              }}
               className="flex items-center gap-1.5 mt-3 text-xs transition-colors hover:underline"
               style={{ color: theme.muted }}
             >
@@ -289,23 +353,58 @@ export function TemplateDetailPanel({ template, onClose, onStatusChange, onCreat
             </button>
           )}
           {showChangeMainFile && (
-            <div className="mt-2 flex gap-2">
-              <input
-                value={newMainFile}
-                onChange={(e) => setNewMainFile(e.target.value)}
-                placeholder={template.main_file ?? 'main.tex'}
-                className="flex-1 rounded-lg border px-2.5 py-1.5 text-xs font-mono focus:outline-none"
-                style={inp(theme)}
-              />
-              <button
-                onClick={handleReextract}
-                disabled={reextracting}
-                className="px-3 py-1.5 rounded-lg text-xs font-semibold transition-all hover:opacity-80 disabled:opacity-40 flex items-center gap-1.5"
-                style={{ backgroundColor: theme.chipBgHost, color: theme.primary }}
-              >
-                <RefreshCw size={11} className={reextracting ? 'animate-spin' : ''} />
-                {reextracting ? 'Extracting…' : 'Re-extract'}
-              </button>
+            <div className="mt-2 space-y-2">
+              <div className="flex gap-2">
+                <input
+                  value={newMainFile}
+                  onChange={(e) => setNewMainFile(e.target.value)}
+                  placeholder={template.main_file ?? 'main.tex'}
+                  className="flex-1 rounded-lg border px-2.5 py-1.5 text-xs font-mono focus:outline-none"
+                  style={inp(theme)}
+                />
+                <button
+                  onClick={() => handleReextract()}
+                  disabled={reextracting}
+                  className="px-3 py-1.5 rounded-lg text-xs font-semibold transition-all hover:opacity-80 disabled:opacity-40 flex items-center gap-1.5"
+                  style={{ backgroundColor: theme.chipBgHost, color: theme.primary }}
+                >
+                  <RefreshCw size={11} className={reextracting ? 'animate-spin' : ''} />
+                  {reextracting ? 'Extracting…' : 'Re-extract'}
+                </button>
+              </div>
+              {loadingCandidates && (
+                <div className="flex items-center gap-2 text-xs" style={{ color: theme.muted }}>
+                  <div className="w-3.5 h-3.5 border-2 border-current border-t-transparent rounded-full animate-spin" />
+                  <span>Detecting main `.tex` candidates…</span>
+                </div>
+              )}
+              {candidates.length > 0 && (
+                <div className="space-y-2">
+                  <p className="text-xs font-medium" style={{ color: theme.muted }}>
+                    Detected main `.tex` candidates:
+                  </p>
+                  {candidates.map((candidate) => (
+                    <button
+                      key={candidate}
+                      type="button"
+                      onClick={() => {
+                        setNewMainFile(candidate);
+                        setMainFile(candidate);
+                        handleReextract(candidate);
+                      }}
+                      disabled={reextracting}
+                      className="w-full text-left px-3 py-2 rounded-xl border text-xs font-mono transition-all hover:opacity-80 disabled:opacity-40"
+                      style={{
+                        borderColor: mainFile === candidate ? theme.primary : theme.border,
+                        backgroundColor: mainFile === candidate ? theme.chipBgHost : 'transparent',
+                        color: mainFile === candidate ? theme.primary : theme.text,
+                      }}
+                    >
+                      {candidate}
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
           )}
 
@@ -450,16 +549,10 @@ export function TemplateDetailPanel({ template, onClose, onStatusChange, onCreat
                   <FieldRow label="Max words" value={spec.max_words} theme={theme} />
                   <FieldRow label="Required sections" value={spec.required_sections} theme={theme} />
                   <FieldRow label="Section order" value={spec.section_order} theme={theme} />
-                  {spec.llm_notes?.length ? (
-                    <>
-                      <SectionTitle theme={theme}>LLM Notes</SectionTitle>
-                      <ul className="space-y-1">
-                        {spec.llm_notes.map((n, i) => <li key={i} className="text-xs" style={{ color: theme.muted }}>{n}</li>)}
-                      </ul>
-                    </>
-                  ) : null}
                 </>
-              ) : (
+              ) : null}
+
+              {editing && (
                 <div className="space-y-3 mt-2">
                   <div><EditLabel theme={theme}>Document class</EditLabel>
                     <input value={form.docClass} onChange={(e) => setForm(f => ({ ...f, docClass: e.target.value }))}
@@ -496,15 +589,75 @@ export function TemplateDetailPanel({ template, onClose, onStatusChange, onCreat
                 </div>
               )}
 
-              {/* Bib style + unresolvable — always from stored template fields */}
+              {/* Bibliography — detected + editable accepted styles */}
+              <SectionTitle theme={theme}>Bibliography</SectionTitle>
               {template.detected_bib_style && (
+                <FieldRow label="Detected style"
+                  value={`${template.detected_bib_style}${template.detected_bib_style_confidence !== undefined ? ` (${Math.round(template.detected_bib_style_confidence * 100)}%)` : ''}`}
+                  theme={theme} />
+              )}
+              <div className="mt-2">
+                <div className="flex items-center justify-between mb-1">
+                  <EditLabel theme={theme}>Accepted bib styles</EditLabel>
+                  {canEdit && !editingBibStyles && (
+                    <button onClick={() => setEditingBibStyles(true)}
+                      className="flex items-center gap-1 text-xs px-2 py-0.5 rounded-lg transition-colors hover:bg-black/5 dark:hover:bg-white/5"
+                      style={{ color: theme.primary }}>
+                      <Pencil size={10} /> Edit
+                    </button>
+                  )}
+                </div>
+                {!editingBibStyles ? (
+                  template.accepted_bib_styles?.length ? (
+                    <div className="flex flex-wrap gap-1.5">
+                      {template.accepted_bib_styles.map(s => (
+                        <span key={s} className="text-[10px] font-mono px-2 py-0.5 rounded-full border"
+                          style={{ borderColor: theme.border, color: theme.primary, backgroundColor: theme.chipBgHost }}>
+                          {s}
+                        </span>
+                      ))}
+                    </div>
+                  ) : (
+                    <p className="text-xs" style={{ color: theme.muted, opacity: 0.4 }}>— not set</p>
+                  )
+                ) : (
+                  <div className="space-y-1.5">
+                    <input
+                      value={bibStylesInput}
+                      onChange={(e) => setBibStylesInput(e.target.value)}
+                      placeholder="ieee, apalike, natbib…"
+                      className="w-full rounded-lg border px-2.5 py-1.5 text-xs focus:outline-none"
+                      style={inp(theme)}
+                    />
+                    <p className="text-[11px]" style={{ color: theme.muted }}>Comma-separated .bib style names</p>
+                    {bibStylesError && <p className="text-[11px]" style={{ color: theme.danger ?? '#ef4444' }}>{bibStylesError}</p>}
+                    <div className="flex gap-2">
+                      <button onClick={() => { setEditingBibStyles(false); setBibStylesInput(template.accepted_bib_styles?.join(', ') ?? ''); setBibStylesError(''); }}
+                        className="text-xs px-2 py-1 rounded-lg hover:bg-black/5 dark:hover:bg-white/5"
+                        style={{ color: theme.muted }}>
+                        Cancel
+                      </button>
+                      <button onClick={handleSaveBibStyles} disabled={savingBibStyles}
+                        className="flex items-center gap-1 text-xs px-3 py-1 rounded-lg font-semibold transition-all hover:opacity-80 disabled:opacity-40"
+                        style={{ backgroundColor: theme.primary, color: 'white' }}>
+                        <Check size={10} />{savingBibStyles ? 'Saving…' : 'Save'}
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+              {(spec.llm_inferred?.length || spec.llm_notes) && (
                 <>
-                  <SectionTitle theme={theme}>Bibliography</SectionTitle>
-                  <FieldRow label="Detected style"
-                    value={`${template.detected_bib_style}${template.detected_bib_style_confidence !== undefined ? ` (${Math.round(template.detected_bib_style_confidence * 100)}%)` : ''}`}
-                    theme={theme} />
+                  <SectionTitle theme={theme}>LLM Notes</SectionTitle>
+                  {spec.llm_inferred?.length ? (
+                    <FieldRow label="LLM-inferred fields" value={spec.llm_inferred} theme={theme} />
+                  ) : null}
+                  {spec.llm_notes ? (
+                    <p className="text-xs mt-1" style={{ color: theme.muted }}>{spec.llm_notes}</p>
+                  ) : null}
                 </>
               )}
+
               {template.unresolvable?.length ? (
                 <>
                   <SectionTitle theme={theme}>Unresolvable Fields</SectionTitle>
