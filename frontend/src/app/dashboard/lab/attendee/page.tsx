@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import MemberLabContent from '@/components/lab/MemberLabContent';
+import { useLab } from '@/context/LabContext';
 import { fetchCurrentLab, leaveLab, type CurrentLabResponse } from '@/hooks/useLabApi';
 
 export default function AttendeeLabPage() {
@@ -33,9 +34,12 @@ export default function AttendeeLabPage() {
     validate();
   }, []); // intentionally empty — we only want this to run once on mount
 
+  const { refreshLabData } = useLab();
+
   const handleLeaveLab = async () => {
     try {
       const result = await leaveLab();
+      await refreshLabData();
       if (result.next_selected_lab_id) {
         const data = await fetchCurrentLab();
         setCurrent(data);

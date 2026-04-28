@@ -2,6 +2,8 @@
 
 import { useEffect, useState } from 'react';
 import AccountSettingsPage from '@/components/settings/AccountSettings';
+import { useRouter } from 'next/navigation';
+import { useLab } from '@/context/LabContext';
 import {
   fetchCurrentLab,
   leaveLab,
@@ -67,13 +69,14 @@ export default function Settings() {
     }
   };
 
+  const { refreshLabData } = useLab();
+  const router = useRouter();
+
   const handleLeaveLab = async () => {
     try {
       await leaveLab();
-      // After leaving, redirect to dashboard. 
-      // If they have labs left, it shows the list. 
-      // If not, it shows the join modal.
-      window.location.href = '/dashboard';
+      await refreshLabData();
+      router.replace('/dashboard');
     } catch {
       // ignore
     }
