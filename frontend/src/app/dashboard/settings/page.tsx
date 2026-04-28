@@ -70,13 +70,10 @@ export default function Settings() {
   const handleLeaveLab = async () => {
     try {
       await leaveLab();
-      try {
-        const refreshed = await fetchCurrentLab();
-        setCurrentData(refreshed);
-      } catch {
-        // No selected lab left for this user.
-        setCurrentData(null);
-      }
+      // After leaving, redirect to dashboard. 
+      // If they have labs left, it shows the list. 
+      // If not, it shows the join modal.
+      window.location.href = '/dashboard';
     } catch {
       // ignore
     }

@@ -34,6 +34,11 @@ create table if not exists admins (
   created_at timestamptz default now()
 );
 
+create table if not exists host_candidates (
+  user_id uuid primary key references users(id) on delete cascade,
+  created_at timestamptz default now()
+);
+
 --------------------------------------------------
 -- NOTIFICATIONS TABLE
 --------------------------------------------------

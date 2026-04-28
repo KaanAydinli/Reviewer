@@ -18,7 +18,19 @@ interface CompletionStepProps {
 export function CompletionStep({ userData, onComplete }: CompletionStepProps) {
   const firstName = userData?.fullName?.split(" ")[0] || "there";
 
-  const handleContinue = () => {
+  const handleContinue = async () => {
+    // Save to backend
+    try {
+      const { updateProfile } = await import("@/lib/api");
+      await updateProfile({
+        display_name: userData?.fullName,
+        institution: userData?.institution,
+        research_area: userData?.researchArea
+      });
+    } catch (err) {
+      console.error("Failed to sync profile during onboarding:", err);
+    }
+
     // Add a small delay for the animation to complete
     setTimeout(() => {
       if (userData?.fullName) {

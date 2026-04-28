@@ -70,6 +70,7 @@ class ResetPasswordRequest(BaseModel):
 class UpdateProfileRequest(BaseModel):
     display_name: Optional[str] = None
     institution: Optional[str] = None
+    research_area: Optional[str] = None
     language: Optional[str] = None
     region: Optional[str] = None
 

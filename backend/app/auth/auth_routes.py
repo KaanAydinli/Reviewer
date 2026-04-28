@@ -163,6 +163,7 @@ def get_my_profile(current_user: User = Depends(get_current_user)):
         "email": current_user.email,
         "display_name": current_user.display_name,
         "institution": current_user.institution,
+        "research_area": current_user.research_area,
         "language": current_user.language,
         "region": current_user.region,
         "created_at": current_user.created_at,

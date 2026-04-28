@@ -15,12 +15,10 @@ from app.lab.lab_routes import router as lab_router
 from app.paper_analysis.routes import router as paper_analysis_router
 from app.admin.admin_routes import router as admin_router
 
-from app.database import init_db
 
 app = FastAPI()
 
-init_db()
-seed_mock_data()
+
 
 
 # Load CORS origins from environment variable and configure CORS middleware.

@@ -30,6 +30,7 @@ export interface LabRecordPublic {
 export interface LabMember {
   user_id: string;
   name: string;
+  email?: string;
   role: 'host' | 'attendee';
   joined_at: string;
   is_me: boolean;

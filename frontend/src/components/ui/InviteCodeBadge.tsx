@@ -2,6 +2,7 @@
 
 import React, { useState } from 'react';
 import { Copy, Check, Eye, EyeOff } from 'lucide-react';
+import SlideToReveal from './SlideToReveal';
 
 interface InviteCodeBadgeProps {
   text: string;
@@ -46,27 +47,7 @@ export default function InviteCodeBadge({ text, theme }: InviteCodeBadgeProps) {
         </button>
       </div>
 
-      <div 
-        className="inline-flex items-center justify-between gap-3 rounded-xl border px-3 py-1.5 transition-all shadow-sm min-w-[120px]"
-        style={{ 
-          borderColor: theme.border, 
-          backgroundColor: theme.innerBg,
-        }}
-        onClick={toggleReveal}
-      >
-        <span className="font-mono text-sm font-bold truncate" style={{ color: theme.primary }}>
-          {isRevealed ? text : '••••••'}
-        </span>
-        <button 
-          className="flex items-center justify-center p-0.5 rounded-md hover:bg-black/5 dark:hover:bg-white/5 transition-colors"
-        >
-          {isRevealed ? (
-            <EyeOff size={14} className="opacity-40" />
-          ) : (
-            <Eye size={14} className="opacity-40" />
-          )}
-        </button>
-      </div>
+      <SlideToReveal text={text} theme={theme} />
     </div>
   );
 }

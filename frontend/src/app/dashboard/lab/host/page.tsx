@@ -54,6 +54,7 @@ export default function HostLabPage() {
     role: m.role === 'host' ? 'Host' : 'Attendee',
     is_me: m.is_me,
     user_id: m.user_id,
+    email: m.email,
   }));
 
   return (
@@ -64,6 +65,7 @@ export default function HostLabPage() {
       members={members}
       onUpdateDefinition={handleUpdateDefinition}
       inviteCode={(current.lab as any).invite_code}
+      onBack={() => router.push('/dashboard?view=selector')}
       memberCount={current.member_count}
     />
   );

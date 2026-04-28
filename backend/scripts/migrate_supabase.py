@@ -165,7 +165,7 @@ def cmd_migrate(conn, files: list[Path], dry_run: bool) -> int:
         except Exception as exc:  # noqa: BLE001
             conn.rollback()
             fail(f"failed on {path.name}: {exc}")
-        print(f"  ✓ {path.name}")
+        print(f"  OK: {path.name}")
 
     print("\nall migrations applied.")
     return 0

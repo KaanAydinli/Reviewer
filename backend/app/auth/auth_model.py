@@ -8,6 +8,7 @@ class User(BaseModel):
     password_hash: str
     display_name: str | None = None
     institution: str | None = None
+    research_area: str | None = None
     language: str | None = "English"
     region: str | None = "GMT+3 (Istanbul)"
     created_at: datetime

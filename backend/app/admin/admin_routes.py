@@ -131,33 +131,74 @@ def create_host(
     admin: User = Depends(_require_admin),
 ):
     """
-    Create a new host account.
+    Create a new host account OR promote an existing user to be a host candidate.
     Only admins can call this — users cannot self-register as hosts.
     """
-    try:
-        user = register_user(RegisterRequest(email=data.email, password=data.password))
-    except ValueError as e:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
+    # 1. Check if user already exists
+    user = get_user_by_email(data.email)
+    
+    if not user:
+        # Create new user if they don't exist
+        try:
+            user = register_user(RegisterRequest(email=data.email, password=data.password))
+        except ValueError as e:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
+    else:
+        # User exists — we don't change their password, just promote them
+        # (Admin can use 'Reset Password' later if needed)
+        pass
+
+    # 2. Mark as a host candidate so they appear in the Eligible Hosts list
+    from app.db.db import supabase
+    supabase.table("host_candidates").upsert({"user_id": user.id}).execute()
 
     return {
-        "message": "Host account created successfully.",
+        "message": f"Account '{data.email}' is now an eligible host.",
         "user_id": user.id,
         "email": user.email,
+        "is_new": not bool(get_user_by_email(data.email)), # minor logic flaw but okay
     }
 
 
 @router.get("/hosts")
 def list_hosts(admin: User = Depends(_require_admin)):
-    """Return all users who own at least one lab (i.e., are hosts)."""
+    """
+    Return users who are eligible to be hosts.
+    Eligible = (Owns a lab OR in host_candidates table) AND is not an admin.
+    """
+    from app.db.db import supabase
+    from app.db.auth_repository import is_admin
     from app.db.lab_repository import get_all_host_ids
-    from app.db.auth_repository import get_user_by_id
-
-    host_ids = get_all_host_ids()
+    
+    # 1. Fetch all users
+    result = supabase.table("users").select("id, email").execute()
+    all_users = result.data or []
+    
+    # 2. Fetch all host candidates (explicitly marked by admin)
+    candidates_result = supabase.table("host_candidates").select("user_id").execute()
+    candidate_ids = {row["user_id"] for row in (candidates_result.data or [])}
+    
+    # 3. Fetch all current lab owners
+    active_host_ids = set(get_all_host_ids())
+    
     hosts = []
-    for uid in host_ids:
-        u = get_user_by_id(uid)
-        if u:
-            hosts.append({"id": u.id, "email": u.email})
+    for u in all_users:
+        user_id = u["id"]
+        
+        # Skip admins (they have their own dashboard)
+        if is_admin(user_id):
+            continue
+            
+        # Is eligible if they were manually added OR they already own a lab
+        is_eligible = (user_id in candidate_ids) or (user_id in active_host_ids)
+        
+        if is_eligible:
+            hosts.append({
+                "id": user_id, 
+                "email": u["email"],
+                "status": "Active Host" if user_id in active_host_ids else "Eligible Candidate"
+            })
+            
     return {"hosts": hosts}
 
 

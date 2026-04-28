@@ -94,6 +94,7 @@ export default function AttendeeLabPage() {
       labDefinition={current.lab.definition}
       members={members}
       onLeaveLab={handleLeaveLab}
+      onBack={() => router.push('/dashboard?view=selector')}
       memberCount={current.member_count}
     />
   );

@@ -22,7 +22,7 @@ type HostPaperViewProps = {
   round?: number;
   pastRoundReviewers?: PastRoundInfo[];
   onPaperUpdated?: (paper: PaperOut) => void;
-  members?: { name: string; user_id: string }[];
+  members?: { name: string; user_id: string; email?: string }[];
   deadlineDate?: string;
   paperTitle?: string;
 };
@@ -430,10 +430,11 @@ export function HostPaperView({
                           .map(m => (
                             <div
                               key={m.user_id}
-                              className="px-3 py-2.5 text-xs font-medium text-neutral-700 dark:text-neutral-300 hover:bg-primary/10 hover:text-primary cursor-pointer transition-colors"
+                              className="px-3 py-2.5 flex flex-col gap-0.5 hover:bg-primary/10 cursor-pointer transition-colors"
                               onClick={() => { setNewReviewer(m.name); setShowReviewerSuggestions(false); deadlineInputRef.current?.focus(); }}
                             >
-                              {m.name}
+                              <span className="text-xs font-semibold text-neutral-800 dark:text-neutral-200">{m.name}</span>
+                              <span className="text-[10px] text-neutral-500 dark:text-neutral-400">{m.email}</span>
                             </div>
                           ))}
                       </div>

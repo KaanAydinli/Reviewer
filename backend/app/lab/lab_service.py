@@ -122,6 +122,39 @@ def _joined_lab_ids(user_id: str) -> list[str]:
     return [row["lab_id"] for row in rows]
 
 
+def _get_or_update_user_name(user_id: str, requested_name: str | None = None) -> str:
+    """
+    Ensures we have a human-readable name for a user.
+    1. If a name is explicitly provided (e.g. from Admin or Join form), use it.
+    2. Otherwise, check the users table for display_name.
+    3. If users table is empty, use email prefix or fallback to user_id.
+    4. If we found/received a name and users.display_name is empty, update it.
+    """
+    from app.db.auth_repository import get_user_by_id, update_user_profile
+    user = get_user_by_id(user_id)
+    
+    import re
+    UUID_PATTERN = re.compile(r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$', re.I)
+    
+    # If the provided name is a UUID, treat it as None
+    if requested_name and UUID_PATTERN.match(str(requested_name)):
+        requested_name = None
+        
+    # Priority: explicit name > current profile name > email prefix > user_id
+    final_name = requested_name
+    if (not final_name or UUID_PATTERN.match(str(final_name))) and user:
+        final_name = user.display_name or user.email.split('@')[0]
+        
+    if not final_name or UUID_PATTERN.match(str(final_name)):
+        final_name = user_id
+        
+    # Update profile if it was empty and we have something better
+    if user and not user.display_name and not UUID_PATTERN.match(str(final_name)):
+        update_user_profile(user_id, {"display_name": final_name})
+        
+    return final_name
+
+
 # ---------------------------------------------------------------------------
 # Role derivation — single source of truth
 # ---------------------------------------------------------------------------
@@ -234,12 +267,14 @@ def create_lab(
             detail=f"A lab with name '{name}' already exists. Please choose a unique name.",
         )
 
+    host_name = _get_or_update_user_name(user_id, display_name)
+
     lab = LabRecord(
         id=_new_lab_id(),
         name=name.strip() or "Untitled Lab",
         definition=definition.strip() if definition else "A collaborative research lab.",
         host_id=user_id,
-        host_display_name=display_name.strip() if display_name else user_id,
+        host_display_name=host_name,
         invite_code=_new_invite_code(),
     )
 
@@ -284,11 +319,13 @@ def join_lab(user_id: str, invite_code: str, display_name: str | None = None) ->
             detail="You are already a member of this lab.",
         )
 
+    user_name = _get_or_update_user_name(user_id, display_name)
+
     insert_membership(
         {
             "user_id": user_id,
             "lab_id": lab.id,
-            "display_name": display_name.strip() if display_name else user_id,
+            "display_name": user_name,
         }
     )
     return lab
@@ -343,11 +380,16 @@ def _members_for_lab(lab_id: str, request_user_id: str) -> list[LabMember]:
     lab = _find_lab_by_id(lab_id)
     if not lab:
         return []
+    
+    from app.db.auth_repository import get_user_by_id
+    host_user = get_user_by_id(lab.host_id)
+    host_email = host_user.email if host_user else None
         
     result: list[LabMember] = [
         LabMember(
             user_id=lab.host_id,
             name=lab.host_display_name,
+            email=host_email,
             role="host",
             joined_at=lab.created_at,
             is_me=(lab.host_id == request_user_id)
@@ -357,10 +399,17 @@ def _members_for_lab(lab_id: str, request_user_id: str) -> list[LabMember]:
     members = list_memberships_by_lab(lab_id).data or []
     
     for m in members:
+        # Resolve the name properly if it's missing or a UUID
+        resolved_name = _get_or_update_user_name(m["user_id"], m.get("display_name"))
+        
+        # Email comes from the joined 'users' table
+        email = m.get("users", {}).get("email")
+        
         result.append(
             LabMember(
                 user_id=m["user_id"],
-                name=m["display_name"],
+                name=resolved_name,
+                email=email,
                 role="attendee",
                 joined_at=_parse_datetime(m.get("joined_at")),
                 is_me=(m["user_id"] == request_user_id)
@@ -468,9 +517,11 @@ def regenerate_invite_code(host_user_id: str, lab_id: str) -> str:
 
 
 def delete_lab(host_user_id: str, lab_id: str) -> None:
-    """Delete a lab and all its attendees."""
+    """Delete a lab and all its attendees and scores."""
+    from app.db.score_repository import delete_scores_by_lab
     _require_host(host_user_id, lab_id)
     delete_memberships_by_lab(lab_id)
+    delete_scores_by_lab(lab_id)
     repo_delete_lab(lab_id)
 
 

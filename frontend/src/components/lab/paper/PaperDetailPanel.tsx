@@ -32,7 +32,7 @@ export type PaperData = {
   author_submission_request?: AuthorSubmissionRequestOut;
   role: PaperRole;
   abstract?: string;
-  members?: { name: string; user_id: string }[];
+  members?: { name: string; user_id: string; email?: string }[];
   response_deadline?: string;
   round?: number;
   past_round_reviewers?: import('@/lib/api').PastRoundInfo[];

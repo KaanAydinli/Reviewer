@@ -18,7 +18,8 @@ import {
   AlertTriangle,
   CheckCircle2,
 } from "lucide-react";
-import { updateProfile, changePassword, deleteAccount, getCurrentUser, logoutUser } from "@/lib/api";
+import SlideToReveal from "../ui/SlideToReveal";
+import { updateProfile, changePassword, deleteAccount, getCurrentUser, logoutUser, deleteLab } from "@/lib/api";
 
 type HostMember = {
   user_id: string;
@@ -48,6 +49,78 @@ type AccountSettingsPageProps = {
   initialInstitution?: string;
 };
 
+// --- Helper Sub-components (outside to avoid focus loss on re-render) ---
+
+const SectionContainer = ({ title, description, errorMsg, successMsg, children }: any) => (
+  <motion.div
+    key={title}
+    initial={{ opacity: 0, y: 8 }}
+    animate={{ opacity: 1, y: 0 }}
+    transition={{ duration: 0.3 }}
+    className="rounded-2xl border border-neutral-200 dark:border-neutral-800 p-8 bg-white dark:bg-neutral-900 shadow-sm"
+  >
+    <div className="mb-8">
+      <h2 className="text-2xl font-bold tracking-tight mb-2 text-neutral-900 dark:text-white">{title}</h2>
+      <p className="text-sm text-neutral-500 dark:text-neutral-400">
+        {description}
+      </p>
+    </div>
+
+    <AnimatePresence mode="wait">
+      {errorMsg && (
+        <motion.div
+          initial={{ opacity: 0, height: 0 }}
+          animate={{ opacity: 1, height: "auto" }}
+          exit={{ opacity: 0, height: 0 }}
+          className="mb-6 p-4 rounded-xl bg-destructive/10 border border-destructive/20 text-destructive text-sm flex items-center gap-3"
+        >
+          <AlertTriangle size={18} />
+          {errorMsg}
+        </motion.div>
+      )}
+      {successMsg && (
+        <motion.div
+          initial={{ opacity: 0, height: 0 }}
+          animate={{ opacity: 1, height: "auto" }}
+          exit={{ opacity: 0, height: 0 }}
+          className="mb-6 p-4 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-600 dark:text-emerald-400 text-sm flex items-center gap-3"
+        >
+          <CheckCircle2 size={18} />
+          {successMsg}
+        </motion.div>
+      )}
+    </AnimatePresence>
+
+    {children}
+  </motion.div>
+);
+
+const Input = (props: any) => (
+  <input
+    {...props}
+    className={`w-full rounded-xl px-4 py-3 text-sm border border-neutral-200 dark:border-neutral-700 bg-white dark:bg-neutral-900 text-neutral-900 dark:text-white focus:ring-2 focus:ring-primary/20 focus:border-primary outline-none transition-all ${props.className || ""}`}
+  />
+);
+
+const PrimaryButton = ({ children, isLoading, ...props }: any) => (
+  <button
+    {...props}
+    className={`px-5 py-2.5 rounded-xl text-sm font-medium transition bg-primary text-white hover:opacity-90 disabled:opacity-60 flex items-center justify-center gap-2 ${props.className || ""}`}
+  >
+    {isLoading && <Loader2 size={16} className="animate-spin" />}
+    {children}
+  </button>
+);
+
+const OutlineButton = ({ children, ...props }: any) => (
+  <button
+    {...props}
+    className={`px-5 py-2.5 rounded-xl text-sm font-medium border border-neutral-200 dark:border-neutral-700 text-neutral-900 dark:text-white hover:bg-neutral-50 dark:hover:bg-neutral-800 transition ${props.className || ""}`}
+  >
+    {children}
+  </button>
+);
+
 export default function AccountSettingsPage({
   isHost = false,
   hostLab,
@@ -68,6 +141,7 @@ export default function AccountSettingsPage({
   const [fullName, setFullName] = useState(initialFullName);
   const [email, setEmail] = useState(initialEmail);
   const [institution, setInstitution] = useState(initialInstitution);
+  const [researchArea, setResearchArea] = useState("");
   const [language, setLanguage] = useState("English");
   const [region, setRegion] = useState("GMT+3 (Istanbul)");
 
@@ -75,19 +149,32 @@ export default function AccountSettingsPage({
   const [showPasswordModal, setShowPasswordModal] = useState(false);
   const [pwdData, setPwdData] = useState({ old: "", new: "", confirm: "" });
 
-  // Delete State
+  // Delete Account State (Attendees only)
   const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [deleteConfirmPwd, setDeleteConfirmPwd] = useState("");
 
+  // Delete Lab State (Hosts only)
+  const [showDeleteLabModal, setShowDeleteLabModal] = useState(false);
+  const [deleteLabStep, setDeleteLabStep] = useState(1); // 1: Are you sure, 2: Type name
+  const [deleteLabNameInput, setDeleteLabNameInput] = useState("");
+
+  // Leave Lab State (Attendees only)
+  const [showLeaveLabModal, setShowLeaveLabModal] = useState(false);
+
   useEffect(() => {
     async function loadUser() {
-      const user = await getCurrentUser();
-      if (user) {
-        setFullName(user.display_name || "");
-        setEmail(user.email || "");
-        setInstitution(user.institution || "");
-        if (user.language) setLanguage(user.language);
-        if (user.region) setRegion(user.region);
+      try {
+        const user = await getCurrentUser();
+        if (user) {
+          setFullName(user.display_name || "");
+          setEmail(user.email || "");
+          setInstitution(user.institution || "");
+          setResearchArea(user.research_area || "");
+          if (user.language) setLanguage(user.language);
+          if (user.region) setRegion(user.region);
+        }
+      } catch (err) {
+        console.error("Settings: Failed to load user profile", err);
       }
     }
     loadUser();
@@ -101,6 +188,7 @@ export default function AccountSettingsPage({
       await updateProfile({
         display_name: fullName,
         institution: institution,
+        research_area: researchArea,
         language: language,
         region: region
       });
@@ -114,6 +202,7 @@ export default function AccountSettingsPage({
 
   const handleChangePassword = async (e: React.FormEvent) => {
     e.preventDefault();
+    console.log("Submit password change", pwdData);
     if (pwdData.new !== pwdData.confirm) {
       setErrorMsg("New passwords do not match.");
       return;
@@ -123,13 +212,20 @@ export default function AccountSettingsPage({
     try {
       await changePassword(pwdData.old, pwdData.new);
       setSuccessMsg("Password updated successfully.");
-      setShowPasswordModal(false);
+      setTimeout(() => setShowPasswordModal(false), 2000);
       setPwdData({ old: "", new: "", confirm: "" });
     } catch (err: any) {
       setErrorMsg(err.message || "Failed to change password.");
     } finally {
       setIsLoading(false);
     }
+  };
+
+  const handleOpenPasswordModal = () => {
+    console.log("Opening password modal...");
+    setErrorMsg(null);
+    setSuccessMsg(null);
+    setShowPasswordModal(true);
   };
 
   const handleDeleteAccount = async () => {
@@ -141,6 +237,36 @@ export default function AccountSettingsPage({
       window.location.href = "/"; // Redirect to landing
     } catch (err: any) {
       setErrorMsg(err.message || "Failed to delete account. Incorrect password?");
+      setIsLoading(false);
+    }
+  };
+
+  const handleDeleteLab = async () => {
+    if (deleteLabNameInput !== hostLab?.name) {
+      setErrorMsg("Lab name does not match.");
+      return;
+    }
+    setIsLoading(true);
+    setErrorMsg(null);
+    try {
+      await deleteLab();
+      window.location.href = "/dashboard"; // Redirect to dashboard which will show onboarding
+    } catch (err: any) {
+      setErrorMsg(err.message || "Failed to delete lab.");
+      setIsLoading(false);
+    }
+  };
+
+  const handleLeaveLabAction = async () => {
+    if (!onLeaveLab) return;
+    setIsLoading(true);
+    setErrorMsg(null);
+    try {
+      await onLeaveLab();
+      setShowLeaveLabModal(false);
+      // Success will cause redirect/refresh in the parent component
+    } catch (err: any) {
+      setErrorMsg(err.message || "Failed to leave lab.");
       setIsLoading(false);
     }
   };
@@ -179,76 +305,6 @@ export default function AccountSettingsPage({
     );
   };
 
-  const SectionContainer = ({ title, description, children }: any) => (
-    <motion.div
-      key={title}
-      initial={{ opacity: 0, y: 8 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.3 }}
-      className="rounded-2xl border border-neutral-200 dark:border-neutral-800 p-8 bg-white dark:bg-neutral-900 shadow-sm"
-    >
-      <div className="mb-8">
-        <h2 className="text-2xl font-bold tracking-tight mb-2 text-neutral-900 dark:text-white">{title}</h2>
-        <p className="text-sm text-neutral-500 dark:text-neutral-400">
-          {description}
-        </p>
-      </div>
-
-      <AnimatePresence mode="wait">
-        {errorMsg && (
-          <motion.div
-            initial={{ opacity: 0, height: 0 }}
-            animate={{ opacity: 1, height: "auto" }}
-            exit={{ opacity: 0, height: 0 }}
-            className="mb-6 p-4 rounded-xl bg-destructive/10 border border-destructive/20 text-destructive text-sm flex items-center gap-3"
-          >
-            <AlertTriangle size={18} />
-            {errorMsg}
-          </motion.div>
-        )}
-        {successMsg && (
-          <motion.div
-            initial={{ opacity: 0, height: 0 }}
-            animate={{ opacity: 1, height: "auto" }}
-            exit={{ opacity: 0, height: 0 }}
-            className="mb-6 p-4 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-600 dark:text-emerald-400 text-sm flex items-center gap-3"
-          >
-            <CheckCircle2 size={18} />
-            {successMsg}
-          </motion.div>
-        )}
-      </AnimatePresence>
-
-      {children}
-    </motion.div>
-  );
-
-  const Input = (props: any) => (
-    <input
-      {...props}
-      className={`w-full rounded-xl px-4 py-3 text-sm border border-neutral-200 dark:border-neutral-700 bg-white dark:bg-neutral-900 text-neutral-900 dark:text-white focus:ring-2 focus:ring-primary/20 focus:border-primary outline-none transition-all ${props.className}`}
-    />
-  );
-
-  const PrimaryButton = ({ children, ...props }: any) => (
-    <button
-      {...props}
-      className={`px-5 py-2.5 rounded-xl text-sm font-medium transition bg-primary text-white hover:opacity-90 disabled:opacity-60 flex items-center justify-center gap-2 ${props.className}`}
-    >
-      {isLoading && <Loader2 size={16} className="animate-spin" />}
-      {children}
-    </button>
-  );
-
-  const OutlineButton = ({ children, ...props }: any) => (
-    <button
-      {...props}
-      className={`px-5 py-2.5 rounded-xl text-sm font-medium border border-neutral-200 dark:border-neutral-700 text-neutral-900 dark:text-white hover:bg-neutral-50 dark:hover:bg-neutral-800 transition ${props.className}`}
-    >
-      {children}
-    </button>
-  );
-
   const renderContent = () => {
     switch (activeSection) {
       case "account":
@@ -256,6 +312,8 @@ export default function AccountSettingsPage({
           <SectionContainer
             title="Account Information"
             description="Manage your identity, primary email, and connected Google account."
+            errorMsg={errorMsg}
+            successMsg={successMsg}
           >
             <div className="grid md:grid-cols-2 gap-6">
               <div className="space-y-2">
@@ -270,6 +328,10 @@ export default function AccountSettingsPage({
                 <p className="text-xs font-medium text-neutral-500 ml-1">Institution / Research Lab</p>
                 <Input value={institution} onChange={(e: any) => setInstitution(e.target.value)} placeholder="e.g. Stanford AI Lab" />
               </div>
+              <div className="space-y-2">
+                <p className="text-xs font-medium text-neutral-500 ml-1">Research Focus</p>
+                <Input value={researchArea} onChange={(e: any) => setResearchArea(e.target.value)} placeholder="e.g. NLP, Computer Vision" />
+              </div>
 
               <div className="flex items-center justify-between rounded-xl border border-neutral-200 dark:border-neutral-800 px-4 py-3 h-[52px] mt-auto bg-neutral-50 dark:bg-neutral-800/50">
                 <div className="flex items-center gap-3 text-sm text-neutral-600 dark:text-neutral-400">
@@ -281,7 +343,7 @@ export default function AccountSettingsPage({
             </div>
 
             <div className="mt-8 pt-6 border-t border-neutral-100 dark:border-neutral-800">
-              <PrimaryButton onClick={handleSaveProfile} disabled={isLoading}>
+              <PrimaryButton onClick={handleSaveProfile} isLoading={isLoading} disabled={isLoading}>
                 Save Changes
               </PrimaryButton>
             </div>
@@ -293,6 +355,8 @@ export default function AccountSettingsPage({
           <SectionContainer
             title="Security & Privacy"
             description="Protect your research data and manage access."
+            errorMsg={errorMsg}
+            successMsg={successMsg}
           >
             <div className="space-y-6">
               <div className="flex items-center justify-between p-4 rounded-xl border border-neutral-200 dark:border-neutral-800">
@@ -303,24 +367,51 @@ export default function AccountSettingsPage({
                     <p className="text-xs text-neutral-500">Update your account password regularly for safety.</p>
                   </div>
                 </div>
-                <OutlineButton onClick={() => setShowPasswordModal(true)}>Update</OutlineButton>
+                <OutlineButton onClick={handleOpenPasswordModal}>Update</OutlineButton>
               </div>
 
-              {/* Password Modal */}
               <AnimatePresence>
                 {showPasswordModal && (
-                  <div className="fixed inset-0 z-50 flex items-center justify-center p-6 bg-black/40 backdrop-blur-sm">
+                   <div className="fixed inset-0 z-[60] flex items-center justify-center p-6 bg-black/40 backdrop-blur-sm pointer-events-auto">
                     <motion.div
                       initial={{ opacity: 0, scale: 0.95 }}
                       animate={{ opacity: 1, scale: 1 }}
                       exit={{ opacity: 0, scale: 0.95 }}
-                      className="w-full max-w-md bg-white dark:bg-neutral-900 rounded-2xl p-8 shadow-2xl border border-neutral-200 dark:border-neutral-800"
+                      className="w-full max-w-md bg-white dark:bg-neutral-900 rounded-2xl p-8 shadow-2xl border border-neutral-200 dark:border-neutral-800 pointer-events-auto relative z-[70]"
+                      onClick={(e: any) => e.stopPropagation()}
                     >
                       <h3 className="text-xl font-bold mb-6">Change Password</h3>
+                      
+                      <AnimatePresence mode="wait">
+                        {errorMsg && (
+                          <motion.div
+                            initial={{ opacity: 0, height: 0 }}
+                            animate={{ opacity: 1, height: "auto" }}
+                            exit={{ opacity: 0, height: 0 }}
+                            className="mb-6 p-4 rounded-xl bg-destructive/10 border border-destructive/20 text-destructive text-sm flex items-center gap-3"
+                          >
+                            <AlertTriangle size={18} />
+                            {errorMsg}
+                          </motion.div>
+                        )}
+                        {successMsg && (
+                          <motion.div
+                            initial={{ opacity: 0, height: 0 }}
+                            animate={{ opacity: 1, height: "auto" }}
+                            exit={{ opacity: 0, height: 0 }}
+                            className="mb-6 p-4 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-600 dark:text-emerald-400 text-sm flex items-center gap-3"
+                          >
+                            <CheckCircle2 size={18} />
+                            {successMsg}
+                          </motion.div>
+                        )}
+                      </AnimatePresence>
+
                       <form onSubmit={handleChangePassword} className="space-y-4">
                         <Input
                           type="password"
                           placeholder="Current Password"
+                          autoFocus
                           value={pwdData.old}
                           onChange={(e: any) => setPwdData({ ...pwdData, old: e.target.value })}
                           required
@@ -340,7 +431,7 @@ export default function AccountSettingsPage({
                           required
                         />
                         <div className="flex gap-3 pt-2">
-                          <PrimaryButton type="submit" disabled={isLoading} className="flex-1">
+                          <PrimaryButton type="submit" isLoading={isLoading} disabled={isLoading} className="flex-1">
                             Update Password
                           </PrimaryButton>
                           <OutlineButton type="button" onClick={() => setShowPasswordModal(false)} className="flex-1">
@@ -363,6 +454,8 @@ export default function AccountSettingsPage({
             <SectionContainer
               title="Lab Management"
               description="Manage your current lab members and invite code."
+              errorMsg={errorMsg}
+              successMsg={successMsg}
             >
               <div className="space-y-6">
                 <div className="rounded-xl border border-neutral-200 dark:border-neutral-800 px-4 py-4">
@@ -375,9 +468,14 @@ export default function AccountSettingsPage({
                 <div className="rounded-xl border border-neutral-200 dark:border-neutral-800 px-4 py-4 space-y-3">
                   <p className="text-sm font-medium">Invite Code</p>
                   <div className="flex flex-col sm:flex-row sm:items-center gap-3">
-                    <span className="text-sm rounded-lg px-3 py-2 bg-neutral-100 dark:bg-neutral-800 font-mono">
-                      {hostLab?.inviteCode ?? "-"}
-                    </span>
+                    <SlideToReveal 
+                      text={hostLab?.inviteCode ?? "-"} 
+                      theme={{ 
+                        primary: '#47a141', 
+                        border: 'rgba(42,49,66,0.15)',
+                        innerBg: 'rgba(255,255,255,0.05)'
+                      }} 
+                    />
                     <PrimaryButton
                       type="button"
                       onClick={async () => {
@@ -386,6 +484,7 @@ export default function AccountSettingsPage({
                         await onGenerateInviteCode();
                         setIsLoading(false);
                       }}
+                      isLoading={isLoading}
                       disabled={!onGenerateInviteCode || isLoading}
                     >
                       Generate New Code
@@ -430,6 +529,8 @@ export default function AccountSettingsPage({
           <SectionContainer
             title="Research Lab Membership"
             description="Manage your lab affiliations."
+            errorMsg={errorMsg}
+            successMsg={successMsg}
           >
             <div className="flex items-center justify-between rounded-xl border border-neutral-200 dark:border-neutral-800 px-4 py-4">
               <div>
@@ -442,16 +543,49 @@ export default function AccountSettingsPage({
               <button
                 className="text-sm font-semibold text-red-600 disabled:cursor-not-allowed disabled:opacity-40 hover:underline"
                 disabled={!attendeeLab || !onLeaveLab}
-                onClick={async () => {
-                  if (!onLeaveLab) return;
-                  const confirmed = window.confirm("Are you sure you want to leave this lab?");
-                  if (!confirmed) return;
-                  await onLeaveLab();
-                }}
+                onClick={() => setShowLeaveLabModal(true)}
               >
                 Leave Lab
               </button>
             </div>
+
+            {/* Leave Lab Confirmation Modal */}
+            <AnimatePresence>
+              {showLeaveLabModal && (
+                <div className="fixed inset-0 z-50 flex items-center justify-center p-6 bg-black/60 backdrop-blur-md">
+                  <motion.div
+                    initial={{ opacity: 0, scale: 0.95 }}
+                    animate={{ opacity: 1, scale: 1 }}
+                    exit={{ opacity: 0, scale: 0.95 }}
+                    className="w-full max-w-md bg-white dark:bg-neutral-900 rounded-2xl p-8 shadow-2xl border border-neutral-200 dark:border-neutral-800 text-center"
+                  >
+                    <div className="w-16 h-16 rounded-full bg-amber-500/10 flex items-center justify-center mx-auto mb-4">
+                      <AlertTriangle size={32} className="text-amber-500" />
+                    </div>
+                    <h3 className="text-xl font-bold mb-2">Leave this lab?</h3>
+                    <p className="text-sm text-neutral-600 dark:text-neutral-400 mb-8">
+                      You will lose access to all shared papers and discussion history in <b>{attendeeLab?.name}</b>.
+                    </p>
+                    <div className="flex gap-3">
+                      <button
+                        onClick={handleLeaveLabAction}
+                        disabled={isLoading}
+                        className="flex-1 bg-amber-500 text-white py-2.5 rounded-xl text-sm font-bold hover:bg-amber-600 transition disabled:opacity-50 flex items-center justify-center gap-2"
+                      >
+                        {isLoading && <Loader2 size={16} className="animate-spin" />}
+                        Yes, Leave Lab
+                      </button>
+                      <button
+                        onClick={() => setShowLeaveLabModal(false)}
+                        className="flex-1 bg-neutral-100 dark:bg-neutral-800 text-neutral-900 dark:text-white py-2.5 rounded-xl text-sm font-bold hover:bg-neutral-200 transition"
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  </motion.div>
+                </div>
+              )}
+            </AnimatePresence>
           </SectionContainer>
         );
 
@@ -460,6 +594,8 @@ export default function AccountSettingsPage({
           <SectionContainer
             title="Language & Localization"
             description="Adjust language and regional formatting."
+            errorMsg={errorMsg}
+            successMsg={successMsg}
           >
             <div className="grid md:grid-cols-2 gap-6">
               <div className="space-y-2">
@@ -488,7 +624,7 @@ export default function AccountSettingsPage({
               </div>
             </div>
             <div className="mt-8 pt-6 border-t border-neutral-100 dark:border-neutral-800">
-              <PrimaryButton onClick={handleSaveProfile} disabled={isLoading}>
+              <PrimaryButton onClick={handleSaveProfile} isLoading={isLoading} disabled={isLoading}>
                 Update Localization
               </PrimaryButton>
             </div>
@@ -500,6 +636,8 @@ export default function AccountSettingsPage({
           <SectionContainer
             title="Help & Support"
             description="Access documentation or manage your account status."
+            errorMsg={errorMsg}
+            successMsg={successMsg}
           >
             <div className="space-y-4">
               <OutlineButton className="w-full text-left justify-start">View Documentation</OutlineButton>
@@ -509,18 +647,39 @@ export default function AccountSettingsPage({
                 <p className="text-sm font-bold text-red-600 mb-2 flex items-center gap-2">
                   <AlertTriangle size={16} /> Danger Zone
                 </p>
-                <p className="text-xs text-neutral-500 mb-4">
-                  Once you delete your account, there is no going back. Please be certain.
-                </p>
-                <button
-                  onClick={() => setShowDeleteModal(true)}
-                  className="flex items-center gap-2 text-sm font-semibold text-red-600 hover:bg-red-50 dark:hover:bg-red-500/10 px-4 py-2 rounded-lg transition"
-                >
-                  <Trash2 size={16} /> Delete Account
-                </button>
+                
+                {isHost ? (
+                  <>
+                    <p className="text-xs text-neutral-500 mb-4">
+                      As a host, you must delete your lab before you can remove your account. This will wipe all data for all members.
+                    </p>
+                    <button
+                      onClick={() => {
+                        setShowDeleteLabModal(true);
+                        setDeleteLabStep(1);
+                        setDeleteLabNameInput("");
+                      }}
+                      className="flex items-center gap-2 text-sm font-semibold text-red-600 hover:bg-red-50 dark:hover:bg-red-500/10 px-4 py-2 rounded-lg transition"
+                    >
+                      <Trash2 size={16} /> Delete Research Lab
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    <p className="text-xs text-neutral-500 mb-4">
+                      Once you delete your account, there is no going back. Please be certain.
+                    </p>
+                    <button
+                      onClick={() => setShowDeleteModal(true)}
+                      className="flex items-center gap-2 text-sm font-semibold text-red-600 hover:bg-red-50 dark:hover:bg-red-500/10 px-4 py-2 rounded-lg transition"
+                    >
+                      <Trash2 size={16} /> Delete Account
+                    </button>
+                  </>
+                )}
               </div>
 
-              {/* Delete Modal */}
+              {/* Delete Account Modal (Attendees) */}
               <AnimatePresence>
                 {showDeleteModal && (
                   <div className="fixed inset-0 z-50 flex items-center justify-center p-6 bg-black/60 backdrop-blur-md">
@@ -558,6 +717,77 @@ export default function AccountSettingsPage({
                           Cancel
                         </button>
                       </div>
+                    </motion.div>
+                  </div>
+                )}
+              </AnimatePresence>
+
+              {/* Delete Lab Modal (Hosts) */}
+              <AnimatePresence>
+                {showDeleteLabModal && (
+                  <div className="fixed inset-0 z-50 flex items-center justify-center p-6 bg-black/60 backdrop-blur-md">
+                    <motion.div
+                      initial={{ opacity: 0, y: 20 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      exit={{ opacity: 0, y: 20 }}
+                      className="w-full max-w-md bg-white dark:bg-neutral-900 rounded-2xl p-8 shadow-2xl border border-red-100 dark:border-red-900/30 text-center"
+                    >
+                      {deleteLabStep === 1 ? (
+                        <>
+                          <div className="w-16 h-16 rounded-full bg-red-500/10 flex items-center justify-center mx-auto mb-4">
+                            <Trash2 size={32} className="text-red-600" />
+                          </div>
+                          <h3 className="text-xl font-bold text-red-600 mb-2">Delete Research Lab?</h3>
+                          <p className="text-sm text-neutral-600 dark:text-neutral-400 mb-8 leading-relaxed">
+                            This will permanently delete <b>{hostLab?.name}</b>. All attendees will be removed, and all lab data will be destroyed. This cannot be undone.
+                          </p>
+                          <div className="flex gap-3">
+                            <button
+                              onClick={() => setDeleteLabStep(2)}
+                              className="flex-1 bg-red-600 text-white py-2.5 rounded-xl text-sm font-bold hover:bg-red-700 transition"
+                            >
+                              I understand, continue
+                            </button>
+                            <button
+                              onClick={() => setShowDeleteLabModal(false)}
+                              className="flex-1 bg-neutral-100 dark:bg-neutral-800 text-neutral-900 dark:text-white py-2.5 rounded-xl text-sm font-bold hover:bg-neutral-200 transition"
+                            >
+                              Cancel
+                            </button>
+                          </div>
+                        </>
+                      ) : (
+                        <>
+                          <h3 className="text-xl font-bold mb-4">Confirm Deletion</h3>
+                          <p className="text-sm text-neutral-600 dark:text-neutral-400 mb-6">
+                            Please type <span className="font-mono font-bold text-neutral-900 dark:text-white">"{hostLab?.name}"</span> to confirm deletion.
+                          </p>
+                          <Input
+                            type="text"
+                            placeholder="Type lab name here"
+                            value={deleteLabNameInput}
+                            onChange={(e: any) => setDeleteLabNameInput(e.target.value)}
+                            className="mb-6 border-red-200 focus:ring-red-500/20 focus:border-red-500"
+                            required
+                          />
+                          <div className="flex gap-3">
+                            <button
+                              onClick={handleDeleteLab}
+                              disabled={isLoading || deleteLabNameInput !== hostLab?.name}
+                              className="flex-1 bg-red-600 text-white py-2.5 rounded-xl text-sm font-bold hover:bg-red-700 transition disabled:opacity-50 flex items-center justify-center gap-2"
+                            >
+                              {isLoading && <Loader2 size={16} className="animate-spin" />}
+                              Delete Lab Permanently
+                            </button>
+                            <button
+                              onClick={() => setShowDeleteLabModal(false)}
+                              className="flex-1 bg-neutral-100 dark:bg-neutral-800 text-neutral-900 dark:text-white py-2.5 rounded-xl text-sm font-bold hover:bg-neutral-200 transition"
+                            >
+                              Back
+                            </button>
+                          </div>
+                        </>
+                      )}
                     </motion.div>
                   </div>
                 )}

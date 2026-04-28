@@ -547,22 +547,73 @@ def _migrate_legacy_calendar_events() -> list[dict] | None:
 
 
 def get_reviewer_info(user_id: str) -> dict | None:
+    """Resolve user ID to ReviewerInfo {id, name, avatar, email}.
+    
+    Looks in:
+    1. users table (primary profile)
+    2. lab_management_memberships (historical name in this lab)
+    3. lab_management_labs (if they are a host)
+    """
+    if not _is_uuid_str(user_id):
+        return None
+
+    # 1. Try users table
     try:
         response = supabase.table("users").select("display_name,email").eq("id", user_id).execute()
         if response.data:
             row = response.data[0]
-            display_name = row.get("display_name") or row.get("email") or "Unknown"
+            name = row.get("display_name")
+            email = row.get("email") or ""
+            
+            # If we have a real name in the profile, we're done.
+            if name and not _is_uuid_str(name):
+                return _build_reviewer_info(user_id, name, email)
+                
+            # If no profile name, try memberships table
+            name = lookup_user_name_from_memberships(user_id)
+            if name and not _is_uuid_str(name):
+                return _build_reviewer_info(user_id, name, email)
 
-            initials = "".join([n[0] for n in display_name.split() if n])[:2].upper()
-            if not initials:
-                initials = display_name[0].upper() if display_name else "U"
+            # Try host name
+            name = lookup_user_name_from_labs(user_id)
+            if name and not _is_uuid_str(name):
+                return _build_reviewer_info(user_id, name, email)
 
-            return {
-                "id": user_id,
-                "name": display_name,
-                "avatar": initials,
-                "email": row.get("email") or "",
-            }
+            # Fallback to email or "Unknown"
+            final_name = name or email.split('@')[0] if email else "Unknown"
+            return _build_reviewer_info(user_id, final_name, email)
+    except Exception:
+        pass
+    return None
+
+
+def _build_reviewer_info(user_id: str, name: str, email: str) -> dict:
+    initials = "".join([n[0] for n in name.split() if n])[:2].upper()
+    if not initials:
+        initials = name[0].upper() if name else "U"
+    return {
+        "id": user_id,
+        "name": name,
+        "avatar": initials,
+        "email": email,
+    }
+
+
+def lookup_user_name_from_memberships(user_id: str) -> str | None:
+    try:
+        resp = supabase.table("lab_management_memberships").select("display_name").eq("user_id", user_id).limit(1).execute()
+        if resp.data:
+            return resp.data[0]["display_name"]
+    except Exception:
+        pass
+    return None
+
+
+def lookup_user_name_from_labs(user_id: str) -> str | None:
+    try:
+        resp = supabase.table("lab_management_labs").select("host_display_name").eq("host_id", user_id).limit(1).execute()
+        if resp.data:
+            return resp.data[0]["host_display_name"]
     except Exception:
         pass
     return None

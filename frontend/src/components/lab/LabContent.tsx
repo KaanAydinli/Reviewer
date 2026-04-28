@@ -70,7 +70,7 @@ export default function LabContent({
         collaborators: p.reviewers.map((r) => r.name),
         lastEdited: 'recently',
         round: p.round ?? 1,
-        members: members.map(m => ({ name: m.name, user_id: m.user_id || m.name })),
+        members: members.map(m => ({ name: m.name, user_id: m.user_id || m.name, email: m.email })),
       }));
       setPapers(mapped);
       setPapersError(null);

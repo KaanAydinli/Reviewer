@@ -124,9 +124,17 @@ def reset_password_with_token(token: str, new_password: str) -> None:
 
 def update_profile(user_id: str, data: dict) -> None:
     from app.db.auth_repository import update_user_profile
+    from app.db.lab_repository import update_membership_display_name, update_lab_host_display_name
+
     payload = {k: v for k, v in data.items() if v is not None}
     if payload:
         update_user_profile(user_id, payload)
+        
+        # If display_name changed, propagate to all labs/memberships
+        if "display_name" in payload:
+            name = payload["display_name"]
+            update_membership_display_name(user_id, name)
+            update_lab_host_display_name(user_id, name)
 
 def change_password(user_id: str, old_password: str, new_password: str) -> None:
     from app.db.auth_repository import update_user_password

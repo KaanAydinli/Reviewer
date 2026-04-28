@@ -370,6 +370,7 @@ export async function logoutUser() {
 export async function updateProfile(data: {
   display_name?: string;
   institution?: string;
+  research_area?: string;
   language?: string;
   region?: string;
 }) {
@@ -405,6 +406,16 @@ export async function deleteAccount(password: string) {
   });
   const resData = await res.json();
   if (!res.ok) throw new Error(parseErrorDetail(resData.detail, 'Failed to delete account'));
+  return resData;
+}
+
+export async function deleteLab() {
+  const res = await fetch(`${BASE_URL}/labs/settings`, {
+    method: 'DELETE',
+    credentials: 'include',
+  });
+  const resData = await res.json();
+  if (!res.ok) throw new Error(parseErrorDetail(resData.detail, 'Failed to delete lab'));
   return resData;
 }
 
