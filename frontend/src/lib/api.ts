@@ -357,7 +357,36 @@ export async function logoutUser() {
     });
   } catch (error) {
     console.error('Logout failed:', error);
+  } finally {
+    // SECURE LOGOUT: Clear all local storage to ensure no session remnants
+    if (typeof window !== 'undefined') {
+      localStorage.clear();
+      sessionStorage.clear();
+      // If any other client-side cookies or tokens were set manually, clear them here.
+    }
   }
+}
+
+export async function forgotPassword(email: string) {
+  const res = await fetch(`${BASE_URL}/auth/forgot-password`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email }),
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(parseErrorDetail(data.detail, 'Failed to send reset link'));
+  return data;
+}
+
+export async function resetPassword(token: string, newPassword: string) {
+  const res = await fetch(`${BASE_URL}/auth/reset-password`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ token, new_password: newPassword }),
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(parseErrorDetail(data.detail, 'Failed to reset password'));
+  return data;
 }
 
 // ---- Calendar ----

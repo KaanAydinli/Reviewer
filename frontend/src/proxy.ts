@@ -7,6 +7,7 @@ const PUBLIC_ROUTES = [
   "/",            // Sign-in / Sign-up landing page
   "/docs",        // Public documentation
   "/onboarding",  // Post-registration flow (no auth cookie set yet after sign-up)
+  "/auth/reset-password", // Password reset page
 ];
 
 export async function proxy(request: NextRequest) {

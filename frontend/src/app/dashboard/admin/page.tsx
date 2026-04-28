@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   Shield,
@@ -34,7 +35,9 @@ async function adminFetch<T>(path: string, opts: RequestInit = {}): Promise<T> {
   });
   if (!res.ok) {
     const err = await res.json().catch(() => ({ detail: res.statusText }));
-    throw new Error(err.detail ?? 'Request failed');
+    const error = new Error(err.detail ?? 'Request failed') as any;
+    error.status = res.status;
+    throw error;
   }
   return res.json();
 }
@@ -87,6 +90,7 @@ function FeedbackBanner({ msg }: { msg: { type: 'ok' | 'err'; text: string } | n
 // ─── Main page ────────────────────────────────────────────────────────────────
 
 export default function AdminDashboardPage() {
+  const router = useRouter();
   const [isAuthChecked, setIsAuthChecked] = useState(false);
   const [isAdmin, setIsAdmin]             = useState(false);
 
@@ -124,9 +128,15 @@ export default function AdminDashboardPage() {
   useEffect(() => {
     adminFetch<{ is_admin: boolean }>('/admin/me')
       .then(() => { setIsAdmin(true); loadData(); })
-      .catch(() => {})
+      .catch((err: any) => {
+        // If the user is logged in but is NOT an admin (403), kick them to the regular dashboard.
+        // If it's a 401, the proxy should have caught it, but we'll let it show the login form just in case.
+        if (err.status === 403) {
+          router.replace('/dashboard');
+        }
+      })
       .finally(() => setIsAuthChecked(true));
-  }, []);
+  }, [router]);
 
   // ─── Data fetching ───────────────────────────────────────────────────────────
 

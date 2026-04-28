@@ -3,7 +3,7 @@ from fastapi import APIRouter, HTTPException, status, Depends, Response
 import requests
 from requests.exceptions import HTTPError, RequestException
 
-from .auth_schema import RegisterRequest, LoginRequest, TokenResponse, GoogleLoginRequest
+from .auth_schema import RegisterRequest, LoginRequest, TokenResponse, GoogleLoginRequest, ForgotPasswordRequest, ResetPasswordRequest
 from .auth_service import register_user, login_user
 from .dependencies import get_current_user
 from .auth_model import User
@@ -167,4 +167,36 @@ def logout(response: Response):
         secure=_settings.COOKIE_SECURE,
         samesite=_settings.COOKIE_SAMESITE,
     )
+    response.delete_cookie(
+        key=_settings.LAB_SESSION_COOKIE,
+        httponly=True,
+        secure=_settings.COOKIE_SECURE,
+        samesite=_settings.COOKIE_SAMESITE,
+    )
     return {"message": "Successfully logged out"}
+
+
+@router.post("/forgot-password")
+def forgot_password_route(data: ForgotPasswordRequest):
+    """
+    Sends a password reset link to the user's email.
+    """
+    from .auth_service import forgot_password
+    try:
+        forgot_password(data.email)
+        return {"message": "Password reset link sent."}
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+
+@router.post("/reset-password")
+def reset_password_route(data: ResetPasswordRequest):
+    """
+    Resets the user's password using a valid token.
+    """
+    from .auth_service import reset_password_with_token
+    try:
+        reset_password_with_token(data.token, data.new_password)
+        return {"message": "Password has been successfully reset."}
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))

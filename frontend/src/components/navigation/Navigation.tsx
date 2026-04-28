@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
 import { usePathname } from 'next/navigation';
@@ -11,6 +11,8 @@ import {
   ChevronRight,
   User,
   Mail,
+  LogOut,
+  Settings,
 } from 'lucide-react';
 import NotificationPanel from '@/components/notifications/NotificationPanel';
 import { ThemeToggle } from '@/components/ThemeToggle';
@@ -20,6 +22,7 @@ import {
   apiUrl,
   deleteNotification,
   getCurrentUser,
+  logoutUser,
   markNotificationImportant,
   markNotificationRead,
 } from '@/lib/api';
@@ -87,6 +90,9 @@ export default function Navigation() {
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
   const [loadingNotifications, setLoadingNotifications] = useState(true);
   const [currentUserId, setCurrentUserId] = useState<string | null>(null);
+  // Controls visibility of the profile dropdown menu
+  const [showProfileMenu, setShowProfileMenu] = useState(false);
+  const profileMenuRef = useRef<HTMLDivElement>(null);
   const pathname = usePathname();
   const breadcrumbs = useBreadcrumbs();
   const calendarHref = pathname?.startsWith('/calendar') ? '/dashboard' : '/calendar';
@@ -95,7 +101,31 @@ export default function Navigation() {
     'hover:bg-neutral-100 dark:hover:bg-neutral-800 p-2 rounded-xl transition text-neutral-600 dark:text-neutral-300 hover:text-neutral-900 dark:hover:text-white';
 
 
-  const [showMail, setShowMail] = useState(false)
+  const [showMail, setShowMail] = useState(false);
+
+  // Close the profile dropdown whenever the user clicks outside of it
+  useEffect(() => {
+    function handleClickOutside(event: MouseEvent) {
+      if (
+        profileMenuRef.current &&
+        !profileMenuRef.current.contains(event.target as Node)
+      ) {
+        setShowProfileMenu(false);
+      }
+    }
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, []);
+
+  // Calls the backend logout endpoint to clear the HttpOnly cookie, then
+  // redirects to the landing / sign-in page using a full navigation so the
+  // Next.js middleware re-evaluates the (now empty) cookie immediately.
+  async function handleSignOut() {
+    setShowProfileMenu(false);
+    await logoutUser();
+    window.location.href = '/';
+  }
+
 
   const fetchNotifications = (userId: string) => {
     setLoadingNotifications(true);
@@ -240,12 +270,58 @@ export default function Navigation() {
           <ThemeToggle />
           <div className="w-px h-6 bg-neutral-200 dark:bg-neutral-700" />
 
-          <Link
-            href="/dashboard/settings"
-            className="w-9 h-9 rounded-full bg-neutral-200 dark:bg-neutral-800 flex items-center justify-center font-semibold text-sm text-neutral-800 dark:text-white transition hover:ring-2 hover:ring-primary/20"
-          >
-            <User size={20} />
-          </Link>
+          {/* Profile / settings dropdown — click the avatar to open */}
+          <div className="relative" ref={profileMenuRef}>
+            <button
+              id="profile-menu-trigger"
+              aria-label="Open profile menu"
+              aria-expanded={showProfileMenu}
+              onClick={() => setShowProfileMenu((prev) => !prev)}
+              className="w-9 h-9 rounded-full bg-neutral-200 dark:bg-neutral-800 flex items-center justify-center text-neutral-800 dark:text-white transition hover:ring-2 hover:ring-primary/20 focus:outline-none focus:ring-2 focus:ring-primary/40"
+            >
+              <User size={20} />
+            </button>
+
+            {/* Dropdown panel */}
+            {showProfileMenu && (
+              <div
+                role="menu"
+                className="absolute right-0 top-11 w-48 rounded-xl border border-neutral-200 dark:border-neutral-700 bg-white dark:bg-neutral-900 shadow-xl shadow-black/10 dark:shadow-black/40 overflow-hidden z-50"
+              >
+                {/* Header label */}
+                <div className="px-4 py-2.5 border-b border-neutral-100 dark:border-neutral-800">
+                  <p className="text-xs font-semibold uppercase tracking-wider text-neutral-400 dark:text-neutral-500 select-none">
+                    My Account
+                  </p>
+                </div>
+
+                {/* Settings link */}
+                <Link
+                  href="/dashboard/settings"
+                  role="menuitem"
+                  onClick={() => setShowProfileMenu(false)}
+                  className="flex items-center gap-3 px-4 py-3 text-sm text-neutral-700 dark:text-neutral-200 hover:bg-neutral-100 dark:hover:bg-neutral-800 transition-colors"
+                >
+                  <Settings size={16} className="text-neutral-400 dark:text-neutral-500" />
+                  Settings
+                </Link>
+
+                {/* Divider */}
+                <div className="h-px bg-neutral-100 dark:bg-neutral-800" />
+
+                {/* Sign out button */}
+                <button
+                  id="sign-out-btn"
+                  role="menuitem"
+                  onClick={handleSignOut}
+                  className="w-full flex items-center gap-3 px-4 py-3 text-sm text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-900/20 transition-colors"
+                >
+                  <LogOut size={16} />
+                  Sign Out
+                </button>
+              </div>
+            )}
+          </div>
         </div>
       </nav>
 

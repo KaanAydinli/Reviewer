@@ -53,6 +53,10 @@ def clear_users() -> None:
     supabase.table(USERS_TABLE).delete().neq("id", "00000000-0000-0000-0000-000000000000").execute()
 
 
+def update_user_password(user_id: str, password_hash: str):
+    return supabase.table(USERS_TABLE).update({"password_hash": password_hash}).eq("id", user_id).execute()
+
+
 users_db = SimpleNamespace(clear=clear_users)
 
 
