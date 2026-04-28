@@ -119,9 +119,28 @@ def reset_password_with_token(token: str, new_password: str) -> None:
         # Hash new password and update
         password_hash = hash_password(new_password)
         update_user_password(user_id, password_hash)
-
     except JWTError:
         raise ValueError("Invalid or expired reset token")
+
+def update_profile(user_id: str, data: dict) -> None:
+    from app.db.auth_repository import update_user_profile
+    payload = {k: v for k, v in data.items() if v is not None}
+    if payload:
+        update_user_profile(user_id, payload)
+
+def change_password(user_id: str, old_password: str, new_password: str) -> None:
+    from app.db.auth_repository import update_user_password
+    user = get_user_by_id(user_id)
+    if not user or not verify_password(old_password, user.password_hash):
+        raise ValueError("Incorrect current password")
+    update_user_password(user_id, hash_password(new_password))
+
+def delete_user_account(user_id: str, password_confirmation: str) -> None:
+    from app.db.auth_repository import delete_user
+    user = get_user_by_id(user_id)
+    if not user or not verify_password(password_confirmation, user.password_hash):
+        raise ValueError("Incorrect password. Deletion denied.")
+    delete_user(user_id)
 
 
 __all__ = [

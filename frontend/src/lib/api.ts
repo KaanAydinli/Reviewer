@@ -367,6 +367,47 @@ export async function logoutUser() {
   }
 }
 
+export async function updateProfile(data: {
+  display_name?: string;
+  institution?: string;
+  language?: string;
+  region?: string;
+}) {
+  const res = await fetch(`${BASE_URL}/auth/profile`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    credentials: 'include',
+    body: JSON.stringify(data),
+  });
+  const resData = await res.json();
+  if (!res.ok) throw new Error(parseErrorDetail(resData.detail, 'Failed to update profile'));
+  return resData;
+}
+
+export async function changePassword(oldPassword: string, newPassword: string) {
+  const res = await fetch(`${BASE_URL}/auth/change-password`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    credentials: 'include',
+    body: JSON.stringify({ old_password: oldPassword, new_password: newPassword }),
+  });
+  const resData = await res.json();
+  if (!res.ok) throw new Error(parseErrorDetail(resData.detail, 'Failed to change password'));
+  return resData;
+}
+
+export async function deleteAccount(password: string) {
+  const res = await fetch(`${BASE_URL}/auth/me`, {
+    method: 'DELETE',
+    headers: { 'Content-Type': 'application/json' },
+    credentials: 'include',
+    body: JSON.stringify({ password }),
+  });
+  const resData = await res.json();
+  if (!res.ok) throw new Error(parseErrorDetail(resData.detail, 'Failed to delete account'));
+  return resData;
+}
+
 export async function forgotPassword(email: string) {
   const res = await fetch(`${BASE_URL}/auth/forgot-password`, {
     method: 'POST',

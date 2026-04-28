@@ -61,3 +61,21 @@ class ForgotPasswordRequest(BaseModel):
 class ResetPasswordRequest(BaseModel):
     token: str
     new_password: str
+
+
+# ============================================================
+# Account Management
+# ============================================================
+
+class UpdateProfileRequest(BaseModel):
+    display_name: Optional[str] = None
+    institution: Optional[str] = None
+    language: Optional[str] = None
+    region: Optional[str] = None
+
+class ChangePasswordRequest(BaseModel):
+    old_password: str
+    new_password: str
+
+class DeleteAccountRequest(BaseModel):
+    password: str  # Confirmation password for deletion

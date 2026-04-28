@@ -1,7 +1,5 @@
-"use client";
-
-import { motion } from "framer-motion";
-import { useMemo, useState } from "react";
+import { motion, AnimatePresence } from "framer-motion";
+import { useMemo, useState, useEffect } from "react";
 import {
   User,
   Mail,
@@ -15,7 +13,12 @@ import {
   LifeBuoy,
   LogOut,
   Users,
+  Trash2,
+  Loader2,
+  AlertTriangle,
+  CheckCircle2,
 } from "lucide-react";
+import { updateProfile, changePassword, deleteAccount, getCurrentUser, logoutUser } from "@/lib/api";
 
 type HostMember = {
   user_id: string;
@@ -57,17 +60,98 @@ export default function AccountSettingsPage({
   initialInstitution = "",
 }: AccountSettingsPageProps) {
   const [activeSection, setActiveSection] = useState("account");
+  const [isLoading, setIsLoading] = useState(false);
+  const [successMsg, setSuccessMsg] = useState<string | null>(null);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  // Profile State
+  const [fullName, setFullName] = useState(initialFullName);
+  const [email, setEmail] = useState(initialEmail);
+  const [institution, setInstitution] = useState(initialInstitution);
+  const [language, setLanguage] = useState("English");
+  const [region, setRegion] = useState("GMT+3 (Istanbul)");
+
+  // Password State
+  const [showPasswordModal, setShowPasswordModal] = useState(false);
+  const [pwdData, setPwdData] = useState({ old: "", new: "", confirm: "" });
+
+  // Delete State
+  const [showDeleteModal, setShowDeleteModal] = useState(false);
+  const [deleteConfirmPwd, setDeleteConfirmPwd] = useState("");
+
+  useEffect(() => {
+    async function loadUser() {
+      const user = await getCurrentUser();
+      if (user) {
+        setFullName(user.display_name || "");
+        setEmail(user.email || "");
+        setInstitution(user.institution || "");
+        if (user.language) setLanguage(user.language);
+        if (user.region) setRegion(user.region);
+      }
+    }
+    loadUser();
+  }, []);
+
+  const handleSaveProfile = async () => {
+    setIsLoading(true);
+    setErrorMsg(null);
+    setSuccessMsg(null);
+    try {
+      await updateProfile({
+        display_name: fullName,
+        institution: institution,
+        language: language,
+        region: region
+      });
+      setSuccessMsg("Profile settings updated successfully.");
+    } catch (err: any) {
+      setErrorMsg(err.message || "Failed to update profile.");
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const handleChangePassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (pwdData.new !== pwdData.confirm) {
+      setErrorMsg("New passwords do not match.");
+      return;
+    }
+    setIsLoading(true);
+    setErrorMsg(null);
+    try {
+      await changePassword(pwdData.old, pwdData.new);
+      setSuccessMsg("Password updated successfully.");
+      setShowPasswordModal(false);
+      setPwdData({ old: "", new: "", confirm: "" });
+    } catch (err: any) {
+      setErrorMsg(err.message || "Failed to change password.");
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const handleDeleteAccount = async () => {
+    setIsLoading(true);
+    setErrorMsg(null);
+    try {
+      await deleteAccount(deleteConfirmPwd);
+      await logoutUser();
+      window.location.href = "/"; // Redirect to landing
+    } catch (err: any) {
+      setErrorMsg(err.message || "Failed to delete account. Incorrect password?");
+      setIsLoading(false);
+    }
+  };
 
   const sections = useMemo(
     () => [
-    { id: "account", label: "Account Information", icon: User },
-    { id: "integrations", label: "Integrations", icon: Link2 },
-    { id: "ai", label: "AI Review Settings", icon: FileText },
-    { id: "notifications", label: "Notifications", icon: Bell },
-    { id: "security", label: "Security & Privacy", icon: Shield },
-    { id: "labs", label: isHost ? "Lab Management" : "Research Labs", icon: Users },
-    { id: "language", label: "Language & Region", icon: Globe },
-    { id: "support", label: "Help & Support", icon: LifeBuoy },
+      { id: "account", label: "Account Information", icon: User },
+      { id: "security", label: "Security & Privacy", icon: Shield },
+      { id: "labs", label: isHost ? "Lab Management" : "Research Labs", icon: Users },
+      { id: "language", label: "Language & Region", icon: Globe },
+      { id: "support", label: "Help & Support", icon: LifeBuoy },
     ],
     [isHost]
   );
@@ -78,13 +162,16 @@ export default function AccountSettingsPage({
 
     return (
       <button
-        onClick={() => setActiveSection(item.id)}
+        onClick={() => {
+          setActiveSection(item.id);
+          setErrorMsg(null);
+          setSuccessMsg(null);
+        }}
         className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm transition
-        ${
-          active
-            ? "bg-neutral-100 dark:bg-neutral-800 text-neutral-900 dark:text-white"
+        ${active
+            ? "bg-primary/10 text-primary font-semibold border-r-2 border-primary"
             : "text-neutral-500 dark:text-neutral-400 hover:bg-neutral-100 dark:hover:bg-neutral-800"
-        }`}
+          }`}
       >
         <Icon size={18} />
         {item.label}
@@ -98,12 +185,40 @@ export default function AccountSettingsPage({
       initial={{ opacity: 0, y: 8 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.3 }}
-      className="rounded-2xl border border-neutral-200 dark:border-neutral-800 p-8 bg-white dark:bg-neutral-900 text-neutral-900 dark:text-white"
+      className="rounded-2xl border border-neutral-200 dark:border-neutral-800 p-8 bg-white dark:bg-neutral-900 shadow-sm"
     >
-      <h2 className="text-2xl font-bold tracking-tight mb-2">{title}</h2>
-      <p className="text-sm mb-8 text-neutral-500 dark:text-neutral-400">
-        {description}
-      </p>
+      <div className="mb-8">
+        <h2 className="text-2xl font-bold tracking-tight mb-2 text-neutral-900 dark:text-white">{title}</h2>
+        <p className="text-sm text-neutral-500 dark:text-neutral-400">
+          {description}
+        </p>
+      </div>
+
+      <AnimatePresence mode="wait">
+        {errorMsg && (
+          <motion.div
+            initial={{ opacity: 0, height: 0 }}
+            animate={{ opacity: 1, height: "auto" }}
+            exit={{ opacity: 0, height: 0 }}
+            className="mb-6 p-4 rounded-xl bg-destructive/10 border border-destructive/20 text-destructive text-sm flex items-center gap-3"
+          >
+            <AlertTriangle size={18} />
+            {errorMsg}
+          </motion.div>
+        )}
+        {successMsg && (
+          <motion.div
+            initial={{ opacity: 0, height: 0 }}
+            animate={{ opacity: 1, height: "auto" }}
+            exit={{ opacity: 0, height: 0 }}
+            className="mb-6 p-4 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-600 dark:text-emerald-400 text-sm flex items-center gap-3"
+          >
+            <CheckCircle2 size={18} />
+            {successMsg}
+          </motion.div>
+        )}
+      </AnimatePresence>
+
       {children}
     </motion.div>
   );
@@ -111,45 +226,28 @@ export default function AccountSettingsPage({
   const Input = (props: any) => (
     <input
       {...props}
-      className="w-full rounded-xl px-4 py-3 text-sm border border-neutral-200 dark:border-neutral-700 bg-white dark:bg-neutral-900 text-neutral-900 dark:text-white focus:outline-none"
+      className={`w-full rounded-xl px-4 py-3 text-sm border border-neutral-200 dark:border-neutral-700 bg-white dark:bg-neutral-900 text-neutral-900 dark:text-white focus:ring-2 focus:ring-primary/20 focus:border-primary outline-none transition-all ${props.className}`}
     />
   );
 
   const PrimaryButton = ({ children, ...props }: any) => (
     <button
       {...props}
-      className="px-5 py-2.5 rounded-xl text-sm font-medium transition bg-primary text-white hover:opacity-90 disabled:opacity-60"
+      className={`px-5 py-2.5 rounded-xl text-sm font-medium transition bg-primary text-white hover:opacity-90 disabled:opacity-60 flex items-center justify-center gap-2 ${props.className}`}
+    >
+      {isLoading && <Loader2 size={16} className="animate-spin" />}
+      {children}
+    </button>
+  );
+
+  const OutlineButton = ({ children, ...props }: any) => (
+    <button
+      {...props}
+      className={`px-5 py-2.5 rounded-xl text-sm font-medium border border-neutral-200 dark:border-neutral-700 text-neutral-900 dark:text-white hover:bg-neutral-50 dark:hover:bg-neutral-800 transition ${props.className}`}
     >
       {children}
     </button>
   );
-
-  const OutlineButton = ({ children }: any) => (
-    <button className="px-5 py-2.5 rounded-xl text-sm font-medium border border-neutral-200 dark:border-neutral-700 text-neutral-900 dark:text-white hover:bg-neutral-50 dark:hover:bg-neutral-800 transition">
-      {children}
-    </button>
-  );
-
-  const ToggleRow = ({ label }: any) => (
-    <div className="flex items-center justify-between py-3">
-      <span className="text-sm">{label}</span>
-      <input type="checkbox" />
-    </div>
-  );
-
-  const IntegrationRow = ({ icon: Icon, label, action }: any) => (
-    <div className="flex items-center justify-between rounded-xl border border-neutral-200 dark:border-neutral-800 px-4 py-4">
-      <div className="flex items-center gap-3 text-sm">
-        <Icon size={18} />
-        {label}
-      </div>
-      <OutlineButton>{action}</OutlineButton>
-    </div>
-  );
-
-  const [fullName, setFullName] = useState(initialFullName);
-  const [email, setEmail] = useState(initialEmail);
-  const [institution, setInstitution] = useState(initialInstitution);
 
   const renderContent = () => {
     switch (activeSection) {
@@ -157,71 +255,36 @@ export default function AccountSettingsPage({
         return (
           <SectionContainer
             title="Account Information"
-            description="Manage your academic identity, primary email, and connected Google account."
+            description="Manage your identity, primary email, and connected Google account."
           >
             <div className="grid md:grid-cols-2 gap-6">
               <div className="space-y-2">
-                 <p className="text-xs font-medium text-neutral-500 ml-1">Full Name</p>
-                 <Input value={fullName} onChange={(e: any) => setFullName(e.target.value)} placeholder="Full Name" />
+                <p className="text-xs font-medium text-neutral-500 ml-1">Full Name</p>
+                <Input value={fullName} onChange={(e: any) => setFullName(e.target.value)} placeholder="Full Name" />
+              </div>
+              <div className="space-y-2 opacity-60">
+                <p className="text-xs font-medium text-neutral-500 ml-1">Primary Email (Read-only)</p>
+                <Input value={email} readOnly className="cursor-not-allowed bg-neutral-50 dark:bg-neutral-800" />
               </div>
               <div className="space-y-2">
-                 <p className="text-xs font-medium text-neutral-500 ml-1">Primary Email</p>
-                 <Input value={email} onChange={(e: any) => setEmail(e.target.value)} placeholder="Primary Email" />
-              </div>
-              <div className="space-y-2">
-                 <p className="text-xs font-medium text-neutral-500 ml-1">Institution</p>
-                 <Input value={institution} onChange={(e: any) => setInstitution(e.target.value)} placeholder="Institution / Research Lab" />
+                <p className="text-xs font-medium text-neutral-500 ml-1">Institution / Research Lab</p>
+                <Input value={institution} onChange={(e: any) => setInstitution(e.target.value)} placeholder="e.g. Stanford AI Lab" />
               </div>
 
-              <div className="flex items-center justify-between rounded-xl border border-neutral-200 dark:border-neutral-800 px-4 py-3 h-[52px] mt-auto">
-                <div className="flex items-center gap-3 text-sm">
+              <div className="flex items-center justify-between rounded-xl border border-neutral-200 dark:border-neutral-800 px-4 py-3 h-[52px] mt-auto bg-neutral-50 dark:bg-neutral-800/50">
+                <div className="flex items-center gap-3 text-sm text-neutral-600 dark:text-neutral-400">
                   <Mail size={16} />
                   Connected Google Account
                 </div>
-                <OutlineButton>Unlink</OutlineButton>
+                <span className="text-xs font-medium text-emerald-600 bg-emerald-500/10 px-2 py-1 rounded-full">Connected</span>
               </div>
             </div>
 
-            <div className="mt-8">
-              <PrimaryButton>Save Changes</PrimaryButton>
+            <div className="mt-8 pt-6 border-t border-neutral-100 dark:border-neutral-800">
+              <PrimaryButton onClick={handleSaveProfile} disabled={isLoading}>
+                Save Changes
+              </PrimaryButton>
             </div>
-          </SectionContainer>
-        );
-
-      case "integrations":
-        return (
-          <SectionContainer
-            title="Connected Services"
-            description="Sync your research workflow across external tools."
-          >
-            <div className="space-y-4">
-              <IntegrationRow icon={Calendar} label="Google Calendar" action="Sync" />
-              <IntegrationRow icon={FileText} label="Overleaf" action="Manage" />
-              <IntegrationRow icon={Globe} label="Notion" action="Connect" />
-            </div>
-          </SectionContainer>
-        );
-
-      case "ai":
-        return (
-          <SectionContainer
-            title="AI Review Preferences"
-            description="Define how automated paper reviews behave."
-          >
-            <ToggleRow label="Enable automated AI paper review" />
-            <ToggleRow label="Include methodological critique" />
-            <ToggleRow label="Highlight statistical weaknesses" />
-          </SectionContainer>
-        );
-
-      case "notifications":
-        return (
-          <SectionContainer
-            title="Notifications"
-            description="Control communication preferences."
-          >
-            <ToggleRow label="Email review summaries" />
-            <ToggleRow label="Calendar reminders for submissions" />
           </SectionContainer>
         );
 
@@ -229,18 +292,66 @@ export default function AccountSettingsPage({
         return (
           <SectionContainer
             title="Security & Privacy"
-            description="Protect your research data."
+            description="Protect your research data and manage access."
           >
             <div className="space-y-6">
-              <div className="flex items-center justify-between">
+              <div className="flex items-center justify-between p-4 rounded-xl border border-neutral-200 dark:border-neutral-800">
                 <div className="flex items-center gap-3 text-sm">
-                  <KeyRound size={16} />
-                  Change Password
+                  <KeyRound size={18} className="text-primary" />
+                  <div>
+                    <p className="font-medium">Account Password</p>
+                    <p className="text-xs text-neutral-500">Update your account password regularly for safety.</p>
+                  </div>
                 </div>
-                <OutlineButton>Update</OutlineButton>
+                <OutlineButton onClick={() => setShowPasswordModal(true)}>Update</OutlineButton>
               </div>
 
-              <ToggleRow label="Two-factor authentication" />
+              {/* Password Modal */}
+              <AnimatePresence>
+                {showPasswordModal && (
+                  <div className="fixed inset-0 z-50 flex items-center justify-center p-6 bg-black/40 backdrop-blur-sm">
+                    <motion.div
+                      initial={{ opacity: 0, scale: 0.95 }}
+                      animate={{ opacity: 1, scale: 1 }}
+                      exit={{ opacity: 0, scale: 0.95 }}
+                      className="w-full max-w-md bg-white dark:bg-neutral-900 rounded-2xl p-8 shadow-2xl border border-neutral-200 dark:border-neutral-800"
+                    >
+                      <h3 className="text-xl font-bold mb-6">Change Password</h3>
+                      <form onSubmit={handleChangePassword} className="space-y-4">
+                        <Input
+                          type="password"
+                          placeholder="Current Password"
+                          value={pwdData.old}
+                          onChange={(e: any) => setPwdData({ ...pwdData, old: e.target.value })}
+                          required
+                        />
+                        <Input
+                          type="password"
+                          placeholder="New Password"
+                          value={pwdData.new}
+                          onChange={(e: any) => setPwdData({ ...pwdData, new: e.target.value })}
+                          required
+                        />
+                        <Input
+                          type="password"
+                          placeholder="Confirm New Password"
+                          value={pwdData.confirm}
+                          onChange={(e: any) => setPwdData({ ...pwdData, confirm: e.target.value })}
+                          required
+                        />
+                        <div className="flex gap-3 pt-2">
+                          <PrimaryButton type="submit" disabled={isLoading} className="flex-1">
+                            Update Password
+                          </PrimaryButton>
+                          <OutlineButton type="button" onClick={() => setShowPasswordModal(false)} className="flex-1">
+                            Cancel
+                          </OutlineButton>
+                        </div>
+                      </form>
+                    </motion.div>
+                  </div>
+                )}
+              </AnimatePresence>
             </div>
           </SectionContainer>
         );
@@ -264,16 +375,18 @@ export default function AccountSettingsPage({
                 <div className="rounded-xl border border-neutral-200 dark:border-neutral-800 px-4 py-4 space-y-3">
                   <p className="text-sm font-medium">Invite Code</p>
                   <div className="flex flex-col sm:flex-row sm:items-center gap-3">
-                    <span className="text-sm rounded-lg px-3 py-2 bg-neutral-100 dark:bg-neutral-800">
+                    <span className="text-sm rounded-lg px-3 py-2 bg-neutral-100 dark:bg-neutral-800 font-mono">
                       {hostLab?.inviteCode ?? "-"}
                     </span>
                     <PrimaryButton
                       type="button"
                       onClick={async () => {
                         if (!onGenerateInviteCode) return;
+                        setIsLoading(true);
                         await onGenerateInviteCode();
+                        setIsLoading(false);
                       }}
-                      disabled={!onGenerateInviteCode}
+                      disabled={!onGenerateInviteCode || isLoading}
                     >
                       Generate New Code
                     </PrimaryButton>
@@ -281,7 +394,7 @@ export default function AccountSettingsPage({
                 </div>
 
                 <div className="rounded-xl border border-neutral-200 dark:border-neutral-800 px-4 py-4">
-                  <p className="text-sm font-medium mb-3">Attendees</p>
+                  <p className="text-sm font-medium mb-3">Attendees ({attendees.length})</p>
                   <div className="space-y-3">
                     {attendees.length === 0 ? (
                       <p className="text-sm text-neutral-500 dark:text-neutral-400">
@@ -295,7 +408,7 @@ export default function AccountSettingsPage({
                         >
                           <span className="text-sm">{member.name}</span>
                           <button
-                            className="text-sm text-red-600"
+                            className="text-xs font-semibold text-red-600 hover:underline"
                             onClick={async () => {
                               if (!onRemoveMember) return;
                               await onRemoveMember(member.user_id);
@@ -322,12 +435,12 @@ export default function AccountSettingsPage({
               <div>
                 <p className="text-sm font-medium">{attendeeLab?.name ?? "No joined lab selected"}</p>
                 <p className="text-xs text-neutral-500 dark:text-neutral-400">
-                  {attendeeLab ? "Member" : "Join a lab from your dashboard"}
+                  {attendeeLab ? "Active Member" : "Join a lab from your dashboard"}
                 </p>
               </div>
 
               <button
-                className="text-sm text-red-600 disabled:cursor-not-allowed disabled:opacity-40"
+                className="text-sm font-semibold text-red-600 disabled:cursor-not-allowed disabled:opacity-40 hover:underline"
                 disabled={!attendeeLab || !onLeaveLab}
                 onClick={async () => {
                   if (!onLeaveLab) return;
@@ -349,15 +462,35 @@ export default function AccountSettingsPage({
             description="Adjust language and regional formatting."
           >
             <div className="grid md:grid-cols-2 gap-6">
-              <select className="rounded-xl px-4 py-3 text-sm border border-neutral-200 dark:border-neutral-700 bg-white dark:bg-neutral-900">
-                <option>English</option>
-                <option>Türkçe</option>
-              </select>
+              <div className="space-y-2">
+                <p className="text-xs font-medium text-neutral-500 ml-1">Interface Language</p>
+                <select
+                  value={language}
+                  onChange={(e) => setLanguage(e.target.value)}
+                  className="w-full rounded-xl px-4 py-3 text-sm border border-neutral-200 dark:border-neutral-700 bg-white dark:bg-neutral-900 text-neutral-900 dark:text-white outline-none focus:ring-2 focus:ring-primary/20"
+                >
+                  <option value="English">English</option>
+                  <option value="Türkçe">Türkçe</option>
+                </select>
+              </div>
 
-              <select className="rounded-xl px-4 py-3 text-sm border border-neutral-200 dark:border-neutral-700 bg-white dark:bg-neutral-900">
-                <option>GMT+3 (Istanbul)</option>
-                <option>GMT+1 (Amsterdam)</option>
-              </select>
+              <div className="space-y-2">
+                <p className="text-xs font-medium text-neutral-500 ml-1">Timezone / Region</p>
+                <select
+                  value={region}
+                  onChange={(e) => setRegion(e.target.value)}
+                  className="w-full rounded-xl px-4 py-3 text-sm border border-neutral-200 dark:border-neutral-700 bg-white dark:bg-neutral-900 text-neutral-900 dark:text-white outline-none focus:ring-2 focus:ring-primary/20"
+                >
+                  <option value="GMT+3 (Istanbul)">GMT+3 (Istanbul)</option>
+                  <option value="GMT+1 (Amsterdam)">GMT+1 (Amsterdam)</option>
+                  <option value="UTC (London)">UTC (London)</option>
+                </select>
+              </div>
+            </div>
+            <div className="mt-8 pt-6 border-t border-neutral-100 dark:border-neutral-800">
+              <PrimaryButton onClick={handleSaveProfile} disabled={isLoading}>
+                Update Localization
+              </PrimaryButton>
             </div>
           </SectionContainer>
         );
@@ -366,15 +499,69 @@ export default function AccountSettingsPage({
         return (
           <SectionContainer
             title="Help & Support"
-            description="Access documentation or contact support."
+            description="Access documentation or manage your account status."
           >
             <div className="space-y-4">
-              <OutlineButton>View Documentation</OutlineButton>
-              <OutlineButton>Contact Support</OutlineButton>
+              <OutlineButton className="w-full text-left justify-start">View Documentation</OutlineButton>
+              <OutlineButton className="w-full text-left justify-start">Contact Support</OutlineButton>
 
-              <button className="flex items-center gap-2 text-sm text-red-600">
-                <LogOut size={16} /> Sign Out
-              </button>
+              <div className="mt-8 pt-8 border-t border-neutral-100 dark:border-neutral-800">
+                <p className="text-sm font-bold text-red-600 mb-2 flex items-center gap-2">
+                  <AlertTriangle size={16} /> Danger Zone
+                </p>
+                <p className="text-xs text-neutral-500 mb-4">
+                  Once you delete your account, there is no going back. Please be certain.
+                </p>
+                <button
+                  onClick={() => setShowDeleteModal(true)}
+                  className="flex items-center gap-2 text-sm font-semibold text-red-600 hover:bg-red-50 dark:hover:bg-red-500/10 px-4 py-2 rounded-lg transition"
+                >
+                  <Trash2 size={16} /> Delete Account
+                </button>
+              </div>
+
+              {/* Delete Modal */}
+              <AnimatePresence>
+                {showDeleteModal && (
+                  <div className="fixed inset-0 z-50 flex items-center justify-center p-6 bg-black/60 backdrop-blur-md">
+                    <motion.div
+                      initial={{ opacity: 0, y: 20 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      exit={{ opacity: 0, y: 20 }}
+                      className="w-full max-w-md bg-white dark:bg-neutral-900 rounded-2xl p-8 shadow-2xl border border-red-100 dark:border-red-900/30"
+                    >
+                      <h3 className="text-xl font-bold text-red-600 mb-4">Delete your account?</h3>
+                      <p className="text-sm text-neutral-600 dark:text-neutral-400 mb-6 leading-relaxed">
+                        This action is permanent. All your research data, lab memberships, and scores will be wiped. Please enter your password to confirm.
+                      </p>
+                      <Input
+                        type="password"
+                        placeholder="Confirm Password"
+                        value={deleteConfirmPwd}
+                        onChange={(e: any) => setDeleteConfirmPwd(e.target.value)}
+                        className="mb-6 border-red-200 focus:ring-red-500/20 focus:border-red-500"
+                        required
+                      />
+                      <div className="flex gap-3">
+                        <button
+                          onClick={handleDeleteAccount}
+                          disabled={isLoading || !deleteConfirmPwd}
+                          className="flex-1 bg-red-600 text-white py-2.5 rounded-xl text-sm font-bold hover:bg-red-700 transition disabled:opacity-50 flex items-center justify-center gap-2"
+                        >
+                          {isLoading && <Loader2 size={16} className="animate-spin" />}
+                          Delete Permanently
+                        </button>
+                        <button
+                          onClick={() => setShowDeleteModal(false)}
+                          className="flex-1 bg-neutral-100 dark:bg-neutral-800 text-neutral-900 dark:text-white py-2.5 rounded-xl text-sm font-bold hover:bg-neutral-200 transition"
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    </motion.div>
+                  </div>
+                )}
+              </AnimatePresence>
             </div>
           </SectionContainer>
         );
@@ -387,25 +574,19 @@ export default function AccountSettingsPage({
   return (
     <div className="min-h-screen bg-neutral-50 dark:bg-neutral-950 transition">
       <div className="max-w-7xl mx-auto px-6 py-16 grid grid-cols-12 gap-12">
-
-        {/* Sidebar */}
         <aside className="col-span-12 md:col-span-4 lg:col-span-3 space-y-2">
-          <h1 className="text-3xl font-bold tracking-tight mb-6 text-neutral-900 dark:text-white">
+          <h1 className="text-3xl font-bold tracking-tight mb-8 text-neutral-900 dark:text-white">
             Settings
           </h1>
-
           <div className="space-y-1">
             {sections.map((item) => (
               <SidebarItem key={item.id} item={item} />
             ))}
           </div>
         </aside>
-
-        {/* Content */}
         <main className="col-span-12 md:col-span-8 lg:col-span-9">
           {renderContent()}
         </main>
-
       </div>
     </div>
   );

@@ -3,7 +3,17 @@ from fastapi import APIRouter, HTTPException, status, Depends, Response
 import requests
 from requests.exceptions import HTTPError, RequestException
 
-from .auth_schema import RegisterRequest, LoginRequest, TokenResponse, GoogleLoginRequest, ForgotPasswordRequest, ResetPasswordRequest
+from .auth_schema import (
+    RegisterRequest, 
+    LoginRequest, 
+    TokenResponse, 
+    GoogleLoginRequest, 
+    ForgotPasswordRequest, 
+    ResetPasswordRequest,
+    UpdateProfileRequest,
+    ChangePasswordRequest,
+    DeleteAccountRequest
+)
 from .auth_service import register_user, login_user
 from .dependencies import get_current_user
 from .auth_model import User
@@ -151,6 +161,10 @@ def get_my_profile(current_user: User = Depends(get_current_user)):
     return {
         "id": current_user.id,
         "email": current_user.email,
+        "display_name": current_user.display_name,
+        "institution": current_user.institution,
+        "language": current_user.language,
+        "region": current_user.region,
         "created_at": current_user.created_at,
         "is_debug": is_debug
     }
@@ -198,5 +212,46 @@ def reset_password_route(data: ResetPasswordRequest):
     try:
         reset_password_with_token(data.token, data.new_password)
         return {"message": "Password has been successfully reset."}
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+
+@router.patch("/profile")
+def update_profile_route(data: UpdateProfileRequest, current_user: User = Depends(get_current_user)):
+    """
+    Updates the user's profile information.
+    """
+    from .auth_service import update_profile
+    update_profile(current_user.id, data.dict())
+    return {"message": "Profile updated successfully"}
+
+
+@router.patch("/change-password")
+def change_password_route(data: ChangePasswordRequest, current_user: User = Depends(get_current_user)):
+    """
+    Changes the user's password.
+    """
+    from .auth_service import change_password
+    try:
+        change_password(current_user.id, data.old_password, data.new_password)
+        return {"message": "Password changed successfully"}
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+
+@router.delete("/me")
+def delete_account_route(data: DeleteAccountRequest, response: Response, current_user: User = Depends(get_current_user)):
+    """
+    Deletes the user account and all associated data.
+    """
+    from .auth_service import delete_user_account
+    try:
+        delete_user_account(current_user.id, data.password)
+        
+        # Clear cookies after deletion
+        response.delete_cookie(key=_settings.AUTH_COOKIE)
+        response.delete_cookie(key=_settings.LAB_SESSION_COOKIE)
+        
+        return {"message": "Account deleted successfully"}
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))

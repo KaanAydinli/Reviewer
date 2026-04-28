@@ -57,6 +57,20 @@ def update_user_password(user_id: str, password_hash: str):
     return supabase.table(USERS_TABLE).update({"password_hash": password_hash}).eq("id", user_id).execute()
 
 
+def update_user_profile(user_id: str, payload: dict):
+    """Update user profile fields like display_name, institution, language, region."""
+    return supabase.table(USERS_TABLE).update(payload).eq("id", user_id).execute()
+
+
+def delete_user(user_id: str):
+    """
+    Permanently deletes a user and all their associated data.
+    Foreign key cascades should handle related records if configured in Supabase,
+    otherwise we'd need manual cleanup here.
+    """
+    return supabase.table(USERS_TABLE).delete().eq("id", user_id).execute()
+
+
 users_db = SimpleNamespace(clear=clear_users)
 
 
