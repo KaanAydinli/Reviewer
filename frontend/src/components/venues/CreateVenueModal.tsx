@@ -15,10 +15,9 @@ import { CreateTemplateModal } from './CreateTemplateModal';
 type Props = {
   open: boolean;
   theme: any;
-  labId?: number;
+  labId?: string;
   onClose: () => void;
   onCreated: (v: VenueDetailOut) => void;
-  onExtracted?: (extract: TemplateExtractOut) => void;
 };
 
 type Mode = 'pick' | 'template' | 'manual';
@@ -63,7 +62,7 @@ function CheckRow({ label, checked, onChange, theme }: { label: string; checked:
   );
 }
 
-export function CreateVenueModal({ open, theme, labId, onClose, onCreated, onExtracted }: Props) {
+export function CreateVenueModal({ open, theme, labId, onClose, onCreated }: Props) {
   const [mode, setMode] = useState<Mode>('pick');
 
   // shared
@@ -80,6 +79,7 @@ export function CreateVenueModal({ open, theme, labId, onClose, onCreated, onExt
   const [selectedTemplateId, setSelectedTemplateId] = useState<number | ''>('');
   const [extracting, setExtracting] = useState(false);
   const [extracted, setExtracted] = useState<TemplateExtractOut | null>(null);
+  const [candidates, setCandidates] = useState<string[]>([]);
   const [showRegisterTemplate, setShowRegisterTemplate] = useState(false);
 
   // existing specs path
@@ -122,7 +122,7 @@ export function CreateVenueModal({ open, theme, labId, onClose, onCreated, onExt
 
   useEffect(() => {
     if (!open) return;
-    listTemplates().then(setTemplates).catch(() => {});
+    listTemplates(labId).then(setTemplates).catch(() => {});
     listCitationStyles().then(setCitationStyles).catch(() => {});
   }, [open, labId]);
 
@@ -136,7 +136,7 @@ export function CreateVenueModal({ open, theme, labId, onClose, onCreated, onExt
 
   const reset = () => {
     setMode('pick'); setName(''); setDescription('');
-    setSelectedTemplateId(''); setExtracted(null);
+    setSelectedTemplateId(''); setExtracted(null); setCandidates([]);
     setDocClass(''); setReqClassOptions(''); setForbClassOptions(''); setAllowedClassOptions('');
     setReqPackages(''); setForbPackages(''); setFontSize(''); setColumnCount(''); setPaperSize('');
     setMinPages(''); setMaxPages(''); setMinWords(''); setMaxWords('');
@@ -196,15 +196,14 @@ export function CreateVenueModal({ open, theme, labId, onClose, onCreated, onExt
     setSectionOrder(spec.section_order?.join(', ') ?? '');
   };
 
-  const handleExtract = async () => {
+  const handleExtract = async (mainFile?: string) => {
     if (!selectedTemplateId) return;
-    setExtracting(true); setExtracted(null); setError('');
+    setExtracting(true); setExtracted(null); setError(''); setCandidates([]);
     try {
-      const result = await extractTemplate(Number(selectedTemplateId));
+      const result = await extractTemplate(Number(selectedTemplateId), mainFile);
       setExtracted(result);
       populateFromSpec(result.format_spec_draft);
       setVerifyCrossref(true);
-      // Auto-detect citation ordering from bib style
       if (result.detected_bib_style) {
         const s = result.detected_bib_style.toLowerCase();
         if (['apa', 'apalike', 'chicago', 'harvard', 'natbib', 'author-year'].some(k => s.includes(k)))
@@ -212,9 +211,17 @@ export function CreateVenueModal({ open, theme, labId, onClose, onCreated, onExt
         else if (['ieee', 'acm', 'plain', 'abbrv', 'unsrt', 'alpha', 'numbered'].some(k => s.includes(k)))
           setCitationOrdering('NUMBERED');
       }
-      onExtracted?.(result);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Extraction failed');
+      const msg = err instanceof Error ? err.message : 'Extraction failed';
+      try {
+        const parsed = JSON.parse(msg);
+        if (parsed?.candidates?.length) {
+          setCandidates(parsed.candidates);
+          setError(parsed.message ?? 'Multiple main file candidates found — pick one below.');
+          return;
+        }
+      } catch { /* not JSON */ }
+      setError(msg);
     } finally {
       setExtracting(false);
     }
@@ -336,7 +343,7 @@ export function CreateVenueModal({ open, theme, labId, onClose, onCreated, onExt
                 <div className="flex gap-2">
                   <select value={selectedTemplateId} onChange={(e) => {
                     setSelectedTemplateId(e.target.value as any);
-                    setExtracted(null);
+                    setExtracted(null); setCandidates([]); setError('');
                   }}
                     className="flex-1 rounded-xl border px-3 py-2 text-sm focus:outline-none" style={inp(theme)}>
                     <option value="">Select a template…</option>
@@ -348,14 +355,14 @@ export function CreateVenueModal({ open, theme, labId, onClose, onCreated, onExt
                     ))}
                   </select>
                   {selectedTemplateId && templates.find(t => String(t.id) === String(selectedTemplateId))?.status !== 'ready' && (
-                    <button onClick={handleExtract} disabled={!selectedTemplateId || extracting}
+                    <button onClick={() => handleExtract()} disabled={!selectedTemplateId || extracting}
                       className="px-4 py-2 rounded-xl text-xs font-semibold transition-all hover:opacity-80 disabled:opacity-40"
                       style={{ backgroundColor: theme.chipBgHost, color: theme.primary }}>
                       {extracting ? 'Parsing…' : 'Configure'}
                     </button>
                   )}
                   {selectedTemplateId && templates.find(t => String(t.id) === String(selectedTemplateId))?.status === 'ready' && !extracted && (
-                    <button onClick={handleExtract} disabled={extracting}
+                    <button onClick={() => handleExtract()} disabled={extracting}
                       className="px-4 py-2 rounded-xl text-xs font-semibold transition-all hover:opacity-80 disabled:opacity-40"
                       style={{ backgroundColor: theme.chipBgHost, color: '#22c55e' }}>
                       {extracting ? 'Loading…' : '✓ Ready'}
@@ -376,6 +383,19 @@ export function CreateVenueModal({ open, theme, labId, onClose, onCreated, onExt
                     <span className="ml-1">Detected bib style: <strong>{extracted.detected_bib_style}</strong>{extracted.detected_bib_style_confidence !== undefined ? ` (${Math.round(extracted.detected_bib_style_confidence * 100)}%)` : ''}.</span>
                   )}
                 </p>
+              )}
+
+              {candidates.length > 0 && (
+                <div className="mt-3 space-y-2">
+                  <p className="text-xs font-medium" style={{ color: theme.muted }}>Multiple .tex files found — pick the main one:</p>
+                  {candidates.map((c) => (
+                    <button key={c} type="button" onClick={() => handleExtract(c)} disabled={extracting}
+                      className="w-full text-left px-3 py-2 rounded-xl border text-xs font-mono transition-all hover:opacity-80 disabled:opacity-40"
+                      style={{ borderColor: theme.border, backgroundColor: theme.innerBg, color: theme.text }}>
+                      {c}
+                    </button>
+                  ))}
+                </div>
               )}
             </div>
           )}

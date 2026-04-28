@@ -10,6 +10,7 @@ type Props = {
   onClose: () => void;
   onStatusChange: (updated: TemplateOut) => void;
   onCreated: (t: TemplateOut) => void;
+  labId?: string;
   theme: any;
 };
 
@@ -121,7 +122,7 @@ function formToSpec(f: ReturnType<typeof specToForm>): VenueSpecIn {
 
 const emptyForm = () => specToForm({});
 
-export function TemplateDetailPanel({ template, onClose, onStatusChange, onCreated, theme }: Props) {
+export function TemplateDetailPanel({ template, onClose, onStatusChange, onCreated, labId, theme }: Props) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [candidates, setCandidates] = useState<string[]>([]);
@@ -138,7 +139,6 @@ export function TemplateDetailPanel({ template, onClose, onStatusChange, onCreat
 
   const [showCopy, setShowCopy] = useState(false);
   const [copyName, setCopyName] = useState('');
-  const [copySlug, setCopySlug] = useState('');
   const [copyMainFile, setCopyMainFile] = useState('');
   const [copying, setCopying] = useState(false);
   const [copyError, setCopyError] = useState('');
@@ -214,15 +214,15 @@ export function TemplateDetailPanel({ template, onClose, onStatusChange, onCreat
   };
 
   const handleCopy = async () => {
-    if (!template || !copyName.trim() || !copySlug.trim()) return;
+    if (!template || !copyName.trim()) return;
     setCopying(true); setCopyError('');
     try {
       const result = await copyTemplate(template.id, {
         name: copyName.trim(),
-        slug: copySlug.trim(),
         main_file: copyMainFile.trim() || undefined,
+        lab_id: labId,
       });
-      setShowCopy(false); setCopyName(''); setCopySlug(''); setCopyMainFile('');
+      setShowCopy(false); setCopyName(''); setCopyMainFile('');
       onCreated(result);
     } catch (err) {
       setCopyError(err instanceof Error ? err.message : 'Copy failed');
@@ -320,22 +320,13 @@ export function TemplateDetailPanel({ template, onClose, onStatusChange, onCreat
           </button>
           {showCopy && (
             <div className="mt-2 space-y-2">
-              <div className="grid grid-cols-2 gap-2">
-                <input
-                  value={copyName}
-                  onChange={(e) => setCopyName(e.target.value)}
-                  placeholder="Name"
-                  className="rounded-lg border px-2.5 py-1.5 text-xs focus:outline-none"
-                  style={inp(theme)}
-                />
-                <input
-                  value={copySlug}
-                  onChange={(e) => setCopySlug(e.target.value)}
-                  placeholder="slug"
-                  className="rounded-lg border px-2.5 py-1.5 text-xs font-mono focus:outline-none"
-                  style={inp(theme)}
-                />
-              </div>
+              <input
+                value={copyName}
+                onChange={(e) => setCopyName(e.target.value)}
+                placeholder="Name"
+                className="w-full rounded-lg border px-2.5 py-1.5 text-xs focus:outline-none"
+                style={inp(theme)}
+              />
               <div className="flex gap-2">
                 <input
                   value={copyMainFile}
@@ -346,7 +337,7 @@ export function TemplateDetailPanel({ template, onClose, onStatusChange, onCreat
                 />
                 <button
                   onClick={handleCopy}
-                  disabled={copying || !copyName.trim() || !copySlug.trim()}
+                  disabled={copying || !copyName.trim()}
                   className="px-3 py-1.5 rounded-lg text-xs font-semibold transition-all hover:opacity-80 disabled:opacity-40 flex items-center gap-1.5 shrink-0"
                   style={{ backgroundColor: theme.chipBgHost, color: theme.primary }}
                 >

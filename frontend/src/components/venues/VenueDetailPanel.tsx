@@ -1,12 +1,13 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { X, FileText, BookOpen, Cpu, Shield } from 'lucide-react';
-import { getVenue, type VenueDetailOut, type FormatSpecOut, type ReferenceSpecOut } from '@/lib/api';
+import { X, FileText, BookOpen, Cpu, Shield, Copy, ChevronDown, ChevronUp } from 'lucide-react';
+import { getVenue, copyVenue, type VenueDetailOut, type FormatSpecOut, type ReferenceSpecOut } from '@/lib/api';
 
 type Props = {
   venueId: number | null;
   onClose: () => void;
+  onCreated: (v: VenueDetailOut) => void;
   theme: any;
 };
 
@@ -124,13 +125,21 @@ function ReferenceSpecView({ spec, theme }: { spec: ReferenceSpecOut; theme: any
   );
 }
 
-export function VenueDetailPanel({ venueId, onClose, theme }: Props) {
+const toSlug = (v: string) => v.toLowerCase().replace(/\s+/g, '-').replace(/[^a-z0-9-]/g, '');
+
+export function VenueDetailPanel({ venueId, onClose, onCreated, theme }: Props) {
   const [venue, setVenue] = useState<VenueDetailOut | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
+  const [showCopy, setShowCopy] = useState(false);
+  const [copyName, setCopyName] = useState('');
+  const [copySlug, setCopySlug] = useState('');
+  const [copying, setCopying] = useState(false);
+  const [copyError, setCopyError] = useState('');
+
   useEffect(() => {
-    if (!venueId) { setVenue(null); return; }
+    if (!venueId) { setVenue(null); setShowCopy(false); setCopyName(''); setCopySlug(''); setCopyError(''); return; }
     setLoading(true);
     setError('');
     getVenue(venueId)
@@ -138,6 +147,20 @@ export function VenueDetailPanel({ venueId, onClose, theme }: Props) {
       .catch((err) => setError(err instanceof Error ? err.message : 'Failed to load venue'))
       .finally(() => setLoading(false));
   }, [venueId]);
+
+  const handleCopy = async () => {
+    if (!venue || !copyName.trim()) { setCopyError('Name is required.'); return; }
+    const slug = copySlug.trim() || toSlug(copyName.trim());
+    setCopying(true); setCopyError('');
+    try {
+      const result = await copyVenue(venue.id, { name: copyName.trim(), slug });
+      onCreated(result);
+    } catch (err) {
+      setCopyError(err instanceof Error ? err.message : 'Copy failed');
+    } finally {
+      setCopying(false);
+    }
+  };
 
   const isOpen = Boolean(venueId);
 
@@ -193,6 +216,52 @@ export function VenueDetailPanel({ venueId, onClose, theme }: Props) {
                 ? <ReferenceSpecView spec={venue.reference_spec} theme={theme} />
                 : <div className="mt-4 p-4 rounded-xl text-sm text-center" style={{ backgroundColor: theme.innerBg, color: theme.muted }}>No reference spec attached</div>
               }
+
+              {/* Duplicate section */}
+              <div className="mt-6 pt-4" style={{ borderTop: `1px solid ${theme.border}` }}>
+                <button
+                  onClick={() => { setShowCopy(v => !v); setCopyName(venue.name + ' (copy)'); setCopySlug(''); setCopyError(''); }}
+                  className="flex items-center gap-2 text-xs font-semibold transition-colors hover:opacity-80"
+                  style={{ color: theme.muted }}
+                >
+                  <Copy size={13} />
+                  Duplicate venue
+                  {showCopy ? <ChevronUp size={12} /> : <ChevronDown size={12} />}
+                </button>
+
+                {showCopy && (
+                  <div className="mt-3 space-y-2">
+                    <div>
+                      <label className="text-xs font-medium mb-1 block" style={{ color: theme.muted }}>Name</label>
+                      <input
+                        value={copyName}
+                        onChange={(e) => setCopyName(e.target.value)}
+                        className="w-full rounded-xl border px-3 py-2 text-sm focus:outline-none"
+                        style={{ borderColor: theme.border, backgroundColor: theme.innerBg, color: theme.text }}
+                      />
+                    </div>
+                    <div>
+                      <label className="text-xs font-medium mb-1 block" style={{ color: theme.muted }}>Slug (auto from name if blank)</label>
+                      <input
+                        value={copySlug}
+                        onChange={(e) => setCopySlug(e.target.value)}
+                        placeholder={toSlug(copyName)}
+                        className="w-full rounded-xl border px-3 py-2 text-sm font-mono focus:outline-none"
+                        style={{ borderColor: theme.border, backgroundColor: theme.innerBg, color: theme.text }}
+                      />
+                    </div>
+                    {copyError && <p className="text-xs text-red-500">{copyError}</p>}
+                    <button
+                      onClick={handleCopy}
+                      disabled={copying || !copyName.trim()}
+                      className="w-full rounded-xl px-4 py-2 text-sm font-semibold transition-all hover:opacity-90 disabled:opacity-40"
+                      style={{ backgroundColor: theme.primary, color: 'white' }}
+                    >
+                      {copying ? 'Duplicating…' : 'Create duplicate'}
+                    </button>
+                  </div>
+                )}
+              </div>
             </>
           )}
         </div>

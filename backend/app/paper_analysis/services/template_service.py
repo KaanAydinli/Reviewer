@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import os
+import re
+import uuid
 
 import httpx
 from fastapi import HTTPException
@@ -45,17 +47,24 @@ def _to_out(t: Template) -> TemplateOut:
     )
 
 
-def get_all(db: Session) -> list[TemplateOut]:
-    return [_to_out(t) for t in db.query(Template).order_by(Template.name).all()]
+def _make_slug(name: str) -> str:
+    base = re.sub(r'[^a-z0-9]+', '-', name.lower()).strip('-')
+    return f"{base}-{uuid.uuid4().hex[:6]}"
+
+
+def get_all(db: Session, lab_id: str | None = None) -> list[TemplateOut]:
+    q = db.query(Template)
+    if lab_id:
+        q = q.filter((Template.is_system == True) | (Template.created_by == lab_id))
+    else:
+        q = q.filter(Template.is_system == True)
+    return [_to_out(t) for t in q.order_by(Template.name).all()]
 
 
 def create(db: Session, body: TemplateCreateRequest) -> TemplateOut:
-    if db.query(Template).filter_by(slug=body.slug).first():
-        raise HTTPException(status_code=409, detail="Slug already exists")
-
     template = Template(
         name=body.name,
-        slug=body.slug,
+        slug=_make_slug(body.name),
         git_url=body.git_url,
         invite_url=body.invite_url,
         is_system=body.is_system,
@@ -100,18 +109,15 @@ def register(db: Session, body: TemplateRegisterRequest) -> TemplateExtractOut:
         )
 
     git_url = f"https://git.overleaf.com/{project_id}"
-    slug = body.slug
-
-    if db.query(Template).filter_by(slug=slug).first():
-        raise HTTPException(status_code=409, detail="Slug already exists")
 
     # Step 1 — create DB record immediately so failures are traceable
     template = Template(
         name=body.name,
-        slug=slug,
+        slug=_make_slug(body.name),
         git_url=git_url,
         invite_url=body.invite_url,
         is_system=body.is_system,
+        created_by=body.lab_id,
         status="pending",
     )
     db.add(template)
@@ -160,17 +166,15 @@ def copy(db: Session, template_id: int, body: TemplateCopyRequest) -> TemplateEx
     if not source:
         raise HTTPException(status_code=404, detail="Template not found")
 
-    if db.query(Template).filter_by(slug=body.slug).first():
-        raise HTTPException(status_code=409, detail="Slug already exists")
-
     new_template = Template(
         name=body.name,
-        slug=body.slug,
+        slug=_make_slug(body.name),
         git_url=source.git_url,
         invite_url=source.invite_url,
         local_path=source.local_path,  # reuse snapshot — no re-clone needed
         main_file=body.main_file or source.main_file,
         is_system=False,
+        created_by=body.lab_id,
         status="pending",
     )
     db.add(new_template)
@@ -191,18 +195,22 @@ def update_spec(db: Session, template_id: int, spec: FormatSpecIn) -> TemplateOu
     return _to_out(template)
 
 
-def extract(db: Session, template_id: int, force: bool = False) -> TemplateExtractOut:
+def extract(db: Session, template_id: int, force: bool = False, main_file: str | None = None) -> TemplateExtractOut:
     template = db.get(Template, template_id)
     if not template:
         raise HTTPException(status_code=404, detail="Template not found")
 
-    # Return cached result if we already have one — skip LLM entirely
-    if not force and template.status == "ready" and template.spec_override:
+    # Return cached result if we already have one — skip LLM entirely (unless main_file override)
+    if not force and not main_file and template.status == "ready" and template.spec_override:
         cached_spec = FormatSpecIn(**template.spec_override)
         return TemplateExtractOut(
             **_to_out(template).model_dump(),
             format_spec_draft=cached_spec,
         )
+
+    if main_file:
+        template.main_file = main_file
+        db.flush()
 
     try:
         project = _load_project(template, db=db)

@@ -3,10 +3,9 @@
 import { useState, useEffect, useMemo } from 'react';
 import { Plus, Search } from 'lucide-react';
 import { listVenues } from '@/lib/api';
-import type { VenueOut, TemplateExtractOut } from '@/lib/api';
+import type { VenueOut } from '@/lib/api';
 import { VenueCard } from './VenueCard';
 import { VenueDetailPanel } from './VenueDetailPanel';
-import { TemplateExtractPanel } from './TemplateExtractPanel';
 import { CreateVenueModal } from './CreateVenueModal';
 import { TemplatesTab } from './TemplatesTab';
 
@@ -14,7 +13,7 @@ type Tab = 'venues' | 'templates';
 
 type Props = {
   theme: any;
-  labId?: number;
+  labId?: string;
 };
 
 export function VenuesSection({ theme, labId }: Props) {
@@ -25,7 +24,6 @@ export function VenuesSection({ theme, labId }: Props) {
   const [error, setError] = useState('');
 
   const [selectedVenueId, setSelectedVenueId] = useState<number | null>(null);
-  const [extractPanel, setExtractPanel] = useState<TemplateExtractOut | null>(null);
   const [showCreateVenue, setShowCreateVenue] = useState(false);
 
   useEffect(() => {
@@ -62,7 +60,7 @@ export function VenuesSection({ theme, labId }: Props) {
       </div>
 
       {/* Templates tab */}
-      {tab === 'templates' && <TemplatesTab theme={theme} />}
+      {tab === 'templates' && <TemplatesTab theme={theme} labId={labId} />}
 
       {/* Venues tab */}
       {tab === 'venues' && (
@@ -114,19 +112,20 @@ export function VenuesSection({ theme, labId }: Props) {
             labId={labId}
             onClose={() => setShowCreateVenue(false)}
             onCreated={(v) => { setVenues((prev) => [v, ...prev]); setShowCreateVenue(false); }}
-            onExtracted={setExtractPanel}
           />
         </>
       )}
 
-      <VenueDetailPanel venueId={selectedVenueId} onClose={() => setSelectedVenueId(null)} theme={theme} />
-
-      <TemplateExtractPanel
-        extract={extractPanel}
-        onClose={() => setExtractPanel(null)}
-        onVenueCreated={(v) => { setVenues((prev) => [v, ...prev]); setExtractPanel(null); }}
+      <VenueDetailPanel
+        venueId={selectedVenueId}
+        onClose={() => setSelectedVenueId(null)}
+        onCreated={(v) => {
+          setVenues(prev => [v, ...prev]);
+          setSelectedVenueId(v.id);
+        }}
         theme={theme}
       />
+
     </>
   );
 }

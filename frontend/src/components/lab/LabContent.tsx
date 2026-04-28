@@ -464,7 +464,7 @@ export default function LabContent({
                     <h3 className="text-base font-semibold mb-4" style={{ color: theme.text }}>
                       Venues
                     </h3>
-                    <VenuesSection theme={theme} labId={labId ? Number(labId) : undefined} />
+                    <VenuesSection theme={theme} labId={labId || undefined} />
                   </div>
                 </div>
               )}
