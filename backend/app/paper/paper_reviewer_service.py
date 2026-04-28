@@ -9,6 +9,7 @@ from app.paper.paper_models import (
 )
 from app.lab.lab_service import get_user_role
 from app.notifications.service import create_notification, get_user_notifications
+from app.notifications.dispatcher import dispatch_event
 from app.db import paper_repository
 
 from app.paper.paper_store import (
@@ -131,11 +132,18 @@ def assign_reviewer(paper_id: str, reviewer_id: str, deadline_date: str) -> Pape
     _persist_paper(paper_id)
     _persist_calendar_events_for_paper(paper_id)
 
-    # Notify reviewer in the shared notifications panel.
-    _notify_users(
-        [reviewer_id],
-        "task",
-        f"You have been assigned to review '{paper['title']}'. Please accept or decline by {deadline_date}.",
+    # Notify reviewer in-app and via email via central dispatcher. Prefer known
+    # reviewer email directly to avoid misses when ID-based lookup is stale.
+    dispatch_event(
+        "task_assigned",
+        reviewer_id,
+        (reviewer or {}).get("email") or None,
+        {
+            "task_name": f"review '{paper['title']}'",
+            "paper_title": paper['title'],
+            "deadline": deadline_date,
+            "user_email": (reviewer or {}).get("email") or None,
+        },
     )
 
     return _build_paper_out(paper)
