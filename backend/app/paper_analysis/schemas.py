@@ -185,6 +185,11 @@ class ReferenceSpecIn(BaseModel):
 
 # ---------- Venue schemas ----------
 
+class VenueCopyRequest(BaseModel):
+    name: str
+    slug: str
+
+
 class VenueCustomRequest(BaseModel):
     name: str
     slug: str
@@ -239,10 +244,10 @@ class TemplateCreateRequest(BaseModel):
 class TemplateRegisterRequest(BaseModel):
     """One-shot: accept invite + clone + extract in a single call."""
     name: str
-    slug: str
     overleaf_input: str  # accepts overleaf.com/project/... or git.overleaf.com/... or raw hex ID
     invite_url: str
     is_system: bool = False
+    lab_id: Optional[str] = None
 
 
 class TemplateOut(BaseModel):
@@ -258,7 +263,7 @@ class TemplateOut(BaseModel):
     unresolvable: list[str] = []
     status: str = "pending"
     is_system: bool
-    created_by: Optional[int] = None
+    created_by: Optional[str] = None
     last_synced_at: Optional[datetime] = None
     created_at: datetime
 
@@ -269,8 +274,8 @@ class TemplateRetryRequest(BaseModel):
 
 class TemplateCopyRequest(BaseModel):
     name: str
-    slug: str
     main_file: Optional[str] = None
+    lab_id: Optional[str] = None
 
 
 class TemplateMultipleCandidatesError(BaseModel):

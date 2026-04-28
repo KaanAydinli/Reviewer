@@ -7,12 +7,12 @@ import type { TemplateExtractOut } from '@/lib/api';
 type Props = {
   open: boolean;
   theme: any;
+  labId?: string;
   onClose: () => void;
   onCreated: (t: TemplateExtractOut) => void;
   onFailed?: () => void;
 };
 
-const toSlug = (v: string) => v.toLowerCase().replace(/\s+/g, '-').replace(/[^a-z0-9-]/g, '');
 
 function parseOverleafProjectId(input: string): string | null {
   const trimmed = input.trim();
@@ -27,7 +27,7 @@ function parseOverleafProjectId(input: string): string | null {
   return null;
 }
 
-export function CreateTemplateModal({ open, theme, onClose, onCreated, onFailed }: Props) {
+export function CreateTemplateModal({ open, theme, labId, onClose, onCreated, onFailed }: Props) {
   const [name, setName] = useState('');
   const [overleafInput, setOverleafInput] = useState('');
   const [inviteUrl, setInviteUrl] = useState('');
@@ -53,10 +53,10 @@ export function CreateTemplateModal({ open, theme, onClose, onCreated, onFailed 
     try {
       const result = await registerTemplate({
         name: name.trim(),
-        slug: toSlug(name.trim()),
         overleaf_input: overleafInput.trim(),
         invite_url: inviteUrl.trim(),
         is_system: isSystem,
+        lab_id: labId,
       });
       onCreated(result);
       setName(''); setOverleafInput(''); setInviteUrl(''); setIsSystem(false);
@@ -86,14 +86,16 @@ export function CreateTemplateModal({ open, theme, onClose, onCreated, onFailed 
 
         <div className="space-y-3">
           <div>
-            <label className="text-xs font-medium mb-1 block" style={{ color: theme.muted }}>Name</label>
+            <label className="text-xs font-medium mb-1 block" style={{ color: theme.muted }}>
+              Name <span style={{ color: theme.danger }}>*</span>
+            </label>
             <input value={name} onChange={(e) => setName(e.target.value)}
               placeholder="NeurIPS 2025" className="w-full rounded-xl border px-3 py-2 text-sm focus:outline-none" style={inp} />
           </div>
 
           <div>
             <label className="text-xs font-medium mb-1 block" style={{ color: theme.muted }}>
-              Overleaf URL or project ID
+              Overleaf URL or project ID <span style={{ color: theme.danger }}>*</span>
             </label>
             <input value={overleafInput} onChange={(e) => setOverleafInput(e.target.value)}
               placeholder="https://www.overleaf.com/project/abc123… or git.overleaf.com/…"
@@ -107,7 +109,7 @@ export function CreateTemplateModal({ open, theme, onClose, onCreated, onFailed 
 
           <div>
             <label className="text-xs font-medium mb-1 block" style={{ color: theme.muted }}>
-              Collaborator invite link
+              Collaborator invite link <span style={{ color: theme.danger }}>*</span>
             </label>
             <input value={inviteUrl} onChange={(e) => setInviteUrl(e.target.value)}
               placeholder="https://www.overleaf.com/project/.../invite/…"
@@ -131,7 +133,8 @@ export function CreateTemplateModal({ open, theme, onClose, onCreated, onFailed 
             style={{ color: theme.muted }}>
             Cancel
           </button>
-          <button type="button" onClick={handleSubmit} disabled={loading}
+          <button type="button" onClick={handleSubmit}
+            disabled={loading || !name.trim() || !projectId || !inviteUrl.trim()}
             className="flex-[2] rounded-xl px-4 py-2.5 text-sm font-bold transition-all hover:opacity-90 active:scale-[0.98] disabled:opacity-50"
             style={{ backgroundColor: theme.primary, color: 'white' }}>
             {loading ? 'Accepting invite & cloning…' : 'Register Template'}

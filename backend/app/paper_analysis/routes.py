@@ -15,7 +15,7 @@ from .schemas import (
     ReferenceReportSchema, ReferenceSpecIn, ReferenceSpecOut,
     RunAnalysisRequest, RunCheckRequest,
     TemplateCreateRequest, TemplateCopyRequest, TemplateExtractOut, TemplateOut, TemplateRegisterRequest, TemplateRetryRequest,
-    VenueCustomRequest, VenueDetailOut, VenueFromTemplateConfirmRequest, VenueOut,
+    VenueCopyRequest, VenueCustomRequest, VenueDetailOut, VenueFromTemplateConfirmRequest, VenueOut,
 )
 from .services import analysis_service, citation_style_service, converter_service, format_spec_service, reference_spec_service, template_service, venue_service
 
@@ -55,8 +55,8 @@ def create_citation_style(
 # ---------- Templates ----------
 
 @router.get("/templates", response_model=list[TemplateOut])
-def list_templates(db: Session = Depends(get_db)):
-    return template_service.get_all(db)
+def list_templates(lab_id: str | None = Query(None), db: Session = Depends(get_db)):
+    return template_service.get_all(db, lab_id=lab_id)
 
 
 @router.post("/templates", response_model=TemplateOut, status_code=201)
@@ -119,10 +119,11 @@ def update_template_spec(
 @router.post("/templates/{template_id}/extract", response_model=TemplateExtractOut)
 def extract_template(
     template_id: int,
+    body: TemplateRetryRequest = TemplateRetryRequest(),
     db: Session = Depends(get_db),
     _: User = Depends(get_current_user),
 ):
-    return template_service.extract(db, template_id)
+    return template_service.extract(db, template_id, main_file=body.main_file)
 
 
 # ---------- Format specs ----------
@@ -197,6 +198,16 @@ def update_reference_spec(
     _: User = Depends(get_current_user),
 ):
     return venue_service.update_reference_spec(db, venue_id, body)
+
+
+@router.post("/venues/{venue_id}/copy", response_model=VenueDetailOut, status_code=201)
+def copy_venue(
+    venue_id: int,
+    body: VenueCopyRequest,
+    db: Session = Depends(get_db),
+    _: User = Depends(get_current_user),
+):
+    return venue_service.copy(db, venue_id, body)
 
 
 # ---------- Analysis runs ----------

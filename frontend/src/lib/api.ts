@@ -93,13 +93,16 @@ async function apiFetch<T>(path: string, options?: RequestInit): Promise<T> {
   });
   if (!res.ok) {
     const error = await res.json().catch(() => ({ detail: res.statusText }));
-    let errorMsg = 'API error';
+    let errorMsg: string;
     if (typeof error?.detail === 'string') {
       errorMsg = error.detail;
     } else if (Array.isArray(error?.detail) && error.detail.length > 0) {
       errorMsg = error.detail[0]?.msg || 'Validation error';
     } else if (error?.detail) {
       errorMsg = JSON.stringify(error.detail);
+    } else {
+      // Non-standard error body (e.g. {message, candidates}) — stringify whole response
+      errorMsg = JSON.stringify(error);
     }
     throw new Error(errorMsg);
   }
@@ -377,8 +380,8 @@ export async function updateCalendarEventDate(
 export const listCitationStyles = (): Promise<CitationStyleOut[]> =>
   apiFetch<CitationStyleOut[]>('/paper-analysis/citation-styles');
 
-export const listTemplates = (): Promise<TemplateOut[]> =>
-  apiFetch<TemplateOut[]>('/paper-analysis/templates');
+export const listTemplates = (labId?: string): Promise<TemplateOut[]> =>
+  apiFetch<TemplateOut[]>(`/paper-analysis/templates${labId ? `?lab_id=${labId}` : ''}`);
 
 export const createTemplate = (body: CreateTemplateRequest): Promise<TemplateOut> =>
   apiFetch<TemplateOut>('/paper-analysis/templates', {
@@ -386,9 +389,10 @@ export const createTemplate = (body: CreateTemplateRequest): Promise<TemplateOut
     body: JSON.stringify(body),
   });
 
-export const extractTemplate = (templateId: number): Promise<TemplateExtractOut> =>
+export const extractTemplate = (templateId: number, mainFile?: string): Promise<TemplateExtractOut> =>
   apiFetch<TemplateExtractOut>(`/paper-analysis/templates/${templateId}/extract`, {
     method: 'POST',
+    body: mainFile ? JSON.stringify({ main_file: mainFile }) : undefined,
   });
 
 export const deleteTemplate = (templateId: number): Promise<void> =>
@@ -412,7 +416,7 @@ export const registerTemplate = (body: RegisterTemplateRequest): Promise<Templat
     body: JSON.stringify(body),
   });
 
-export type TemplateCopyRequest = { name: string; slug: string; main_file?: string };
+export type TemplateCopyRequest = { name: string; main_file?: string; lab_id?: string };
 
 export const copyTemplate = (templateId: number, body: TemplateCopyRequest): Promise<TemplateExtractOut> =>
   apiFetch<TemplateExtractOut>(`/paper-analysis/templates/${templateId}/copy`, {
@@ -431,6 +435,13 @@ export const listReferenceSpecs = (labId?: number): Promise<ReferenceSpecOut[]> 
 
 export const getReferenceSpec = (id: number): Promise<ReferenceSpecOut> =>
   apiFetch<ReferenceSpecOut>(`/paper-analysis/reference-specs/${id}`);
+
+export type VenueCopyRequest = { name: string; slug: string };
+export const copyVenue = (venueId: number, body: VenueCopyRequest): Promise<VenueDetailOut> =>
+  apiFetch<VenueDetailOut>(`/paper-analysis/venues/${venueId}/copy`, {
+    method: 'POST',
+    body: JSON.stringify(body),
+  });
 
 export const listVenues = (): Promise<VenueOut[]> =>
   apiFetch<VenueOut[]>('/paper-analysis/venues');
@@ -552,17 +563,17 @@ export type TemplateOut = {
   unresolvable: string[];
   status: 'pending' | 'ready' | 'failed';
   is_system: boolean;
-  created_by?: number;
+  created_by?: string;
   last_synced_at?: string;
   created_at: string;
 };
 
 export type RegisterTemplateRequest = {
   name: string;
-  slug: string;
   overleaf_input: string;
   invite_url: string;
   is_system?: boolean;
+  lab_id?: string;
 };
 
 export type VenueDetailOut = VenueOut & {

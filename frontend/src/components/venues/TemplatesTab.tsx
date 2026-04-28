@@ -9,6 +9,7 @@ import { TemplateDetailPanel } from './TemplateDetailPanel';
 
 type Props = {
   theme: any;
+  labId?: string;
 };
 
 const STATUS_BADGE: Record<TemplateOut['status'], { label: string; colors: string }> = {
@@ -22,7 +23,7 @@ function overleafProjectUrl(gitUrl: string): string {
   return match ? `https://www.overleaf.com/project/${match[1]}` : gitUrl;
 }
 
-export function TemplatesTab({ theme }: Props) {
+export function TemplatesTab({ theme, labId }: Props) {
   const [templates, setTemplates] = useState<TemplateOut[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -32,7 +33,7 @@ export function TemplatesTab({ theme }: Props) {
   const [deleteError, setDeleteError] = useState<Record<number, string>>({});
 
   useEffect(() => {
-    listTemplates()
+    listTemplates(labId)
       .then(setTemplates)
       .catch((err) => setError(err instanceof Error ? err.message : 'Failed to load'))
       .finally(() => setLoading(false));
@@ -160,6 +161,7 @@ export function TemplatesTab({ theme }: Props) {
       <CreateTemplateModal
         open={showRegister}
         theme={theme}
+        labId={labId}
         onClose={() => setShowRegister(false)}
         onCreated={handleCreated}
         onFailed={handleFailed}
@@ -176,6 +178,7 @@ export function TemplatesTab({ theme }: Props) {
           setTemplates((prev) => [t, ...prev]);
           setSelectedTemplate(t);
         }}
+        labId={labId}
         theme={theme}
       />
     </>
