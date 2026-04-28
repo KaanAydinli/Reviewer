@@ -46,8 +46,18 @@ type AccountSettingsPageProps = {
   onLeaveLab?: () => Promise<void>;
   initialFullName?: string;
   initialEmail?: string;
-  initialInstitution?: string;
+  initialUniversity?: string;
+  initialPhotoUrl?: string;
 };
+
+function fileToDataUrl(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result || ""));
+    reader.onerror = () => reject(reader.error);
+    reader.readAsDataURL(file);
+  });
+}
 
 // --- Helper Sub-components (outside to avoid focus loss on re-render) ---
 
@@ -130,7 +140,8 @@ export default function AccountSettingsPage({
   onLeaveLab,
   initialFullName = "",
   initialEmail = "",
-  initialInstitution = "",
+  initialUniversity = "",
+  initialPhotoUrl = "",
 }: AccountSettingsPageProps) {
   const [activeSection, setActiveSection] = useState("account");
   const [authProvider, setAuthProvider] = useState("local");
@@ -141,8 +152,8 @@ export default function AccountSettingsPage({
   // Profile State
   const [fullName, setFullName] = useState(initialFullName);
   const [email, setEmail] = useState(initialEmail);
-  const [institution, setInstitution] = useState(initialInstitution);
-  const [researchArea, setResearchArea] = useState("");
+  const [university, setUniversity] = useState(initialUniversity);
+  const [photoUrl, setPhotoUrl] = useState(initialPhotoUrl);
   const [language, setLanguage] = useState("English");
   const [region, setRegion] = useState("GMT+3 (Istanbul)");
 
@@ -169,8 +180,8 @@ export default function AccountSettingsPage({
         if (user) {
           setFullName(user.display_name || "");
           setEmail(user.email || "");
-          setInstitution(user.institution || "");
-          setResearchArea(user.research_area || "");
+          setUniversity(user.university || "");
+          setPhotoUrl(user.photo_url || "");
           if (user.language) setLanguage(user.language);
           if (user.region) setRegion(user.region);
           if (user.auth_provider) setAuthProvider(user.auth_provider);
@@ -189,16 +200,16 @@ export default function AccountSettingsPage({
     try {
       const updated = await updateProfile({
         display_name: fullName,
-        institution: institution,
-        research_area: researchArea,
+        university: university,
+        photo_url: photoUrl || undefined,
         language: language,
         region: region
       });
-      
-      // Sync to localStorage
+
       if (updated.display_name) localStorage.setItem('user:displayName', updated.display_name);
-      if (updated.institution) localStorage.setItem('user:institution', updated.institution);
-      
+      if (updated.university) localStorage.setItem('user:university', updated.university);
+      if (updated.photo_url) localStorage.setItem('user:photoUrl', updated.photo_url);
+
       setSuccessMsg("Profile settings updated successfully.");
     } catch (err: any) {
       setErrorMsg(err.message || "Failed to update profile.");
@@ -321,6 +332,45 @@ export default function AccountSettingsPage({
             errorMsg={errorMsg}
             successMsg={successMsg}
           >
+            <div className="flex items-center gap-6 mb-8">
+              <div className="w-20 h-20 rounded-full overflow-hidden bg-neutral-200 dark:bg-neutral-800 flex items-center justify-center text-neutral-500 border border-neutral-200 dark:border-neutral-700 flex-shrink-0">
+                {photoUrl ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img src={photoUrl} alt="Profile" className="w-full h-full object-cover" />
+                ) : (
+                  <User size={28} />
+                )}
+              </div>
+              <div className="space-y-2">
+                <p className="text-xs font-medium text-neutral-500">Profile Photo</p>
+                <div className="flex gap-2">
+                  <label className="px-4 py-2 rounded-xl text-sm font-medium border border-neutral-200 dark:border-neutral-700 hover:bg-neutral-50 dark:hover:bg-neutral-800 transition cursor-pointer">
+                    Upload new
+                    <input
+                      type="file"
+                      accept="image/*"
+                      className="hidden"
+                      onChange={async (e) => {
+                        const file = e.target.files?.[0];
+                        if (!file) return;
+                        const dataUrl = await fileToDataUrl(file);
+                        setPhotoUrl(dataUrl);
+                      }}
+                    />
+                  </label>
+                  {photoUrl && (
+                    <button
+                      type="button"
+                      onClick={() => setPhotoUrl("")}
+                      className="px-4 py-2 rounded-xl text-sm font-medium text-red-600 hover:bg-red-50 dark:hover:bg-red-500/10 transition"
+                    >
+                      Remove
+                    </button>
+                  )}
+                </div>
+              </div>
+            </div>
+
             <div className="grid md:grid-cols-2 gap-6">
               <div className="space-y-2">
                 <p className="text-xs font-medium text-neutral-500 ml-1">Full Name</p>
@@ -331,12 +381,8 @@ export default function AccountSettingsPage({
                 <Input value={email} readOnly className="cursor-not-allowed bg-neutral-50 dark:bg-neutral-800" />
               </div>
               <div className="space-y-2">
-                <p className="text-xs font-medium text-neutral-500 ml-1">Institution / Research Lab</p>
-                <Input value={institution} onChange={(e: any) => setInstitution(e.target.value)} placeholder="e.g. Stanford AI Lab" />
-              </div>
-              <div className="space-y-2">
-                <p className="text-xs font-medium text-neutral-500 ml-1">Research Focus</p>
-                <Input value={researchArea} onChange={(e: any) => setResearchArea(e.target.value)} placeholder="e.g. NLP, Computer Vision" />
+                <p className="text-xs font-medium text-neutral-500 ml-1">University</p>
+                <Input value={university} onChange={(e: any) => setUniversity(e.target.value)} placeholder="e.g. Bilkent University" />
               </div>
 
               <div className="flex items-center justify-between rounded-xl border border-neutral-200 dark:border-neutral-800 px-4 py-3 h-[52px] mt-auto bg-neutral-50 dark:bg-neutral-800/50">

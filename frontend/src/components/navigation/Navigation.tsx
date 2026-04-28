@@ -90,6 +90,8 @@ export default function Navigation() {
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
   const [loadingNotifications, setLoadingNotifications] = useState(true);
   const [currentUserId, setCurrentUserId] = useState<string | null>(null);
+  const [photoUrl, setPhotoUrl] = useState<string | null>(null);
+  const [displayName, setDisplayName] = useState<string | null>(null);
   // Controls visibility of the profile dropdown menu
   const [showProfileMenu, setShowProfileMenu] = useState(false);
   const profileMenuRef = useRef<HTMLDivElement>(null);
@@ -149,6 +151,8 @@ export default function Navigation() {
   useEffect(() => {
     getCurrentUser().then((user) => {
       if (user?.id) setCurrentUserId(user.id);
+      if (user?.photo_url) setPhotoUrl(user.photo_url);
+      if (user?.display_name) setDisplayName(user.display_name);
     });
   }, []);
 
@@ -277,9 +281,18 @@ export default function Navigation() {
               aria-label="Open profile menu"
               aria-expanded={showProfileMenu}
               onClick={() => setShowProfileMenu((prev) => !prev)}
-              className="w-9 h-9 rounded-full bg-neutral-200 dark:bg-neutral-800 flex items-center justify-center text-neutral-800 dark:text-white transition hover:ring-2 hover:ring-primary/20 focus:outline-none focus:ring-2 focus:ring-primary/40"
+              className="w-9 h-9 rounded-full overflow-hidden bg-neutral-200 dark:bg-neutral-800 flex items-center justify-center text-neutral-800 dark:text-white transition hover:ring-2 hover:ring-primary/20 focus:outline-none focus:ring-2 focus:ring-primary/40"
             >
-              <User size={20} />
+              {photoUrl ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  src={photoUrl}
+                  alt={displayName ? `${displayName}'s profile photo` : 'Profile photo'}
+                  className="w-full h-full object-cover"
+                />
+              ) : (
+                <User size={20} />
+              )}
             </button>
 
             {/* Dropdown panel */}

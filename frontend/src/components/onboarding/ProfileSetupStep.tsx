@@ -2,48 +2,62 @@
 
 import * as React from "react";
 import { useState } from "react";
-import { motion, AnimatePresence } from "framer-motion";
-import { User, Building, BookOpen, Camera, ArrowRight, Upload } from "lucide-react";
+import { motion } from "framer-motion";
+import { User, GraduationCap, Camera, ArrowRight, Upload } from "lucide-react";
 
 interface ProfileSetupStepProps {
-  currentStep: "name" | "institution" | "research-area" | "profile-photo";
+  currentStep: "name" | "university" | "profile-photo";
   formData?: {
     fullName: string;
-    institution: string;
-    researchArea: string;
+    university: string;
     profilePhoto: File | null;
+    profilePhotoDataUrl?: string;
   };
   onNext: (data: any) => void;
   onDataUpdate?: (data: any) => void;
 }
 
+function fileToDataUrl(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result || ""));
+    reader.onerror = () => reject(reader.error);
+    reader.readAsDataURL(file);
+  });
+}
+
 export function ProfileSetupStep({ currentStep, formData: initialFormData, onNext, onDataUpdate }: ProfileSetupStepProps) {
   const [formData, setFormData] = useState(() => ({
     fullName: initialFormData?.fullName || "",
-    institution: initialFormData?.institution || "",
-    researchArea: initialFormData?.researchArea || "",
-    profilePhoto: initialFormData?.profilePhoto || null
+    university: initialFormData?.university || "",
+    profilePhoto: initialFormData?.profilePhoto || null,
+    profilePhotoDataUrl: initialFormData?.profilePhotoDataUrl || "",
   }));
-
-  // Initialize form data once from initialFormData, but don't update on prop changes
-  // to prevent resets during typing
 
   const [isAnimating, setIsAnimating] = useState(false);
   const [dragActive, setDragActive] = useState(false);
 
-  // Debounced effect to update parent data without causing rerenders during typing
   React.useEffect(() => {
     const timeoutId = setTimeout(() => {
       if (onDataUpdate) {
         onDataUpdate(formData);
       }
-    }, 300); // 300ms debounce
+    }, 300);
 
     return () => clearTimeout(timeoutId);
-  }, [formData.fullName, formData.institution, formData.researchArea, formData.profilePhoto, onDataUpdate]);
+  }, [formData.fullName, formData.university, formData.profilePhoto, formData.profilePhotoDataUrl, onDataUpdate]);
 
   const handleInputChange = (field: string, value: string | File | null) => {
     setFormData(prev => ({ ...prev, [field]: value }));
+  };
+
+  const handlePhotoFile = async (file: File | null) => {
+    if (!file) {
+      setFormData(prev => ({ ...prev, profilePhoto: null, profilePhotoDataUrl: "" }));
+      return;
+    }
+    const dataUrl = await fileToDataUrl(file);
+    setFormData(prev => ({ ...prev, profilePhoto: file, profilePhotoDataUrl: dataUrl }));
   };
 
   const handleNext = async (data?: any) => {
@@ -51,13 +65,11 @@ export function ProfileSetupStep({ currentStep, formData: initialFormData, onNex
 
     setIsAnimating(true);
 
-    // Ensure parent has the latest data before proceeding
     const finalData = { ...formData, ...data };
     if (onDataUpdate) {
       onDataUpdate(finalData);
     }
 
-    // Add a small delay for smooth transitions
     await new Promise(resolve => setTimeout(resolve, 200));
 
     onNext(finalData);
@@ -70,15 +82,12 @@ export function ProfileSetupStep({ currentStep, formData: initialFormData, onNex
     }
   };
 
-  // Typeform-style step renderer
   const renderStep = () => {
     switch (currentStep) {
       case "name":
         return NameStep;
-      case "institution":
-        return InstitutionStep;
-      case "research-area":
-        return ResearchAreaStep;
+      case "university":
+        return UniversityStep;
       case "profile-photo":
         return ProfilePhotoStep;
       default:
@@ -86,7 +95,6 @@ export function ProfileSetupStep({ currentStep, formData: initialFormData, onNex
     }
   };
 
-  // Name Step - Memoized to prevent recreation on every render
   const NameStep = React.useMemo(() => {
     const canProceed = formData.fullName.trim().length >= 2;
 
@@ -97,7 +105,6 @@ export function ProfileSetupStep({ currentStep, formData: initialFormData, onNex
         exit={{ opacity: 0, y: -10 }}
         className="space-y-8"
       >
-        {/* Icon */}
         <motion.div
           className="flex justify-center"
           initial={{ scale: 0 }}
@@ -109,7 +116,6 @@ export function ProfileSetupStep({ currentStep, formData: initialFormData, onNex
           </div>
         </motion.div>
 
-        {/* Question */}
         <motion.div
           className="text-center space-y-2"
           initial={{ opacity: 0 }}
@@ -124,7 +130,6 @@ export function ProfileSetupStep({ currentStep, formData: initialFormData, onNex
           </p>
         </motion.div>
 
-        {/* Input */}
         <motion.div
           initial={{ opacity: 0, y: 10 }}
           animate={{ opacity: 1, y: 0 }}
@@ -141,7 +146,6 @@ export function ProfileSetupStep({ currentStep, formData: initialFormData, onNex
           />
         </motion.div>
 
-        {/* Continue Button */}
         <motion.button
           onClick={() => handleNext()}
           disabled={!canProceed || isAnimating}
@@ -162,7 +166,6 @@ export function ProfileSetupStep({ currentStep, formData: initialFormData, onNex
           </span>
         </motion.button>
 
-        {/* Hint */}
         <motion.p
           className="text-xs text-muted-foreground text-center"
           initial={{ opacity: 0 }}
@@ -175,9 +178,8 @@ export function ProfileSetupStep({ currentStep, formData: initialFormData, onNex
     );
   }, [formData.fullName, isAnimating]);
 
-  // Institution Step - Memoized to prevent recreation on every render
-  const InstitutionStep = React.useMemo(() => {
-    const canProceed = formData.institution.trim().length >= 2;
+  const UniversityStep = React.useMemo(() => {
+    const canProceed = formData.university.trim().length >= 2;
 
     return (
       <motion.div
@@ -193,7 +195,7 @@ export function ProfileSetupStep({ currentStep, formData: initialFormData, onNex
           transition={{ delay: 0.2, type: "spring" }}
         >
           <div className="w-16 h-16 rounded-2xl bg-gradient-to-br from-primary/20 to-primary/10 flex items-center justify-center border border-primary/20">
-            <Building className="w-8 h-8 text-primary" />
+            <GraduationCap className="w-8 h-8 text-primary" />
           </div>
         </motion.div>
 
@@ -207,7 +209,7 @@ export function ProfileSetupStep({ currentStep, formData: initialFormData, onNex
             Nice to meet you, {formData.fullName.split(" ")[0]}! 👋
           </h2>
           <p className="text-muted-foreground">
-            Which institution are you with?
+            Which university are you with?
           </p>
         </motion.div>
 
@@ -218,10 +220,10 @@ export function ProfileSetupStep({ currentStep, formData: initialFormData, onNex
         >
           <input
             type="text"
-            value={formData.institution}
-            onChange={(e) => handleInputChange("institution", e.target.value)}
+            value={formData.university}
+            onChange={(e) => handleInputChange("university", e.target.value)}
             onKeyPress={(e) => handleKeyPress(e, canProceed)}
-            placeholder="Stanford University"
+            placeholder="Bilkent University"
             className="w-full px-6 py-4 text-lg rounded-2xl bg-background/50 border border-border focus:outline-none focus:ring-2 focus:ring-primary/50 focus:border-primary/50 transition-all placeholder:text-muted-foreground/50 shadow-sm text-center"
             autoFocus
           />
@@ -257,88 +259,9 @@ export function ProfileSetupStep({ currentStep, formData: initialFormData, onNex
         </motion.p>
       </motion.div>
     );
-  }, [formData.institution, formData.fullName, isAnimating]);
+  }, [formData.university, formData.fullName, isAnimating]);
 
-  // Research Area Step - Memoized to prevent recreation on every render
-  const ResearchAreaStep = React.useMemo(() => {
-    const canProceed = formData.researchArea.trim().length >= 2;
-
-    return (
-      <motion.div
-        initial={{ opacity: 0, y: 20 }}
-        animate={{ opacity: 1, y: 0 }}
-        exit={{ opacity: 0, y: -10 }}
-        className="space-y-8"
-      >
-        <motion.div
-          className="flex justify-center"
-          initial={{ scale: 0 }}
-          animate={{ scale: 1 }}
-          transition={{ delay: 0.2, type: "spring" }}
-        >
-          <div className="w-16 h-16 rounded-2xl bg-gradient-to-br from-primary/20 to-primary/10 flex items-center justify-center border border-primary/20">
-            <BookOpen className="w-8 h-8 text-primary" />
-          </div>
-        </motion.div>
-
-        <motion.div
-          className="text-center space-y-2"
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          transition={{ delay: 0.3 }}
-        >
-          <h2 className="text-2xl font-semibold text-foreground">
-            What's your research focus?
-          </h2>
-          <p className="text-muted-foreground">
-            Helps us match you with relevant papers and collaborators. You can update this anytime.
-          </p>
-        </motion.div>
-
-        <motion.div
-          initial={{ opacity: 0, y: 10 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.4 }}
-        >
-          <textarea
-            value={formData.researchArea}
-            onChange={(e) => handleInputChange("researchArea", e.target.value)}
-            placeholder="Machine Learning, Natural Language Processing, Computer Vision..."
-            className="w-full px-6 py-4 text-lg rounded-2xl bg-background/50 border border-border focus:outline-none focus:ring-2 focus:ring-primary/50 focus:border-primary/50 transition-all placeholder:text-muted-foreground/50 shadow-sm text-center resize-none"
-            rows={3}
-            autoFocus
-          />
-        </motion.div>
-
-        <motion.button
-          onClick={() => handleNext()}
-          disabled={!canProceed || isAnimating}
-          className={`w-full py-4 rounded-2xl font-semibold text-lg transition-all ${
-            canProceed
-              ? "bg-primary text-primary-foreground shadow-md shadow-primary/20 hover:shadow-lg hover:shadow-primary/30 hover:-translate-y-0.5"
-              : "bg-secondary/50 text-muted-foreground cursor-not-allowed"
-          }`}
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          transition={{ delay: 0.5 }}
-          whileHover={canProceed ? { scale: 1.02 } : undefined}
-          whileTap={canProceed ? { scale: 0.98 } : undefined}
-        >
-          <span className="flex items-center justify-center gap-2">
-            Continue
-            <ArrowRight className="w-5 h-5" />
-          </span>
-        </motion.button>
-      </motion.div>
-    );
-  }, [formData.researchArea, isAnimating]);
-
-  // Profile Photo Step - Memoized to prevent recreation on every render
   const ProfilePhotoStep = React.useMemo(() => {
-    const handleFileUpload = (file: File | null) => {
-      handleInputChange("profilePhoto", file);
-    };
-
     const handleDrag = (e: React.DragEvent) => {
       e.preventDefault();
       e.stopPropagation();
@@ -355,13 +278,13 @@ export function ProfileSetupStep({ currentStep, formData: initialFormData, onNex
       setDragActive(false);
 
       if (e.dataTransfer.files && e.dataTransfer.files[0]) {
-        handleFileUpload(e.dataTransfer.files[0]);
+        handlePhotoFile(e.dataTransfer.files[0]);
       }
     };
 
     const handleFileInput = (e: React.ChangeEvent<HTMLInputElement>) => {
       if (e.target.files && e.target.files[0]) {
-        handleFileUpload(e.target.files[0]);
+        handlePhotoFile(e.target.files[0]);
       }
     };
 
@@ -393,11 +316,10 @@ export function ProfileSetupStep({ currentStep, formData: initialFormData, onNex
             Add a profile photo?
           </h2>
           <p className="text-muted-foreground">
-            Help your collaborators recognize you 
+            Help your collaborators recognize you
           </p>
         </motion.div>
 
-        {/* File Upload Area */}
         <motion.div
           initial={{ opacity: 0, y: 10 }}
           animate={{ opacity: 1, y: 0 }}
@@ -423,13 +345,15 @@ export function ProfileSetupStep({ currentStep, formData: initialFormData, onNex
           />
 
           <div className="text-center space-y-4">
-            {formData.profilePhoto ? (
+            {formData.profilePhotoDataUrl ? (
               <div className="space-y-3">
-                <div className="w-20 h-20 mx-auto bg-primary/20 rounded-full flex items-center justify-center">
-                  <Camera className="w-8 h-8 text-primary" />
-                </div>
-                <p className="text-foreground font-medium">
-                  {formData.profilePhoto.name}
+                <img
+                  src={formData.profilePhotoDataUrl}
+                  alt="Profile preview"
+                  className="w-24 h-24 mx-auto rounded-full object-cover border-2 border-primary/30 shadow-md"
+                />
+                <p className="text-foreground font-medium truncate">
+                  {formData.profilePhoto?.name}
                 </p>
                 <p className="text-sm text-muted-foreground">
                   Click to change photo
@@ -453,7 +377,6 @@ export function ProfileSetupStep({ currentStep, formData: initialFormData, onNex
           </div>
         </motion.div>
 
-        {/* Action Buttons */}
         <div className="space-y-3">
           <motion.button
             onClick={() => handleNext()}
@@ -484,7 +407,7 @@ export function ProfileSetupStep({ currentStep, formData: initialFormData, onNex
         </div>
       </motion.div>
     );
-  }, [formData.profilePhoto, isAnimating, dragActive]);
+  }, [formData.profilePhoto, formData.profilePhotoDataUrl, isAnimating, dragActive]);
 
   return renderStep();
 }

@@ -13,8 +13,7 @@ import { CompletionStep } from './onboarding/CompletionStep';
 export type OnboardingStep =
   | 'email-verification'
   | 'name'
-  | 'institution'
-  | 'research-area'
+  | 'university'
   | 'profile-photo'
   | 'complete';
 
@@ -35,8 +34,7 @@ export function OnboardingWizard({
   const steps: OnboardingStep[] = [
     'email-verification',
     'name',
-    'institution',
-    'research-area',
+    'university',
     'profile-photo',
     'complete',
   ];
@@ -56,9 +54,9 @@ export function OnboardingWizard({
     email: userEmail,
     emailVerified: false,
     fullName: '',
-    institution: '',
-    researchArea: '',
+    university: '',
     profilePhoto: null as File | null,
+    profilePhotoDataUrl: '' as string,
   });
 
   // Update URL when step changes
@@ -143,8 +141,7 @@ export function OnboardingWizard({
       case 'email-verification':
         return <EmailVerificationStep email={userData.email} onNext={handleNext} />;
       case 'name':
-      case 'institution':
-      case 'research-area':
+      case 'university':
       case 'profile-photo':
         return (
           <ProfileSetupStep

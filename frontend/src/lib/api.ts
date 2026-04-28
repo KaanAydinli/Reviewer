@@ -370,8 +370,8 @@ export async function logoutUser() {
 
 export async function updateProfile(data: {
   display_name?: string;
-  institution?: string;
-  research_area?: string;
+  university?: string;
+  photo_url?: string;
   language?: string;
   region?: string;
 }) {

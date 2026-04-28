@@ -60,7 +60,7 @@ def update_user_password(user_id: str, password_hash: str):
 
 
 def update_user_profile(user_id: str, payload: dict):
-    """Update user profile fields like display_name, institution, language, region."""
+    """Update user profile fields like display_name, university, photo_url, language, region."""
     res = supabase.table(USERS_TABLE).update(payload).eq("id", user_id).execute()
     return res
 
