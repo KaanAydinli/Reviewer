@@ -283,7 +283,6 @@ export default function AccountSettingsPage({
       { id: "account", label: "Account Information", icon: User },
       { id: "security", label: "Security & Privacy", icon: Shield },
       { id: "labs", label: isHost ? "Lab Management" : "Research Labs", icon: Users },
-      { id: "language", label: "Language & Region", icon: Globe },
       { id: "support", label: "Help & Support", icon: LifeBuoy },
     ],
     [isHost]
@@ -639,47 +638,6 @@ export default function AccountSettingsPage({
           </SectionContainer>
         );
 
-      case "language":
-        return (
-          <SectionContainer
-            title="Language & Localization"
-            description="Adjust language and regional formatting."
-            errorMsg={errorMsg}
-            successMsg={successMsg}
-          >
-            <div className="grid md:grid-cols-2 gap-6">
-              <div className="space-y-2">
-                <p className="text-xs font-medium text-neutral-500 ml-1">Interface Language</p>
-                <select
-                  value={language}
-                  onChange={(e) => setLanguage(e.target.value)}
-                  className="w-full rounded-xl px-4 py-3 text-sm border border-neutral-200 dark:border-neutral-700 bg-white dark:bg-neutral-900 text-neutral-900 dark:text-white outline-none focus:ring-2 focus:ring-primary/20"
-                >
-                  <option value="English">English</option>
-                  <option value="Türkçe">Türkçe</option>
-                </select>
-              </div>
-
-              <div className="space-y-2">
-                <p className="text-xs font-medium text-neutral-500 ml-1">Timezone / Region</p>
-                <select
-                  value={region}
-                  onChange={(e) => setRegion(e.target.value)}
-                  className="w-full rounded-xl px-4 py-3 text-sm border border-neutral-200 dark:border-neutral-700 bg-white dark:bg-neutral-900 text-neutral-900 dark:text-white outline-none focus:ring-2 focus:ring-primary/20"
-                >
-                  <option value="GMT+3 (Istanbul)">GMT+3 (Istanbul)</option>
-                  <option value="GMT+1 (Amsterdam)">GMT+1 (Amsterdam)</option>
-                  <option value="UTC (London)">UTC (London)</option>
-                </select>
-              </div>
-            </div>
-            <div className="mt-8 pt-6 border-t border-neutral-100 dark:border-neutral-800">
-              <PrimaryButton onClick={handleSaveProfile} isLoading={isLoading} disabled={isLoading}>
-                Update Localization
-              </PrimaryButton>
-            </div>
-          </SectionContainer>
-        );
 
       case "support":
         return (

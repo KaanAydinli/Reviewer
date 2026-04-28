@@ -169,7 +169,7 @@ export default function LabContent({
             darkMode={darkMode}
             showNewPaper={false}
             inviteCode={inviteCode}
-            onBack={onBack}
+            onBack={undefined}
             memberCount={members.length}
             paperCount={papers.length}
           />
