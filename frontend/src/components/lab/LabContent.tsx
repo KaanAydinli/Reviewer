@@ -12,7 +12,7 @@ import { getAllPapers } from '@/lib/api';
 import { NewPaperModal } from './NewPaperModal';
 import { LabCalendar } from './calendar/LabCalendar';
 
-type MemberItem = { name: string; role: string; user_id?: string };
+type MemberItem = { name: string; role: string; user_id?: string; email?: string };
 
 export default function LabContent({
   labId,

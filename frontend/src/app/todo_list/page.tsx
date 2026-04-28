@@ -4,6 +4,8 @@
 
 import { useState, ChangeEvent } from "react";
 import Navigation from "@/components/navigation/Navigation";
+import AuthGuard from "@/components/AuthGuard";
+import { LabProvider } from "@/context/LabContext";
 
 type TaskRole = "Reviewer" | "Author" | "Pipeline";
 
@@ -205,9 +207,10 @@ export default function ChecklistPage() {
       : null;
 
   return (
-    <>
-    <Navigation />
-    <div className="page-shell">
+    <AuthGuard>
+      <LabProvider>
+        <Navigation />
+        <div className="page-shell">
       <div className="page-shell__inner">
         <section
           className="section-grid section-grid--single"
@@ -576,6 +579,7 @@ export default function ChecklistPage() {
         )}
       </div>
     </div>
-    </>
+      </LabProvider>
+    </AuthGuard>
   );
 }
