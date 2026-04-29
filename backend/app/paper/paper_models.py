@@ -37,6 +37,7 @@ class PaperSubmissionBase(BaseModel):
     venue_id: int
     lab_id: str | int
     overleaf_url: str
+    overleaf_invite_url: Optional[str] = None
     title: Optional[str] = None
     abstract: Optional[str] = None
     word_count: Optional[int] = None
@@ -108,6 +109,7 @@ class PaperOut(BaseModel):
     title: Optional[str] = None
     status: PAPER_STATUS
     overleaf_url: str
+    overleaf_invite_url: Optional[str] = None
     abstract: Optional[str] = None
     word_count: Optional[int] = None
     page_count: Optional[int] = None
@@ -192,8 +194,8 @@ class CreatePaperRequest(BaseModel):
     venue_id: Optional[int] = None
     lab_id: Optional[str | int] = None
     title: str
-    overleaf_url: str = "https://www.overleaf.com"
-    abstract: Optional[str] = None
+    overleaf_url: str
+    overleaf_invite_url: str
     author_ids: list[str] = []
     authors: list[str] = []
 
@@ -202,6 +204,13 @@ class CreatePaperRequest(BaseModel):
     def validate_overleaf_url(cls, v: str) -> str:
         if v and "overleaf.com" not in v:
             raise ValueError("URL must be a valid Overleaf URL (overleaf.com)")
+        return v
+
+    @field_validator('overleaf_invite_url')
+    @classmethod
+    def validate_overleaf_invite_url(cls, v: str) -> str:
+        if v and "overleaf.com" not in v:
+            raise ValueError("Invite URL must be a valid Overleaf URL (overleaf.com)")
         return v
 
 

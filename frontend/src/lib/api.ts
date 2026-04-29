@@ -87,6 +87,7 @@ export type PaperOut = {
   title: string;
   status: PaperStatus;
   overleaf_url: string;
+  overleaf_invite_url?: string;
   venue_id?: number | null;
   abstract?: string;
   author_ids: string[];
@@ -152,8 +153,8 @@ export const getAllPapers = (labId?: string): Promise<PaperOut[]> => {
 
 export type CreatePaperRequest = {
   title: string;
-  overleaf_url?: string;
-  abstract?: string;
+  overleaf_url: string;
+  overleaf_invite_url: string;
   author_ids?: string[];
   authors?: string[];
   lab_id?: string;

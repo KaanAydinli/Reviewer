@@ -17,7 +17,7 @@ type Props = {
 export function NewPaperModal({ open, onClose, onCreated, labId, currentUserName }: Props) {
   const [title, setTitle] = useState('');
   const [overleafUrl, setOverleafUrl] = useState('');
-  const [abstract, setAbstract] = useState('');
+  const [overleafInviteUrl, setOverleafInviteUrl] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -26,7 +26,7 @@ export function NewPaperModal({ open, onClose, onCreated, labId, currentUserName
   const reset = () => {
     setTitle('');
     setOverleafUrl('');
-    setAbstract('');
+    setOverleafInviteUrl('');
     setError(null);
   };
 
@@ -37,14 +37,14 @@ export function NewPaperModal({ open, onClose, onCreated, labId, currentUserName
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!title.trim()) return;
+    if (!title.trim() || !overleafUrl.trim() || !overleafInviteUrl.trim()) return;
     setLoading(true);
     setError(null);
     try {
       const paper = await createPaper({
         title: title.trim(),
-        overleaf_url: overleafUrl.trim() || 'https://www.overleaf.com',
-        abstract: abstract.trim() || undefined,
+        overleaf_url: overleafUrl.trim(),
+        overleaf_invite_url: overleafInviteUrl.trim(),
         lab_id: labId,
         authors: currentUserName ? [currentUserName] : [],
       });
@@ -104,9 +104,10 @@ export function NewPaperModal({ open, onClose, onCreated, labId, currentUserName
 
             <div className="flex flex-col gap-1.5">
               <label className="text-xs font-medium text-neutral-500 dark:text-neutral-400">
-                Overleaf URL
+                Overleaf URL <span className="text-red-400">*</span>
               </label>
               <input
+                required
                 value={overleafUrl}
                 onChange={(e) => setOverleafUrl(e.target.value)}
                 placeholder="https://www.overleaf.com/project/..."
@@ -116,14 +117,14 @@ export function NewPaperModal({ open, onClose, onCreated, labId, currentUserName
 
             <div className="flex flex-col gap-1.5">
               <label className="text-xs font-medium text-neutral-500 dark:text-neutral-400">
-                Abstract
+                Overleaf Invite URL <span className="text-red-400">*</span>
               </label>
-              <textarea
-                value={abstract}
-                onChange={(e) => setAbstract(e.target.value)}
-                placeholder="Brief description of your paper..."
-                rows={3}
-                className="w-full border border-neutral-200 dark:border-neutral-700 rounded-xl px-3 py-2 text-sm bg-white dark:bg-neutral-900 text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/40 transition resize-none"
+              <input
+                required
+                value={overleafInviteUrl}
+                onChange={(e) => setOverleafInviteUrl(e.target.value)}
+                placeholder="https://www.overleaf.com/project/.../invite/..."
+                className="w-full border border-neutral-200 dark:border-neutral-700 rounded-xl px-3 py-2 text-sm bg-white dark:bg-neutral-900 text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/40 transition"
               />
             </div>
           </div>
@@ -141,7 +142,7 @@ export function NewPaperModal({ open, onClose, onCreated, labId, currentUserName
             </button>
             <button
               type="submit"
-              disabled={loading || !title.trim()}
+              disabled={loading || !title.trim() || !overleafUrl.trim() || !overleafInviteUrl.trim()}
               className="flex-1 px-4 py-2 rounded-xl bg-gradient-to-r from-primary to-accent-foreground dark:to-accent text-white text-sm font-medium hover:opacity-90 transition disabled:opacity-50"
             >
               {loading ? 'Creating...' : 'Create Draft'}

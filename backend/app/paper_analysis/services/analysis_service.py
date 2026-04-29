@@ -200,40 +200,40 @@ def _execute_run(
 
 # ---------- Service functions ----------
 
-def run_analysis(db: Session, paper_id: int, body: RunAnalysisRequest, triggered_by: uuid.UUID) -> AnalysisRunOut:
+def run_analysis(db: Session, paper_id: uuid.UUID, body: RunAnalysisRequest, triggered_by: uuid.UUID) -> AnalysisRunOut:
     paper, venue = _load_paper_and_venue(db, paper_id, body.venue_id)
     run = _execute_run(db, paper, venue, body.run_format_check, body.run_reference_check, triggered_by)
     return _run_to_out(run)
 
 
-def run_format_check(db: Session, paper_id: int, body: RunCheckRequest, triggered_by: uuid.UUID) -> AnalysisRunOut:
+def run_format_check(db: Session, paper_id: uuid.UUID, body: RunCheckRequest, triggered_by: uuid.UUID) -> AnalysisRunOut:
     paper, venue = _load_paper_and_venue(db, paper_id, body.venue_id)
     run = _execute_run(db, paper, venue, run_format=True, run_reference=False, triggered_by=triggered_by)
     return _run_to_out(run)
 
 
-def run_reference_check(db: Session, paper_id: int, body: RunCheckRequest, triggered_by: uuid.UUID) -> AnalysisRunOut:
+def run_reference_check(db: Session, paper_id: uuid.UUID, body: RunCheckRequest, triggered_by: uuid.UUID) -> AnalysisRunOut:
     paper, venue = _load_paper_and_venue(db, paper_id, body.venue_id)
     run = _execute_run(db, paper, venue, run_format=False, run_reference=True, triggered_by=triggered_by)
     return _run_to_out(run)
 
 
-def get_all_for_paper(db: Session, paper_id: int) -> list[AnalysisRunSummary]:
-    _require_paper(db, paper_id)
+def get_all_for_paper(db: Session, paper_id: uuid.UUID) -> list[AnalysisRunSummary]:
+    paper = _require_paper(db, paper_id)
     runs = (
         db.query(AnalysisRun)
-        .filter_by(paper_id=paper_id)
+        .filter_by(paper_id=paper.id)
         .order_by(AnalysisRun.triggered_at.desc())
         .all()
     )
     return [_run_to_summary(r) for r in runs]
 
 
-def get_latest_for_paper(db: Session, paper_id: int) -> AnalysisRunOut:
-    _require_paper(db, paper_id)
+def get_latest_for_paper(db: Session, paper_id: uuid.UUID) -> AnalysisRunOut:
+    paper = _require_paper(db, paper_id)
     run = (
         db.query(AnalysisRun)
-        .filter_by(paper_id=paper_id)
+        .filter_by(paper_id=paper.id)
         .order_by(AnalysisRun.triggered_at.desc())
         .first()
     )
@@ -269,7 +269,7 @@ def get_reference_report(db: Session, run_id: int) -> ReferenceReportSchema:
 
 # ---------- Helpers ----------
 
-def _load_paper_and_venue(db: Session, paper_id: int, venue_id: int) -> tuple[Paper, Venue]:
+def _load_paper_and_venue(db: Session, paper_id: uuid.UUID, venue_id: int) -> tuple[Paper, Venue]:
     paper = db.get(Paper, paper_id)
     if not paper:
         raise HTTPException(status_code=404, detail="Paper not found")
@@ -279,6 +279,8 @@ def _load_paper_and_venue(db: Session, paper_id: int, venue_id: int) -> tuple[Pa
     return paper, venue
 
 
-def _require_paper(db: Session, paper_id: int) -> None:
-    if not db.get(Paper, paper_id):
+def _require_paper(db: Session, paper_id: uuid.UUID) -> Paper:
+    paper = db.get(Paper, paper_id)
+    if not paper:
         raise HTTPException(status_code=404, detail="Paper not found")
+    return paper

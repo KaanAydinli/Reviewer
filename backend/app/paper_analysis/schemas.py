@@ -4,6 +4,7 @@ from datetime import datetime
 from typing import Literal, Optional
 
 from pydantic import BaseModel
+import uuid
 
 from .models.enums import CitationOrdering, Severity, WordCountTarget
 
@@ -94,7 +95,7 @@ class ReferenceReportSchema(BaseModel):
 
 class AnalysisRunSummary(BaseModel):
     id: int
-    paper_id: int
+    paper_id: uuid.UUID
     triggered_by: str
     triggered_at: datetime
     completed_at: Optional[datetime] = None
@@ -118,7 +119,7 @@ class RunAnalysisRequest(RunCheckRequest):
 
 class AnalysisRunOut(BaseModel):
     id: int
-    paper_id: int
+    paper_id: uuid.UUID
     triggered_by: str
     triggered_at: datetime
     completed_at: Optional[datetime] = None
@@ -126,6 +127,51 @@ class AnalysisRunOut(BaseModel):
     check_type: Literal["format", "reference", "both"]
     format_report: Optional[FormatReportSchema] = None
     reference_report: Optional[ReferenceReportSchema] = None
+
+
+# ---------- Paper schemas ----------
+
+class AnalysisPaperCreateRequest(BaseModel):
+    title: str
+    lab_id: uuid.UUID
+    venue_id: int
+    overleaf_url: str
+    overleaf_invite_url: str
+    word_count: Optional[int] = None
+    page_count: Optional[int] = None
+    citation_style: Optional[str] = None
+    status: str = "pending"
+    main_paper_id: Optional[uuid.UUID] = None
+
+
+class AnalysisPaperUpdateRequest(BaseModel):
+    title: Optional[str] = None
+    venue_id: Optional[int] = None
+    overleaf_url: Optional[str] = None
+    overleaf_invite_url: Optional[str] = None
+    word_count: Optional[int] = None
+    page_count: Optional[int] = None
+    citation_style: Optional[str] = None
+    is_converted: Optional[bool] = None
+    deadline: Optional[datetime] = None
+    status: Optional[str] = None
+
+
+class AnalysisPaperOut(BaseModel):
+    id: uuid.UUID
+    main_paper_id: uuid.UUID
+    venue_id: int
+    lab_id: uuid.UUID
+    overleaf_url: str
+    overleaf_invite_url: str
+    title: Optional[str] = None
+    word_count: Optional[int] = None
+    page_count: Optional[int] = None
+    citation_style: Optional[str] = None
+    is_converted: bool
+    deadline: Optional[datetime] = None
+    status: str
+    created_at: datetime
 
 
 # ---------- Spec input shapes ----------
@@ -324,8 +370,8 @@ class AnonymizeRequest(BaseModel):
 
 class ConversionJobOut(BaseModel):
     id: int
-    paper_id: int
-    output_paper_id: Optional[int] = None
+    paper_id: uuid.UUID
+    output_paper_id: Optional[uuid.UUID] = None
     triggered_by: str
     triggered_at: datetime
     completed_at: Optional[datetime] = None

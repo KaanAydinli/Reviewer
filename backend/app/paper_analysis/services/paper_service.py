@@ -1,0 +1,136 @@
+from __future__ import annotations
+
+import uuid
+
+from fastapi import HTTPException
+from sqlalchemy.orm import Session
+
+from ..database.models import AnalysisRun, ConversionJob, MainPaper, Paper, Venue
+from ..schemas import AnalysisPaperCreateRequest, AnalysisPaperOut, AnalysisPaperUpdateRequest
+
+
+def _to_out(paper: Paper) -> AnalysisPaperOut:
+    return AnalysisPaperOut(
+        id=paper.id,
+        main_paper_id=paper.main_paper_id,
+        venue_id=paper.venue_id,
+        lab_id=paper.lab_id,
+        overleaf_url=paper.overleaf_url,
+        overleaf_invite_url=paper.overleaf_invite_url,
+        title=paper.title,
+        word_count=paper.word_count,
+        page_count=paper.page_count,
+        citation_style=paper.citation_style,
+        is_converted=paper.is_converted,
+        deadline=paper.deadline,
+        status=paper.status,
+        created_at=paper.created_at,
+    )
+
+
+def get_all(db: Session, lab_id: str | None = None, venue_id: int | None = None) -> list[AnalysisPaperOut]:
+    query = db.query(Paper)
+    if lab_id:
+        try:
+            query = query.filter_by(lab_id=uuid.UUID(lab_id))
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail="lab_id must be a valid UUID") from exc
+    if venue_id is not None:
+        query = query.filter_by(venue_id=venue_id)
+    papers = query.order_by(Paper.created_at.desc()).all()
+    return [_to_out(p) for p in papers]
+
+
+def get_by_id(db: Session, paper_id: uuid.UUID) -> AnalysisPaperOut:
+    paper = db.get(Paper, paper_id)
+    if not paper:
+        raise HTTPException(status_code=404, detail="Paper not found")
+    return _to_out(paper)
+
+
+def create(db: Session, body: AnalysisPaperCreateRequest, created_by: uuid.UUID) -> AnalysisPaperOut:
+    venue = db.get(Venue, body.venue_id)
+    if not venue:
+        raise HTTPException(status_code=404, detail=f"Venue {body.venue_id} not found")
+
+    main_paper_id = body.main_paper_id
+    if main_paper_id is not None:
+        main_paper = db.get(MainPaper, main_paper_id)
+        if not main_paper:
+            raise HTTPException(status_code=404, detail="Main paper not found")
+    else:
+        main_paper = MainPaper(
+            title=body.title,
+            created_by=created_by,
+            lab_id=body.lab_id,
+        )
+        db.add(main_paper)
+        db.flush()
+        main_paper_id = main_paper.id
+
+    paper = Paper(
+        main_paper_id=main_paper_id,
+        venue_id=body.venue_id,
+        lab_id=body.lab_id,
+        overleaf_url=body.overleaf_url,
+        overleaf_invite_url=body.overleaf_invite_url,
+        title=body.title,
+        word_count=body.word_count,
+        page_count=body.page_count,
+        citation_style=body.citation_style,
+        status=body.status,
+    )
+    db.add(paper)
+    db.commit()
+    db.refresh(paper)
+    return _to_out(paper)
+
+
+def update(db: Session, paper_id: uuid.UUID, body: AnalysisPaperUpdateRequest) -> AnalysisPaperOut:
+    paper = db.get(Paper, paper_id)
+    if not paper:
+        raise HTTPException(status_code=404, detail="Paper not found")
+
+    if body.venue_id is not None:
+        venue = db.get(Venue, body.venue_id)
+        if not venue:
+            raise HTTPException(status_code=404, detail=f"Venue {body.venue_id} not found")
+        paper.venue_id = body.venue_id
+
+    for field in (
+        "title",
+        "overleaf_url",
+        "overleaf_invite_url",
+        "word_count",
+        "page_count",
+        "citation_style",
+        "is_converted",
+        "deadline",
+        "status",
+    ):
+        value = getattr(body, field)
+        if value is not None:
+            setattr(paper, field, value)
+
+    db.commit()
+    db.refresh(paper)
+    return _to_out(paper)
+
+
+def delete(db: Session, paper_id: uuid.UUID) -> None:
+    paper = db.get(Paper, paper_id)
+    if not paper:
+        raise HTTPException(status_code=404, detail="Paper not found")
+
+    has_runs = db.query(AnalysisRun.id).filter_by(paper_id=paper_id).first() is not None
+    has_jobs = db.query(ConversionJob.id).filter(
+        (ConversionJob.paper_id == paper_id) | (ConversionJob.output_paper_id == paper_id)
+    ).first() is not None
+    if has_runs or has_jobs:
+        raise HTTPException(
+            status_code=409,
+            detail="Cannot delete paper with existing analysis runs or conversion jobs.",
+        )
+
+    db.delete(paper)
+    db.commit()

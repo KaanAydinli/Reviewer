@@ -39,7 +39,7 @@ def _job_to_out(job: ConversionJob) -> ConversionJobOut:
 
 def convert(
     db: Session,
-    paper_id: int,
+    paper_id: uuid.UUID,
     body: ConvertRequest,
     triggered_by: uuid.UUID,
 ) -> ConversionJobOut:
@@ -89,7 +89,7 @@ def convert(
 
 def anonymize(
     db: Session,
-    paper_id: int,
+    paper_id: uuid.UUID,
     body: AnonymizeRequest,
     triggered_by: uuid.UUID,
 ) -> ConversionJobOut:
@@ -130,7 +130,7 @@ def anonymize(
     return _job_to_out(job)
 
 
-def get_all_for_paper(db: Session, paper_id: int) -> list[ConversionJobOut]:
+def get_all_for_paper(db: Session, paper_id: uuid.UUID) -> list[ConversionJobOut]:
     _require_paper(db, paper_id)
     jobs = (
         db.query(ConversionJob)
@@ -150,7 +150,7 @@ def get_by_id(db: Session, job_id: int) -> ConversionJobOut:
 
 # ---------- Helpers ----------
 
-def _require_paper(db: Session, paper_id: int) -> Paper:
+def _require_paper(db: Session, paper_id: uuid.UUID) -> Paper:
     paper = db.get(Paper, paper_id)
     if not paper:
         raise HTTPException(status_code=404, detail="Paper not found")

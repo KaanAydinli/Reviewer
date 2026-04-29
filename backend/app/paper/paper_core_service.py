@@ -138,6 +138,7 @@ def _build_paper_out(paper: dict) -> PaperOut:
         title=paper["title"],
         status=paper["status"],
         overleaf_url=paper["overleaf_url"],
+        overleaf_invite_url=paper.get("overleaf_invite_url"),
         abstract=paper.get("abstract"),
         author_ids=paper.get("author_ids", []),
         authors=_author_names_from_ids(paper.get("author_ids", []), paper.get("authors", [])),
@@ -238,10 +239,10 @@ def create_paper(req: CreatePaperRequest, actor_user_id: str, lab_id: str | None
         paper_id = existing["id"]
         _archive_reviewers_and_start_round(existing, paper_id)
         existing["status"] = "reviewer_assignment"
-        if req.abstract:
-            existing["abstract"] = req.abstract
         if req.overleaf_url:
             existing["overleaf_url"] = req.overleaf_url
+        if req.overleaf_invite_url:
+            existing["overleaf_invite_url"] = req.overleaf_invite_url
         _persist_paper(paper_id)
         return _build_paper_out(existing)
 
@@ -264,7 +265,7 @@ def create_paper(req: CreatePaperRequest, actor_user_id: str, lab_id: str | None
         "title": req.title,
         "status": "waiting",
         "overleaf_url": req.overleaf_url,
-        "abstract": req.abstract,
+        "overleaf_invite_url": req.overleaf_invite_url,
         "author_ids": author_ids,
         "authors": _author_names_from_ids(author_ids, req.authors),
         "reviewer_ids": [],

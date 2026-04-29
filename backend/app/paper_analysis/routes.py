@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import uuid
+
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
 
@@ -8,6 +10,7 @@ from app.auth.dependencies import get_current_user
 
 from .database.base import get_session_factory
 from .schemas import (
+    AnalysisPaperCreateRequest, AnalysisPaperOut, AnalysisPaperUpdateRequest,
     AnalysisRunOut, AnalysisRunSummary,
     AnonymizeRequest, CitationStyleCreateRequest, CitationStyleOut,
     ConvertRequest, ConversionJobOut,
@@ -17,7 +20,7 @@ from .schemas import (
     TemplateBibStylesRequest, TemplateCreateRequest, TemplateCopyRequest, TemplateExtractOut, TemplateOut, TemplateRegisterRequest, TemplateRetryRequest,
     VenueCopyRequest, VenueCustomRequest, VenueDetailOut, VenueFromTemplateConfirmRequest, VenueOut,
 )
-from .services import analysis_service, citation_style_service, converter_service, format_spec_service, reference_spec_service, template_service, venue_service
+from .services import analysis_service, citation_style_service, converter_service, format_spec_service, paper_service, reference_spec_service, template_service, venue_service
 
 router = APIRouter(prefix="/paper-analysis", tags=["paper-analysis"])
 
@@ -240,9 +243,50 @@ def copy_venue(
 
 # ---------- Analysis runs ----------
 
+@router.get("/papers", response_model=list[AnalysisPaperOut])
+def list_papers(
+    lab_id: str | None = Query(None),
+    venue_id: int | None = Query(None),
+    db: Session = Depends(get_db),
+):
+    return paper_service.get_all(db, lab_id=lab_id, venue_id=venue_id)
+
+
+@router.post("/papers", response_model=AnalysisPaperOut, status_code=201)
+def create_paper(
+    body: AnalysisPaperCreateRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    return paper_service.create(db, body, created_by=current_user.id)
+
+
+@router.get("/papers/{paper_id}", response_model=AnalysisPaperOut)
+def get_paper(paper_id: uuid.UUID, db: Session = Depends(get_db)):
+    return paper_service.get_by_id(db, paper_id)
+
+
+@router.patch("/papers/{paper_id}", response_model=AnalysisPaperOut)
+def update_paper(
+    paper_id: uuid.UUID,
+    body: AnalysisPaperUpdateRequest,
+    db: Session = Depends(get_db),
+    _: User = Depends(get_current_user),
+):
+    return paper_service.update(db, paper_id, body)
+
+
+@router.delete("/papers/{paper_id}", status_code=204)
+def delete_paper(
+    paper_id: uuid.UUID,
+    db: Session = Depends(get_db),
+    _: User = Depends(get_current_user),
+):
+    paper_service.delete(db, paper_id)
+
 @router.post("/papers/{paper_id}/analysis/run", response_model=AnalysisRunOut, status_code=201)
 def run_analysis(
-    paper_id: int,
+    paper_id: uuid.UUID,
     body: RunAnalysisRequest,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
@@ -252,7 +296,7 @@ def run_analysis(
 
 @router.post("/papers/{paper_id}/analysis/run-format-check", response_model=AnalysisRunOut, status_code=201)
 def run_format_check(
-    paper_id: int,
+    paper_id: uuid.UUID,
     body: RunCheckRequest,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
@@ -262,7 +306,7 @@ def run_format_check(
 
 @router.post("/papers/{paper_id}/analysis/run-reference-check", response_model=AnalysisRunOut, status_code=201)
 def run_reference_check(
-    paper_id: int,
+    paper_id: uuid.UUID,
     body: RunCheckRequest,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
@@ -271,12 +315,12 @@ def run_reference_check(
 
 
 @router.get("/papers/{paper_id}/analysis", response_model=list[AnalysisRunSummary])
-def list_analysis_runs(paper_id: int, db: Session = Depends(get_db)):
+def list_analysis_runs(paper_id: uuid.UUID, db: Session = Depends(get_db)):
     return analysis_service.get_all_for_paper(db, paper_id)
 
 
 @router.get("/papers/{paper_id}/analysis/latest", response_model=AnalysisRunOut)
-def get_latest_analysis(paper_id: int, db: Session = Depends(get_db)):
+def get_latest_analysis(paper_id: uuid.UUID, db: Session = Depends(get_db)):
     return analysis_service.get_latest_for_paper(db, paper_id)
 
 
@@ -299,7 +343,7 @@ def get_reference_report(run_id: int, db: Session = Depends(get_db)):
 
 @router.post("/papers/{paper_id}/convert", response_model=ConversionJobOut, status_code=201)
 def convert_paper(
-    paper_id: int,
+    paper_id: uuid.UUID,
     body: ConvertRequest,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
@@ -309,7 +353,7 @@ def convert_paper(
 
 @router.post("/papers/{paper_id}/anonymize", response_model=ConversionJobOut, status_code=201)
 def anonymize_paper(
-    paper_id: int,
+    paper_id: uuid.UUID,
     body: AnonymizeRequest,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
@@ -318,7 +362,7 @@ def anonymize_paper(
 
 
 @router.get("/papers/{paper_id}/conversions", response_model=list[ConversionJobOut])
-def list_conversion_jobs(paper_id: int, db: Session = Depends(get_db)):
+def list_conversion_jobs(paper_id: uuid.UUID, db: Session = Depends(get_db)):
     return converter_service.get_all_for_paper(db, paper_id)
 
 

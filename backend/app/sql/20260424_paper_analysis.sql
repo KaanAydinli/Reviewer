@@ -140,11 +140,12 @@ CREATE TABLE IF NOT EXISTS main_paper_authors (
 );
 
 CREATE TABLE IF NOT EXISTS papers (
-    id BIGSERIAL NOT NULL,
+    id UUID NOT NULL DEFAULT gen_random_uuid(),
     main_paper_id UUID NOT NULL,
     venue_id BIGINT NOT NULL,
     lab_id BIGINT NOT NULL,
     overleaf_url TEXT NOT NULL,
+    overleaf_invite_url TEXT NOT NULL,
     title VARCHAR(255),
     abstract TEXT,
     word_count INTEGER,
@@ -162,7 +163,7 @@ CREATE TABLE IF NOT EXISTS papers (
 
 CREATE TABLE IF NOT EXISTS analysis_runs (
     id BIGSERIAL NOT NULL,
-    paper_id BIGINT NOT NULL,
+    paper_id UUID NOT NULL,
     triggered_by UUID NOT NULL,
     triggered_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     completed_at TIMESTAMPTZ,
@@ -177,8 +178,8 @@ CREATE TABLE IF NOT EXISTS analysis_runs (
 
 CREATE TABLE IF NOT EXISTS conversion_jobs (
     id BIGSERIAL NOT NULL,
-    paper_id BIGINT NOT NULL,
-    output_paper_id BIGINT,
+    paper_id UUID NOT NULL,
+    output_paper_id UUID,
     triggered_by UUID NOT NULL,
     triggered_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     completed_at TIMESTAMPTZ,
@@ -236,7 +237,7 @@ CREATE TABLE IF NOT EXISTS user_notifications (
     id UUID NOT NULL DEFAULT gen_random_uuid(),
     user_id UUID NOT NULL,
     message TEXT NOT NULL,
-    paper_id BIGINT,
+    paper_id UUID,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     read BOOLEAN NOT NULL DEFAULT FALSE,
     PRIMARY KEY (id),
