@@ -12,12 +12,7 @@ CREATE TABLE IF NOT EXISTS citation_styles (
     UNIQUE (slug)
 );
 
-CREATE TABLE IF NOT EXISTS labs (
-    id BIGSERIAL NOT NULL,
-    name VARCHAR(255) NOT NULL,
-    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    PRIMARY KEY (id)
-);
+-- labs table is lab_management_labs (owned by the lab management service)
 
 CREATE TABLE IF NOT EXISTS users (
     id UUID NOT NULL DEFAULT gen_random_uuid(),
@@ -49,7 +44,7 @@ CREATE TABLE IF NOT EXISTS templates (
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     PRIMARY KEY (id),
     UNIQUE (slug),
-    FOREIGN KEY(created_by) REFERENCES labs (id)
+    FOREIGN KEY(created_by) REFERENCES lab_management_labs (id)
 );
 
 CREATE TABLE IF NOT EXISTS format_specs (
@@ -111,7 +106,7 @@ CREATE TABLE IF NOT EXISTS venues (
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     PRIMARY KEY (id),
     UNIQUE (slug),
-    FOREIGN KEY(created_by) REFERENCES labs (id),
+    FOREIGN KEY(created_by) REFERENCES lab_management_labs (id),
     FOREIGN KEY(template_id) REFERENCES templates (id),
     FOREIGN KEY(format_spec_id) REFERENCES format_specs (id),
     FOREIGN KEY(reference_spec_id) REFERENCES reference_specs (id)
@@ -133,7 +128,7 @@ CREATE TABLE IF NOT EXISTS main_papers (
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     PRIMARY KEY (id),
     FOREIGN KEY(created_by) REFERENCES users (id),
-    FOREIGN KEY(lab_id) REFERENCES labs (id)
+    FOREIGN KEY(lab_id) REFERENCES lab_management_labs (id)
 );
 
 CREATE TABLE IF NOT EXISTS main_paper_authors (
@@ -160,7 +155,7 @@ CREATE TABLE IF NOT EXISTS papers (
     status VARCHAR(50) NOT NULL DEFAULT 'pending',
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     PRIMARY KEY (id),
-    FOREIGN KEY(lab_id) REFERENCES labs (id),
+    FOREIGN KEY(lab_id) REFERENCES lab_management_labs (id),
     FOREIGN KEY(main_paper_id) REFERENCES main_papers (id),
     FOREIGN KEY(venue_id) REFERENCES venues (id)
 );

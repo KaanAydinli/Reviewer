@@ -26,7 +26,7 @@ def init_db():
     
     # Labs table
     cursor.execute("""
-    CREATE TABLE IF NOT EXISTS labs (
+    CREATE TABLE IF NOT EXISTS lab_management_labs (
         id TEXT PRIMARY KEY,
         name TEXT NOT NULL,
         definition TEXT,
@@ -47,7 +47,7 @@ def init_db():
         joined_at DATETIME DEFAULT CURRENT_TIMESTAMP,
         PRIMARY KEY (user_id, lab_id),
         FOREIGN KEY (user_id) REFERENCES users (id),
-        FOREIGN KEY (lab_id) REFERENCES labs (id)
+        FOREIGN KEY (lab_id) REFERENCES lab_management_labs (id)
     )
     """)
     
@@ -61,7 +61,7 @@ def init_db():
         points INTEGER NOT NULL,
         reason TEXT,
         created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-        FOREIGN KEY (lab_id) REFERENCES labs (id),
+        FOREIGN KEY (lab_id) REFERENCES lab_management_labs (id),
         FOREIGN KEY (user_id) REFERENCES users (id)
     )
     """)

@@ -22,14 +22,14 @@ from backend.app.database import get_db_connection
 @pytest.fixture(autouse=True)
 def clear_lab_database():
     conn = get_db_connection()
-    conn.execute("DELETE FROM labs")
+    conn.execute("DELETE FROM lab_management_labs")
     conn.execute("DELETE FROM memberships")
     conn.commit()
     conn.close()
     yield
     # Optional: also clear after
     conn = get_db_connection()
-    conn.execute("DELETE FROM labs")
+    conn.execute("DELETE FROM lab_management_labs")
     conn.execute("DELETE FROM memberships")
     conn.commit()
     conn.close()

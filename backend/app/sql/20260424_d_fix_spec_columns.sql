@@ -10,10 +10,10 @@ END $$;
 
 -- add lab_id for scoping (format_specs and reference_specs)
 ALTER TABLE format_specs
-    ADD COLUMN IF NOT EXISTS lab_id BIGINT REFERENCES labs (id);
+    ADD COLUMN IF NOT EXISTS lab_id BIGINT REFERENCES lab_management_labs (id);
 
 ALTER TABLE reference_specs
-    ADD COLUMN IF NOT EXISTS lab_id BIGINT REFERENCES labs (id);
+    ADD COLUMN IF NOT EXISTS lab_id BIGINT REFERENCES lab_management_labs (id);
 
 -- back-fill lab_id from their attached venue's created_by
 UPDATE format_specs fs
