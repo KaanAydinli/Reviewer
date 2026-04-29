@@ -82,7 +82,7 @@ def delete(db: Session, template_id: int) -> None:
     if not template:
         raise HTTPException(status_code=404, detail="Template not found")
 
-    from ..database.models import Venue as VenueModel
+    from ..database.models import FormatSpec, Venue as VenueModel
     attached = db.query(VenueModel).filter_by(template_id=template_id).all()
     if attached:
         names = ", ".join(v.name for v in attached)
@@ -91,10 +91,11 @@ def delete(db: Session, template_id: int) -> None:
             detail=f"Cannot delete: the following venue(s) are connected — {names}.",
         )
 
-    from ..database.models import FormatSpec
+    # Clean up orphaned format specs sourced from this template
     orphaned_specs = db.query(FormatSpec).filter_by(source_template_id=template_id).all()
     for fs in orphaned_specs:
         db.delete(fs)
+
     db.delete(template)
     db.commit()
 
