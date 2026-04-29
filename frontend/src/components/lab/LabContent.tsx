@@ -1,16 +1,11 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { useTheme } from 'next-themes';
 import { LabHeader } from './LabHeader';
 import { TabNavigation } from './TabNavigation';
-import { PaperCard } from './PaperCard';
-import LabActivity from "./score/LabActivity";
-import { PaperDetailPanel, PaperData, PaperStatusType } from './paper/PaperDetailPanel';
-import { Leaf } from 'lucide-react';
-import { getAllPapers } from '@/lib/api';
-import { NewPaperModal } from './NewPaperModal';
-import { LabCalendar } from './calendar/LabCalendar';
+import LabActivity from './score/LabActivity';
+import { PapersTab } from '@/components/papers/PapersTab';
 
 type MemberItem = { name: string; role: string; user_id?: string; email?: string };
 
@@ -21,7 +16,6 @@ export default function LabContent({
   members: membersProp,
   onUpdateDefinition,
   inviteCode,
-  onBack,
   memberCount = 0,
 }: {
   labId: string;
@@ -35,79 +29,13 @@ export default function LabContent({
 }) {
   const { resolvedTheme } = useTheme();
   const [mounted, setMounted] = useState(false);
-
   const [activeTab, setActiveTab] = useState('papers');
-  const [selectedPaper, setSelectedPaper] = useState<PaperData | null>(null);
-  const [filterStatus, setFilterStatus] = useState<string>('all');
-  const [filterRound, setFilterRound] = useState<number | null>(null);
-  const [searchTerm, setSearchTerm] = useState('');
-  const [calendarFocusVersion, setCalendarFocusVersion] = useState(0);
-
-  const [papers, setPapers] = useState<(PaperData & { collaborators: string[]; lastEdited: string })[]>([]);
-  const [papersLoading, setPapersLoading] = useState(false);
-  const [papersError, setPapersError] = useState<string | null>(null);
-  const [showNewPaper, setShowNewPaper] = useState(false);
   const [definitionDraft, setDefinitionDraft] = useState(labDefinition ?? '');
   const [savingDefinition, setSavingDefinition] = useState(false);
-
-  const syncPapers = async (withLoading = false) => {
-    if (withLoading) setPapersLoading(true);
-    try {
-      const data = await getAllPapers(false, labId); // host view: include drafts for current lab
-      const mapped = data.map((p) => ({
-        id: p.id,
-        title: p.title,
-        status: p.status as PaperStatusType,
-        overleafUrl: p.overleaf_url,
-        abstract: p.abstract,
-        reviewers: p.reviewers,
-        declined_reviewers: p.declined_reviewers,
-        requests: p.requests,
-        author_submission_request: p.author_submission_request,
-        author_ids: p.author_ids,
-        authors: p.authors,
-        role: 'host' as const,
-        collaborators: p.reviewers.map((r) => r.name),
-        lastEdited: 'recently',
-        round: p.round ?? 1,
-        members: members.map(m => ({ name: m.name, user_id: m.user_id || m.name, email: m.email })),
-      }));
-      setPapers(mapped);
-      setPapersError(null);
-    } catch (err) {
-      setPapersError(err instanceof Error ? err.message : 'Failed to load papers');
-    } finally {
-      if (withLoading) setPapersLoading(false);
-    }
-  };
 
   useEffect(() => {
     setMounted(true);
   }, []);
-
-  useEffect(() => {
-    if (!mounted) return;
-    void syncPapers(true);
-  }, [mounted, labId]);
-
-  useEffect(() => {
-    if (!mounted || activeTab !== 'papers') return;
-
-    const tick = () => {
-      if (typeof document !== 'undefined' && document.visibilityState !== 'visible') {
-        return;
-      }
-      void syncPapers(false);
-    };
-
-    const id = setInterval(() => {
-      tick();
-    }, 20000);
-
-    tick();
-
-    return () => clearInterval(id);
-  }, [mounted, activeTab, labId]);
 
   useEffect(() => {
     setDefinitionDraft(labDefinition ?? '');
@@ -134,25 +62,12 @@ export default function LabContent({
     danger: '#ef4444',
   };
 
-  const fallbackMembers: (MemberItem & { is_me: boolean })[] = [
-    { name: 'Lara Moon', role: 'Lab Lead', is_me: false },
-    { name: 'Emma Wilson', role: 'Researcher', is_me: false },
-    { name: 'James Taylor', role: 'ML Engineer', is_me: false },
-    { name: 'Michael Park', role: 'PhD Student', is_me: false },
-  ];
-
+  const fallbackMembers: (MemberItem & { is_me: boolean })[] = [];
   const members = membersProp && membersProp.length > 0 ? membersProp : fallbackMembers;
 
   if (!mounted) return null;
 
-  const allRounds = Array.from(new Set(papers.map((p) => (p as any).round ?? 1))).sort((a, b) => a - b);
-
-  const filteredPapers = papers.filter((p) => {
-    const matchesFilter = filterStatus === 'all' || p.status === filterStatus;
-    const matchesRound = filterRound === null || ((p as any).round ?? 1) === filterRound;
-    const matchesSearch = p.title.toLowerCase().includes(searchTerm.toLowerCase());
-    return matchesFilter && matchesRound && matchesSearch;
-  });
+  void memberCount;
 
   return (
     <div
@@ -171,7 +86,6 @@ export default function LabContent({
             inviteCode={inviteCode}
             onBack={undefined}
             memberCount={members.length}
-            paperCount={papers.length}
           />
         </div>
 
@@ -183,194 +97,14 @@ export default function LabContent({
           <div className="relative z-10 w-full">
             <TabNavigation
               activeTab={activeTab}
-              setActiveTab={(tab) => {
-                if (tab === 'calendar') setCalendarFocusVersion(v => v + 1);
-                setActiveTab(tab);
-              }}
+              setActiveTab={setActiveTab}
               theme={theme}
-              tabs={['papers', 'members', 'calendar', 'activity', 'settings']}
+              tabs={['papers', 'members', 'activity', 'settings']}
             />
 
             <div className="p-8">
               {activeTab === 'papers' && (
-                <>
-                  {/* Search + Filters */}
-                  <div className="flex flex-col gap-3 mb-8">
-                    <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
-                      {/* Stage Filters — 4 active review stages only */}
-                      <div
-                        className="flex bg-neutral-100 dark:bg-neutral-900/50 p-1 rounded-2xl border overflow-x-auto whitespace-nowrap hide-scrollbar"
-                        style={{ borderColor: theme.border }}
-                      >
-                        {[
-                          { id: 'all', label: 'All Papers' },
-                          { id: 'reviewer_assignment', label: 'Assigning' },
-                          { id: 'venue_decision', label: 'Venue Decision' },
-                          { id: 'in_review', label: 'In Review' },
-                          { id: 'review_done', label: 'Review Done' },
-                        ].map((tab) => (
-                          <button
-                            key={tab.id}
-                            onClick={() => setFilterStatus(tab.id)}
-                            className="px-4 py-1.5 rounded-xl text-sm font-medium transition flex-shrink-0"
-                            style={{
-                              background: filterStatus === tab.id ? theme.surface : 'transparent',
-                              color: filterStatus === tab.id ? theme.text : theme.muted,
-                              boxShadow: filterStatus === tab.id ? '0 1px 3px rgba(0,0,0,0.1)' : 'none',
-                            }}
-                          >
-                            {tab.label}
-                          </button>
-                        ))}
-                      </div>
-
-                      {/* Search */}
-                      <div className="relative w-full md:w-80">
-                        <input
-                          value={searchTerm}
-                          onChange={(e) => setSearchTerm(e.target.value)}
-                          placeholder="Search papers..."
-                          className="border text-sm rounded-2xl pl-10 pr-4 py-2 w-full focus:outline-none focus:ring-1 transition"
-                          style={{
-                            backgroundColor: theme.bg,
-                            borderColor: theme.border,
-                            color: theme.text,
-                            outlineColor: theme.primary,
-                          }}
-                        />
-                        <svg
-                          className="absolute left-3 top-2.5 w-4 h-4"
-                          style={{ color: theme.muted }}
-                          fill="none"
-                          viewBox="0 0 24 24"
-                          stroke="currentColor"
-                        >
-                          <path
-                            strokeLinecap="round"
-                            strokeLinejoin="round"
-                            strokeWidth={2}
-                            d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"
-                          />
-                        </svg>
-                      </div>
-                    </div>
-
-                    {/* Round Filter */}
-                    <div className="flex items-center gap-2">
-                      <span className="text-xs font-medium" style={{ color: theme.muted }}>Round:</span>
-                      <div className="flex gap-1.5 flex-wrap">
-                        <button
-                          onClick={() => setFilterRound(null)}
-                          className="px-3 py-1 rounded-lg text-xs font-medium transition"
-                          style={{
-                            background: filterRound === null ? theme.primary : 'transparent',
-                            color: filterRound === null ? '#fff' : theme.muted,
-                            border: `1px solid ${filterRound === null ? theme.primary : theme.border}`,
-                          }}
-                        >
-                          All ({papers.length})
-                        </button>
-                        {allRounds.map((r) => {
-                          const count = papers.filter(p => ((p as any).round ?? 1) === r).length;
-                          const active = filterRound === r;
-                          return (
-                            <button
-                              key={r}
-                              onClick={() => setFilterRound(active ? null : r)}
-                              className="px-3 py-1 rounded-lg text-xs font-medium transition"
-                              style={{
-                                background: active ? theme.primary : 'transparent',
-                                color: active ? '#fff' : theme.muted,
-                                border: `1px solid ${active ? theme.primary : theme.border}`,
-                              }}
-                            >
-                              R{r} — {count}
-                            </button>
-                          );
-                        })}
-                      </div>
-                    </div>
-                  </div>
-
-                  {papersLoading && (
-                    <div className="text-center py-10" style={{ color: theme.muted }}>
-                      <div className="inline-block w-5 h-5 border-2 border-current border-t-transparent rounded-full animate-spin mb-2" />
-                      <p className="text-sm">Loading papers...</p>
-                    </div>
-                  )}
-
-                  {papersError && !papersLoading && (
-                    <div className="text-center py-10 text-red-400 text-sm">
-                      <p>⚠ {papersError}</p>
-                      <p className="text-xs mt-1 opacity-70">Make sure the backend is running on port 8000.</p>
-                    </div>
-                  )}
-
-                  {!papersLoading && !papersError && (
-                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6 auto-rows-fr">
-                      {filterStatus === 'all' && (
-                        <button
-                          onClick={() => setShowNewPaper(true)}
-                          className="flex min-h-[220px] flex-col items-center justify-center rounded-2xl border border-dashed p-6 text-center shadow-sm transition duration-200 hover:-translate-y-[2px] group"
-                          style={{
-                            borderColor: theme.border,
-                            backgroundColor: 'transparent',
-                          }}
-                          onMouseEnter={(e) => {
-                            e.currentTarget.style.backgroundColor = theme.surface;
-                            e.currentTarget.style.borderColor = theme.primary;
-                          }}
-                          onMouseLeave={(e) => {
-                            e.currentTarget.style.backgroundColor = 'transparent';
-                            e.currentTarget.style.borderColor = theme.border;
-                          }}
-                        >
-                          <div
-                            className="flex h-10 w-10 items-center justify-center rounded-full text-xl font-light mb-3 transition-colors"
-                            style={{
-                              backgroundColor: theme.surface,
-                              color: theme.text,
-                              border: `1px solid ${theme.border}`,
-                            }}
-                          >
-                            +
-                          </div>
-                          <h3 className="text-base font-medium" style={{ color: theme.text }}>
-                            Create New Paper
-                          </h3>
-                          <p className="mt-1 text-xs leading-5" style={{ color: theme.muted }}>
-                            Start a new draft or import from Overleaf.
-                          </p>
-                        </button>
-                      )}
-
-                      {filteredPapers.map((paper, index) => (
-                        <PaperCard
-                          key={index}
-                          title={paper.title}
-                          status={paper.status}
-                          round={(paper as any).round ?? 1}
-                          collaborators={paper.collaborators}
-                          collaboratorsLabel="Reviewers"
-                          lastEdited={paper.lastEdited}
-                          theme={theme}
-                          darkMode={darkMode}
-                          pendingRequests={
-                            (paper.requests?.filter((r) => r.status === 'pending').length || 0) +
-                            (paper.author_submission_request?.status === 'pending' ? 1 : 0)
-                          }
-                          onClick={() => setSelectedPaper(paper)}
-                        />
-                      ))}
-                    </div>
-                  )}
-
-                  {!papersLoading && !papersError && filteredPapers.length === 0 && (
-                    <div className="text-center py-16" style={{ color: theme.muted }}>
-                      <p>No papers match the selected filter.</p>
-                    </div>
-                  )}
-                </>
+                <PapersTab labId={labId} canCreate={true} />
               )}
 
               {activeTab === 'members' && (
@@ -407,13 +141,7 @@ export default function LabContent({
                 </div>
               )}
 
-              {activeTab === 'activity' && (
-                <LabActivity labId={labId} />
-              )}
-
-              {activeTab === 'calendar' && (
-                <LabCalendar focusVersion={calendarFocusVersion} role="host" labId={labId} theme={theme} darkMode={darkMode} />
-              )}
+              {activeTab === 'activity' && <LabActivity labId={labId} />}
 
               {activeTab === 'settings' && (
                 <div className="space-y-4 max-w-xl">
@@ -459,82 +187,9 @@ export default function LabContent({
                 </div>
               )}
             </div>
-           
           </div>
         </div>
       </div>
-
-      <PaperDetailPanel
-        paper={selectedPaper}
-        onClose={() => setSelectedPaper(null)}
-        onPaperUpdated={(updated) => {
-          setPapers((prev) =>
-            prev.map((p) =>
-              p.id === updated.id
-                ? {
-                    ...p,
-                    status: updated.status as PaperStatusType,
-                    reviewers: updated.reviewers,
-                    declined_reviewers: updated.declined_reviewers,
-                    requests: updated.requests,
-                    author_submission_request: updated.author_submission_request,
-                    author_ids: updated.author_ids,
-                    authors: updated.authors,
-                    collaborators: updated.reviewers.map(r => r.name),
-                    deadline_date: updated.deadline_date,
-                    response_deadline: updated.response_deadline,
-                    round: updated.round,
-                  }
-                : p
-            )
-          );
-          setSelectedPaper((prev) =>
-            prev?.id === updated.id
-              ? {
-                  ...prev,
-                  status: updated.status as PaperStatusType,
-                  reviewers: updated.reviewers,
-                  declined_reviewers: updated.declined_reviewers,
-                  requests: updated.requests,
-                  author_submission_request: updated.author_submission_request,
-                  author_ids: updated.author_ids,
-                  authors: updated.authors,
-                  deadline_date: updated.deadline_date,
-                  response_deadline: updated.response_deadline,
-                  round: updated.round,
-                }
-              : prev
-          );
-        }}
-      />
-
-      <NewPaperModal
-        open={showNewPaper}
-        onClose={() => setShowNewPaper(false)}
-        labId={labId}
-        onCreated={(paper) => {
-          setPapers((prev) => [
-            ...prev,
-            {
-              id: paper.id,
-              title: paper.title,
-              status: paper.status as PaperStatusType,
-              overleafUrl: paper.overleaf_url,
-              abstract: paper.abstract,
-              reviewers: paper.reviewers,
-              declined_reviewers: paper.declined_reviewers,
-              requests: paper.requests,
-              author_submission_request: paper.author_submission_request,
-              author_ids: paper.author_ids,
-              authors: paper.authors,
-              role: 'host' as const,
-              collaborators: paper.authors,
-              lastEdited: 'just now',
-              members: members.map(m => ({ name: m.name, user_id: m.user_id || m.name })),
-            },
-          ]);
-        }}
-      />
     </div>
   );
 }

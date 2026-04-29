@@ -1,0 +1,645 @@
+"""Supabase data-access layer for the new paper review schema.
+
+Every public function here returns plain dicts (Supabase response
+``.data``) rather than Pydantic models — translating into models is
+the service layer's job. This keeps the repository purely about
+storage and lets the service layer compose multiple queries.
+"""
+from __future__ import annotations
+
+import time
+from datetime import date, datetime
+from typing import Any, Iterable
+
+import httpx
+from postgrest.exceptions import APIError
+
+from app.db.db import supabase
+
+from .enums import (
+    PaperStatus,
+    ReviewerRequestStatus,
+    ReviewerRequestType,
+    ReviewerStatus,
+)
+from .models import ConflictError
+
+# ---------------------------------------------------------------------------
+# Tables
+# ---------------------------------------------------------------------------
+PAPERS = "papers"
+PAPER_AUTHORS = "paper_authors"
+PAPER_REVIEWERS = "paper_reviewers"
+PAPER_REVIEWER_REQUESTS = "paper_reviewer_requests"
+PAPER_REVIEWS_META = "paper_reviews_meta"
+REVIEW_RATINGS = "review_ratings"
+PAPER_ACTIVITY = "paper_activity"
+
+USERS = "users"
+LABS = "lab_management_labs"
+MEMBERSHIPS = "lab_management_memberships"
+
+
+# ---------------------------------------------------------------------------
+# Retry wrapper for transient transport failures (mirrors lab_repository)
+# ---------------------------------------------------------------------------
+
+
+def _exec(factory, retries: int = 2, base_delay: float = 0.2):
+    for attempt in range(retries + 1):
+        try:
+            return factory().execute()
+        except (
+            httpx.RemoteProtocolError,
+            httpx.ReadError,
+            httpx.ConnectError,
+            httpx.TransportError,
+        ):
+            if attempt >= retries:
+                raise
+            time.sleep(base_delay * (2**attempt))
+
+
+# ---------------------------------------------------------------------------
+# papers
+# ---------------------------------------------------------------------------
+
+
+def insert_paper(
+    *, lab_id: str, overleaf_url: str, created_by: str, title: str = ""
+) -> dict[str, Any]:
+    try:
+        result = _exec(
+            lambda: supabase.table(PAPERS).insert(
+                {
+                    "lab_id": lab_id,
+                    "overleaf_url": overleaf_url,
+                    "title": title,
+                    "created_by": created_by,
+                }
+            )
+        )
+    except APIError as exc:
+        # Duplicate overleaf_url → unique violation (Postgres code 23505)
+        msg = str(exc).lower()
+        if "duplicate" in msg or "unique" in msg or "23505" in msg:
+            raise ConflictError("A paper with this Overleaf URL already exists.")
+        raise
+    rows = result.data or []
+    if not rows:
+        raise RuntimeError("paper insert returned no rows")
+    paper = rows[0]
+    # Seed meta row with defaults
+    _exec(
+        lambda: supabase.table(PAPER_REVIEWS_META).insert({"paper_id": paper["id"]})
+    )
+    return paper
+
+
+def get_paper(paper_id: str) -> dict[str, Any] | None:
+    res = _exec(
+        lambda: supabase.table(PAPERS).select("*").eq("id", paper_id).limit(1)
+    )
+    rows = res.data or []
+    return rows[0] if rows else None
+
+
+def list_papers(lab_id: str | None = None) -> list[dict[str, Any]]:
+    def factory():
+        q = supabase.table(PAPERS).select("*").order("created_at", desc=True)
+        if lab_id:
+            q = q.eq("lab_id", lab_id)
+        return q
+
+    res = _exec(factory)
+    return res.data or []
+
+
+def update_paper_title(paper_id: str, title: str) -> None:
+    _exec(
+        lambda: supabase.table(PAPERS)
+        .update({"title": title, "updated_at": datetime.utcnow().isoformat()})
+        .eq("id", paper_id)
+    )
+
+
+def transition_paper_status(
+    paper_id: str, expected: PaperStatus, target: PaperStatus
+) -> dict[str, Any]:
+    """Conditional update: only succeeds if current status matches ``expected``.
+
+    Raises ConflictError when the precondition has changed.
+    """
+    res = _exec(
+        lambda: supabase.table(PAPERS)
+        .update(
+            {
+                "status": target.value,
+                "updated_at": datetime.utcnow().isoformat(),
+            }
+        )
+        .eq("id", paper_id)
+        .eq("status", expected.value)
+    )
+    rows = res.data or []
+    if not rows:
+        # Re-read to confirm — some PostgREST configs do not return the
+        # updated row, in which case we have to verify directly.
+        current = get_paper(paper_id)
+        if current and current.get("status") == target.value:
+            return current
+        raise ConflictError(
+            f"Paper {paper_id} is not in expected state "
+            f"{expected.value} (got {current and current.get('status')})"
+        )
+    return rows[0]
+
+
+def restart_round(paper_id: str) -> dict[str, Any]:
+    """Increment round and reset to WAITING_FOR_REVIEW atomically.
+
+    The current paper row is read to compute the next round, then a
+    conditional update locks against concurrent restarts using the
+    current ``round`` value as the optimistic lock.
+    """
+    current = get_paper(paper_id)
+    if not current:
+        raise ConflictError(f"Paper {paper_id} not found")
+    next_round = int(current["round"]) + 1
+    res = _exec(
+        lambda: supabase.table(PAPERS)
+        .update(
+            {
+                "status": PaperStatus.WAITING_FOR_REVIEW.value,
+                "round": next_round,
+                "updated_at": datetime.utcnow().isoformat(),
+            }
+        )
+        .eq("id", paper_id)
+        .eq("round", current["round"])
+    )
+    rows = res.data or []
+    if not rows:
+        # Verify
+        again = get_paper(paper_id)
+        if again and again.get("round") == next_round:
+            return again
+        raise ConflictError("Concurrent restart detected; please retry")
+    # Reset meta
+    _exec(
+        lambda: supabase.table(PAPER_REVIEWS_META)
+        .update(
+            {
+                "citation_checked": False,
+                "ai_review_started_at": None,
+                "ai_review_done_at": None,
+                "ai_review_error": None,
+                "checklist_state": {},
+                "updated_at": datetime.utcnow().isoformat(),
+            }
+        )
+        .eq("paper_id", paper_id)
+    )
+    return rows[0]
+
+
+# ---------------------------------------------------------------------------
+# paper_authors
+# ---------------------------------------------------------------------------
+
+
+def insert_paper_authors(paper_id: str, user_ids: Iterable[str]) -> None:
+    rows = [{"paper_id": paper_id, "user_id": uid} for uid in {*user_ids}]
+    if not rows:
+        return
+    _exec(lambda: supabase.table(PAPER_AUTHORS).upsert(rows, on_conflict="paper_id,user_id"))
+
+
+def list_paper_authors(paper_id: str) -> list[dict[str, Any]]:
+    res = _exec(
+        lambda: supabase.table(PAPER_AUTHORS)
+        .select("user_id, users!inner(id, email, display_name, photo_url)")
+        .eq("paper_id", paper_id)
+    )
+    return res.data or []
+
+
+def list_paper_author_ids(paper_id: str) -> set[str]:
+    res = _exec(
+        lambda: supabase.table(PAPER_AUTHORS).select("user_id").eq("paper_id", paper_id)
+    )
+    return {row["user_id"] for row in (res.data or [])}
+
+
+# ---------------------------------------------------------------------------
+# paper_reviewers
+# ---------------------------------------------------------------------------
+
+
+def insert_paper_reviewers(
+    paper_id: str,
+    user_ids: Iterable[str],
+    *,
+    deadline: date | None,
+    round_: int,
+) -> list[dict[str, Any]]:
+    rows = [
+        {
+            "paper_id": paper_id,
+            "user_id": uid,
+            "deadline": deadline.isoformat() if deadline else None,
+            "round": round_,
+        }
+        for uid in {*user_ids}
+    ]
+    if not rows:
+        return []
+    res = _exec(
+        lambda: supabase.table(PAPER_REVIEWERS).upsert(
+            rows, on_conflict="paper_id,user_id,round"
+        )
+    )
+    return res.data or []
+
+
+def list_paper_reviewers(
+    paper_id: str, *, round_: int | None = None
+) -> list[dict[str, Any]]:
+    def factory():
+        q = (
+            supabase.table(PAPER_REVIEWERS)
+            .select("*, users!inner(id, email, display_name, photo_url)")
+            .eq("paper_id", paper_id)
+            .order("assigned_at")
+        )
+        if round_ is not None:
+            q = q.eq("round", round_)
+        return q
+
+    res = _exec(factory)
+    return res.data or []
+
+
+def get_reviewer_row(reviewer_id: str) -> dict[str, Any] | None:
+    res = _exec(
+        lambda: supabase.table(PAPER_REVIEWERS)
+        .select("*, papers!inner(id, lab_id, status, round), users!inner(id, email, display_name, photo_url)")
+        .eq("id", reviewer_id)
+        .limit(1)
+    )
+    rows = res.data or []
+    return rows[0] if rows else None
+
+
+def update_reviewer_status_conditional(
+    reviewer_id: str,
+    *,
+    expected: ReviewerStatus,
+    target: ReviewerStatus,
+    completed_at: datetime | None = None,
+    reason_text: str | None = None,
+) -> dict[str, Any]:
+    payload: dict[str, Any] = {"status": target.value}
+    if completed_at is not None:
+        payload["completed_at"] = completed_at.isoformat()
+    if reason_text is not None:
+        payload["reason_text"] = reason_text
+    res = _exec(
+        lambda: supabase.table(PAPER_REVIEWERS)
+        .update(payload)
+        .eq("id", reviewer_id)
+        .eq("status", expected.value)
+    )
+    rows = res.data or []
+    if not rows:
+        raise ConflictError(
+            f"Reviewer {reviewer_id} is not in expected status {expected.value}"
+        )
+    return rows[0]
+
+
+def update_reviewer_deadline(reviewer_id: str, deadline: date) -> None:
+    _exec(
+        lambda: supabase.table(PAPER_REVIEWERS)
+        .update({"deadline": deadline.isoformat()})
+        .eq("id", reviewer_id)
+    )
+
+
+def count_pending_reviewers(paper_id: str, round_: int) -> int:
+    res = _exec(
+        lambda: supabase.table(PAPER_REVIEWERS)
+        .select("id", count="exact")
+        .eq("paper_id", paper_id)
+        .eq("round", round_)
+        .in_("status", [ReviewerStatus.PENDING.value, ReviewerStatus.RESCHEDULED.value])
+    )
+    return res.count or 0
+
+
+def advance_to_review_done_rpc(paper_id: str) -> dict[str, Any] | None:
+    """Call the Postgres function ``advance_to_review_done(paper_id)``.
+
+    Returns the updated paper row or None if conditions weren't met.
+    """
+    try:
+        result = supabase.rpc("advance_to_review_done", {"p_paper_id": paper_id}).execute()
+    except Exception:
+        # Fall through to manual implementation below
+        return None
+    rows = result.data or []
+    return rows[0] if rows else None
+
+
+# ---------------------------------------------------------------------------
+# paper_reviewer_requests
+# ---------------------------------------------------------------------------
+
+
+def insert_reviewer_request(
+    *,
+    reviewer_id: str,
+    type_: ReviewerRequestType,
+    reason: str,
+    requested_date: date | None,
+) -> dict[str, Any]:
+    res = _exec(
+        lambda: supabase.table(PAPER_REVIEWER_REQUESTS).insert(
+            {
+                "reviewer_id": reviewer_id,
+                "type": type_.value,
+                "reason": reason,
+                "requested_date": requested_date.isoformat() if requested_date else None,
+            }
+        )
+    )
+    rows = res.data or []
+    if not rows:
+        raise RuntimeError("request insert returned no rows")
+    return rows[0]
+
+
+def get_request(request_id: str) -> dict[str, Any] | None:
+    res = _exec(
+        lambda: supabase.table(PAPER_REVIEWER_REQUESTS).select("*").eq("id", request_id).limit(1)
+    )
+    rows = res.data or []
+    return rows[0] if rows else None
+
+
+def list_pending_requests_for_paper(paper_id: str, round_: int) -> list[dict[str, Any]]:
+    res = _exec(
+        lambda: supabase.table(PAPER_REVIEWER_REQUESTS)
+        .select("*, paper_reviewers!inner(paper_id, round)")
+        .eq("paper_reviewers.paper_id", paper_id)
+        .eq("paper_reviewers.round", round_)
+        .eq("status", ReviewerRequestStatus.PENDING.value)
+        .order("created_at")
+    )
+    return res.data or []
+
+
+def list_pending_request_for_reviewer(reviewer_id: str) -> dict[str, Any] | None:
+    res = _exec(
+        lambda: supabase.table(PAPER_REVIEWER_REQUESTS)
+        .select("*")
+        .eq("reviewer_id", reviewer_id)
+        .eq("status", ReviewerRequestStatus.PENDING.value)
+        .order("created_at", desc=True)
+        .limit(1)
+    )
+    rows = res.data or []
+    return rows[0] if rows else None
+
+
+def resolve_request_conditional(
+    request_id: str, target: ReviewerRequestStatus
+) -> dict[str, Any]:
+    res = _exec(
+        lambda: supabase.table(PAPER_REVIEWER_REQUESTS)
+        .update(
+            {
+                "status": target.value,
+                "resolved_at": datetime.utcnow().isoformat(),
+            }
+        )
+        .eq("id", request_id)
+        .eq("status", ReviewerRequestStatus.PENDING.value)
+    )
+    rows = res.data or []
+    if not rows:
+        raise ConflictError(f"Request {request_id} already resolved")
+    return rows[0]
+
+
+# ---------------------------------------------------------------------------
+# paper_reviews_meta
+# ---------------------------------------------------------------------------
+
+
+def get_meta(paper_id: str) -> dict[str, Any]:
+    res = _exec(
+        lambda: supabase.table(PAPER_REVIEWS_META)
+        .select("*")
+        .eq("paper_id", paper_id)
+        .limit(1)
+    )
+    rows = res.data or []
+    if rows:
+        return rows[0]
+    # Defensive: ensure a row exists
+    _exec(lambda: supabase.table(PAPER_REVIEWS_META).insert({"paper_id": paper_id}))
+    return {
+        "paper_id": paper_id,
+        "global_deadline": None,
+        "venue": None,
+        "citation_checked": False,
+        "ai_review_started_at": None,
+        "ai_review_done_at": None,
+        "ai_review_error": None,
+        "checklist_state": {},
+    }
+
+
+def update_meta(paper_id: str, **fields: Any) -> dict[str, Any]:
+    fields["updated_at"] = datetime.utcnow().isoformat()
+    res = _exec(
+        lambda: supabase.table(PAPER_REVIEWS_META)
+        .update(fields)
+        .eq("paper_id", paper_id)
+    )
+    rows = res.data or []
+    return rows[0] if rows else get_meta(paper_id)
+
+
+# ---------------------------------------------------------------------------
+# review_ratings
+# ---------------------------------------------------------------------------
+
+
+def upsert_rating(
+    *,
+    paper_id: str,
+    reviewer_id: str,
+    rater_id: str,
+    rating: int,
+    reason_text: str | None,
+    round_: int,
+) -> dict[str, Any]:
+    res = _exec(
+        lambda: supabase.table(REVIEW_RATINGS).upsert(
+            {
+                "paper_id": paper_id,
+                "reviewer_id": reviewer_id,
+                "rater_id": rater_id,
+                "rating": rating,
+                "reason_text": reason_text,
+                "round": round_,
+            },
+            on_conflict="reviewer_id,rater_id,round",
+        )
+    )
+    rows = res.data or []
+    return rows[0] if rows else {}
+
+
+def list_ratings_for_paper(paper_id: str, round_: int) -> list[dict[str, Any]]:
+    res = _exec(
+        lambda: supabase.table(REVIEW_RATINGS)
+        .select("*")
+        .eq("paper_id", paper_id)
+        .eq("round", round_)
+    )
+    return res.data or []
+
+
+# ---------------------------------------------------------------------------
+# paper_activity
+# ---------------------------------------------------------------------------
+
+
+def insert_activity(
+    *,
+    paper_id: str,
+    lab_id: str,
+    actor_id: str | None,
+    event_type: str,
+    payload: dict[str, Any],
+) -> None:
+    _exec(
+        lambda: supabase.table(PAPER_ACTIVITY).insert(
+            {
+                "paper_id": paper_id,
+                "lab_id": lab_id,
+                "actor_id": actor_id,
+                "event_type": event_type,
+                "payload": payload,
+            }
+        )
+    )
+
+
+def list_activity_for_paper(paper_id: str, limit: int = 200) -> list[dict[str, Any]]:
+    res = _exec(
+        lambda: supabase.table(PAPER_ACTIVITY)
+        .select("*")
+        .eq("paper_id", paper_id)
+        .order("created_at", desc=True)
+        .limit(limit)
+    )
+    return res.data or []
+
+
+def list_activity_for_lab(lab_id: str, limit: int = 200) -> list[dict[str, Any]]:
+    res = _exec(
+        lambda: supabase.table(PAPER_ACTIVITY)
+        .select("*")
+        .eq("lab_id", lab_id)
+        .order("created_at", desc=True)
+        .limit(limit)
+    )
+    return res.data or []
+
+
+# ---------------------------------------------------------------------------
+# Lab + user lookups (read-through to existing tables)
+# ---------------------------------------------------------------------------
+
+
+def get_user(user_id: str) -> dict[str, Any] | None:
+    res = _exec(
+        lambda: supabase.table(USERS)
+        .select("id, email, display_name, photo_url")
+        .eq("id", user_id)
+        .limit(1)
+    )
+    rows = res.data or []
+    return rows[0] if rows else None
+
+
+def list_users(user_ids: Iterable[str]) -> list[dict[str, Any]]:
+    ids = [*{*user_ids}]
+    if not ids:
+        return []
+    res = _exec(
+        lambda: supabase.table(USERS)
+        .select("id, email, display_name, photo_url")
+        .in_("id", ids)
+    )
+    return res.data or []
+
+
+def get_lab(lab_id: str) -> dict[str, Any] | None:
+    res = _exec(
+        lambda: supabase.table(LABS).select("*").eq("id", lab_id).limit(1)
+    )
+    rows = res.data or []
+    return rows[0] if rows else None
+
+
+def list_lab_user_ids(lab_id: str) -> list[str]:
+    """Return host_id + all member user_ids for a lab."""
+    lab = get_lab(lab_id)
+    if not lab:
+        return []
+    out = [lab["host_id"]]
+    res = _exec(
+        lambda: supabase.table(MEMBERSHIPS).select("user_id").eq("lab_id", lab_id)
+    )
+    for row in res.data or []:
+        if row["user_id"] not in out:
+            out.append(row["user_id"])
+    return out
+
+
+def list_active_workload(user_ids: Iterable[str]) -> dict[str, int]:
+    """Active reviewer assignments per user via the
+    ``active_reviewer_workload`` view."""
+    ids = [*{*user_ids}]
+    if not ids:
+        return {}
+    try:
+        res = _exec(
+            lambda: supabase.table("active_reviewer_workload")
+            .select("user_id, active_count")
+            .in_("user_id", ids)
+        )
+        return {r["user_id"]: int(r["active_count"]) for r in (res.data or [])}
+    except Exception:
+        # View not present yet (fresh DB before migration applied) — fall
+        # back to a manual count.
+        res = _exec(
+            lambda: supabase.table(PAPER_REVIEWERS)
+            .select("user_id, papers!inner(status, round), round")
+            .in_("user_id", ids)
+            .eq("status", ReviewerStatus.PENDING.value)
+        )
+        counts: dict[str, int] = {uid: 0 for uid in ids}
+        for row in res.data or []:
+            paper = row.get("papers") or {}
+            if paper.get("status") in (
+                PaperStatus.WAITING_FOR_REVIEW.value,
+                PaperStatus.REVIEW_IN_PROGRESS.value,
+            ) and row.get("round") == paper.get("round"):
+                counts[row["user_id"]] = counts.get(row["user_id"], 0) + 1
+        return counts

@@ -151,7 +151,17 @@ create index if not exists idx_memberships_joined_at
 on lab_management_memberships (joined_at);
 
 --------------------------------------------------
--- PAPER STATE TABLES (for paper service)
+-- PAPER STATE TABLES (legacy — superseded by 20260429_paper_review_v2.sql)
+--
+-- The current paper review schema lives in:
+--   20260429_paper_review_v2.sql
+-- That migration drops the paper_service_* tables defined below
+-- and replaces them with: papers, paper_authors, paper_reviewers,
+-- paper_reviewer_requests, paper_reviews_meta, review_ratings,
+-- paper_activity (and the advance_to_review_done() function).
+-- The legacy CREATE statements are retained here only for
+-- historical record on fresh installs that haven't applied the
+-- v2 migration yet.
 --------------------------------------------------
 
 create table if not exists paper_service_papers (

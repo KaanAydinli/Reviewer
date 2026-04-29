@@ -182,6 +182,81 @@ const server = createServer(async (req, res) => {
     return;
   }
 
+  if (requestPath === "/api/scrape/overleaf" && requestMethod === "POST") {
+    if (!hasValidHandshake(req)) {
+      sendJson(res, 401, { error: "Unauthorized" });
+      return;
+    }
+
+    let payload: ReviewRequestBody;
+    try {
+      payload = await readJsonBody(req);
+    } catch (error) {
+      sendJson(res, 400, { error: "Invalid JSON body", details: String(error) });
+      return;
+    }
+
+    const projectNameOrLink =
+      getStringValue(payload.projectNameOrLink) ?? getStringValue(payload.projectName);
+
+    if (!projectNameOrLink) {
+      sendJson(res, 400, { error: "projectNameOrLink is required" });
+      return;
+    }
+
+    try {
+      const { page, context } = await setupBrowser();
+      try {
+        const navResult = await goToProject(page, projectNameOrLink);
+        if (typeof navResult === "string" && navResult.startsWith("Error")) {
+          sendJson(res, 500, { error: navResult });
+          return;
+        }
+
+        // Wait briefly for the editor to render; collect visible text.
+        const tex = await page.evaluate(() => {
+          const editor = document.querySelector(".cm-content");
+          return editor ? (editor as HTMLElement).innerText : "";
+        });
+
+        const titleMatch = tex.match(/\\title\s*\{([^}]*)\}/);
+        const authorMatch = tex.match(/\\author\s*\{([^}]*)\}/);
+
+        const cleanLatex = (input: string): string =>
+          input
+            .replace(/\\thanks\s*\{[^}]*\}/g, "")
+            .replace(/\\\\/g, " ")
+            .replace(/\$[^$]+\$/g, "")
+            .replace(/\\[a-zA-Z]+\*?\s*\{?/g, "")
+            .replace(/\}/g, "")
+            .replace(/\s+/g, " ")
+            .trim();
+
+        const title = titleMatch ? cleanLatex(titleMatch[1] ?? "") : "";
+
+        const authors: string[] = [];
+        if (authorMatch) {
+          const authorBlock = cleanLatex(authorMatch[1] ?? "");
+          authorBlock
+            .split(/\s+and\s+|,/)
+            .map((s) => s.trim())
+            .filter((s) => s.length > 1)
+            .forEach((s) => authors.push(s));
+        }
+
+        sendJson(res, 200, { title, authors });
+      } finally {
+        await context.close();
+      }
+    } catch (error) {
+      sendJson(res, 500, {
+        error: "Unexpected error while scraping Overleaf",
+        details: String(error),
+      });
+    }
+    return;
+  }
+
   if (requestPath !== "/api/review/run" || requestMethod !== "POST") {
     sendJson(res, 404, { error: "Not found" });
     return;
