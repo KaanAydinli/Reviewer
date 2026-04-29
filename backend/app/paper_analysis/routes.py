@@ -172,8 +172,8 @@ def get_reference_spec(spec_id: int, db: Session = Depends(get_db)):
 # ---------- Venues ----------
 
 @router.get("/venues", response_model=list[VenueOut])
-def list_venues(db: Session = Depends(get_db)):
-    return venue_service.get_all(db)
+def list_venues(lab_id: str | None = Query(None), db: Session = Depends(get_db)):
+    return venue_service.get_all(db, lab_id=lab_id)
 
 
 @router.get("/venues/{venue_id}", response_model=VenueDetailOut)

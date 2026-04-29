@@ -82,7 +82,10 @@ def _reference_spec_to_out(rs: ReferenceSpec) -> ReferenceSpecOut:
     )
 
 
-def _venue_to_out(v: Venue) -> VenueOut:
+def _venue_to_out(v: Venue, lab_id: str | None = None) -> VenueOut:
+    papers = v.papers or []
+    if lab_id:
+        papers = [p for p in papers if p.lab_id == lab_id]
     return VenueOut(
         id=v.id,
         name=v.name,
@@ -94,7 +97,7 @@ def _venue_to_out(v: Venue) -> VenueOut:
         reference_spec_id=v.reference_spec_id,
         document_class=v.format_spec.required_document_class if v.format_spec else None,
         detected_bib_style=v.template.detected_bib_style if v.template else None,
-        paper_count=len(v.papers) if v.papers else 0,
+        paper_count=len(papers),
         is_system=v.is_system,
         is_active=v.is_active,
         created_at=v.created_at,
@@ -167,7 +170,7 @@ def _create_reference_spec(db: Session, body: ReferenceSpecIn) -> ReferenceSpec:
 
 # ---------- Service functions ----------
 
-def get_all(db: Session) -> list[VenueOut]:
+def get_all(db: Session, lab_id: str | None = None) -> list[VenueOut]:
     venues = (
         db.query(Venue)
         .filter_by(is_active=True)
@@ -175,7 +178,7 @@ def get_all(db: Session) -> list[VenueOut]:
         .order_by(Venue.name)
         .all()
     )
-    return [_venue_to_out(v) for v in venues]
+    return [_venue_to_out(v, lab_id=lab_id) for v in venues]
 
 
 def get_by_id(db: Session, venue_id: int) -> VenueDetailOut:
