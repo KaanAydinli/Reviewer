@@ -2,7 +2,6 @@
 
 import { useEffect, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
-import Navigation from '@/components/navigation/Navigation';
 import { PaperDetailLayout } from '@/components/papers/PaperDetailLayout';
 import { getPaper, type Paper } from '@/lib/papers';
 import { getCurrentUser } from '@/lib/api';
@@ -37,34 +36,31 @@ export default function PaperDetailPage() {
   const isHost = role === 'host' && labData?.hosted_lab?.id === paper?.lab_id;
 
   return (
-    <>
-      <Navigation />
-      <main className="mx-auto max-w-5xl px-6 py-8">
-        <button
-          type="button"
-          onClick={() => router.back()}
-          className="mb-4 text-xs text-neutral-500 hover:text-neutral-800 dark:hover:text-neutral-200"
-        >
-          ← Back
-        </button>
+    <main className="mx-auto max-w-5xl px-6 py-8">
+      <button
+        type="button"
+        onClick={() => router.back()}
+        className="mb-4 text-xs text-neutral-500 hover:text-neutral-800 dark:hover:text-neutral-200"
+      >
+        ← Back
+      </button>
 
-        {error && (
-          <p className="rounded-lg bg-red-500/10 px-3 py-2 text-sm text-red-600 dark:text-red-300">
-            {error}
-          </p>
-        )}
+      {error && (
+        <p className="rounded-lg bg-red-500/10 px-3 py-2 text-sm text-red-600 dark:text-red-300">
+          {error}
+        </p>
+      )}
 
-        {!paper && !error && <p className="text-sm text-neutral-500">Loading paper…</p>}
+      {!paper && !error && <p className="text-sm text-neutral-500">Loading paper…</p>}
 
-        {paper && currentUserId && (
-          <PaperDetailLayout
-            paper={paper}
-            currentUserId={currentUserId}
-            isHost={isHost}
-            onPaperChange={setPaper}
-          />
-        )}
-      </main>
-    </>
+      {paper && currentUserId && (
+        <PaperDetailLayout
+          paper={paper}
+          currentUserId={currentUserId}
+          isHost={isHost}
+          onPaperChange={setPaper}
+        />
+      )}
+    </main>
   );
 }

@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import {
   REVIEWER_STATUS_LABEL,
+  removeReviewer,
   resolveReviewerRequest,
   type Paper,
   type Reviewer,
@@ -25,6 +26,22 @@ export function ReviewerStatusList({ paper, isHost, onChange }: Props) {
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [rescheduleDate, setRescheduleDate] = useState<Record<string, string>>({});
+  const [confirmRemove, setConfirmRemove] = useState<string | null>(null);
+  const [removing, setRemoving] = useState<string | null>(null);
+
+  const unassign = async (reviewerId: string) => {
+    setError(null);
+    setRemoving(reviewerId);
+    try {
+      const updated = await removeReviewer(paper.id, reviewerId);
+      onChange(updated);
+      setConfirmRemove(null);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Failed to remove reviewer');
+    } finally {
+      setRemoving(null);
+    }
+  };
 
   const resolveRequest = async (
     requestId: string,
@@ -91,6 +108,11 @@ export function ReviewerStatusList({ paper, isHost, onChange }: Props) {
               customDate,
             )
           }
+          confirmRemove={confirmRemove === r.id}
+          removing={removing === r.id}
+          onAskRemove={() => setConfirmRemove(r.id)}
+          onCancelRemove={() => setConfirmRemove(null)}
+          onConfirmRemove={() => unassign(r.id)}
         />
       ))}
     </div>
@@ -104,6 +126,11 @@ function ReviewerRow({
   rescheduleDate,
   onChangeRescheduleDate,
   onResolve,
+  confirmRemove,
+  removing,
+  onAskRemove,
+  onCancelRemove,
+  onConfirmRemove,
 }: {
   reviewer: Reviewer;
   isHost: boolean;
@@ -111,6 +138,11 @@ function ReviewerRow({
   rescheduleDate?: string;
   onChangeRescheduleDate: (d: string) => void;
   onResolve: (decision: 'APPROVE' | 'REJECT', customDate?: string) => void;
+  confirmRemove: boolean;
+  removing: boolean;
+  onAskRemove: () => void;
+  onCancelRemove: () => void;
+  onConfirmRemove: () => void;
 }) {
   return (
     <div className="rounded-xl border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-900 p-4">
@@ -133,6 +165,36 @@ function ReviewerRow({
             </p>
           </div>
         </div>
+        {isHost && (
+          confirmRemove ? (
+            <div className="flex flex-shrink-0 items-center gap-1.5 text-xs">
+              <span className="text-rose-700 dark:text-rose-300">Remove?</span>
+              <button
+                type="button"
+                disabled={removing}
+                onClick={onConfirmRemove}
+                className="rounded-md bg-rose-600 px-2 py-0.5 font-semibold text-white hover:bg-rose-500 disabled:opacity-50"
+              >
+                {removing ? '…' : 'Yes'}
+              </button>
+              <button
+                type="button"
+                onClick={onCancelRemove}
+                className="rounded-md border border-neutral-300 dark:border-neutral-700 px-2 py-0.5 hover:bg-neutral-100 dark:hover:bg-neutral-800"
+              >
+                No
+              </button>
+            </div>
+          ) : (
+            <button
+              type="button"
+              onClick={onAskRemove}
+              className="flex-shrink-0 rounded-md border border-rose-500/40 bg-rose-500/5 px-2 py-0.5 text-[11px] font-medium text-rose-600 dark:text-rose-300 hover:bg-rose-500/10"
+            >
+              Unassign
+            </button>
+          )
+        )}
       </div>
 
       {r.pending_request && (

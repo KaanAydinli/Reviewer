@@ -133,9 +133,9 @@ class RatingItem(BaseModel):
     reason_text: str | None = None
 
     @model_validator(mode="after")
-    def reason_required_low_rating(self) -> "RatingItem":
-        if self.rating < 3 and not (self.reason_text and self.reason_text.strip()):
-            raise ValueError("reason_text is required when rating is below 3")
+    def reason_required(self) -> "RatingItem":
+        if not (self.reason_text and self.reason_text.strip()):
+            raise ValueError("reason_text is required for every rating")
         return self
 
 

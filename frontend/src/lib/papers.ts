@@ -132,6 +132,17 @@ export const listPapers = (labId: string): Promise<Paper[]> =>
 export const getPaper = (paperId: string): Promise<Paper> =>
   call<Paper>(`/papers/${paperId}`);
 
+export const deletePaper = async (paperId: string): Promise<void> => {
+  const res = await fetch(`${BASE_URL}/papers/${paperId}`, {
+    method: 'DELETE',
+    credentials: 'include',
+  });
+  if (!res.ok && res.status !== 204) {
+    const body = await res.json().catch(() => ({}));
+    throw new Error(typeof body?.detail === 'string' ? body.detail : `Delete failed (${res.status})`);
+  }
+};
+
 export const createPaper = (overleafUrl: string, labId: string): Promise<Paper> =>
   call<Paper>('/papers', {
     method: 'POST',
@@ -151,6 +162,14 @@ export const assignReviewers = (
   call<Paper>(`/papers/${paperId}/assign-reviewers`, {
     method: 'POST',
     body: JSON.stringify({ user_ids: userIds, deadline }),
+  });
+
+export const removeReviewer = (
+  paperId: string,
+  reviewerId: string,
+): Promise<Paper> =>
+  call<Paper>(`/papers/${paperId}/reviewers/${reviewerId}`, {
+    method: 'DELETE',
   });
 
 export const setDeadline = (
@@ -244,7 +263,7 @@ export const STATUS_ORDER: PaperStatus[] = [
 export const STATUS_LABEL: Record<PaperStatus, string> = {
   WAITING_FOR_REVIEW: 'Awaiting Reviewers',
   REVIEW_IN_PROGRESS: 'In Review',
-  REVIEW_DONE: 'Rate Reviewers',
+  REVIEW_DONE: 'Review Done',
   CITATION_CHECK: 'Citation Check',
   AI_REVIEW: 'AI Review',
   AI_CHECKLIST: 'Checklist',

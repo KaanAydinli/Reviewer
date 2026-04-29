@@ -10,7 +10,13 @@ type Props = {
   labId: string;
   canCreate?: boolean;
   onSelect?: (paper: Paper) => void;
+  /** When provided + role='attendee', the list is filtered to papers
+   * the user is involved in. Hosts always see every paper. */
+  currentUserId?: string;
+  role?: 'host' | 'attendee';
 };
+
+type Scope = 'reviewing' | 'authored';
 
 const STATUS_FILTERS: { id: 'all' | PaperStatus; label: string }[] = [
   { id: 'all', label: 'All' },
@@ -22,13 +28,22 @@ const STATUS_FILTERS: { id: 'all' | PaperStatus; label: string }[] = [
   { id: 'READY_TO_SUBMIT', label: 'Ready' },
 ];
 
-export function PapersTab({ labId, canCreate = true, onSelect }: Props) {
+export function PapersTab({
+  labId,
+  canCreate = true,
+  onSelect,
+  currentUserId,
+  role = 'host',
+}: Props) {
   const router = useRouter();
   const [papers, setPapers] = useState<Paper[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [filter, setFilter] = useState<'all' | PaperStatus>('all');
   const [search, setSearch] = useState('');
   const [showNew, setShowNew] = useState(false);
+  const [scope, setScope] = useState<Scope>('reviewing');
+
+  const isAttendee = role === 'attendee';
 
   const reload = async () => {
     try {
@@ -68,39 +83,101 @@ export function PapersTab({ labId, canCreate = true, onSelect }: Props) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [labId]);
 
-  const filtered = (papers ?? []).filter((p) => {
-    const matchesStatus = filter === 'all' || p.status === filter;
+  // Dedupe by id — the optimistic insert after createPaper can overlap
+  // with the next poll, briefly producing two copies of the same row.
+  const dedupedPapers = papers
+    ? Array.from(new Map(papers.map((p) => [p.id, p])).values())
+    : null;
+
+  const filtered = (dedupedPapers ?? []).filter((p) => {
     const matchesSearch =
       !search.trim() ||
       p.title.toLowerCase().includes(search.toLowerCase()) ||
       p.overleaf_url.toLowerCase().includes(search.toLowerCase());
-    return matchesStatus && matchesSearch;
+    if (!matchesSearch) return false;
+    // Attendees ignore the status filter entirely; their only filter is
+    // Reviewing / Authored. Hosts use the full status filter row.
+    if (isAttendee && currentUserId) {
+      if (scope === 'reviewing') {
+        return p.reviewers.some((r) => r.user.id === currentUserId);
+      }
+      return p.authors.some((a) => a.id === currentUserId);
+    }
+    if (filter !== 'all' && p.status !== filter) return false;
+    return true;
   });
 
   const handleOpen = (paper: Paper) => {
     if (onSelect) onSelect(paper);
-    else router.push(`/papers/${paper.id}`);
+    else router.push(`/dashboard/papers/${paper.id}`);
   };
+
+  const reviewingCount = (dedupedPapers ?? []).filter(
+    (p) => currentUserId && p.reviewers.some((r) => r.user.id === currentUserId),
+  ).length;
+  const authoredCount = (dedupedPapers ?? []).filter(
+    (p) => currentUserId && p.authors.some((a) => a.id === currentUserId),
+  ).length;
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
-        <div className="flex flex-wrap gap-1 rounded-2xl border border-neutral-200 dark:border-neutral-800 bg-neutral-100/60 dark:bg-neutral-900/60 p-1">
-          {STATUS_FILTERS.map((f) => (
-            <button
-              key={f.id}
-              type="button"
-              onClick={() => setFilter(f.id)}
-              className={`rounded-xl px-3 py-1 text-xs font-medium transition ${
-                filter === f.id
-                  ? 'bg-white dark:bg-neutral-800 text-neutral-900 dark:text-neutral-100 shadow-sm'
-                  : 'text-neutral-500 hover:text-neutral-800 dark:hover:text-neutral-200'
-              }`}
-            >
-              {f.label}
-            </button>
-          ))}
+      {isAttendee && currentUserId && (
+        <div className="inline-flex rounded-2xl border border-neutral-200 dark:border-neutral-800 bg-neutral-100/60 dark:bg-neutral-900/60 p-1">
+          {(
+            [
+              { id: 'reviewing' as const, label: 'Reviewing', count: reviewingCount },
+              { id: 'authored' as const, label: 'Authored', count: authoredCount },
+            ]
+          ).map((tab) => {
+            const active = scope === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setScope(tab.id)}
+                className={`rounded-xl px-4 py-1.5 text-sm font-medium transition ${
+                  active
+                    ? 'bg-white dark:bg-neutral-800 text-neutral-900 dark:text-neutral-100 shadow-sm'
+                    : 'text-neutral-500 hover:text-neutral-800 dark:hover:text-neutral-200'
+                }`}
+              >
+                {tab.label}
+                <span
+                  className={`ml-2 rounded-md px-1.5 py-0.5 text-[10px] font-semibold ${
+                    active
+                      ? 'bg-primary/15 text-primary'
+                      : 'bg-neutral-200/70 dark:bg-neutral-800/70 text-neutral-500'
+                  }`}
+                >
+                  {tab.count}
+                </span>
+              </button>
+            );
+          })}
         </div>
+      )}
+
+      <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+        {!isAttendee ? (
+          <div className="flex flex-wrap gap-1 rounded-2xl border border-neutral-200 dark:border-neutral-800 bg-neutral-100/60 dark:bg-neutral-900/60 p-1">
+            {STATUS_FILTERS.map((f) => (
+              <button
+                key={f.id}
+                type="button"
+                onClick={() => setFilter(f.id)}
+                className={`rounded-xl px-3 py-1 text-xs font-medium transition ${
+                  filter === f.id
+                    ? 'bg-white dark:bg-neutral-800 text-neutral-900 dark:text-neutral-100 shadow-sm'
+                    : 'text-neutral-500 hover:text-neutral-800 dark:hover:text-neutral-200'
+                }`}
+              >
+                {f.label}
+              </button>
+            ))}
+          </div>
+        ) : (
+          <span />
+        )}
         <input
           value={search}
           onChange={(e) => setSearch(e.target.value)}

@@ -49,14 +49,14 @@ export function RatingPanel({ paper, onSubmitted }: Props) {
     for (const r of completed) {
       const d = drafts[r.id];
       if (!d) continue;
-      if (d.rating < 3 && !d.reason.trim()) {
-        setError(`Please add a reason for ${r.user.display_name} (rating below 3)`);
+      if (!d.reason.trim()) {
+        setError(`Please add a reason for ${r.user.display_name}`);
         return;
       }
       items.push({
         reviewer_id: r.id,
         rating: d.rating,
-        reason_text: d.reason.trim() || null,
+        reason_text: d.reason.trim(),
       });
     }
     setBusy(true);
@@ -73,7 +73,7 @@ export function RatingPanel({ paper, onSubmitted }: Props) {
   return (
     <div className="space-y-3">
       <p className="text-sm text-neutral-600 dark:text-neutral-300">
-        Rate each reviewer 1–5. Ratings below 3 require a written reason.
+        Rate each reviewer 1–5. A written reason is required for every rating.
       </p>
       {completed.map((r) => {
         const d = drafts[r.id] ?? { rating: 5, reason: '' };
@@ -96,15 +96,17 @@ export function RatingPanel({ paper, onSubmitted }: Props) {
               </div>
               <Stars value={d.rating} onChange={(v) => setRating(r.id, v)} />
             </div>
-            {d.rating < 3 && (
-              <textarea
-                value={d.reason}
-                onChange={(e) => setReason(r.id, e.target.value)}
-                rows={2}
-                placeholder="Reason for low rating (required)"
-                className="mt-3 w-full rounded-md border border-rose-500/40 bg-rose-500/5 px-2 py-1 text-sm focus:border-rose-500 focus:outline-none"
-              />
-            )}
+            <textarea
+              value={d.reason}
+              onChange={(e) => setReason(r.id, e.target.value)}
+              rows={2}
+              placeholder="Briefly explain your rating (required)"
+              className={`mt-3 w-full rounded-md border bg-neutral-50 dark:bg-neutral-950 px-2 py-1 text-sm focus:outline-none ${
+                d.reason.trim()
+                  ? 'border-neutral-200 dark:border-neutral-700 focus:border-primary'
+                  : 'border-amber-500/40 focus:border-amber-500'
+              }`}
+            />
           </div>
         );
       })}

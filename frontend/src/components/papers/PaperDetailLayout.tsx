@@ -1,7 +1,8 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { getPaper, retryAiReview, type Paper } from '@/lib/papers';
+import { useRouter } from 'next/navigation';
+import { deletePaper, getPaper, retryAiReview, type Paper } from '@/lib/papers';
 import { StatusProgressBar } from './StatusProgressBar';
 import { ReviewerStatusList } from './ReviewerStatusList';
 import { ReviewerAssignPanel } from './ReviewerAssignPanel';
@@ -28,10 +29,14 @@ function deriveRole(paper: Paper, currentUserId: string, isHost: boolean): Role 
 }
 
 export function PaperDetailLayout({ paper: initial, currentUserId, isHost, onPaperChange }: Props) {
+  const router = useRouter();
   const [paper, setPaper] = useState(initial);
   const role = deriveRole(paper, currentUserId, isHost);
   const myReviewer = paper.reviewers.find((r) => r.user.id === currentUserId);
   const [retrying, setRetrying] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
 
   // Forward updates to parent
   useEffect(() => {
@@ -84,12 +89,59 @@ export function PaperDetailLayout({ paper: initial, currentUserId, isHost, onPap
             </p>
           )}
         </div>
-        <div className="flex flex-shrink-0 items-center gap-2">
+        <div className="flex flex-shrink-0 flex-wrap items-center gap-2">
           {(role === 'host' || role === 'author') && paper.status === 'READY_TO_SUBMIT' && (
             <RestartRoundButton paper={paper} onRestarted={update} />
           )}
+          {isHost && (
+            confirmDelete ? (
+              <div className="flex items-center gap-2 rounded-lg border border-rose-500/40 bg-rose-500/10 px-3 py-1.5 text-xs">
+                <span className="font-medium text-rose-700 dark:text-rose-300">
+                  Delete paper permanently?
+                </span>
+                <button
+                  type="button"
+                  disabled={deleting}
+                  onClick={async () => {
+                    setDeleteError(null);
+                    setDeleting(true);
+                    try {
+                      await deletePaper(paper.id);
+                      router.push('/dashboard');
+                    } catch (e) {
+                      setDeleteError(e instanceof Error ? e.message : 'Delete failed');
+                      setDeleting(false);
+                    }
+                  }}
+                  className="rounded-md bg-rose-600 px-2 py-1 font-semibold text-white hover:bg-rose-500 disabled:opacity-50"
+                >
+                  {deleting ? 'Deleting…' : 'Confirm'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => { setConfirmDelete(false); setDeleteError(null); }}
+                  className="rounded-md border border-neutral-300 dark:border-neutral-700 px-2 py-1 hover:bg-neutral-100 dark:hover:bg-neutral-800"
+                >
+                  Cancel
+                </button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setConfirmDelete(true)}
+                className="rounded-lg border border-rose-500/40 bg-rose-500/5 px-3 py-1.5 text-xs font-medium text-rose-600 dark:text-rose-300 hover:bg-rose-500/10"
+              >
+                Delete
+              </button>
+            )
+          )}
         </div>
       </header>
+      {deleteError && (
+        <p className="rounded-lg bg-red-500/10 px-3 py-2 text-xs text-red-600 dark:text-red-300">
+          {deleteError}
+        </p>
+      )}
 
       <StatusProgressBar status={paper.status} />
 

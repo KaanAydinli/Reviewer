@@ -104,7 +104,7 @@ export default function LabContent({
 
             <div className="p-8">
               {activeTab === 'papers' && (
-                <PapersTab labId={labId} canCreate={true} />
+                <PapersTab labId={labId} canCreate={true} role="host" />
               )}
 
               {activeTab === 'members' && (

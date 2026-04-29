@@ -6,6 +6,7 @@ import { LabHeader } from './LabHeader';
 import { TabNavigation } from './TabNavigation';
 import LabActivity from './score/LabActivity';
 import { PapersTab } from '@/components/papers/PapersTab';
+import { getCurrentUser } from '@/lib/api';
 
 type MemberItem = { name: string; role: string; is_me?: boolean; user_id?: string };
 
@@ -29,9 +30,13 @@ export default function MemberLabContent({
   const [mounted, setMounted] = useState(false);
   const [activeTab, setActiveTab] = useState('papers');
   const [leaving, setLeaving] = useState(false);
+  const [currentUserId, setCurrentUserId] = useState<string | null>(null);
 
   useEffect(() => {
     setMounted(true);
+    getCurrentUser().then((u) => {
+      if (u?.id) setCurrentUserId(u.id);
+    });
   }, []);
 
   const darkMode = mounted ? resolvedTheme === 'dark' : false;
@@ -94,7 +99,12 @@ export default function MemberLabContent({
 
             <div className="p-8">
               {activeTab === 'papers' && (
-                <PapersTab labId={labId} canCreate={true} />
+                <PapersTab
+                  labId={labId}
+                  canCreate={true}
+                  role="attendee"
+                  currentUserId={currentUserId ?? undefined}
+                />
               )}
 
               {activeTab === 'members' && (

@@ -59,6 +59,13 @@ def get_paper(
     return service.get_paper(str(paper_id), current_user)
 
 
+@router.delete("/papers/{paper_id}", status_code=204)
+def delete_paper(
+    paper_id: UUID, current_user: User = Depends(get_current_user)
+) -> None:
+    service.delete_paper(str(paper_id), current_user)
+
+
 @router.get(
     "/papers/{paper_id}/reviewer-candidates", response_model=list[CandidateOut]
 )
@@ -80,6 +87,15 @@ def assign_reviewers(
         user_ids=[str(u) for u in body.user_ids],
         deadline=body.deadline,
     )
+
+
+@router.delete("/papers/{paper_id}/reviewers/{reviewer_id}", response_model=PaperOut)
+def remove_reviewer(
+    paper_id: UUID,
+    reviewer_id: UUID,
+    current_user: User = Depends(get_current_user),
+) -> PaperOut:
+    return service.remove_reviewer(str(paper_id), str(reviewer_id), current_user)
 
 
 @router.post("/papers/{paper_id}/set-deadline", response_model=PaperOut)

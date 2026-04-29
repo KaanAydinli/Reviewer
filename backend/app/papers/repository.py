@@ -115,6 +115,12 @@ def list_papers(lab_id: str | None = None) -> list[dict[str, Any]]:
     return res.data or []
 
 
+def delete_paper(paper_id: str) -> None:
+    """Hard delete a paper. Cascading FKs clean up authors, reviewers,
+    requests, meta, ratings, and activity rows."""
+    _exec(lambda: supabase.table(PAPERS).delete().eq("id", paper_id))
+
+
 def update_paper_title(paper_id: str, title: str) -> None:
     _exec(
         lambda: supabase.table(PAPERS)
@@ -335,6 +341,26 @@ def count_pending_reviewers(paper_id: str, round_: int) -> int:
         .in_("status", [ReviewerStatus.PENDING.value, ReviewerStatus.RESCHEDULED.value])
     )
     return res.count or 0
+
+
+def count_reviewers_by_status(paper_id: str, round_: int) -> dict[str, int]:
+    """Return {status_value: count} for every reviewer in the round."""
+    res = _exec(
+        lambda: supabase.table(PAPER_REVIEWERS)
+        .select("status")
+        .eq("paper_id", paper_id)
+        .eq("round", round_)
+    )
+    counts: dict[str, int] = {s.value: 0 for s in ReviewerStatus}
+    for row in res.data or []:
+        s = row.get("status")
+        if s:
+            counts[s] = counts.get(s, 0) + 1
+    return counts
+
+
+def delete_reviewer(reviewer_id: str) -> None:
+    _exec(lambda: supabase.table(PAPER_REVIEWERS).delete().eq("id", reviewer_id))
 
 
 def advance_to_review_done_rpc(paper_id: str) -> dict[str, Any] | None:
