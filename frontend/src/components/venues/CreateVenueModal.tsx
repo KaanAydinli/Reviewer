@@ -161,10 +161,10 @@ export function CreateVenueModal({ open, theme, labId, onClose, onCreated }: Pro
   }, [open, labId]);
 
   useEffect(() => {
-    if (!selectedTemplateId) return;
+    if (!selectedTemplateId || extracted || extracting) return;
     const tpl = templates.find(t => String(t.id) === String(selectedTemplateId));
-    if (tpl?.status === 'ready' && !extracted && !extracting) handleExtract();
-  }, [selectedTemplateId]);
+    if (tpl?.status === 'ready') handleExtract();
+  }, [selectedTemplateId, templates]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!open) return null;
 

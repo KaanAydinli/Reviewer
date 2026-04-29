@@ -433,14 +433,8 @@ export const copyTemplate = (templateId: number, body: TemplateCopyRequest): Pro
     body: JSON.stringify(body),
   });
 
-export const listFormatSpecs = (labId?: number): Promise<FormatSpecOut[]> =>
-  apiFetch<FormatSpecOut[]>(`/paper-analysis/format-specs${labId !== undefined ? `?lab_id=${labId}` : ''}`);
-
 export const getFormatSpec = (id: number): Promise<FormatSpecOut> =>
   apiFetch<FormatSpecOut>(`/paper-analysis/format-specs/${id}`);
-
-export const listReferenceSpecs = (labId?: number): Promise<ReferenceSpecOut[]> =>
-  apiFetch<ReferenceSpecOut[]>(`/paper-analysis/reference-specs${labId !== undefined ? `?lab_id=${labId}` : ''}`);
 
 export const getReferenceSpec = (id: number): Promise<ReferenceSpecOut> =>
   apiFetch<ReferenceSpecOut>(`/paper-analysis/reference-specs/${id}`);

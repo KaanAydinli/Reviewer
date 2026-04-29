@@ -1,12 +1,13 @@
 from __future__ import annotations
 
+from fastapi import HTTPException
 from sqlalchemy.orm import Session
 
 from ..database.models import ReferenceSpec
 from ..schemas import CitationStyleOut, ReferenceSpecOut
 
 
-def get_all(db: Session, lab_id: int | None = None) -> list[ReferenceSpecOut]:
+def get_all(db: Session, lab_id: str | None = None) -> list[ReferenceSpecOut]:
     q = db.query(ReferenceSpec)
     if lab_id is not None:
         q = q.filter_by(lab_id=lab_id)
@@ -16,7 +17,7 @@ def get_all(db: Session, lab_id: int | None = None) -> list[ReferenceSpecOut]:
 def get_by_id(db: Session, spec_id: int) -> ReferenceSpecOut:
     spec = db.query(ReferenceSpec).filter_by(id=spec_id).first()
     if not spec:
-        raise ValueError(f"ReferenceSpec {spec_id} not found")
+        raise HTTPException(status_code=404, detail="Reference spec not found")
     return _to_out(spec)
 
 

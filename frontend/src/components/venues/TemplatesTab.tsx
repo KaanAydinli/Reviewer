@@ -33,11 +33,13 @@ export function TemplatesTab({ theme, labId }: Props) {
   const [deleteError, setDeleteError] = useState<Record<number, string>>({});
 
   useEffect(() => {
+    setLoading(true);
+    setError('');
     listTemplates(labId)
       .then(setTemplates)
       .catch((err) => setError(err instanceof Error ? err.message : 'Failed to load'))
       .finally(() => setLoading(false));
-  }, []);
+  }, [labId]);
 
   const handleDelete = async (id: number) => {
     setDeletingId(id);
@@ -61,7 +63,7 @@ export function TemplatesTab({ theme, labId }: Props) {
   };
 
   const handleFailed = () => {
-    listTemplates().then(setTemplates).catch(() => {});
+    listTemplates(labId).then(setTemplates).catch(() => {});
   };
 
   return (

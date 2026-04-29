@@ -148,7 +148,7 @@ def get_template_main_file_candidates(
 # ---------- Format specs ----------
 
 @router.get("/format-specs", response_model=list[FormatSpecOut])
-def list_format_specs(lab_id: int | None = Query(default=None), db: Session = Depends(get_db)):
+def list_format_specs(lab_id: str | None = Query(default=None), db: Session = Depends(get_db)):
     return format_spec_service.get_all(db, lab_id=lab_id)
 
 
@@ -160,7 +160,7 @@ def get_format_spec(spec_id: int, db: Session = Depends(get_db)):
 # ---------- Reference specs ----------
 
 @router.get("/reference-specs", response_model=list[ReferenceSpecOut])
-def list_reference_specs(lab_id: int | None = Query(default=None), db: Session = Depends(get_db)):
+def list_reference_specs(lab_id: str | None = Query(default=None), db: Session = Depends(get_db)):
     return reference_spec_service.get_all(db, lab_id=lab_id)
 
 

@@ -27,11 +27,13 @@ export function VenuesSection({ theme, labId }: Props) {
   const [showCreateVenue, setShowCreateVenue] = useState(false);
 
   useEffect(() => {
+    setLoading(true);
+    setError('');
     listVenues(labId)
       .then(setVenues)
       .catch((err) => setError(err instanceof Error ? err.message : 'Failed to load'))
       .finally(() => setLoading(false));
-  }, []);
+  }, [labId]);
 
   const filtered = useMemo(
     () => venues.filter((v) => v.name.toLowerCase().includes(search.toLowerCase())),
