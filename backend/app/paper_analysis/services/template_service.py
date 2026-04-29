@@ -91,6 +91,10 @@ def delete(db: Session, template_id: int) -> None:
             detail=f"Cannot delete: the following venue(s) are connected — {names}.",
         )
 
+    from ..database.models import FormatSpec
+    orphaned_specs = db.query(FormatSpec).filter_by(source_template_id=template_id).all()
+    for fs in orphaned_specs:
+        db.delete(fs)
     db.delete(template)
     db.commit()
 

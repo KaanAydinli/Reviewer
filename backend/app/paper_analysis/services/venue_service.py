@@ -199,7 +199,14 @@ def delete(db: Session, venue_id: int) -> None:
             detail=f"Cannot delete: the following paper(s) are connected — {titles}.",
         )
 
+    format_spec = venue.format_spec
+    reference_spec = venue.reference_spec
     db.delete(venue)
+    db.flush()
+    if format_spec:
+        db.delete(format_spec)
+    if reference_spec:
+        db.delete(reference_spec)
     db.commit()
 
 

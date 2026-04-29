@@ -24,7 +24,7 @@ def _now() -> datetime:
 
 
 class Lab(Base):
-    __tablename__ = "labs"
+    __tablename__ = "lab_management_labs"
 
     id: Mapped[str] = mapped_column(String(50), primary_key=True)
     name: Mapped[str] = mapped_column(String(255), nullable=False)
@@ -76,7 +76,7 @@ class Venue(Base):
     format_spec_id: Mapped[int | None] = mapped_column(BigInteger, ForeignKey("format_specs.id"), nullable=True)
     reference_spec_id: Mapped[int | None] = mapped_column(BigInteger, ForeignKey("reference_specs.id"), nullable=True)
     is_system: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
-    lab_id: Mapped[str | None] = mapped_column(String(50), nullable=True)
+    lab_id: Mapped[str | None] = mapped_column(String(50), ForeignKey("lab_management_labs.id"), nullable=True)
     created_by: Mapped[str | None] = mapped_column(String(50), nullable=True)
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=_now)
@@ -92,7 +92,7 @@ class FormatSpec(Base):
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
     source_template_id: Mapped[int | None] = mapped_column(BigInteger, ForeignKey("templates.id"), nullable=True)
-    lab_id: Mapped[str | None] = mapped_column(String(50), ForeignKey("labs.id"), nullable=True)
+    lab_id: Mapped[str | None] = mapped_column(String(50), ForeignKey("lab_management_labs.id"), nullable=True)
     required_document_class: Mapped[str | None] = mapped_column(String(100), nullable=True)
     required_class_options: Mapped[list[str] | None] = mapped_column(ARRAY(Text), nullable=True)
     forbidden_class_options: Mapped[list[str] | None] = mapped_column(ARRAY(Text), nullable=True)
@@ -152,7 +152,7 @@ class ReferenceSpec(Base):
     __tablename__ = "reference_specs"
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
-    lab_id: Mapped[str | None] = mapped_column(String(50), ForeignKey("labs.id"), nullable=True)
+    lab_id: Mapped[str | None] = mapped_column(String(50), ForeignKey("lab_management_labs.id"), nullable=True)
     citation_ordering: Mapped[str] = mapped_column(String(20), nullable=False, default="NONE")
     verify_via_crossref: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     description: Mapped[str | None] = mapped_column(Text, nullable=True)
@@ -178,7 +178,7 @@ class MainPaper(Base):
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     title: Mapped[str] = mapped_column(String(255), nullable=False)
     created_by: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=False)
-    lab_id: Mapped[str] = mapped_column(String(50), ForeignKey("labs.id"), nullable=False)
+    lab_id: Mapped[str] = mapped_column(String(50), ForeignKey("lab_management_labs.id"), nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=_now)
 
     papers: Mapped[list[Paper]] = relationship("Paper", back_populates="main_paper")
@@ -211,7 +211,7 @@ class Paper(Base):
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
     main_paper_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("main_papers.id"), nullable=False)
     venue_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("venues.id"), nullable=False)
-    lab_id: Mapped[str] = mapped_column(String(50), ForeignKey("labs.id"), nullable=False)
+    lab_id: Mapped[str] = mapped_column(String(50), ForeignKey("lab_management_labs.id"), nullable=False)
     overleaf_url: Mapped[str] = mapped_column(Text, nullable=False)
     title: Mapped[str | None] = mapped_column(String(255), nullable=True)
     abstract: Mapped[str | None] = mapped_column(Text, nullable=True)
