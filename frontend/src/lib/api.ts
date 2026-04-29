@@ -498,8 +498,12 @@ export type VenueOut = {
   slug: string;
   description?: string;
   template_id?: number;
+  template_name?: string;
   format_spec_id?: number;
   reference_spec_id?: number;
+  document_class?: string;
+  detected_bib_style?: string;
+  paper_count: number;
   is_system: boolean;
   is_active: boolean;
   created_at: string;

@@ -252,7 +252,8 @@ export function CreateVenueModal({ open, theme, labId, onClose, onCreated }: Pro
     if (result.accepted_bib_styles?.length) {
       setTypedStyles(result.accepted_bib_styles.join(', '));
       setSelectedStyleIds([]);
-    } else {
+    } else if (result.detected_bib_style) {
+      setTypedStyles(result.detected_bib_style);
       const inferredStyleIds = inferCitationStyleIds(result.detected_bib_style, citationStyles);
       setSelectedStyleIds(inferredStyleIds);
     }

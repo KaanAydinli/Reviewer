@@ -219,8 +219,12 @@ class VenueOut(BaseModel):
     slug: str
     description: Optional[str] = None
     template_id: Optional[int] = None
+    template_name: Optional[str] = None
     format_spec_id: Optional[int] = None
     reference_spec_id: Optional[int] = None
+    document_class: Optional[str] = None
+    detected_bib_style: Optional[str] = None
+    paper_count: int = 0
     is_system: bool
     is_active: bool
     created_at: datetime
