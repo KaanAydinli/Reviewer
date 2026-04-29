@@ -611,6 +611,9 @@ export const updateReferenceSpec = (venueId: number, body: VenueRefSpecIn): Prom
 export const listVenues = (): Promise<VenueOut[]> =>
   apiFetch<VenueOut[]>('/paper-analysis/venues');
 
+export const deleteVenue = (venueId: number): Promise<void> =>
+  apiFetch<void>(`/paper-analysis/venues/${venueId}`, { method: 'DELETE' });
+
 export const getVenue = (id: number): Promise<VenueDetailOut> =>
   apiFetch<VenueDetailOut>(`/paper-analysis/venues/${id}`);
 

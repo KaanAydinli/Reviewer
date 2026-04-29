@@ -181,6 +181,15 @@ def get_venue(venue_id: int, db: Session = Depends(get_db)):
     return venue_service.get_by_id(db, venue_id)
 
 
+@router.delete("/venues/{venue_id}", status_code=204)
+def delete_venue(
+    venue_id: int,
+    db: Session = Depends(get_db),
+    _: User = Depends(get_current_user),
+):
+    venue_service.delete(db, venue_id)
+
+
 @router.post("/venues", response_model=VenueDetailOut, status_code=201)
 def create_venue_custom(
     body: VenueCustomRequest,

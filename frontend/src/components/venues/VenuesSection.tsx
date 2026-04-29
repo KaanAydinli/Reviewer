@@ -123,6 +123,10 @@ export function VenuesSection({ theme, labId }: Props) {
           setVenues(prev => [v, ...prev]);
           setSelectedVenueId(v.id);
         }}
+        onDeleted={(id) => {
+          setVenues(prev => prev.filter(v => v.id !== id));
+          setSelectedVenueId(null);
+        }}
         theme={theme}
       />
 

@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session
 from ..database.models import (
     CitationStyle,
     FormatSpec,
+    Paper,
     ReferenceSpec,
     ReferenceSpecAcceptedStyle,
     Venue,
@@ -174,9 +175,25 @@ def get_by_id(db: Session, venue_id: int) -> VenueDetailOut:
     return _venue_to_detail_out(venue)
 
 
+def delete(db: Session, venue_id: int) -> None:
+    venue = db.get(Venue, venue_id)
+    if not venue:
+        raise HTTPException(status_code=404, detail="Venue not found")
+
+    linked_papers = db.query(Paper).filter_by(venue_id=venue_id).count()
+    if linked_papers:
+        raise HTTPException(
+            status_code=409,
+            detail=f"Cannot delete: {linked_papers} paper(s) are linked to this venue.",
+        )
+
+    db.delete(venue)
+    db.commit()
+
+
 def create_custom(db: Session, body: VenueCustomRequest, created_by: int | None = None) -> VenueDetailOut:
     if db.query(Venue).filter_by(slug=body.slug).first():
-        raise HTTPException(status_code=409, detail="Slug already exists")
+        raise HTTPException(status_code=409, detail="A venue with this name already exists")
 
     fs = _create_format_spec(db, body.format_spec)
     rs = _create_reference_spec(db, body.reference_spec)
@@ -197,7 +214,7 @@ def create_custom(db: Session, body: VenueCustomRequest, created_by: int | None 
 
 def create_from_template(db: Session, body: VenueFromTemplateConfirmRequest, created_by: int | None = None) -> VenueDetailOut:
     if db.query(Venue).filter_by(slug=body.slug).first():
-        raise HTTPException(status_code=409, detail="Slug already exists")
+        raise HTTPException(status_code=409, detail="A venue with this name already exists")
 
     fs = _create_format_spec(db, body.format_spec, source_template_id=body.template_id)
     rs = _create_reference_spec(db, body.reference_spec)
@@ -222,7 +239,7 @@ def copy(db: Session, venue_id: int, body: VenueCopyRequest) -> VenueDetailOut:
     if not source:
         raise HTTPException(status_code=404, detail="Venue not found")
     if db.query(Venue).filter_by(slug=body.slug).first():
-        raise HTTPException(status_code=409, detail="Slug already exists")
+        raise HTTPException(status_code=409, detail="A venue with this name already exists")
 
     new_fs_id = None
     if source.format_spec:
