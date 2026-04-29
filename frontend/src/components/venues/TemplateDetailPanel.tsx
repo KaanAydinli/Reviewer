@@ -536,6 +536,9 @@ export function TemplateDetailPanel({ template, onClose, onStatusChange, onCreat
 
               {!editing ? (
                 <>
+                  {template.main_file && (
+                    <FieldRow label="Main file" value={template.main_file} theme={theme} />
+                  )}
                   <FieldRow label="Document class" value={spec.required_document_class} theme={theme} />
                   <FieldRow label="Required class options" value={spec.required_class_options} theme={theme} />
                   <FieldRow label="Forbidden class options" value={spec.forbidden_class_options} theme={theme} />

@@ -1,10 +1,11 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import { Layers, PenLine, ChevronLeft, ChevronDown, ChevronUp } from 'lucide-react';
+import { Layers, PenLine, ChevronLeft, ChevronDown, ChevronUp, RefreshCw, Check } from 'lucide-react';
 import {
   createVenue, createVenueFromTemplate,
   listTemplates, listCitationStyles, extractTemplate,
+  updateTemplateSpec, updateTemplateBibStyles,
 } from '@/lib/api';
 import type {
   VenueDetailOut, VenueSpecIn, TemplateOut,
@@ -111,6 +112,8 @@ export function CreateVenueModal({ open, theme, labId, onClose, onCreated }: Pro
   const [extracted, setExtracted] = useState<TemplateExtractOut | null>(null);
   const [candidates, setCandidates] = useState<string[]>([]);
   const [showRegisterTemplate, setShowRegisterTemplate] = useState(false);
+  const [updatingTemplate, setUpdatingTemplate] = useState(false);
+  const [templateUpdateDone, setTemplateUpdateDone] = useState(false);
 
   // existing specs path
 
@@ -221,10 +224,23 @@ export function CreateVenueModal({ open, theme, labId, onClose, onCreated }: Pro
     setFontSize(spec.required_font_size_pt?.toString() ?? '');
     setColumnCount(spec.required_column_count?.toString() ?? '');
     setPaperSize(spec.required_paper_size ?? '');
+    setMinPages(spec.min_pages?.toString() ?? '');
     setMaxPages(spec.max_pages?.toString() ?? '');
+    setMinWords(spec.min_words?.toString() ?? '');
     setMaxWords(spec.max_words?.toString() ?? '');
+    if (spec.word_count_target) setWordCountTarget(spec.word_count_target);
+    if (spec.include_references_in_word_count !== undefined) setIncRefs(spec.include_references_in_word_count);
+    if (spec.include_appendices_in_word_count !== undefined) setIncAppendices(spec.include_appendices_in_word_count);
+    if (spec.include_footnotes_in_word_count !== undefined) setIncFootnotes(spec.include_footnotes_in_word_count);
+    if (spec.title_required !== undefined) setTitleRequired(spec.title_required);
+    if (spec.min_authors !== undefined) setMinAuthors(spec.min_authors.toString());
     setReqSections(spec.required_sections?.join(', ') ?? '');
     setSectionOrder(spec.section_order?.join(', ') ?? '');
+    if (spec.allow_geometry_override !== undefined) setAllowGeometry(spec.allow_geometry_override);
+    if (spec.allow_margin_setlength !== undefined) setAllowMargin(spec.allow_margin_setlength);
+    if (spec.allow_line_spacing_override !== undefined) setAllowLineSpacing(spec.allow_line_spacing_override);
+    if (spec.allow_negative_vspace !== undefined) setAllowNegVspace(spec.allow_negative_vspace);
+    if (spec.allow_fontsize_override !== undefined) setAllowFontsize(spec.allow_fontsize_override);
   };
 
   const applyDetectedReferenceStyle = (result: TemplateExtractOut) => {
@@ -233,8 +249,13 @@ export function CreateVenueModal({ open, theme, labId, onClose, onCreated }: Pro
     const ordering = detectCitationOrdering(result.detected_bib_style);
     setCitationOrdering(ordering);
 
-    const inferredStyleIds = inferCitationStyleIds(result.detected_bib_style, citationStyles);
-    setSelectedStyleIds(inferredStyleIds);
+    if (result.accepted_bib_styles?.length) {
+      setTypedStyles(result.accepted_bib_styles.join(', '));
+      setSelectedStyleIds([]);
+    } else {
+      const inferredStyleIds = inferCitationStyleIds(result.detected_bib_style, citationStyles);
+      setSelectedStyleIds(inferredStyleIds);
+    }
   };
 
   const handleExtract = async (mainFile?: string) => {
@@ -279,6 +300,23 @@ export function CreateVenueModal({ open, theme, labId, onClose, onCreated }: Pro
       if (matches) ids.add(cs.id);
     }
     return [...ids];
+  };
+
+  const handleUpdateTemplate = async () => {
+    if (!extracted) return;
+    setUpdatingTemplate(true); setTemplateUpdateDone(false);
+    try {
+      await Promise.all([
+        updateTemplateSpec(extracted.id, buildFormatSpec()),
+        updateTemplateBibStyles(extracted.id, splitTags(typedStyles)),
+      ]);
+      setTemplateUpdateDone(true);
+      setTimeout(() => setTemplateUpdateDone(false), 2500);
+    } catch {
+      // silently fail — not blocking venue creation
+    } finally {
+      setUpdatingTemplate(false);
+    }
   };
 
   const handleSubmit = async () => {
@@ -630,6 +668,24 @@ export function CreateVenueModal({ open, theme, labId, onClose, onCreated }: Pro
                   </div>
                 )}
               </div>}
+            </div>
+          )}
+
+          {mode === 'template' && extracted && !extracted.is_system && (
+            <div className="mt-5 pt-4" style={{ borderTop: `1px solid ${theme.border}` }}>
+              <button
+                type="button"
+                onClick={handleUpdateTemplate}
+                disabled={updatingTemplate}
+                className="flex items-center gap-2 text-xs px-3 py-2 rounded-xl border transition-all hover:opacity-80 disabled:opacity-40"
+                style={{ borderColor: theme.border, color: templateUpdateDone ? '#22c55e' : theme.muted, backgroundColor: theme.innerBg }}
+              >
+                {templateUpdateDone ? <Check size={12} /> : <RefreshCw size={12} className={updatingTemplate ? 'animate-spin' : ''} />}
+                {templateUpdateDone ? 'Template defaults updated' : updatingTemplate ? 'Updating…' : 'Update template defaults'}
+              </button>
+              <p className="text-[11px] mt-1.5" style={{ color: theme.muted, opacity: 0.6 }}>
+                Saves current spec values back to the template so future venues start with these defaults.
+              </p>
             </div>
           )}
 

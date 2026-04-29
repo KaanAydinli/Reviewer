@@ -1,9 +1,9 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { X, FileText, BookOpen, Cpu, Shield, Copy, ChevronDown, ChevronUp, Pencil, Check } from 'lucide-react';
+import { X, FileText, BookOpen, Cpu, Shield, Copy, ChevronDown, ChevronUp, Pencil, Check, Trash2 } from 'lucide-react';
 import {
-  getVenue, copyVenue, updateFormatSpec, updateReferenceSpec, listCitationStyles,
+  getVenue, copyVenue, updateFormatSpec, updateReferenceSpec, listCitationStyles, deleteVenue,
   type VenueDetailOut, type FormatSpecOut, type ReferenceSpecOut, type CitationStyleOut,
 } from '@/lib/api';
 
@@ -11,6 +11,7 @@ type Props = {
   venueId: number | null;
   onClose: () => void;
   onCreated: (v: VenueDetailOut) => void;
+  onDeleted?: (venueId: number) => void;
   theme: any;
 };
 
@@ -170,10 +171,15 @@ function EditSectionTitle({ children, open, onToggle, theme }: { children: React
 
 // ---------- Main component ----------
 
-export function VenueDetailPanel({ venueId, onClose, onCreated, theme }: Props) {
+export function VenueDetailPanel({ venueId, onClose, onCreated, onDeleted, theme }: Props) {
   const [venue, setVenue] = useState<VenueDetailOut | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+
+  // delete state
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState('');
 
   // duplicate state
   const [showCopy, setShowCopy] = useState(false);
@@ -229,8 +235,10 @@ export function VenueDetailPanel({ venueId, onClose, onCreated, theme }: Props) 
     if (!venueId) {
       setVenue(null); setEditing(false); setShowCopy(false);
       setCopyName(''); setCopySlug(''); setCopyError(''); setSaveError('');
+      setConfirmDelete(false); setDeleteError('');
       return;
     }
+    setConfirmDelete(false); setDeleteError('');
     setLoading(true); setError(''); setEditing(false);
     Promise.all([
       getVenue(venueId),
@@ -364,6 +372,21 @@ export function VenueDetailPanel({ venueId, onClose, onCreated, theme }: Props) 
   const toggleStyle = (id: number) =>
     setSelectedStyleIds(prev => prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]);
 
+  const handleDelete = async () => {
+    if (!venue) return;
+    setDeleting(true); setDeleteError('');
+    try {
+      await deleteVenue(venue.id);
+      onDeleted?.(venue.id);
+      onClose();
+    } catch (err) {
+      setDeleteError(err instanceof Error ? err.message : 'Failed to delete venue');
+      setConfirmDelete(false);
+    } finally {
+      setDeleting(false);
+    }
+  };
+
   const isOpen = Boolean(venueId);
 
   return (
@@ -383,36 +406,66 @@ export function VenueDetailPanel({ venueId, onClose, onCreated, theme }: Props) 
         } as React.CSSProperties}
       >
         {/* Header */}
-        <div className="flex items-center justify-between px-6 py-4 shrink-0" style={{ borderBottom: `1px solid ${theme.border}` }}>
-          <div className="min-w-0 flex-1 pr-3">
-            <h3 className="text-base font-semibold truncate" style={{ color: theme.text }}>{venue?.name ?? 'Venue Details'}</h3>
-          </div>
-          <div className="flex items-center gap-2 shrink-0">
-            {venue && !editing && (
-              <button
-                onClick={() => setEditing(true)}
-                className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold transition-all hover:opacity-80"
-                style={{ backgroundColor: theme.chipBgHost, color: theme.primary }}
-              >
-                <Pencil size={12} /> Edit specs
+        <div className="px-6 py-4 shrink-0" style={{ borderBottom: `1px solid ${theme.border}` }}>
+          <div className="flex items-center justify-between">
+            <div className="min-w-0 flex-1 pr-3">
+              <h3 className="text-base font-semibold truncate" style={{ color: theme.text }}>{venue?.name ?? 'Venue Details'}</h3>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              {venue && !editing && !confirmDelete && (
+                <button
+                  onClick={() => setEditing(true)}
+                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold transition-all hover:opacity-80"
+                  style={{ backgroundColor: theme.chipBgHost, color: theme.primary }}
+                >
+                  <Pencil size={12} /> Edit specs
+                </button>
+              )}
+              {editing && (
+                <>
+                  <button onClick={handleCancelEdit} className="px-3 py-1.5 rounded-xl text-xs font-medium transition-colors hover:bg-black/5 dark:hover:bg-white/5" style={{ color: theme.muted }}>
+                    Cancel
+                  </button>
+                  <button onClick={handleSave} disabled={saving}
+                    className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold transition-all hover:opacity-80 disabled:opacity-40"
+                    style={{ backgroundColor: theme.primary, color: 'white' }}>
+                    <Check size={12} />{saving ? 'Saving…' : 'Save'}
+                  </button>
+                </>
+              )}
+              {venue && !venue.is_system && !editing && !confirmDelete && (
+                <button
+                  onClick={() => setConfirmDelete(true)}
+                  className="p-2 rounded-xl transition-colors hover:bg-red-50 dark:hover:bg-red-950"
+                  style={{ color: theme.danger ?? '#ef4444' }}
+                  title="Delete venue"
+                >
+                  <Trash2 size={15} />
+                </button>
+              )}
+              {confirmDelete && (
+                <div className="flex items-center gap-2">
+                  <span className="text-xs" style={{ color: theme.muted }}>Delete venue?</span>
+                  <button onClick={() => { setConfirmDelete(false); setDeleteError(''); }}
+                    className="px-2.5 py-1 rounded-lg text-xs transition-colors hover:bg-black/5 dark:hover:bg-white/5"
+                    style={{ color: theme.muted }}>
+                    Cancel
+                  </button>
+                  <button onClick={handleDelete} disabled={deleting}
+                    className="flex items-center gap-1 px-3 py-1 rounded-lg text-xs font-semibold transition-all hover:opacity-80 disabled:opacity-40"
+                    style={{ backgroundColor: theme.danger ?? '#ef4444', color: 'white' }}>
+                    <Trash2 size={11} />{deleting ? 'Deleting…' : 'Delete'}
+                  </button>
+                </div>
+              )}
+              <button onClick={onClose} className="p-2 rounded-xl transition-colors hover:bg-black/5 dark:hover:bg-white/5" style={{ color: theme.muted }}>
+                <X size={16} />
               </button>
-            )}
-            {editing && (
-              <>
-                <button onClick={handleCancelEdit} className="px-3 py-1.5 rounded-xl text-xs font-medium transition-colors hover:bg-black/5 dark:hover:bg-white/5" style={{ color: theme.muted }}>
-                  Cancel
-                </button>
-                <button onClick={handleSave} disabled={saving}
-                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold transition-all hover:opacity-80 disabled:opacity-40"
-                  style={{ backgroundColor: theme.primary, color: 'white' }}>
-                  <Check size={12} />{saving ? 'Saving…' : 'Save'}
-                </button>
-              </>
-            )}
-            <button onClick={onClose} className="p-2 rounded-xl transition-colors hover:bg-black/5 dark:hover:bg-white/5" style={{ color: theme.muted }}>
-              <X size={16} />
-            </button>
+            </div>
           </div>
+          {deleteError && (
+            <p className="text-xs mt-2" style={{ color: theme.danger ?? '#ef4444' }}>{deleteError}</p>
+          )}
         </div>
 
         {/* Body */}
