@@ -44,3 +44,6 @@ def list_recent_scores_by_lab(lab_id: str, limit: int = 100):
         .limit(limit)
         .execute()
     )
+
+def delete_scores_by_lab(lab_id: str):
+    return supabase.table("scores").delete().eq("lab_id", lab_id).execute()

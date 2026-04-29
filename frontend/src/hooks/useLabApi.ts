@@ -30,6 +30,7 @@ export interface LabRecordPublic {
 export interface LabMember {
   user_id: string;
   name: string;
+  email?: string;
   role: 'host' | 'attendee';
   joined_at: string;
   is_me: boolean;
@@ -65,6 +66,7 @@ export interface InviteLinkResponse {
 async function apiCall<T>(path: string, init: RequestInit = {}): Promise<T> {
   const res = await fetch(`${API_BASE}${path}`, {
     ...init,
+    cache: 'no-store',
     credentials: 'include', // always send cookies — no X-User-Id headers needed
     headers: {
       'Content-Type': 'application/json',

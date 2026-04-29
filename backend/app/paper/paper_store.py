@@ -1,5 +1,11 @@
+import re
 import uuid
 from datetime import datetime, timedelta
+
+_UUID_RE = re.compile(r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$', re.I)
+
+def _is_uuid(s: str) -> bool:
+    return bool(_UUID_RE.match(s))
 from fastapi import HTTPException
 from app.paper.paper_models import (
     ReviewerInfo, PaperOut, ReviewerStats, CreatePaperRequest,
@@ -22,8 +28,23 @@ def _parse_date(date_str: str) -> datetime:
     except ValueError as exc:
         raise HTTPException(status_code=400, detail="Date must be in YYYY-MM-DD format") from exc
 def _display_name_for_user_id(user_id: str) -> str:
-    name = paper_repository.get_user_display_name(user_id)
-    return name if name else user_id
+    # Try dynamic lookup first
+    info = paper_repository.get_reviewer_info(user_id)
+    if info:
+        return info["name"]
+    # Fallback to legacy hardcoded list for demo data
+    if user_id in _reviewers:
+        return _reviewers[user_id]["name"]
+    return user_id
+
+def _get_reviewer_info(user_id: str) -> dict | None:
+    """Return dict with {id, name, avatar, email} for a reviewer."""
+    # Try repository first
+    info = paper_repository.get_reviewer_info(user_id)
+    if info:
+        return info
+    # Fallback to hardcoded list
+    return _reviewers.get(user_id)
 def _author_names_from_ids(author_ids: list[str], fallback_names: list[str] | None = None) -> list[str]:
     if author_ids:
         fallback = list(fallback_names or [])
@@ -71,24 +92,30 @@ _papers: dict[str, dict] = {
     "p1": {
         "id": "p1",
         "title": "Transformer Architectures for Natural Language Understanding",
-        "status": "published",
+        "status": "review_done",
         "overleaf_url": "https://www.overleaf.com",
         "abstract": "This paper presents a comprehensive study on transformer architectures and their applications in natural language understanding tasks.",
         "authors": ["Alex Chen", "Sarah Lee", "Michael Park"],
         "reviewer_ids": ["r1", "r2"],
+        "reviewer_deadlines": {"r1": "2026-05-15", "r2": "2026-05-18"},
         "deadline_date": "2026-05-30",
+        "round": 1,
+        "past_round_reviewers": [],
     },
     "p2": {
         "id": "p2",
         "title": "Ethical Considerations in AI Decision Making Systems",
-        "status": "reviewing",
+        "status": "in_review",
         "overleaf_url": "https://www.overleaf.com",
         "abstract": "We explore the ethical implications of autonomous decision-making systems powered by artificial intelligence.",
         "authors": ["Emma Wilson", "James Taylor"],
         "reviewer_ids": ["r3"],
         "review_started_at": "2026-05-22",
         "reviewer_assignments": {"r3": "2026-05-22"},
+        "reviewer_deadlines": {"r3": "2026-06-01"},
         "deadline_date": "2026-06-15",
+        "round": 1,
+        "past_round_reviewers": [],
     },
     "p3": {
         "id": "p3",
@@ -99,11 +126,13 @@ _papers: dict[str, dict] = {
         "authors": ["Lara Moon", "Michael Park", "Alex Chen"],
         "reviewer_ids": [],
         "deadline_date": "2026-07-01",
+        "round": 1,
+        "past_round_reviewers": [],
     },
     "p4": {
         "id": "p4",
         "title": "Causal Inference Methods in Observational Studies",
-        "status": "reviewing",
+        "status": "in_review",
         "overleaf_url": "https://www.overleaf.com",
         "abstract": "Novel methods for causal inference from observational data, with applications in social science research.",
         "authors": ["Lara Moon", "Alex Chen"],
@@ -111,7 +140,10 @@ _papers: dict[str, dict] = {
         "declined_reviewer_ids": [],
         "review_started_at": "2026-06-04",
         "reviewer_assignments": {"r3": "2026-06-06", "r4": "2026-06-08"},
+        "reviewer_deadlines": {"r3": "2026-06-20", "r4": "2026-06-22"},
         "deadline_date": "2026-06-28",
+        "round": 1,
+        "past_round_reviewers": [],
     },
 }
 
@@ -144,6 +176,83 @@ def _migrate_seed_authors_to_author_ids() -> None:
 
 
 _migrate_seed_authors_to_author_ids()
+
+
+def _migrate_reviewer_ids_to_uuids() -> None:
+    """Resolve any reviewer_id that is a display name (not a UUID) to the real user UUID.
+
+    Legacy assignments sent the member's display name as reviewer_id. This migration
+    queries the users table and replaces those name-based ids with real UUIDs so the
+    attendee reviewer-filter in the frontend can match against getCurrentUser().id.
+    """
+    changed_papers: set[str] = set()
+
+    for paper_id, paper in _papers.items():
+        def _resolve(rid: str) -> str:
+            if _is_uuid(rid):
+                return rid
+            # Try users table (display_name / email)
+            real_id = paper_repository.lookup_user_id(rid)
+            if real_id:
+                return real_id
+            # Try memberships table display_name (this is what legacy assignments stored)
+            real_id = paper_repository.lookup_user_id_by_membership_name(rid)
+            return real_id if real_id else rid
+
+        # reviewer_ids list
+        new_reviewer_ids = [_resolve(rid) for rid in paper.get("reviewer_ids", [])]
+        if new_reviewer_ids != paper.get("reviewer_ids", []):
+            paper["reviewer_ids"] = new_reviewer_ids
+            changed_papers.add(paper_id)
+
+        # declined_reviewer_ids list
+        new_declined = [_resolve(rid) for rid in paper.get("declined_reviewer_ids", [])]
+        if new_declined != paper.get("declined_reviewer_ids", []):
+            paper["declined_reviewer_ids"] = new_declined
+            changed_papers.add(paper_id)
+
+        # past_round_reviewer_ids list
+        new_past = [_resolve(rid) for rid in paper.get("past_round_reviewer_ids", [])]
+        if new_past != paper.get("past_round_reviewer_ids", []):
+            paper["past_round_reviewer_ids"] = new_past
+            changed_papers.add(paper_id)
+
+        # reviewer_assignments dict  { old_rid: date }
+        old_assignments = paper.get("reviewer_assignments", {})
+        new_assignments = {_resolve(rid): date for rid, date in old_assignments.items()}
+        if new_assignments != old_assignments:
+            paper["reviewer_assignments"] = new_assignments
+            changed_papers.add(paper_id)
+
+        # reviewer_completions dict  { old_rid: bool }
+        old_completions = paper.get("reviewer_completions", {})
+        new_completions = {_resolve(rid): val for rid, val in old_completions.items()}
+        if new_completions != old_completions:
+            paper["reviewer_completions"] = new_completions
+            changed_papers.add(paper_id)
+
+        # requests dict  { old_rid: request_obj }
+        old_requests = paper.get("requests", {})
+        new_requests = {_resolve(rid): req for rid, req in old_requests.items()}
+        if new_requests != old_requests:
+            paper["requests"] = new_requests
+            changed_papers.add(paper_id)
+
+    # Also fix calendar events reviewer_id
+    changed_events: list[dict] = []
+    for event in _calendar_events:
+        rid = event.get("reviewer_id")
+        if rid and not _is_uuid(rid):
+            real_id = paper_repository.lookup_user_id(rid) or paper_repository.lookup_user_id_by_membership_name(rid)
+            if real_id:
+                event["reviewer_id"] = real_id
+                changed_events.append(event)
+
+    for paper_id in changed_papers:
+        paper_repository.upsert_paper(_papers[paper_id])
+
+    for event in changed_events:
+        paper_repository.upsert_calendar_event(event)
 
 
 def _persist_state_to_repository():
@@ -204,4 +313,35 @@ def _load_state_from_repository():
         _persist_state_to_repository()
 
 
+def _migrate_add_round_field() -> None:
+    """Backfill round=1 and past_round_reviewers=[] on legacy papers that lack these fields."""
+    changed: set[str] = set()
+    for paper_id, paper in _papers.items():
+        if "round" not in paper:
+            paper["round"] = 1
+            changed.add(paper_id)
+        if "past_round_reviewers" not in paper:
+            paper["past_round_reviewers"] = []
+            changed.add(paper_id)
+        if "reviewer_deadlines" not in paper:
+            paper["reviewer_deadlines"] = {}
+            changed.add(paper_id)
+        # Normalize old status values
+        old_status = paper.get("status", "draft")
+        from app.paper.paper_utils import _normalize_status
+        new_status = _normalize_status(old_status)
+        if new_status != old_status:
+            paper["status"] = new_status
+            changed.add(paper_id)
+        
+        # Ensure paper deadlines are on the calendar
+        if paper.get("deadline_date"):
+            from app.paper.paper_calendar_service import upsert_paper_deadline_event
+            upsert_paper_deadline_event(paper_id)
+    for paper_id in changed:
+        paper_repository.upsert_paper(_papers[paper_id])
+
+
 _load_state_from_repository()
+_migrate_reviewer_ids_to_uuids()
+_migrate_add_round_field()

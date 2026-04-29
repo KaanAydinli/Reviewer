@@ -153,14 +153,18 @@ def _session_selected_or_raise(request: Request) -> str:
 
 @router.post("/create")
 def create_lab_route(payload: CreateLabRequest, request: Request, response: Response):
-    """Create a new lab. Caller becomes the HOST. One lab per user, irreversible."""
-    user_id = _session_user(request)
-    lab = create_lab(user_id=user_id, name=payload.name, display_name=payload.display_name)
-    _set_session_cookie(response, user_id=user_id, selected_lab_id=lab.id)
-    return {
-        "lab": lab,
-        "selected_lab_id": lab.id,
-    }
+    """
+    DISABLED for regular users.
+    Labs are now created exclusively by admins via POST /admin/labs.
+    This endpoint is kept for route-shape compatibility but always returns 403.
+    """
+    raise HTTPException(
+        status_code=status.HTTP_403_FORBIDDEN,
+        detail=(
+            "Lab creation is restricted to administrators. "
+            "Contact an admin to have a lab created for you."
+        ),
+    )
 
 
 @router.post("/join")

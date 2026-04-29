@@ -9,11 +9,12 @@ type Props = {
   open: boolean;
   onClose: () => void;
   onCreated: (paper: PaperOut) => void;
+  labId?: string;
   /** Pre-fill creator as an author (pass current user's display name) */
   currentUserName?: string;
 };
 
-export function NewPaperModal({ open, onClose, onCreated, currentUserName }: Props) {
+export function NewPaperModal({ open, onClose, onCreated, labId, currentUserName }: Props) {
   const [title, setTitle] = useState('');
   const [overleafUrl, setOverleafUrl] = useState('');
   const [abstract, setAbstract] = useState('');
@@ -44,6 +45,7 @@ export function NewPaperModal({ open, onClose, onCreated, currentUserName }: Pro
         title: title.trim(),
         overleaf_url: overleafUrl.trim() || 'https://www.overleaf.com',
         abstract: abstract.trim() || undefined,
+        lab_id: labId,
         authors: currentUserName ? [currentUserName] : [],
       });
       onCreated(paper);

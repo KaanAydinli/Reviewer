@@ -48,3 +48,35 @@ class TokenResponse(BaseModel):
     access_token: str
     token_type: str = "bearer"
     is_new_user: bool = False
+
+
+# ============================================================
+# Password Reset
+# ============================================================
+
+class ForgotPasswordRequest(BaseModel):
+    email: EmailStr
+
+
+class ResetPasswordRequest(BaseModel):
+    token: str
+    new_password: str
+
+
+# ============================================================
+# Account Management
+# ============================================================
+
+class UpdateProfileRequest(BaseModel):
+    display_name: Optional[str] = None
+    university: Optional[str] = None
+    photo_url: Optional[str] = None
+    language: Optional[str] = None
+    region: Optional[str] = None
+
+class ChangePasswordRequest(BaseModel):
+    old_password: str
+    new_password: str
+
+class DeleteAccountRequest(BaseModel):
+    password: str  # Confirmation password for deletion

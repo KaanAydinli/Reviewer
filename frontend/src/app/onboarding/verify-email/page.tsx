@@ -11,7 +11,7 @@ function VerifyEmailContent() {
 
   return (
     <OnboardingWizard
-      initialStep="email-verification"
+      initialStep="name"
       userEmail={email}
       onComplete={() => {
         router.push("/dashboard");

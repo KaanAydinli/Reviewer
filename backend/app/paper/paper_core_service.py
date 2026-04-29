@@ -6,36 +6,107 @@ from app.paper.paper_models import (
     UpdatePaperStatusRequest, ReviewerRequestCreate, ReviewerRequestOut,
     AuthorSubmissionRequestOut, UserNotification, CalendarEvent,
     CreateCalendarEventRequest, ReviewerCompletionRequest, ReviewDoneChecklist,
+    PastRoundInfo,
 )
 from app.lab.lab_service import get_user_role
 from app.notifications.service import create_notification, get_user_notifications
 from app.db import paper_repository
 
-from app.paper.paper_store import _papers, _reviewers, _persist_state_to_repository, _persist_paper, _author_names_from_ids
+from app.paper.paper_store import (
+    _papers,
+    _reviewers,
+    _persist_state_to_repository,
+    _persist_paper,
+    _author_names_from_ids,
+    _get_reviewer_info,
+)
 from app.paper.paper_utils import _require_paper_role, _normalize_status, _review_done_checklist
+
+
+def _normalized_title(title: str | None) -> str:
+    return (title or "").strip().lower()
+
+
+def _normalized_overleaf_url(url: str | None) -> str:
+    return (url or "").strip().rstrip("/").lower()
+
+
+def _find_existing_submission_for_new_round(
+    req: CreatePaperRequest,
+    actor_user_id: str,
+    effective_lab_id: str,
+) -> dict | None:
+    target_title = _normalized_title(req.title)
+    target_url = _normalized_overleaf_url(req.overleaf_url)
+    has_specific_overleaf_url = target_url not in {"", "https://www.overleaf.com"}
+
+    for paper in _papers.values():
+        if paper.get("lab_id") != effective_lab_id:
+            continue
+
+        same_url = has_specific_overleaf_url and _normalized_overleaf_url(paper.get("overleaf_url")) == target_url
+        same_title = target_title and _normalized_title(paper.get("title")) == target_title
+
+        if not (same_url or same_title):
+            continue
+
+        author_ids = set(paper.get("author_ids", []))
+        requested_author_ids = set(req.author_ids or [])
+        is_related_author = actor_user_id in author_ids or bool(author_ids.intersection(requested_author_ids))
+
+        # Fallback for legacy papers that may only store author names
+        if not is_related_author and not author_ids:
+            existing_authors = set((paper.get("authors") or []))
+            requested_authors = set((req.authors or []))
+            is_related_author = bool(existing_authors.intersection(requested_authors))
+
+        if is_related_author:
+            return paper
+
+    return None
+
+
+def _resolve_reviewer_info(reviewer_id: str, paper: dict | None = None) -> ReviewerInfo | None:
+    info = _get_reviewer_info(reviewer_id)
+    if not info:
+        initials = "".join(part[:1] for part in reviewer_id.split("-") if part)[:2].upper() or "RV"
+        info = {
+            "id": reviewer_id,
+            "name": reviewer_id,
+            "avatar": initials,
+            "email": "",
+        }
+
+    deadline = None
+    review_complete = False
+    if paper:
+        deadline = (paper.get("reviewer_deadlines") or {}).get(reviewer_id)
+        review_complete = bool((paper.get("reviewer_completions") or {}).get(reviewer_id, False))
+
+    return ReviewerInfo(**info, deadline=deadline, review_complete=review_complete)
+
+
 def _build_paper_out(paper: dict) -> PaperOut:
     paper["status"] = _normalize_status(paper.get("status"))
     reviewers = [
-        ReviewerInfo(**_reviewers[rid])
-        for rid in paper["reviewer_ids"]
-        if rid in _reviewers
+        reviewer
+        for reviewer in (_resolve_reviewer_info(rid, paper) for rid in paper["reviewer_ids"])
     ]
     requests = []
     if "requests" in paper:
         for rid, req in paper["requests"].items():
-            if rid in _reviewers:
-                requests.append(ReviewerRequestOut(
-                    type=req["type"],
-                    reason=req["reason"],
-                    requested_date=req.get("requested_date"),
-                    status=req["status"],
-                    reviewer_info=ReviewerInfo(**_reviewers[rid])
-                ))
+            reviewer_info = _resolve_reviewer_info(rid, paper)
+            requests.append(ReviewerRequestOut(
+                type=req["type"],
+                reason=req["reason"],
+                requested_date=req.get("requested_date"),
+                status=req["status"],
+                reviewer_info=reviewer_info
+            ))
 
     declined_reviewers = [
-        ReviewerInfo(**_reviewers[rid])
-        for rid in paper.get("declined_reviewer_ids", [])
-        if rid in _reviewers
+        reviewer
+        for reviewer in (_resolve_reviewer_info(rid) for rid in paper.get("declined_reviewer_ids", []))
     ]
 
     author_submission_request = None
@@ -49,8 +120,15 @@ def _build_paper_out(paper: dict) -> PaperOut:
             resolved_at=raw_submission_req.get("resolved_at"),
         )
 
+    # Build past round reviewers list
+    past_round_reviewers: list[PastRoundInfo] = []
+    for pr in paper.get("past_round_reviewers", []):
+        pr_reviewers = [_resolve_reviewer_info(rid) for rid in pr.get("reviewer_ids", [])]
+        past_round_reviewers.append(PastRoundInfo(round=pr["round"], reviewers=pr_reviewers))
+
     return PaperOut(
         id=paper["id"],
+        lab_id=paper.get("lab_id"),
         title=paper["title"],
         status=paper["status"],
         overleaf_url=paper["overleaf_url"],
@@ -63,17 +141,69 @@ def _build_paper_out(paper: dict) -> PaperOut:
         requests=requests,
         author_submission_request=author_submission_request,
         deadline_date=paper.get("deadline_date"),
+        response_deadline=paper.get("response_deadline"),
         review_done_checklist=_review_done_checklist(paper),
+        round=paper.get("round", 1),
+        past_round_reviewers=past_round_reviewers,
     )
-def get_all_papers(exclude_drafts: bool = False) -> list[PaperOut]:
+
+
+def _auto_advance_assignment_if_ready(paper: dict) -> bool:
+    """Auto-advance stuck papers when assignment responses are complete.
+
+    Wait for all reviewers to accept/decline. If some decline, host needs to assign replacements.
+    Once enough reviewers have accepted, system advances to venue_decision.
+    """
+    if _normalize_status(paper.get("status")) != "reviewer_assignment":
+        return False
+
+    reviewer_ids = paper.get("reviewer_ids", [])
+    if len(reviewer_ids) == 0:
+        return False
+
+    requests = paper.get("requests", {})
+    for rid in reviewer_ids:
+        req = requests.get(rid)
+        if req and req.get("status") == "pending":
+            return False
+
+    # move them to venue_decision if at least one reviewer accepted.
+    paper["status"] = "venue_decision"
+    return True
+
+
+def get_all_papers(exclude_drafts: bool = False, lab_id: str | None = None) -> list[PaperOut]:
     """Return all papers. exclude_drafts is kept for backward compatibility."""
+    for pid, paper in _papers.items():
+        if _auto_advance_assignment_if_ready(paper):
+            _persist_paper(pid)
+
     return [
         _build_paper_out(p)
         for p in _papers.values()
+        if not (lab_id is not None and p.get("lab_id") != lab_id)
         if not (exclude_drafts and _normalize_status(p.get("status")) == "draft")
     ]
-def create_paper(req: CreatePaperRequest, actor_user_id: str) -> PaperOut:
-    """Create a new paper in waiting_review stage."""
+def create_paper(req: CreatePaperRequest, actor_user_id: str, lab_id: str | None = None) -> PaperOut:
+    """Create a new paper or start a new round if the same paper is re-uploaded."""
+    effective_lab_id = lab_id or req.lab_id
+    if not effective_lab_id:
+        raise HTTPException(status_code=400, detail="A selected lab is required to create a paper.")
+
+    existing = _find_existing_submission_for_new_round(req, actor_user_id, str(effective_lab_id))
+    if existing:
+        from app.paper.paper_status_service import _archive_reviewers_and_start_round
+
+        paper_id = existing["id"]
+        _archive_reviewers_and_start_round(existing, paper_id)
+        existing["status"] = "reviewer_assignment"
+        if req.abstract:
+            existing["abstract"] = req.abstract
+        if req.overleaf_url:
+            existing["overleaf_url"] = req.overleaf_url
+        _persist_paper(paper_id)
+        return _build_paper_out(existing)
+
     paper_id = str(uuid.uuid4())[:8]
     requested_author_ids = list(req.author_ids) if req.author_ids else []
     author_ids = [*requested_author_ids]
@@ -81,6 +211,7 @@ def create_paper(req: CreatePaperRequest, actor_user_id: str) -> PaperOut:
         author_ids.append(actor_user_id)
     paper = {
         "id": paper_id,
+        "lab_id": effective_lab_id,
         "title": req.title,
         "status": "waiting",
         "overleaf_url": req.overleaf_url,
@@ -88,6 +219,8 @@ def create_paper(req: CreatePaperRequest, actor_user_id: str) -> PaperOut:
         "author_ids": author_ids,
         "authors": _author_names_from_ids(author_ids, req.authors),
         "reviewer_ids": [],
+        "reviewer_assignments": {},
+        "reviewer_deadlines": {},
         "deadline_date": None,
         "ai_review_done": False,
         "reference_check_done": False,
@@ -101,4 +234,13 @@ def create_paper(req: CreatePaperRequest, actor_user_id: str) -> PaperOut:
 def get_paper(paper_id: str) -> PaperOut:
     if paper_id not in _papers:
         raise HTTPException(status_code=404, detail=f"Paper '{paper_id}' not found")
+    if _auto_advance_assignment_if_ready(_papers[paper_id]):
+        _persist_paper(paper_id)
     return _build_paper_out(_papers[paper_id])
+
+
+def get_paper_for_lab(paper_id: str, lab_id: str | None = None) -> PaperOut:
+    paper_out = get_paper(paper_id)
+    if lab_id is not None and paper_out.lab_id != lab_id:
+        raise HTTPException(status_code=404, detail=f"Paper '{paper_id}' not found")
+    return paper_out

@@ -2,6 +2,8 @@
 
 import { useEffect, useState } from 'react';
 import AccountSettingsPage from '@/components/settings/AccountSettings';
+import { useRouter } from 'next/navigation';
+import { useLab } from '@/context/LabContext';
 import {
   fetchCurrentLab,
   leaveLab,
@@ -13,14 +15,15 @@ import {
 export default function Settings() {
   const [currentData, setCurrentData] = useState<CurrentLabResponse | null>(null);
 
-  const [initialProfile, setInitialProfile] = useState({ name: '', email: '', institution: '' });
+  const [initialProfile, setInitialProfile] = useState({ name: '', email: '', university: '', photoUrl: '' });
 
   useEffect(() => {
     // Read from localStorage (saved during onboarding)
     const name = localStorage.getItem('user:displayName') || '';
-    const inst = localStorage.getItem('user:institution') || '';
+    const uni = localStorage.getItem('user:university') || '';
     const email = localStorage.getItem('user:email') || '';
-    setInitialProfile({ name, email, institution: inst });
+    const photoUrl = localStorage.getItem('user:photoUrl') || '';
+    setInitialProfile({ name, email, university: uni, photoUrl });
 
     const loadRoleContext = async () => {
       try {
@@ -67,16 +70,14 @@ export default function Settings() {
     }
   };
 
+  const { refreshLabData } = useLab();
+  const router = useRouter();
+
   const handleLeaveLab = async () => {
     try {
       await leaveLab();
-      try {
-        const refreshed = await fetchCurrentLab();
-        setCurrentData(refreshed);
-      } catch {
-        // No selected lab left for this user.
-        setCurrentData(null);
-      }
+      await refreshLabData();
+      router.replace('/dashboard');
     } catch {
       // ignore
     }
@@ -87,7 +88,8 @@ export default function Settings() {
       <AccountSettingsPage 
         initialFullName={initialProfile.name}
         initialEmail={initialProfile.email}
-        initialInstitution={initialProfile.institution}
+        initialUniversity={initialProfile.university}
+        initialPhotoUrl={initialProfile.photoUrl}
         onLeaveLab={handleLeaveLab} 
       />
     );
@@ -111,7 +113,8 @@ export default function Settings() {
       attendeeLab={!isHost ? { name: currentData.lab.name } : undefined}
       initialFullName={initialProfile.name}
       initialEmail={initialProfile.email}
-      initialInstitution={initialProfile.institution}
+      initialUniversity={initialProfile.university}
+      initialPhotoUrl={initialProfile.photoUrl}
       onGenerateInviteCode={handleGenerateInviteCode}
       onRemoveMember={handleRemoveMember}
       onLeaveLab={handleLeaveLab}

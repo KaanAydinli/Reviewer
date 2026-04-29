@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { getCurrentUser } from "@/lib/api";
+import { isOnboardingIncomplete } from "@/lib/onboarding";
 
 export default function AuthGuard({ children }: { children: React.ReactNode }) {
   const [isAuthenticated, setIsAuthenticated] = useState<boolean | null>(null);
@@ -12,12 +13,18 @@ export default function AuthGuard({ children }: { children: React.ReactNode }) {
     async function checkSecurity() {
       // 1. Verify token strictly invisibly from HTTPOnly memory directly to the backend
       const user = await getCurrentUser();
-      
-      if (user) {
-        setIsAuthenticated(true);
-      } else {
+
+      if (!user) {
         router.replace("/"); // Unauthenticated, block access
+        return;
       }
+
+      if (isOnboardingIncomplete(user)) {
+        router.replace("/onboarding");
+        return;
+      }
+
+      setIsAuthenticated(true);
     }
 
     checkSecurity();

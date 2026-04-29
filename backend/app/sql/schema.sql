@@ -26,6 +26,20 @@ create table if not exists users (
   email text not null unique,
   password_hash text not null,
   display_name text,
+  university text,
+  photo_url text,
+  language text default 'English',
+  region text default 'GMT+3 (Istanbul)',
+  created_at timestamptz default now()
+);
+
+create table if not exists admins (
+  user_id uuid primary key references users(id) on delete cascade,
+  created_at timestamptz default now()
+);
+
+create table if not exists host_candidates (
+  user_id uuid primary key references users(id) on delete cascade,
   created_at timestamptz default now()
 );
 

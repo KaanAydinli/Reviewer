@@ -13,7 +13,7 @@ import { NewPaperModal } from './NewPaperModal';
 import { LabCalendar } from './calendar/LabCalendar';
 import { VenuesSection } from '../venues/VenuesSection';
 
-type MemberItem = { name: string; role: string };
+type MemberItem = { name: string; role: string; user_id?: string; email?: string };
 
 export default function LabContent({
   labId,
@@ -40,6 +40,7 @@ export default function LabContent({
   const [activeTab, setActiveTab] = useState('papers');
   const [selectedPaper, setSelectedPaper] = useState<PaperData | null>(null);
   const [filterStatus, setFilterStatus] = useState<string>('all');
+  const [filterRound, setFilterRound] = useState<number | null>(null);
   const [searchTerm, setSearchTerm] = useState('');
   const [calendarFocusVersion, setCalendarFocusVersion] = useState(0);
 
@@ -53,7 +54,7 @@ export default function LabContent({
   const syncPapers = async (withLoading = false) => {
     if (withLoading) setPapersLoading(true);
     try {
-      const data = await getAllPapers(false); // host view: include drafts
+      const data = await getAllPapers(false, labId); // host view: include drafts for current lab
       const mapped = data.map((p) => ({
         id: p.id,
         title: p.title,
@@ -69,6 +70,8 @@ export default function LabContent({
         role: 'host' as const,
         collaborators: p.reviewers.map((r) => r.name),
         lastEdited: 'recently',
+        round: p.round ?? 1,
+        members: members.map(m => ({ name: m.name, user_id: m.user_id || m.name, email: m.email })),
       }));
       setPapers(mapped);
       setPapersError(null);
@@ -86,7 +89,7 @@ export default function LabContent({
   useEffect(() => {
     if (!mounted) return;
     void syncPapers(true);
-  }, [mounted]);
+  }, [mounted, labId]);
 
   useEffect(() => {
     if (!mounted || activeTab !== 'papers') return;
@@ -105,7 +108,7 @@ export default function LabContent({
     tick();
 
     return () => clearInterval(id);
-  }, [mounted, activeTab]);
+  }, [mounted, activeTab, labId]);
 
   useEffect(() => {
     setDefinitionDraft(labDefinition ?? '');
@@ -132,7 +135,7 @@ export default function LabContent({
     danger: '#ef4444',
   };
 
-  const fallbackMembers = [
+  const fallbackMembers: (MemberItem & { is_me: boolean })[] = [
     { name: 'Lara Moon', role: 'Lab Lead', is_me: false },
     { name: 'Emma Wilson', role: 'Researcher', is_me: false },
     { name: 'James Taylor', role: 'ML Engineer', is_me: false },
@@ -143,10 +146,13 @@ export default function LabContent({
 
   if (!mounted) return null;
 
+  const allRounds = Array.from(new Set(papers.map((p) => (p as any).round ?? 1))).sort((a, b) => a - b);
+
   const filteredPapers = papers.filter((p) => {
     const matchesFilter = filterStatus === 'all' || p.status === filterStatus;
+    const matchesRound = filterRound === null || ((p as any).round ?? 1) === filterRound;
     const matchesSearch = p.title.toLowerCase().includes(searchTerm.toLowerCase());
-    return matchesFilter && matchesSearch;
+    return matchesFilter && matchesRound && matchesSearch;
   });
 
   return (
@@ -164,7 +170,7 @@ export default function LabContent({
             darkMode={darkMode}
             showNewPaper={false}
             inviteCode={inviteCode}
-            onBack={onBack}
+            onBack={undefined}
             memberCount={members.length}
             paperCount={papers.length}
           />
@@ -190,65 +196,100 @@ export default function LabContent({
               {activeTab === 'papers' && (
                 <>
                   {/* Search + Filters */}
-                  <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 mb-8">
-                    {/* Filters */}
-                    <div
-                      className="flex bg-neutral-100 dark:bg-neutral-900/50 p-1 rounded-2xl border overflow-x-auto whitespace-nowrap hide-scrollbar"
-                      style={{ borderColor: theme.border }}
-                    >
-                      {[
-                        { id: 'all', label: 'All Papers' },
-                        { id: 'draft', label: 'Drafts' },
-                        { id: 'waiting', label: 'Waiting' },
-                        { id: 'reviewing', label: 'In Progress' },
-                        { id: 'review_done', label: 'Review Done' },
-                        { id: 'submitted', label: 'Submitted' },
-                        { id: 'accepted', label: 'Accepted' },
-                        { id: 'rejected', label: 'Rejected' },
-                      ].map((tab) => (
-                        <button
-                          key={tab.id}
-                          onClick={() => setFilterStatus(tab.id)}
-                          className="px-4 py-1.5 rounded-xl text-sm font-medium transition flex-shrink-0"
+                  <div className="flex flex-col gap-3 mb-8">
+                    <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+                      {/* Stage Filters — 4 active review stages only */}
+                      <div
+                        className="flex bg-neutral-100 dark:bg-neutral-900/50 p-1 rounded-2xl border overflow-x-auto whitespace-nowrap hide-scrollbar"
+                        style={{ borderColor: theme.border }}
+                      >
+                        {[
+                          { id: 'all', label: 'All Papers' },
+                          { id: 'reviewer_assignment', label: 'Assigning' },
+                          { id: 'venue_decision', label: 'Venue Decision' },
+                          { id: 'in_review', label: 'In Review' },
+                          { id: 'review_done', label: 'Review Done' },
+                        ].map((tab) => (
+                          <button
+                            key={tab.id}
+                            onClick={() => setFilterStatus(tab.id)}
+                            className="px-4 py-1.5 rounded-xl text-sm font-medium transition flex-shrink-0"
+                            style={{
+                              background: filterStatus === tab.id ? theme.surface : 'transparent',
+                              color: filterStatus === tab.id ? theme.text : theme.muted,
+                              boxShadow: filterStatus === tab.id ? '0 1px 3px rgba(0,0,0,0.1)' : 'none',
+                            }}
+                          >
+                            {tab.label}
+                          </button>
+                        ))}
+                      </div>
+
+                      {/* Search */}
+                      <div className="relative w-full md:w-80">
+                        <input
+                          value={searchTerm}
+                          onChange={(e) => setSearchTerm(e.target.value)}
+                          placeholder="Search papers..."
+                          className="border text-sm rounded-2xl pl-10 pr-4 py-2 w-full focus:outline-none focus:ring-1 transition"
                           style={{
-                            background: filterStatus === tab.id ? theme.surface : 'transparent',
-                            color: filterStatus === tab.id ? theme.text : theme.muted,
-                            boxShadow: filterStatus === tab.id ? '0 1px 3px rgba(0,0,0,0.1)' : 'none',
+                            backgroundColor: theme.bg,
+                            borderColor: theme.border,
+                            color: theme.text,
+                            outlineColor: theme.primary,
                           }}
+                        />
+                        <svg
+                          className="absolute left-3 top-2.5 w-4 h-4"
+                          style={{ color: theme.muted }}
+                          fill="none"
+                          viewBox="0 0 24 24"
+                          stroke="currentColor"
                         >
-                          {tab.label}
-                        </button>
-                      ))}
+                          <path
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                            strokeWidth={2}
+                            d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"
+                          />
+                        </svg>
+                      </div>
                     </div>
 
-                    {/* Search */}
-                    <div className="relative w-full md:w-80">
-                      <input
-                        value={searchTerm}
-                        onChange={(e) => setSearchTerm(e.target.value)}
-                        placeholder="Search papers..."
-                        className="border text-sm rounded-2xl pl-10 pr-4 py-2 w-full focus:outline-none focus:ring-1 transition"
-                        style={{
-                          backgroundColor: theme.bg,
-                          borderColor: theme.border,
-                          color: theme.text,
-                          outlineColor: theme.primary,
-                        }}
-                      />
-                      <svg
-                        className="absolute left-3 top-2.5 w-4 h-4"
-                        style={{ color: theme.muted }}
-                        fill="none"
-                        viewBox="0 0 24 24"
-                        stroke="currentColor"
-                      >
-                        <path
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                          strokeWidth={2}
-                          d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"
-                        />
-                      </svg>
+                    {/* Round Filter */}
+                    <div className="flex items-center gap-2">
+                      <span className="text-xs font-medium" style={{ color: theme.muted }}>Round:</span>
+                      <div className="flex gap-1.5 flex-wrap">
+                        <button
+                          onClick={() => setFilterRound(null)}
+                          className="px-3 py-1 rounded-lg text-xs font-medium transition"
+                          style={{
+                            background: filterRound === null ? theme.primary : 'transparent',
+                            color: filterRound === null ? '#fff' : theme.muted,
+                            border: `1px solid ${filterRound === null ? theme.primary : theme.border}`,
+                          }}
+                        >
+                          All ({papers.length})
+                        </button>
+                        {allRounds.map((r) => {
+                          const count = papers.filter(p => ((p as any).round ?? 1) === r).length;
+                          const active = filterRound === r;
+                          return (
+                            <button
+                              key={r}
+                              onClick={() => setFilterRound(active ? null : r)}
+                              className="px-3 py-1 rounded-lg text-xs font-medium transition"
+                              style={{
+                                background: active ? theme.primary : 'transparent',
+                                color: active ? '#fff' : theme.muted,
+                                border: `1px solid ${active ? theme.primary : theme.border}`,
+                              }}
+                            >
+                              R{r} — {count}
+                            </button>
+                          );
+                        })}
+                      </div>
                     </div>
                   </div>
 
@@ -309,6 +350,7 @@ export default function LabContent({
                           key={index}
                           title={paper.title}
                           status={paper.status}
+                          round={(paper as any).round ?? 1}
                           collaborators={paper.collaborators}
                           collaboratorsLabel="Reviewers"
                           lastEdited={paper.lastEdited}
@@ -371,7 +413,7 @@ export default function LabContent({
               )}
 
               {activeTab === 'calendar' && (
-                <LabCalendar focusVersion={calendarFocusVersion} role="host" theme={theme} darkMode={darkMode} />
+                <LabCalendar focusVersion={calendarFocusVersion} role="host" labId={labId} theme={theme} darkMode={darkMode} />
               )}
 
               {activeTab === 'settings' && (
@@ -449,6 +491,9 @@ export default function LabContent({
                     author_ids: updated.author_ids,
                     authors: updated.authors,
                     collaborators: updated.reviewers.map(r => r.name),
+                    deadline_date: updated.deadline_date,
+                    response_deadline: updated.response_deadline,
+                    round: updated.round,
                   }
                 : p
             )
@@ -464,6 +509,9 @@ export default function LabContent({
                   author_submission_request: updated.author_submission_request,
                   author_ids: updated.author_ids,
                   authors: updated.authors,
+                  deadline_date: updated.deadline_date,
+                  response_deadline: updated.response_deadline,
+                  round: updated.round,
                 }
               : prev
           );
@@ -473,6 +521,7 @@ export default function LabContent({
       <NewPaperModal
         open={showNewPaper}
         onClose={() => setShowNewPaper(false)}
+        labId={labId}
         onCreated={(paper) => {
           setPapers((prev) => [
             ...prev,
@@ -491,6 +540,7 @@ export default function LabContent({
               role: 'host' as const,
               collaborators: paper.authors,
               lastEdited: 'just now',
+              members: members.map(m => ({ name: m.name, user_id: m.user_id || m.name })),
             },
           ]);
         }}

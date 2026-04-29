@@ -75,7 +75,7 @@ def list_memberships_by_user(user_id: str):
 def list_memberships_by_lab(lab_id: str):
     return _execute_with_retry(
         lambda: supabase.table(MEMBERSHIP_TABLE)
-        .select("*")
+        .select("*, users!inner(email)")
         .eq("lab_id", lab_id)
         .order("joined_at")
     )
@@ -107,4 +107,41 @@ def delete_membership(user_id: str, lab_id: str):
 def delete_memberships_by_lab(lab_id: str):
     return _execute_with_retry(
         lambda: supabase.table(MEMBERSHIP_TABLE).delete().eq("lab_id", lab_id)
+    )
+
+
+def get_all_labs_raw():
+    """Return all rows from the labs table (admin use)."""
+    return _execute_with_retry(
+        lambda: supabase.table(LAB_TABLE).select("*").order("created_at")
+    )
+
+
+def get_all_host_ids() -> list[str]:
+    """Return a deduplicated list of host_id values from all labs."""
+    result = _execute_with_retry(
+        lambda: supabase.table(LAB_TABLE).select("host_id")
+    )
+    rows = result.data or []
+    seen: set[str] = set()
+    out: list[str] = []
+    for row in rows:
+        hid = row.get("host_id")
+        if hid and hid not in seen:
+            seen.add(hid)
+            out.append(hid)
+    return out
+def update_membership_display_name(user_id: str, display_name: str):
+    return _execute_with_retry(
+        lambda: supabase.table(MEMBERSHIP_TABLE)
+        .update({"display_name": display_name})
+        .eq("user_id", user_id)
+    )
+
+
+def update_lab_host_display_name(user_id: str, display_name: str):
+    return _execute_with_retry(
+        lambda: supabase.table(LAB_TABLE)
+        .update({"host_display_name": display_name})
+        .eq("host_id", user_id)
     )

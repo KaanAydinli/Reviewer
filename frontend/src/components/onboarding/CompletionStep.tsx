@@ -8,9 +8,9 @@ interface CompletionStepProps {
   userData?: {
     fullName?: string;
     email?: string;
-    institution?: string;
-    researchArea?: string;
+    university?: string;
     profilePhoto?: File | null;
+    profilePhotoDataUrl?: string;
   };
   onComplete?: () => void;
 }
@@ -18,23 +18,35 @@ interface CompletionStepProps {
 export function CompletionStep({ userData, onComplete }: CompletionStepProps) {
   const firstName = userData?.fullName?.split(" ")[0] || "there";
 
-  const handleContinue = () => {
-    // Add a small delay for the animation to complete
+  const handleContinue = async () => {
+    try {
+      const { updateProfile } = await import("@/lib/api");
+      await updateProfile({
+        display_name: userData?.fullName,
+        university: userData?.university,
+        photo_url: userData?.profilePhotoDataUrl || undefined,
+      });
+    } catch (err) {
+      console.error("Failed to sync profile during onboarding:", err);
+    }
+
     setTimeout(() => {
       if (userData?.fullName) {
         localStorage.setItem('user:displayName', userData.fullName);
       }
-      if (userData?.institution) {
-        localStorage.setItem('user:institution', userData.institution);
+      if (userData?.university) {
+        localStorage.setItem('user:university', userData.university);
       }
       if (userData?.email) {
         localStorage.setItem('user:email', userData.email);
       }
-      
+      if (userData?.profilePhotoDataUrl) {
+        localStorage.setItem('user:photoUrl', userData.profilePhotoDataUrl);
+      }
+
       if (onComplete) {
         onComplete();
       } else {
-        // Default redirect to dashboard
         window.location.href = "/dashboard";
       }
     }, 300);
@@ -138,10 +150,10 @@ export function CompletionStep({ userData, onComplete }: CompletionStepProps) {
               <span className="text-muted-foreground">Name:</span>
               <span className="text-foreground font-medium">{userData.fullName}</span>
             </div>
-            {userData.institution && (
+            {userData.university && (
               <div className="flex justify-between items-center">
-                <span className="text-muted-foreground">Institution:</span>
-                <span className="text-foreground font-medium text-right max-w-[60%] truncate">{userData.institution}</span>
+                <span className="text-muted-foreground">University:</span>
+                <span className="text-foreground font-medium text-right max-w-[60%] truncate">{userData.university}</span>
               </div>
             )}
           </div>

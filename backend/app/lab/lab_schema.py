@@ -102,6 +102,7 @@ class RemoveMemberRequest(BaseModel):
 class LabMember(BaseModel):
     user_id: str
     name: str
+    email: str | None = None
     role: Literal["host", "attendee"]
     joined_at: datetime
     is_me: bool = False

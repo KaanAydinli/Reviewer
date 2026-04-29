@@ -1,5 +1,6 @@
 from .service import create_notification
 from app.email.email_service import send_email
+import sys
 
 
 def dispatch_event(event_type: str, user_id: str, user_email: str, data: dict):
@@ -24,6 +25,32 @@ def dispatch_event(event_type: str, user_id: str, user_email: str, data: dict):
             "task",
             f"You have been assigned task: {data['task_name']}"
         )
+        # Also attempt to send an email notification when an email address is available
+        user_email = user_email or data.get("user_email")
+        if user_email:
+            from app.config import get_settings
+            settings = get_settings()
+            base_url = settings.FRONTEND_BASE_URL.rstrip('/')
+            dashboard_url = f"{base_url}/dashboard/lab/attendee"
+            
+            reviewer_name = data.get("reviewer_name", "Researcher")
+            deadline = data.get("deadline", "TBD")
+            paper_title = data.get("paper_title", "the paper")
+            
+            print(f"[email-fanout] event=task_assigned user_id={user_id} recipient={user_email}", file=sys.stderr, flush=True)
+            send_email(
+                to=user_email,
+                subject=f"Review Assignment: {paper_title}",
+                message=(
+                    f"Hello {reviewer_name},\n\n"
+                    f"You have been assigned as a reviewer for the paper: '{paper_title}'.\n\n"
+                    f"Deadline: {deadline}\n\n"
+                    f"Please log in to your dashboard to accept or decline this assignment:\n"
+                    f"{dashboard_url}\n\n"
+                    f"Best regards,\n"
+                    f"Lab Management System"
+                ),
+            )
 
     elif event_type == "reviewer_declined":
         reviewer_name = data.get("reviewer_name", "A reviewer")
@@ -43,12 +70,15 @@ def dispatch_event(event_type: str, user_id: str, user_email: str, data: dict):
             "deadline",
             message
         )
-
-        send_email(
-            to=user_email,
-            subject="Deadline Reminder",
-            message=message
-        )
+        # Log and send deadline reminder email when address available
+        recipient = user_email or data.get("user_email")
+        if recipient:
+            print(f"[email-fanout] event=deadline user_id={user_id} recipient={recipient}", file=sys.stderr, flush=True)
+            send_email(
+                to=recipient,
+                subject="Deadline Reminder",
+                message=message
+            )
 
     elif event_type == "overdue":
         message = f"Your review time is over for '{data['title']}'."

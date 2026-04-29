@@ -9,15 +9,16 @@ import HostLabsSection from '@/components/dashboard/HostLabsSection';
 import AttendeeLabsSection from '@/components/dashboard/AttendeeLabsSection';
 import {
   fetchMyLabs,
-  createLab,
   joinLab,
   switchLab,
   type MyLabsResponse,
   type UserRole,
 } from '@/hooks/useLabApi';
+
 import { useLab } from '@/context/LabContext';
 
-type ModalStep = 'choose' | 'create' | 'join';
+type ModalStep = 'join';
+
 
 export default function DashboardPage() {
   const { resolvedTheme } = useTheme();
@@ -27,8 +28,8 @@ export default function DashboardPage() {
   const [mounted, setMounted] = useState(false);
   const { labData: myLabs, refreshLabData, loading: contextLoading } = useLab();
   const [showModal, setShowModal] = useState(false);
-  const [modalStep, setModalStep] = useState<ModalStep>('choose');
-  const [labName, setLabName] = useState('');
+  const [modalStep, setModalStep] = useState<ModalStep>('join');
+
   const [inviteCode, setInviteCode] = useState('');
   const [actionError, setActionError] = useState('');
   const [isActionLoading, setIsActionLoading] = useState(false);
@@ -43,25 +44,30 @@ export default function DashboardPage() {
     if (contextLoading) return;
 
     if (!myLabs) {
-      // Show login/choose flow when user context is missing instead of auto-switching
-      // to the debug bypass account (which can unexpectedly change role to host).
+      // API hasn't returned yet or the user truly has no account state
       setShowModal(true);
-      setModalStep('choose');
+      setModalStep('join');
       return;
     }
 
     const hasAnyLab = Boolean(myLabs.hosted_lab) || myLabs.joined_labs.length > 0;
+
     if (!hasAnyLab) {
-      setShowModal(true);
-      setModalStep('choose');
+      // A newly-created host account has no lab yet — the admin needs to assign one.
+      // Don't show the join modal in that case; a dedicated message renders instead.
+      if (myLabs.role === 'attendee') {
+        setShowModal(true);
+        setModalStep('join');
+      }
+      // hosts just see the "waiting for admin" UI below
       return;
     }
 
-    // Always redirect host - they only have one lab
+    // Always redirect host — they only ever have one lab
     if (myLabs.role === 'host') {
       navigateToRoleLab('host');
     }
-  }, [contextLoading, myLabs, refreshLabData, router]);
+  }, [contextLoading, myLabs, router]);
 
   const selectedLabId = useMemo(() => {
     if (!myLabs) return null;
@@ -75,21 +81,6 @@ export default function DashboardPage() {
     navigateToRoleLab(myLabs.role);
   };
 
-  const handleCreateLab = async () => {
-    if (!labName.trim() || isActionLoading) return;
-    setIsActionLoading(true);
-    setActionError('');
-
-    try {
-      await createLab(labName.trim());
-      await refreshLabData();
-      setShowModal(false);
-    } catch (error) {
-      setActionError(error instanceof Error ? error.message : 'Failed to create lab.');
-    } finally {
-      setIsActionLoading(false);
-    }
-  };
 
   const handleJoinLab = async () => {
     if (!inviteCode.trim() || isActionLoading) return;
@@ -157,14 +148,22 @@ export default function DashboardPage() {
   const totalCount = myLabs ? (myLabs.role === 'host' ? 1 : myLabs.joined_labs.length) : 0;
 
   useEffect(() => {
-    if (!myLabs || !mounted) return;
+    if (!myLabs || !mounted || isNavigating) return;
 
     if (myLabs.role === 'host' && pathname === '/dashboard') {
+      setIsNavigating(true);
       router.replace('/dashboard/lab/host');
-    } else if (myLabs.role === 'attendee' && myLabs.selected_lab_id && pathname === '/dashboard' && !viewSelector) {
+    } else if (
+      myLabs.role === 'attendee' &&
+      myLabs.selected_lab_id &&
+      myLabs.joined_labs.length > 0 &&
+      pathname === '/dashboard' &&
+      !viewSelector
+    ) {
+      setIsNavigating(true);
       router.replace('/dashboard/lab/attendee');
     }
-  }, [myLabs, pathname, mounted, router, viewSelector]);
+  }, [myLabs, pathname, mounted, router, viewSelector, isNavigating]);
 
   if (!mounted || contextLoading || isNavigating) {
     return (
@@ -229,7 +228,33 @@ export default function DashboardPage() {
             ) : null}
           </div>
 
-          {myLabs?.role === 'host' ? (
+          {/* Host with no lab assigned yet */}
+          {myLabs?.role === 'host' && !myLabs.hosted_lab ? (
+            <div className="flex flex-col items-center justify-center py-24 text-center space-y-4">
+              <div
+                className="w-16 h-16 rounded-2xl flex items-center justify-center border"
+                style={{ borderColor: theme.border, backgroundColor: theme.innerBg }}
+              >
+                <svg className="w-8 h-8" fill="none" viewBox="0 0 24 24" stroke="currentColor" style={{ color: theme.primary }}>
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M12 6v6m0 0v6m0-6h6m-6 0H6" />
+                </svg>
+              </div>
+              <div className="space-y-1">
+                <h3 className="font-semibold text-base" style={{ color: theme.text }}>Waiting for your lab</h3>
+                <p className="text-sm max-w-xs" style={{ color: theme.muted }}>
+                  Your host account is ready. An admin will assign a lab to you shortly.
+                  Once assigned, you'll be redirected here automatically.
+                </p>
+              </div>
+              <button
+                onClick={() => refreshLabData()}
+                className="text-xs font-medium px-4 py-2 rounded-xl border transition-colors"
+                style={{ borderColor: theme.border, color: theme.muted }}
+              >
+                Check again
+              </button>
+            </div>
+          ) : myLabs?.role === 'host' ? (
             <HostLabsSection 
               theme={theme} 
               darkMode={darkMode} 
@@ -260,127 +285,18 @@ export default function DashboardPage() {
             className="w-full max-w-md rounded-2xl border p-5"
             style={{ borderColor: theme.border, backgroundColor: theme.cardBg, color: theme.text }}
           >
-            {modalStep === 'choose' ? (
-              <div className="space-y-6">
-                <div className="text-center space-y-2">
-                  <h2 className="text-2xl font-bold tracking-tight">Welcome to Overleaf AI</h2>
-                  <p className="text-sm opacity-60">Choose how you'd like to participate in research.</p>
-                </div>
-                
-                <div className="grid gap-4">
-                  {/* Host Option */}
-                  <button
-                    type="button"
-                    onClick={() => { setActionError(''); setModalStep('create'); }}
-                    className="group relative flex flex-col items-start p-5 rounded-3xl border transition-all hover:scale-[1.02] active:scale-[0.98] text-left"
-                    style={{ borderColor: theme.border, backgroundColor: theme.innerBg }}
-                  >
-                    <div 
-                      className="w-10 h-10 rounded-2xl flex items-center justify-center mb-4 transition-colors group-hover:scale-110 duration-300"
-                      style={{ backgroundColor: theme.chipBgHost, color: theme.primary }}
-                    >
-                      <svg className="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4" />
-                      </svg>
-                    </div>
-                    <span className="text-lg font-bold">Create a Research Lab</span>
-                    <p className="text-xs opacity-60 mt-1 leading-relaxed">
-                      Start your own workspace, manage team members, and lead your scientific research.
-                    </p>
-                    <div className="absolute top-4 right-4 opacity-0 group-hover:opacity-100 transition-opacity">
-                       <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M14 5l7 7m0 0l-7 7m7-7H3" />
-                      </svg>
-                    </div>
-                  </button>
-
-                  {/* Attendee Option */}
-                  <button
-                    type="button"
-                    onClick={() => { setActionError(''); setModalStep('join'); }}
-                    className="group relative flex flex-col items-start p-5 rounded-3xl border transition-all hover:scale-[1.02] active:scale-[0.98] text-left"
-                    style={{ borderColor: theme.border, backgroundColor: theme.innerBg }}
-                  >
-                    <div 
-                      className="w-10 h-10 rounded-2xl flex items-center justify-center mb-4 transition-colors group-hover:scale-110 duration-300"
-                      style={{ backgroundColor: theme.chipBgAttendee, color: theme.tertiary }}
-                    >
-                      <svg className="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M18 9v3m0 0v3m0-3h3m-3 0h-3m-2-5a4 4 0 11-8 0 4 4 0 018 0zM3 20a6 6 0 0112 0v1H3v-1z" />
-                      </svg>
-                    </div>
-                    <span className="text-lg font-bold">Join an Existing Lab</span>
-                    <p className="text-xs opacity-60 mt-1 leading-relaxed">
-                      Collaborate with other researchers and contribute to ongoing laboratory projects.
-                    </p>
-                    <div className="absolute top-4 right-4 opacity-0 group-hover:opacity-100 transition-opacity">
-                       <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M14 5l7 7m0 0l-7 7m7-7H3" />
-                      </svg>
-                    </div>
-                  </button>
-                </div>
-
-                <div className="pt-2 border-t flex items-center justify-between opacity-50" style={{ borderColor: theme.border }}>
-                  <div className="flex items-center gap-2">
-                    <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-                    </svg>
-                    <span className="text-[10px] font-medium uppercase tracking-wider">Your role is permanent after choice</span>
-                  </div>
-                  <button 
-                    onClick={() => router.push('/')}
-                    className="text-[10px] font-bold uppercase tracking-widest hover:underline"
-                  >
-                    Back to Home
-                  </button>
-                </div>
-              </div>
-            ) : null}
-
-            {modalStep === 'create' ? (
-              <div className="space-y-4">
-                <h2 className="text-xl font-semibold">Create Lab</h2>
-                <input
-                  type="text"
-                  value={labName}
-                  onChange={(e) => setLabName(e.target.value)}
-                  onKeyDown={(e) => e.key === 'Enter' && handleCreateLab()}
-                  placeholder="Lab name"
-                  className="w-full rounded-xl border px-3 py-2 text-sm"
-                  style={{ borderColor: theme.border, backgroundColor: theme.innerBg, color: theme.text }}
-                />
-                <div className="flex gap-3 justify-end pt-2">
-                  <button
-                    type="button"
-                    className="flex-1 rounded-xl px-4 py-2.5 text-sm font-medium transition-colors hover:bg-black/5 dark:hover:bg-white/5"
-                    style={{ color: theme.muted }}
-                    onClick={() => setModalStep('choose')}
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    type="button"
-                    className="flex-[2] rounded-xl px-4 py-2.5 text-sm font-bold transition-all hover:opacity-90 active:scale-[0.98]"
-                    style={{ backgroundColor: theme.primary, color: 'white' }}
-                    disabled={isActionLoading || !labName.trim()}
-                    onClick={handleCreateLab}
-                  >
-                    {isActionLoading ? 'Creating Lab...' : 'Create Laboratory'}
-                  </button>
-                </div>
-              </div>
-            ) : null}
-
             {modalStep === 'join' ? (
               <div className="space-y-4">
-                <h2 className="text-xl font-semibold">Join Lab</h2>
+                <div className="text-center space-y-2 mb-2">
+                  <h2 className="text-2xl font-bold tracking-tight">Join a Lab</h2>
+                  <p className="text-sm opacity-60">Enter your invite code to join an existing research lab.</p>
+                </div>
                 <input
                   type="text"
                   value={inviteCode}
                   onChange={(e) => setInviteCode(e.target.value)}
                   onKeyDown={(e) => e.key === 'Enter' && handleJoinLab()}
-                  placeholder="Enter invite code or paste link"
+                  placeholder="Enter invite code"
                   className="w-full rounded-xl border px-3 py-2 text-sm"
                   style={{ borderColor: theme.border, backgroundColor: theme.innerBg, color: theme.text }}
                 />
@@ -393,7 +309,7 @@ export default function DashboardPage() {
                       if (myLabs && myLabs.role === 'attendee' && myLabs.joined_labs.length > 0) {
                         setShowModal(false);
                       } else {
-                        setModalStep('choose');
+                        router.push('/');
                       }
                     }}
                   >

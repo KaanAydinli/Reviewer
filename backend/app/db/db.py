@@ -1,5 +1,6 @@
 from dotenv import load_dotenv
 import os
+import httpx
 from supabase import create_client
 
 load_dotenv()
@@ -9,3 +10,5 @@ SUPABASE_KEY = os.getenv("SUPABASE_KEY")
 
 
 supabase = create_client(SUPABASE_URL, SUPABASE_KEY)
+
+
