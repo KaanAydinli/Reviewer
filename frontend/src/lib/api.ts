@@ -62,7 +62,6 @@ export type CalendarEvent = {
 };
 
 export type PaperStatus =
-  | 'draft'
   | 'reviewer_assignment'
   | 'venue_decision'
   | 'in_review'
@@ -76,11 +75,19 @@ export type PastRoundInfo = {
   reviewers: ReviewerInfo[];
 };
 
+export type ReviewDoneChecklist = {
+  ai_review_done: boolean;
+  reference_check_done: boolean;
+  format_check_done: boolean;
+  reviewer_review_done: boolean;
+};
+
 export type PaperOut = {
   id: string;
   title: string;
   status: PaperStatus;
   overleaf_url: string;
+  venue_id?: number | null;
   abstract?: string;
   author_ids: string[];
   authors: string[];
@@ -93,6 +100,7 @@ export type PaperOut = {
   response_deadline?: string;
   round: number;
   past_round_reviewers: PastRoundInfo[];
+  review_done_checklist?: ReviewDoneChecklist;
 };
 
 export type ReviewerStats = {
@@ -110,7 +118,6 @@ async function apiFetch<T>(path: string, options?: RequestInit): Promise<T> {
   const res = await fetch(`${BASE_URL}${path}`, {
     credentials: 'include',
     headers: { 'Content-Type': 'application/json' },
-    credentials: 'include',
     ...options,
   });
   if (!res.ok) {
@@ -136,10 +143,11 @@ async function apiFetch<T>(path: string, options?: RequestInit): Promise<T> {
 
 // ---- Paper endpoints ----
 
-export const getAllPapers = (excludeDrafts = false, labId?: string): Promise<PaperOut[]> => {
-  const params = new URLSearchParams({ exclude_drafts: String(excludeDrafts) });
+export const getAllPapers = (labId?: string): Promise<PaperOut[]> => {
+  const params = new URLSearchParams();
   if (labId) params.set('lab_id', labId);
-  return apiFetch<PaperOut[]>(`/papers?${params.toString()}`);
+  const query = params.toString();
+  return apiFetch<PaperOut[]>(`/papers${query ? `?${query}` : ''}`);
 };
 
 export type CreatePaperRequest = {
@@ -169,6 +177,12 @@ export const updatePaperStatus = (paperId: string, status: PaperStatus): Promise
     body: JSON.stringify({ status }),
   });
 
+export const setPaperVenue = (paperId: string, venueId: number): Promise<PaperOut> =>
+  apiFetch<PaperOut>(`/papers/${paperId}/venue`, {
+    method: 'PATCH',
+    body: JSON.stringify({ venue_id: venueId }),
+  });
+
 export const setResponseDeadline = (paperId: string, responseDeadline: string): Promise<PaperOut> =>
   apiFetch<PaperOut>(`/papers/${paperId}/response-deadline`, {
     method: 'PATCH',
@@ -187,6 +201,15 @@ export const recordRoundOutcome = (
 
 export const startNewRound = (paperId: string): Promise<PaperOut> =>
   apiFetch<PaperOut>(`/papers/${paperId}/new-round`, { method: 'POST' });
+
+export const triggerAiReview = (paperId: string): Promise<PaperOut> =>
+  apiFetch<PaperOut>(`/papers/${paperId}/ai-review`, { method: 'POST' });
+
+export const triggerFormatCheck = (paperId: string): Promise<PaperOut> =>
+  apiFetch<PaperOut>(`/papers/${paperId}/format-check`, { method: 'POST' });
+
+export const triggerReferenceCheck = (paperId: string): Promise<PaperOut> =>
+  apiFetch<PaperOut>(`/papers/${paperId}/reference-check`, { method: 'POST' });
 
 export const assignReviewer = (
   paperId: string,

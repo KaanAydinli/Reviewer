@@ -2,8 +2,9 @@
 
 import { useRef, useState, useEffect } from 'react';
 import { ExternalLink, UserPlus, X, CheckCircle, Users, ChevronRight, Loader2, RotateCcw, Send, Clock, Trophy, AlertCircle } from 'lucide-react';
-import { assignReviewer, unassignReviewer, updatePaperStatus, resolveReviewerRequest, recordRoundOutcome, startNewRound, setResponseDeadline, createCalendarEvent, getPaper } from '@/lib/api';
-import type { AuthorSubmissionRequestOut, ReviewerInfo, PaperOut, ReviewerRequestOut, PastRoundInfo, PaperStatus } from '@/lib/api';
+import { assignReviewer, unassignReviewer, updatePaperStatus, resolveReviewerRequest, recordRoundOutcome, startNewRound, setResponseDeadline, createCalendarEvent, getPaper, triggerAiReview, triggerFormatCheck, triggerReferenceCheck } from '@/lib/api';
+import { VenueSelector } from '@/components/venues/VenueSelector';
+import type { AuthorSubmissionRequestOut, ReviewerInfo, PaperOut, ReviewerRequestOut, PastRoundInfo, PaperStatus, ReviewDoneChecklist } from '@/lib/api';
 import { ReviewerProfilePanel } from './ReviewerProfilePanel';
 import { PaperStatusType } from './PaperDetailPanel';
 
@@ -25,10 +26,11 @@ type HostPaperViewProps = {
   members?: { name: string; user_id: string; email?: string }[];
   deadlineDate?: string;
   paperTitle?: string;
+  venueId?: number | null;
+  reviewDoneChecklist?: ReviewDoneChecklist;
 };
 
 const STATUS_LABELS: Record<string, string> = {
-  draft: 'Draft',
   reviewer_assignment: 'Reviewer Assignment',
   venue_decision: 'Venue Decision',
   in_review: 'In Review',
@@ -39,7 +41,6 @@ const STATUS_LABELS: Record<string, string> = {
 };
 
 const STATUS_COLORS: Record<string, string> = {
-  draft: 'bg-neutral-200 text-neutral-700 dark:bg-neutral-700 dark:text-neutral-300',
   reviewer_assignment: 'bg-blue-100 text-blue-700 dark:bg-blue-900/40 dark:text-blue-400',
   venue_decision: 'bg-violet-100 text-violet-700 dark:bg-violet-900/40 dark:text-violet-400',
   in_review: 'bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-400',
@@ -71,6 +72,8 @@ export function HostPaperView({
   members = [],
   deadlineDate,
   paperTitle = '',
+  venueId: initialVenueId = null,
+  reviewDoneChecklist,
 }: HostPaperViewProps) {
   const todayLocalStr = (() => {
     const now = new Date();
@@ -88,10 +91,13 @@ export function HostPaperView({
   const [error, setError] = useState<string | null>(null);
   const [flash, setFlash] = useState(false);
   const [selectedReviewer, setSelectedReviewer] = useState<ReviewerInfo | null>(null);
-  const [venue, setVenue] = useState('');
+  const [venueId, setVenueId] = useState<number | null>(initialVenueId);
   const [loadingOutcome, setLoadingOutcome] = useState(false);
   const [loadingNewRound, setLoadingNewRound] = useState(false);
   const [loadingStage, setLoadingStage] = useState(false);
+  const [loadingAiReview, setLoadingAiReview] = useState(false);
+  const [loadingFormatCheck, setLoadingFormatCheck] = useState(false);
+  const [loadingReferenceCheck, setLoadingReferenceCheck] = useState(false);
   const deadlineInputRef = useRef<HTMLInputElement>(null);
   const responseDeadlineRef = useRef<HTMLInputElement>(null);
 
@@ -102,7 +108,6 @@ export function HostPaperView({
 
   const stageIdx = STAGES.indexOf(status as PaperStatus);
   const isTerminal = status === 'accepted' || status === 'rejected' || status === 'change_required';
-  const isDraft = status === 'draft';
   const pendingRequests = requests.filter(r => r.status === 'pending');
   const assignmentRequestsByReviewerId = new Map(
     requests
@@ -171,7 +176,7 @@ export function HostPaperView({
 
   const handleAdvanceStage = async (targetStatus: PaperStatus) => {
     // Prevent advancing to in_review without a venue selected
-    if (targetStatus === 'in_review' && !venue) {
+    if (targetStatus === 'in_review' && !venueId) {
       setError('Please select a venue before confirming review start.');
       return;
     }
@@ -210,12 +215,51 @@ export function HostPaperView({
     setLoadingOutcome(true);
     setError(null);
     try {
-      const updated = await recordRoundOutcome(paperId, decision, venue || undefined);
+      const updated = await recordRoundOutcome(paperId, decision);
       onPaperUpdated?.(updated);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to record outcome');
     } finally {
       setLoadingOutcome(false);
+    }
+  };
+
+  const handleAiReview = async () => {
+    setLoadingAiReview(true);
+    setError(null);
+    try {
+      const updated = await triggerAiReview(paperId);
+      onPaperUpdated?.(updated);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to trigger AI review');
+    } finally {
+      setLoadingAiReview(false);
+    }
+  };
+
+  const handleFormatCheck = async () => {
+    setLoadingFormatCheck(true);
+    setError(null);
+    try {
+      const updated = await triggerFormatCheck(paperId);
+      onPaperUpdated?.(updated);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to run format check');
+    } finally {
+      setLoadingFormatCheck(false);
+    }
+  };
+
+  const handleReferenceCheck = async () => {
+    setLoadingReferenceCheck(true);
+    setError(null);
+    try {
+      const updated = await triggerReferenceCheck(paperId);
+      onPaperUpdated?.(updated);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to run reference check');
+    } finally {
+      setLoadingReferenceCheck(false);
     }
   };
 
@@ -284,7 +328,7 @@ export function HostPaperView({
         </span>
       </div>
 
-      {!isDraft && !isTerminal && (
+      {!isTerminal && (
         <div className="flex items-center gap-1">
           {STAGES.map((s, i) => (
             <div key={s} className="flex items-center gap-1 flex-1">
@@ -320,22 +364,6 @@ export function HostPaperView({
       </a>
 
       {error && <p className="text-xs text-red-500 dark:text-red-400">{error}</p>}
-
-      {isDraft && (
-        <div className="flex flex-col gap-3">
-          <p className="text-xs text-muted-foreground">
-            When the paper is ready for review, move it to the <strong>Reviewer Assignment</strong> stage.
-          </p>
-          <button
-            onClick={() => handleAdvanceStage('reviewer_assignment')}
-            disabled={loadingStage}
-            className="flex items-center justify-center gap-2 bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold px-4 py-2.5 rounded-xl transition disabled:opacity-50"
-          >
-            {loadingStage ? <Loader2 size={13} className="animate-spin" /> : <Send size={13} />}
-            Start Reviewer Assignment
-          </button>
-        </div>
-      )}
 
       {status === 'reviewer_assignment' && (
         <div className="flex flex-col gap-4">
@@ -510,16 +538,17 @@ export function HostPaperView({
             <p className="text-xs font-semibold text-violet-800 dark:text-violet-200 mb-1">Select venue for submission</p>
             <p className="text-[10px] text-violet-700 dark:text-violet-400">A paper can only be submitted to one venue at a time.{round > 1 && ' You can change the venue for this new round.'}</p>
           </div>
-          <input
-            type="text"
-            value={venue}
-            onChange={e => setVenue(e.target.value)}
-            placeholder="Conference / journal name (optional)"
-            className="w-full bg-white dark:bg-neutral-800 border border-neutral-300 dark:border-neutral-600 rounded-xl px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-violet-500 transition"
+          <VenueSelector
+            paperId={paperId}
+            selectedVenueId={venueId}
+            onVenueSelected={(updated) => {
+              setVenueId(updated.venue_id ?? null);
+              onPaperUpdated?.(updated);
+            }}
           />
           <button
             onClick={() => handleAdvanceStage('in_review')}
-            disabled={loadingStage}
+            disabled={loadingStage || !venueId}
             className="flex items-center justify-center gap-2 bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold px-4 py-2.5 rounded-xl transition disabled:opacity-50"
           >
             {loadingStage ? <Loader2 size={13} className="animate-spin" /> : <ChevronRight size={13} />}
@@ -533,8 +562,93 @@ export function HostPaperView({
           <div className="p-3 rounded-xl border border-amber-200 dark:border-amber-800 bg-amber-50 dark:bg-amber-900/20">
             <p className="text-xs font-semibold text-amber-800 dark:text-amber-300">Review in progress</p>
             <p className="text-[10px] text-amber-700 dark:text-amber-400 mt-0.5">
-              Waiting for all reviewers + AI review + format/reference checks to complete. Paper will automatically advance to Review Done.
+              Paper advances to Review Done automatically when all four checks are complete.
             </p>
+          </div>
+
+          {/* Checklist items */}
+          <div className="flex flex-col gap-2">
+            {/* Reviewer reviews */}
+            <div className="flex items-center gap-3 px-3 py-2.5 rounded-xl border border-border bg-card">
+              <div className={`w-4 h-4 rounded-full flex-shrink-0 flex items-center justify-center ${reviewDoneChecklist?.reviewer_review_done ? 'bg-green-500' : 'bg-neutral-200 dark:bg-neutral-700'}`}>
+                {reviewDoneChecklist?.reviewer_review_done
+                  ? <CheckCircle size={10} className="text-white" />
+                  : <Clock size={9} className="text-neutral-400 dark:text-neutral-500" />}
+              </div>
+              <div className="flex-1 min-w-0">
+                <p className="text-xs font-medium text-foreground">Reviewer Reviews</p>
+                <p className="text-[10px] text-muted-foreground">
+                  {reviewers.filter(r => r.review_complete).length}/{reviewers.length} reviewers completed
+                </p>
+              </div>
+            </div>
+
+            {/* AI Review */}
+            <div className="flex items-center gap-3 px-3 py-2.5 rounded-xl border border-border bg-card">
+              <div className={`w-4 h-4 rounded-full flex-shrink-0 flex items-center justify-center ${reviewDoneChecklist?.ai_review_done ? 'bg-green-500' : 'bg-neutral-200 dark:bg-neutral-700'}`}>
+                {reviewDoneChecklist?.ai_review_done
+                  ? <CheckCircle size={10} className="text-white" />
+                  : <Clock size={9} className="text-neutral-400 dark:text-neutral-500" />}
+              </div>
+              <div className="flex-1 min-w-0">
+                <p className="text-xs font-medium text-foreground">AI Review</p>
+                <p className="text-[10px] text-muted-foreground">{reviewDoneChecklist?.ai_review_done ? 'Completed' : 'Not started'}</p>
+              </div>
+              <button
+                onClick={handleAiReview}
+                disabled={loadingAiReview}
+                className="flex items-center gap-1 px-2.5 py-1 bg-violet-600 hover:bg-violet-700 text-white text-[10px] font-semibold rounded-lg transition disabled:opacity-50 flex-shrink-0"
+              >
+                {loadingAiReview ? <Loader2 size={9} className="animate-spin" /> : <ChevronRight size={9} />}
+                {reviewDoneChecklist?.ai_review_done ? 'Re-run' : 'Run'}
+              </button>
+            </div>
+
+            {/* Format Check */}
+            <div className="flex items-center gap-3 px-3 py-2.5 rounded-xl border border-border bg-card">
+              <div className={`w-4 h-4 rounded-full flex-shrink-0 flex items-center justify-center ${reviewDoneChecklist?.format_check_done ? 'bg-green-500' : 'bg-neutral-200 dark:bg-neutral-700'}`}>
+                {reviewDoneChecklist?.format_check_done
+                  ? <CheckCircle size={10} className="text-white" />
+                  : <Clock size={9} className="text-neutral-400 dark:text-neutral-500" />}
+              </div>
+              <div className="flex-1 min-w-0">
+                <p className="text-xs font-medium text-foreground">Format Check</p>
+                <p className="text-[10px] text-muted-foreground">{reviewDoneChecklist?.format_check_done ? 'Completed' : 'Not started'}</p>
+              </div>
+              {!reviewDoneChecklist?.format_check_done && (
+                <button
+                  onClick={handleFormatCheck}
+                  disabled={loadingFormatCheck}
+                  className="flex items-center gap-1 px-2.5 py-1 bg-blue-600 hover:bg-blue-700 text-white text-[10px] font-semibold rounded-lg transition disabled:opacity-50 flex-shrink-0"
+                >
+                  {loadingFormatCheck ? <Loader2 size={9} className="animate-spin" /> : <ChevronRight size={9} />}
+                  Run
+                </button>
+              )}
+            </div>
+
+            {/* Reference Check */}
+            <div className="flex items-center gap-3 px-3 py-2.5 rounded-xl border border-border bg-card">
+              <div className={`w-4 h-4 rounded-full flex-shrink-0 flex items-center justify-center ${reviewDoneChecklist?.reference_check_done ? 'bg-green-500' : 'bg-neutral-200 dark:bg-neutral-700'}`}>
+                {reviewDoneChecklist?.reference_check_done
+                  ? <CheckCircle size={10} className="text-white" />
+                  : <Clock size={9} className="text-neutral-400 dark:text-neutral-500" />}
+              </div>
+              <div className="flex-1 min-w-0">
+                <p className="text-xs font-medium text-foreground">Reference Check</p>
+                <p className="text-[10px] text-muted-foreground">{reviewDoneChecklist?.reference_check_done ? 'Completed' : 'Not started'}</p>
+              </div>
+              {!reviewDoneChecklist?.reference_check_done && (
+                <button
+                  onClick={handleReferenceCheck}
+                  disabled={loadingReferenceCheck}
+                  className="flex items-center gap-1 px-2.5 py-1 bg-blue-600 hover:bg-blue-700 text-white text-[10px] font-semibold rounded-lg transition disabled:opacity-50 flex-shrink-0"
+                >
+                  {loadingReferenceCheck ? <Loader2 size={9} className="animate-spin" /> : <ChevronRight size={9} />}
+                  Run
+                </button>
+              )}
+            </div>
           </div>
         </div>
       )}
@@ -545,13 +659,6 @@ export function HostPaperView({
             <p className="text-xs font-semibold text-indigo-800 dark:text-indigo-200">All checks completed</p>
             <p className="text-[10px] text-indigo-700 dark:text-indigo-400 mt-0.5">Record the venue's decision below.</p>
           </div>
-          <input
-            type="text"
-            value={venue}
-            onChange={e => setVenue(e.target.value)}
-            placeholder="Venue name (optional)"
-            className="w-full bg-white dark:bg-neutral-800 border border-neutral-300 dark:border-neutral-600 rounded-xl px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500 transition"
-          />
           <div className="flex gap-2">
             <button onClick={() => handleOutcome('accepted')} disabled={loadingOutcome} className="flex-1 bg-green-600 hover:bg-green-700 text-white text-xs font-semibold py-2 rounded-xl transition disabled:opacity-50 flex items-center justify-center gap-1">
               <Trophy size={12} /> Accept

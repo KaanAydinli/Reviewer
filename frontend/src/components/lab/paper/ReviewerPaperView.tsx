@@ -19,7 +19,6 @@ type ReviewerPaperViewProps = {
 };
 
 const STATUS_CONFIG: Record<string, string> = {
-  draft: 'bg-neutral-200 text-neutral-700 dark:bg-neutral-700 dark:text-neutral-300',
   reviewer_assignment: 'bg-blue-100 text-blue-700 dark:bg-blue-900/40 dark:text-blue-400',
   venue_decision: 'bg-violet-100 text-violet-700 dark:bg-violet-900/40 dark:text-violet-400',
   in_review: 'bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-400',
@@ -163,12 +162,7 @@ const statusCfg = STATUS_CONFIG[status] ?? STATUS_CONFIG.draft;
         <Divider />
 
         {/* Stage-specific actions */}
-        {status === 'draft' && (
-          <div className="p-4 text-center bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 rounded-xl">
-            <span className="text-xs text-amber-700 dark:text-amber-400 font-medium">Review Suspended</span>
-            <p className="text-[10px] text-amber-700/80 dark:text-amber-400/80 mt-1">This paper is in draft mode.</p>
-          </div>
-        )}
+
 
         {canRespondToInvitation && hasPendingAssignment && (
           <>

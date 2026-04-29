@@ -5,10 +5,9 @@ import { X, FileText, ListChecks, CheckSquare, Square } from 'lucide-react';
 import { HostPaperView } from './HostPaperView';
 import { ReviewerPaperView } from './ReviewerPaperView';
 import { AuthorPaperView } from './AuthorPaperView';
-import type { AuthorSubmissionRequestOut, ReviewerInfo, PaperOut, ReviewerRequestOut } from '@/lib/api';
+import type { AuthorSubmissionRequestOut, ReviewerInfo, PaperOut, ReviewerRequestOut, ReviewDoneChecklist } from '@/lib/api';
 
 export type PaperStatusType =
-  | 'draft'
   | 'reviewer_assignment'
   | 'venue_decision'
   | 'in_review'
@@ -24,6 +23,7 @@ export type PaperData = {
   title: string;
   status: PaperStatusType;
   overleafUrl: string;
+  venue_id?: number | null;
   author_ids?: string[];
   authors: string[];
   reviewers: ReviewerInfo[];
@@ -39,6 +39,7 @@ export type PaperData = {
   currentUserId?: string;
   deadline_date?: string;
   paperTitle?: string;
+  review_done_checklist?: ReviewDoneChecklist;
 };
 
 type PaperDetailPanelProps = {
@@ -220,6 +221,8 @@ export function PaperDetailPanel({ paper, onClose, onPaperUpdated }: PaperDetail
                   members={paper.members}
                   deadlineDate={paper.deadline_date}
                   paperTitle={paper.title}
+                  venueId={paper.venue_id}
+                  reviewDoneChecklist={paper.review_done_checklist}
                 />
               )}
               {paper.role === 'reviewer' && (
@@ -243,6 +246,7 @@ export function PaperDetailPanel({ paper, onClose, onPaperUpdated }: PaperDetail
                   reviewers={paper.reviewers}
                   authorSubmissionRequest={paper.author_submission_request}
                   onPaperUpdated={onPaperUpdated}
+                  venueId={paper.venue_id}
                 />
               )}
             </div>

@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { ExternalLink, Star, CheckCircle, Clock, Trophy, XCircle, RefreshCw } from 'lucide-react';
 import type { ReviewerInfo, PaperOut, AuthorSubmissionRequestOut } from '@/lib/api';
+import { VenueSelector } from '@/components/venues/VenueSelector';
 import { PaperStatusType } from './PaperDetailPanel';
 
 type AuthorPaperViewProps = {
@@ -12,10 +13,10 @@ type AuthorPaperViewProps = {
   reviewers: ReviewerInfo[];
   authorSubmissionRequest?: AuthorSubmissionRequestOut;
   onPaperUpdated?: (paper: PaperOut) => void;
+  venueId?: number | null;
 };
 
 const STATUS_CONFIG: Record<PaperStatusType, { label: string; color: string }> = {
-  draft: { label: 'Draft', color: 'bg-neutral-200 text-neutral-700 dark:bg-neutral-700 dark:text-neutral-300' },
   reviewer_assignment: { label: 'Reviewer Assignment', color: 'bg-blue-100 text-blue-700 dark:bg-blue-900/40 dark:text-blue-400' },
   venue_decision: { label: 'Venue Decision', color: 'bg-violet-100 text-violet-700 dark:bg-violet-900/40 dark:text-violet-400' },
   in_review: { label: 'In Review', color: 'bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-400' },
@@ -26,7 +27,6 @@ const STATUS_CONFIG: Record<PaperStatusType, { label: string; color: string }> =
 };
 
 const STAGE_MESSAGES: Partial<Record<PaperStatusType, string>> = {
-  draft: 'Your paper is in draft mode. The host will begin the review process when ready.',
   reviewer_assignment: 'The host is assigning reviewers for your paper.',
   venue_decision: 'Reviewers have been confirmed. The host is selecting the submission venue.',
   in_review: 'Your paper is currently being reviewed.',
@@ -57,8 +57,9 @@ function StarRating({ reviewerId, onRate }: { reviewerId: string; onRate: (id: s
   );
 }
 
-export function AuthorPaperView({ paperId: _paperId, overleafUrl, status, reviewers, onPaperUpdated: _onPaperUpdated }: AuthorPaperViewProps) {
+export function AuthorPaperView({ paperId, overleafUrl, status, reviewers, onPaperUpdated, venueId: initialVenueId = null }: AuthorPaperViewProps) {
   const [ratings, setRatings] = useState<Record<string, number>>({});
+  const [venueId, setVenueId] = useState<number | null>(initialVenueId);
   const statusCfg = STATUS_CONFIG[status];
   const stageMessage = STAGE_MESSAGES[status];
 
@@ -76,13 +77,28 @@ export function AuthorPaperView({ paperId: _paperId, overleafUrl, status, review
         </span>
       </div>
 
-      {/* Stage message */}
-      {stageMessage && (
+      {/* Stage message / venue selection */}
+      {status === 'venue_decision' ? (
+        <div className="flex flex-col gap-2">
+          <div className="p-3 rounded-xl border border-violet-200 dark:border-violet-800 bg-violet-50 dark:bg-violet-900/20">
+            <p className="text-xs font-semibold text-violet-800 dark:text-violet-200 mb-1">Select venue for submission</p>
+            <p className="text-[10px] text-violet-700 dark:text-violet-400">Choose an existing venue or create a new one.</p>
+          </div>
+          <VenueSelector
+            paperId={paperId}
+            selectedVenueId={venueId}
+            onVenueSelected={(updated) => {
+              setVenueId(updated.venue_id ?? null);
+              onPaperUpdated?.(updated);
+            }}
+          />
+        </div>
+      ) : stageMessage ? (
         <div className="flex items-start gap-2 px-3 py-2.5 bg-neutral-50 dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-xl">
           <Clock size={13} className="text-neutral-400 flex-shrink-0 mt-0.5" />
           <p className="text-xs text-neutral-600 dark:text-neutral-400 leading-relaxed">{stageMessage}</p>
         </div>
-      )}
+      ) : null}
 
       {/* Outcome banners */}
       {status === 'accepted' && (

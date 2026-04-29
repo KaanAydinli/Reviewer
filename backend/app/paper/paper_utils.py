@@ -93,7 +93,7 @@ def _normalize_status(status: str | None) -> str:
         "published": "review_done",
     }
     if not status:
-        return "draft"
+        return "reviewer_assignment"
     return mapping.get(status, status)
 
 

@@ -69,7 +69,7 @@ def update_paper_status(
         upsert_paper_deadline_range(paper_id)
 
     # Moving back to reviewer_assignment mid-flow: treat as new round
-    if normalized == "reviewer_assignment" and prev_status not in ("draft", "reviewer_assignment"):
+    if normalized == "reviewer_assignment" and prev_status not in ("reviewer_assignment",):
         _archive_reviewers_and_start_round(paper, paper_id)
 
     # Validate review_done prerequisites

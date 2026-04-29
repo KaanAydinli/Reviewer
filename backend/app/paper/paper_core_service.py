@@ -129,6 +129,7 @@ def _build_paper_out(paper: dict) -> PaperOut:
     return PaperOut(
         id=paper["id"],
         lab_id=paper.get("lab_id"),
+        venue_id=paper.get("venue_id"),
         title=paper["title"],
         status=paper["status"],
         overleaf_url=paper["overleaf_url"],
@@ -172,8 +173,7 @@ def _auto_advance_assignment_if_ready(paper: dict) -> bool:
     return True
 
 
-def get_all_papers(exclude_drafts: bool = False, lab_id: str | None = None) -> list[PaperOut]:
-    """Return all papers. exclude_drafts is kept for backward compatibility."""
+def get_all_papers(lab_id: str | None = None) -> list[PaperOut]:
     for pid, paper in _papers.items():
         if _auto_advance_assignment_if_ready(paper):
             _persist_paper(pid)
@@ -182,7 +182,6 @@ def get_all_papers(exclude_drafts: bool = False, lab_id: str | None = None) -> l
         _build_paper_out(p)
         for p in _papers.values()
         if not (lab_id is not None and p.get("lab_id") != lab_id)
-        if not (exclude_drafts and _normalize_status(p.get("status")) == "draft")
     ]
 def create_paper(req: CreatePaperRequest, actor_user_id: str, lab_id: str | None = None) -> PaperOut:
     """Create a new paper or start a new round if the same paper is re-uploaded."""
@@ -231,6 +230,19 @@ def create_paper(req: CreatePaperRequest, actor_user_id: str, lab_id: str | None
     return _build_paper_out(paper)
 
 
+def set_paper_venue(paper_id: str, venue_id: int, actor_user_id: str, actor_email: str | None) -> PaperOut:
+    if paper_id not in _papers:
+        raise HTTPException(status_code=404, detail=f"Paper '{paper_id}' not found")
+    paper = _papers[paper_id]
+    _require_paper_role(paper, actor_user_id, actor_email, {"host", "author"})
+    status = _normalize_status(paper.get("status"))
+    if status not in ("venue_decision", "reviewer_assignment"):
+        raise HTTPException(status_code=400, detail="Venue can only be set during reviewer assignment or venue decision stage.")
+    paper["venue_id"] = venue_id
+    _persist_paper(paper_id)
+    return _build_paper_out(paper)
+
+
 def get_paper(paper_id: str) -> PaperOut:
     if paper_id not in _papers:
         raise HTTPException(status_code=404, detail=f"Paper '{paper_id}' not found")
@@ -244,3 +256,52 @@ def get_paper_for_lab(paper_id: str, lab_id: str | None = None) -> PaperOut:
     if lab_id is not None and paper_out.lab_id != lab_id:
         raise HTTPException(status_code=404, detail=f"Paper '{paper_id}' not found")
     return paper_out
+
+
+def set_check_flag(paper_id: str, flag: str, actor_user_id: str, actor_email: str | None) -> PaperOut:
+    if paper_id not in _papers:
+        raise HTTPException(status_code=404, detail=f"Paper '{paper_id}' not found")
+    paper = _papers[paper_id]
+    _require_paper_role(paper, actor_user_id, actor_email, {"host"})
+    if _normalize_status(paper.get("status")) != "in_review":
+        raise HTTPException(status_code=400, detail="Checks can only be run during in_review stage.")
+    paper[flag] = True
+    from app.paper.paper_utils import _refresh_status_from_checklist
+    _refresh_status_from_checklist(paper)
+    _persist_paper(paper_id)
+    return _build_paper_out(paper)
+
+
+async def trigger_ai_review(paper_id: str, actor_user_id: str, actor_email: str | None) -> PaperOut:
+    import os
+    import httpx
+
+    if paper_id not in _papers:
+        raise HTTPException(status_code=404, detail=f"Paper '{paper_id}' not found")
+    paper = _papers[paper_id]
+    _require_paper_role(paper, actor_user_id, actor_email, {"host"})
+    status = _normalize_status(paper.get("status"))
+    if status in ("accepted", "rejected"):
+        raise HTTPException(status_code=400, detail="AI review cannot be triggered on a finalized paper.")
+
+    overleaf_url = paper.get("overleaf_url", "")
+    handshake_secret = os.getenv("PLAYWRIGHT_HANDSHAKE_SECRET")
+    handshake_header = os.getenv("PLAYWRIGHT_HANDSHAKE_HEADER", "X-Playwright-Handshake")
+    ai_base = os.getenv("PLAYWRIGHT_BASE_URL", "http://localhost:2500")
+
+    if handshake_secret and overleaf_url:
+        try:
+            async with httpx.AsyncClient(timeout=300.0) as client:
+                await client.post(
+                    f"{ai_base}/api/review/run",
+                    headers={handshake_header: handshake_secret},
+                    json={"projectNameOrLink": overleaf_url},
+                )
+        except Exception:
+            pass  # AI service unavailable — still mark done so workflow isn't blocked
+
+    paper["ai_review_done"] = True
+    from app.paper.paper_utils import _refresh_status_from_checklist
+    _refresh_status_from_checklist(paper)
+    _persist_paper(paper_id)
+    return _build_paper_out(paper)

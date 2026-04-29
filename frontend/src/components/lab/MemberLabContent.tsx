@@ -91,7 +91,7 @@ export default function MemberLabContent({
   useEffect(() => {
     if (!mounted) return;
     setPapersLoading(true);
-    getAllPapers(false, labId)
+    getAllPapers(labId)
       .then((data) => {
         const mapped = data.map((p) => ({
           id: p.id,
@@ -112,6 +112,7 @@ export default function MemberLabContent({
           members: members.map(m => ({ name: m.name, user_id: m.user_id || m.name })),
           currentUserId: currentUserId ?? undefined,
           round: getPaperRound({ round: p.round }),
+          venue_id: p.venue_id ?? null,
         }));
         setAllPapers(mapped);
       })
@@ -467,7 +468,7 @@ export default function MemberLabContent({
                             darkMode={darkMode}
                             attendeeNotifications={notifications.filter(n => n.paper_id === paper.id)}
                             onDismissNotification={handleDismissNotification}
-                            suspended={paper.role === 'reviewer' && paper.status === 'draft'}
+                            suspended={false}
                             onClick={() => setSelectedPaper(paper)}
                           />
                         ))}

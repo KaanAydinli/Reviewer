@@ -211,10 +211,7 @@ def mark_reviewer_completion(
         paper["reviewer_completions"].get(rid, False) for rid in reviewer_ids
     )
 
-    if all_completed:
-        paper["status"] = "review_done"
-    elif _normalize_status(paper.get("status")) == "review_done":
-        paper["status"] = "in_review"
+    _refresh_status_from_checklist(paper)
 
     _persist_paper(paper_id)
 
@@ -262,13 +259,9 @@ def respond_to_assignment(paper_id: str, reviewer_id: str, accept: bool, reason:
             f"Reviewer {reviewer_name} requested to decline the review assignment for '{paper['title']}'. Reason: {reason_text}",
         )
 
-    # If all currently assigned reviewers answered during assignment stage,
-    # move the paper forward automatically if at least one accepted.
-    # Historically this progressed to `venue_decision`; prefer starting review
-    # directly (`in_review`) so the dashboard reflects active review when
-    # reviewers accepted their assignments.
+    # If all currently assigned reviewers answered, advance to venue_decision
+    # so the host can pick a submission venue before review starts.
     if _normalize_status(paper.get("status")) == "reviewer_assignment" and _all_assignment_responses_received(paper):
-        # Check if at least one reviewer accepted
         requests = paper.get("requests", {})
         any_accepted = any(
             req.get("status") == "accepted"
@@ -276,7 +269,7 @@ def respond_to_assignment(paper_id: str, reviewer_id: str, accept: bool, reason:
             if rid in paper.get("reviewer_ids", [])
         )
         if any_accepted:
-            paper["status"] = "in_review"
+            paper["status"] = "venue_decision"
 
     _persist_paper(paper_id)
     _persist_calendar_events_for_paper(paper_id)

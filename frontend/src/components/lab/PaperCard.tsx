@@ -37,7 +37,6 @@ export function PaperCard({
   suspended = false,
 }: PaperCardProps) {
   const statusColors: Record<PaperStatusType, string> = {
-    draft: 'bg-gray-200 text-gray-700',
     reviewer_assignment: 'bg-indigo-200 text-indigo-700',
     venue_decision: 'bg-purple-200 text-purple-700',
     in_review: 'bg-blue-200 text-blue-700',
@@ -48,7 +47,6 @@ export function PaperCard({
   };
 
   const statusLabels: Record<PaperStatusType, string> = {
-    draft: 'Draft',
     reviewer_assignment: 'Assigning',
     venue_decision: 'Venue',
     in_review: 'In Review',

@@ -54,7 +54,7 @@ export default function LabContent({
   const syncPapers = async (withLoading = false) => {
     if (withLoading) setPapersLoading(true);
     try {
-      const data = await getAllPapers(false, labId); // host view: include drafts for current lab
+      const data = await getAllPapers(labId);
       const mapped = data.map((p) => ({
         id: p.id,
         title: p.title,
@@ -71,6 +71,8 @@ export default function LabContent({
         collaborators: p.reviewers.map((r) => r.name),
         lastEdited: 'recently',
         round: p.round ?? 1,
+        venue_id: p.venue_id ?? null,
+        review_done_checklist: p.review_done_checklist,
         members: members.map(m => ({ name: m.name, user_id: m.user_id || m.name, email: m.email })),
       }));
       setPapers(mapped);
@@ -494,6 +496,7 @@ export default function LabContent({
                     deadline_date: updated.deadline_date,
                     response_deadline: updated.response_deadline,
                     round: updated.round,
+                    review_done_checklist: updated.review_done_checklist,
                   }
                 : p
             )
@@ -512,6 +515,7 @@ export default function LabContent({
                   deadline_date: updated.deadline_date,
                   response_deadline: updated.response_deadline,
                   round: updated.round,
+                  review_done_checklist: updated.review_done_checklist,
                 }
               : prev
           );

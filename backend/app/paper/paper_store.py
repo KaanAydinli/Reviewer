@@ -120,7 +120,7 @@ _papers: dict[str, dict] = {
     "p3": {
         "id": "p3",
         "title": "Federated Learning for Privacy-Preserving Medical Diagnosis",
-        "status": "draft",
+        "status": "reviewer_assignment",
         "overleaf_url": "https://www.overleaf.com",
         "abstract": "A federated learning framework that enables collaborative model training without sharing sensitive patient data.",
         "authors": ["Lara Moon", "Michael Park", "Alex Chen"],
@@ -327,7 +327,7 @@ def _migrate_add_round_field() -> None:
             paper["reviewer_deadlines"] = {}
             changed.add(paper_id)
         # Normalize old status values
-        old_status = paper.get("status", "draft")
+        old_status = paper.get("status", "reviewer_assignment")
         from app.paper.paper_utils import _normalize_status
         new_status = _normalize_status(old_status)
         if new_status != old_status:

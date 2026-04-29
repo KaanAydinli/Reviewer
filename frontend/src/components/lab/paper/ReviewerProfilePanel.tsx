@@ -11,11 +11,6 @@ type ReviewerProfilePanelProps = {
 };
 
 const statusColors: Record<string, { bg: string, text: string, dot: string }> = {
-  draft: {
-    bg: 'bg-neutral-100 dark:bg-neutral-800',
-    text: 'text-neutral-500 dark:text-neutral-400',
-    dot: 'bg-neutral-400',
-  },
   reviewer_assignment: {
     bg: 'bg-blue-50 dark:bg-blue-900/20',
     text: 'text-blue-600 dark:text-blue-400',

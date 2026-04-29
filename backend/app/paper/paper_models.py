@@ -4,7 +4,6 @@ from datetime import datetime
 import uuid
 
 PAPER_STATUS = Literal[
-    "draft",
     "reviewer_assignment",
     "venue_decision",
     "in_review",
@@ -15,7 +14,6 @@ PAPER_STATUS = Literal[
 ]
 
 STAGE_ORDER = [
-    "draft",
     "reviewer_assignment",
     "venue_decision",
     "in_review",
@@ -201,13 +199,17 @@ class CreatePaperRequest(BaseModel):
     @field_validator('overleaf_url')
     @classmethod
     def validate_overleaf_url(cls, v: str) -> str:
-        if v and not v.startswith("https://www.overleaf.com"):
-            raise ValueError("URL must be a valid Overleaf URL starting with https://www.overleaf.com")
+        if v and "overleaf.com" not in v:
+            raise ValueError("URL must be a valid Overleaf URL (overleaf.com)")
         return v
 
 
 class UpdatePaperStatusRequest(BaseModel):
     status: PAPER_STATUS
+
+
+class SetVenueRequest(BaseModel):
+    venue_id: int
 
 
 class SubmissionDecisionRequest(BaseModel):

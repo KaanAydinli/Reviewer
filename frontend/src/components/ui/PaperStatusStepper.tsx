@@ -27,9 +27,7 @@ const OUTCOMES: Record<string, { label: string; color: string; Icon: React.Eleme
 
 export function PaperStatusStepper({ status }: PaperStatusStepperProps) {
   const isOutcome = status in OUTCOMES;
-  const isDraft = status === 'draft';
-
-  const activeIndex = isDraft ? -1 : (isOutcome ? STAGES.length : (STAGE_INDEX[status] ?? -1));
+  const activeIndex = isOutcome ? STAGES.length : (STAGE_INDEX[status] ?? -1);
 
   const outcomeEntry = isOutcome ? OUTCOMES[status] : null;
 

@@ -4,7 +4,7 @@ import json
 from fastapi import APIRouter, Query, Depends, HTTPException, Request
 from typing import Optional
 from pydantic import BaseModel
-from app.paper.paper_models import PaperOut, ReviewerInfo, ReviewerStats, AssignReviewerRequest, CreatePaperRequest, UpdatePaperStatusRequest, ReviewerRequestCreate, ResolveReviewerRequest, ResolveAuthorSubmissionRequest, ReviewerCompletionRequest, UserNotification, CalendarEvent, CreateCalendarEventRequest, SetResponseDeadlineRequest, RoundOutcomeRequest, AssignmentResponseRequest
+from app.paper.paper_models import PaperOut, ReviewerInfo, ReviewerStats, AssignReviewerRequest, CreatePaperRequest, UpdatePaperStatusRequest, ReviewerRequestCreate, ResolveReviewerRequest, ResolveAuthorSubmissionRequest, ReviewerCompletionRequest, UserNotification, CalendarEvent, CreateCalendarEventRequest, SetResponseDeadlineRequest, RoundOutcomeRequest, AssignmentResponseRequest, SetVenueRequest
 from app.paper import paper_core_service, paper_status_service, paper_calendar_service, paper_reviewer_service
 from app.paper.paper_calendar_service import upsert_response_deadline
 from app.auth.dependencies import get_current_user
@@ -75,20 +75,17 @@ def _assert_paper_in_selected_lab(request: Request, paper_id: str, user_id: str)
 @router.get("", response_model=list[PaperOut])
 def list_papers(
     request: Request,
-    exclude_drafts: bool = Query(False, description="If true, draft papers are hidden (for host view)"),
     lab_id: Optional[str] = Query(None, description="Optional explicit lab id to scope papers list"),
     current_user: User = Depends(get_current_user),
 ):
-    """Return papers. Set exclude_drafts=true for host view to hide draft papers."""
     if lab_id:
-        return paper_core_service.get_all_papers(exclude_drafts=exclude_drafts, lab_id=lab_id)
+        return paper_core_service.get_all_papers(lab_id=lab_id)
 
     try:
         selected_lab_id = _selected_lab_id_or_raise(request, current_user.id)
     except Exception:
-        # Avoid hard-failing the page on transient lab/session lookup issues.
         return []
-    return paper_core_service.get_all_papers(exclude_drafts=exclude_drafts, lab_id=selected_lab_id)
+    return paper_core_service.get_all_papers(lab_id=selected_lab_id)
 
 
 
@@ -117,6 +114,17 @@ def get_paper(
     """Return a single paper with full reviewer info and count."""
     selected_lab_id = _selected_lab_id_or_raise(request, current_user.id)
     return paper_core_service.get_paper_for_lab(paper_id, lab_id=selected_lab_id)
+
+
+@router.patch("/{paper_id}/venue", response_model=PaperOut)
+def set_paper_venue(
+    paper_id: str,
+    request: Request,
+    body: SetVenueRequest,
+    current_user: User = Depends(get_current_user),
+):
+    _assert_paper_in_selected_lab(request, paper_id, current_user.id)
+    return paper_core_service.set_paper_venue(paper_id, body.venue_id, current_user.id, current_user.email)
 
 
 @router.patch("/{paper_id}/status", response_model=PaperOut)
@@ -314,6 +322,39 @@ def start_new_round(
         current_user.id,
         current_user.email,
     )
+
+
+@router.post("/{paper_id}/ai-review", response_model=PaperOut)
+async def trigger_ai_review(
+    paper_id: str,
+    request: Request,
+    current_user: User = Depends(get_current_user),
+):
+    """Trigger AI review via Playwright service, then mark ai_review_done."""
+    _assert_paper_in_selected_lab(request, paper_id, current_user.id)
+    return await paper_core_service.trigger_ai_review(paper_id, current_user.id, current_user.email)
+
+
+@router.post("/{paper_id}/format-check", response_model=PaperOut)
+def trigger_format_check(
+    paper_id: str,
+    request: Request,
+    current_user: User = Depends(get_current_user),
+):
+    """Mark format check as done (host only)."""
+    _assert_paper_in_selected_lab(request, paper_id, current_user.id)
+    return paper_core_service.set_check_flag(paper_id, "format_check_done", current_user.id, current_user.email)
+
+
+@router.post("/{paper_id}/reference-check", response_model=PaperOut)
+def trigger_reference_check(
+    paper_id: str,
+    request: Request,
+    current_user: User = Depends(get_current_user),
+):
+    """Mark reference check as done (host only)."""
+    _assert_paper_in_selected_lab(request, paper_id, current_user.id)
+    return paper_core_service.set_check_flag(paper_id, "reference_check_done", current_user.id, current_user.email)
 
 
 @router.patch("/{paper_id}/response-deadline", response_model=PaperOut)
