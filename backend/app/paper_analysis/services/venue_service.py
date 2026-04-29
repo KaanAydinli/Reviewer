@@ -190,11 +190,12 @@ def delete(db: Session, venue_id: int) -> None:
     if not venue:
         raise HTTPException(status_code=404, detail="Venue not found")
 
-    linked_papers = db.query(Paper).filter_by(venue_id=venue_id).count()
+    linked_papers = db.query(Paper).filter_by(venue_id=venue_id).all()
     if linked_papers:
+        titles = ", ".join(p.title or f"Paper #{p.id}" for p in linked_papers)
         raise HTTPException(
             status_code=409,
-            detail=f"Cannot delete: {linked_papers} paper(s) are linked to this venue.",
+            detail=f"Cannot delete: the following paper(s) are connected — {titles}.",
         )
 
     db.delete(venue)

@@ -83,11 +83,12 @@ def delete(db: Session, template_id: int) -> None:
         raise HTTPException(status_code=404, detail="Template not found")
 
     from ..database.models import Venue as VenueModel
-    attached = db.query(VenueModel).filter_by(template_id=template_id).count()
+    attached = db.query(VenueModel).filter_by(template_id=template_id).all()
     if attached:
+        names = ", ".join(v.name for v in attached)
         raise HTTPException(
             status_code=409,
-            detail=f"Cannot delete: {attached} venue(s) are linked to this template.",
+            detail=f"Cannot delete: the following venue(s) are connected — {names}.",
         )
 
     db.delete(template)
