@@ -27,7 +27,7 @@ export function VenuesSection({ theme, labId }: Props) {
   const [showCreateVenue, setShowCreateVenue] = useState(false);
 
   useEffect(() => {
-    listVenues()
+    listVenues(labId)
       .then(setVenues)
       .catch((err) => setError(err instanceof Error ? err.message : 'Failed to load'))
       .finally(() => setLoading(false));

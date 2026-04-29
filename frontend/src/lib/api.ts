@@ -608,8 +608,8 @@ export const updateReferenceSpec = (venueId: number, body: VenueRefSpecIn): Prom
     body: JSON.stringify(body),
   });
 
-export const listVenues = (): Promise<VenueOut[]> =>
-  apiFetch<VenueOut[]>('/paper-analysis/venues');
+export const listVenues = (labId?: string): Promise<VenueOut[]> =>
+  apiFetch<VenueOut[]>(`/paper-analysis/venues${labId ? `?lab_id=${labId}` : ''}`);
 
 export const deleteVenue = (venueId: number): Promise<void> =>
   apiFetch<void>(`/paper-analysis/venues/${venueId}`, { method: 'DELETE' });
