@@ -326,6 +326,9 @@ def _migrate_add_round_field() -> None:
         if "reviewer_deadlines" not in paper:
             paper["reviewer_deadlines"] = {}
             changed.add(paper_id)
+        if "reviewer_assignment_by" not in paper:
+            paper["reviewer_assignment_by"] = {}
+            changed.add(paper_id)
         # Normalize old status values
         old_status = paper.get("status", "reviewer_assignment")
         from app.paper.paper_utils import _normalize_status

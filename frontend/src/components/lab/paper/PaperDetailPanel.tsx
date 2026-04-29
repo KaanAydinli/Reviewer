@@ -247,8 +247,15 @@ export function PaperDetailPanel({ paper, onClose, onPaperUpdated, labId }: Pape
                   status={paper.status}
                   reviewers={paper.reviewers}
                   authorSubmissionRequest={paper.author_submission_request}
+                  requests={paper.requests}
                   onPaperUpdated={onPaperUpdated}
                   venueId={paper.venue_id}
+                  members={paper.members}
+                  authorIds={paper.author_ids}
+                  authors={paper.authors}
+                  deadlineDate={paper.deadline_date}
+                  responseDeadline={paper.response_deadline}
+                  pastRoundReviewers={paper.past_round_reviewers ?? []}
                 />
               )}
             </div>

@@ -106,6 +106,8 @@ export default function MemberLabContent({
           author_submission_request: p.author_submission_request,
           author_ids: p.author_ids,
           authors: p.authors,
+          deadline_date: p.deadline_date,
+          response_deadline: p.response_deadline,
           // collaborators shown on card = the paper's actual authors
           collaborators: p.authors,
           role: 'reviewer' as const,

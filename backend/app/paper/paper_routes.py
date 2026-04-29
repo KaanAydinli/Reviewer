@@ -160,7 +160,14 @@ def assign_reviewer(
 ):
     """Assign a reviewer to a paper."""
     _assert_paper_in_selected_lab(request, paper_id, current_user.id)
-    return paper_reviewer_service.assign_reviewer(paper_id, body.reviewer_id, body.deadline_date)
+    return paper_reviewer_service.assign_reviewer(
+        paper_id,
+        body.reviewer_id,
+        body.deadline_date,
+        body.response_deadline,
+        current_user.id,
+        current_user.email,
+    )
 
 
 @router.delete("/{paper_id}/reviewers/{reviewer_id}", response_model=PaperOut)
@@ -172,7 +179,12 @@ def unassign_reviewer(
 ):
     """Remove a reviewer from a paper."""
     _assert_paper_in_selected_lab(request, paper_id, current_user.id)
-    return paper_reviewer_service.unassign_reviewer(paper_id, reviewer_id)
+    return paper_reviewer_service.unassign_reviewer(
+        paper_id,
+        reviewer_id,
+        current_user.id,
+        current_user.email,
+    )
 
 
 @router.post("/{paper_id}/reviewers/{reviewer_id}/respond", response_model=PaperOut)
@@ -211,7 +223,13 @@ def resolve_reviewer_request(
 ):
     """Resolve a reviewer's request."""
     _assert_paper_in_selected_lab(request, paper_id, current_user.id)
-    return paper_reviewer_service.resolve_reviewer_request(paper_id, reviewer_id, body.accept)
+    return paper_reviewer_service.resolve_reviewer_request(
+        paper_id,
+        reviewer_id,
+        body.accept,
+        current_user.id,
+        current_user.email,
+    )
 
 
 @router.post("/{paper_id}/reviewers/{reviewer_id}/complete", response_model=PaperOut)

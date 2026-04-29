@@ -51,6 +51,45 @@ def update_paper_status(
             detail="Cannot transition to 'In Review'. Please assign at least 1 reviewer first."
         )
 
+    if normalized == "venue_decision":
+        reviewer_ids = paper.get("reviewer_ids", [])
+        if len(reviewer_ids) == 0:
+            raise HTTPException(
+                status_code=400,
+                detail="Cannot move to 'Venue Decision' without reviewers.",
+            )
+
+        requests = paper.get("requests", {})
+        accepted = 0
+        approved = 0
+        for rid in reviewer_ids:
+            req_entry = requests.get(rid)
+            if not req_entry:
+                raise HTTPException(
+                    status_code=400,
+                    detail="All reviewers must respond before moving to Venue Decision.",
+                )
+            if req_entry.get("status") == "pending":
+                raise HTTPException(
+                    status_code=400,
+                    detail="All reviewers must respond before moving to Venue Decision.",
+                )
+            if req_entry.get("type") == "assignment" and req_entry.get("status") in {"accepted", "approved"}:
+                accepted += 1
+            if req_entry.get("type") == "assignment" and req_entry.get("status") == "approved":
+                approved += 1
+
+        if accepted == 0:
+            raise HTTPException(
+                status_code=400,
+                detail="At least one reviewer must accept before moving to Venue Decision.",
+            )
+        if approved < accepted:
+            raise HTTPException(
+                status_code=400,
+                detail="Host must approve accepted reviewers before moving to Venue Decision.",
+            )
+
 
     # Prevent backward transitions once in_review or beyond
     prev_idx = STAGE_ORDER.index(prev_status) if prev_status in STAGE_ORDER else 0
@@ -119,11 +158,15 @@ def _archive_reviewers_and_start_round(paper: dict, paper_id: str):
     paper["author_submission_request"] = None
     paper["review_started_at"] = None
     paper["response_deadline"] = None
+    paper["deadline_date"] = None
+    paper["reviewer_assignment_by"] = {}
     paper["ai_review_done"] = False
     paper["reference_check_done"] = False
     paper["format_check_done"] = False
     remove_all_review_deadlines_for_paper(paper_id)
     remove_response_deadline(paper_id)
+    from app.paper.paper_calendar_service import remove_paper_deadline_event
+    remove_paper_deadline_event(paper_id)
 
 
 def record_round_outcome(

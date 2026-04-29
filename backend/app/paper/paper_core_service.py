@@ -10,7 +10,7 @@ from app.paper.paper_models import (
 )
 from app.lab.lab_service import get_user_role
 from app.notifications.service import create_notification, get_user_notifications
-from app.db import paper_repository
+from app.db import paper_repository, lab_repository
 
 from app.paper.paper_store import (
     _papers,
@@ -126,6 +126,11 @@ def _build_paper_out(paper: dict) -> PaperOut:
         pr_reviewers = [_resolve_reviewer_info(rid) for rid in pr.get("reviewer_ids", [])]
         past_round_reviewers.append(PastRoundInfo(round=pr["round"], reviewers=pr_reviewers))
 
+    deadline_date = paper.get("deadline_date")
+    if not deadline_date:
+        from app.paper.paper_calendar_service import _paper_deadline_date
+        deadline_date = _paper_deadline_date(paper.get("id"))
+
     return PaperOut(
         id=paper["id"],
         lab_id=paper.get("lab_id"),
@@ -141,12 +146,34 @@ def _build_paper_out(paper: dict) -> PaperOut:
         declined_reviewers=declined_reviewers,
         requests=requests,
         author_submission_request=author_submission_request,
-        deadline_date=paper.get("deadline_date"),
+        deadline_date=deadline_date,
         response_deadline=paper.get("response_deadline"),
         review_done_checklist=_review_done_checklist(paper),
         round=paper.get("round", 1),
         past_round_reviewers=past_round_reviewers,
     )
+
+
+def _ensure_host_is_author(paper: dict) -> bool:
+    lab_id = paper.get("lab_id")
+    if not lab_id:
+        return False
+
+    try:
+        lab_row = (lab_repository.get_lab_by_id(str(lab_id)).data or [None])[0]
+    except Exception:
+        lab_row = None
+
+    host_id = lab_row.get("host_id") if isinstance(lab_row, dict) else None
+    if not host_id:
+        return False
+
+    author_ids = paper.get("author_ids", [])
+    if host_id in author_ids:
+        return False
+
+    paper.setdefault("author_ids", []).append(host_id)
+    return True
 
 
 def _auto_advance_assignment_if_ready(paper: dict) -> bool:
@@ -163,18 +190,33 @@ def _auto_advance_assignment_if_ready(paper: dict) -> bool:
         return False
 
     requests = paper.get("requests", {})
+    accepted = 0
+    approved = 0
+
     for rid in reviewer_ids:
         req = requests.get(rid)
-        if req and req.get("status") == "pending":
+        if not req:
             return False
+        if req.get("status") == "pending":
+            return False
+        if req.get("type") == "assignment" and req.get("status") in {"accepted", "approved"}:
+            accepted += 1
+        if req.get("type") == "assignment" and req.get("status") == "approved":
+            approved += 1
 
-    # move them to venue_decision if at least one reviewer accepted.
+    if accepted == 0:
+        return False
+    if approved < accepted:
+        return False
+
     paper["status"] = "venue_decision"
     return True
 
 
 def get_all_papers(lab_id: str | None = None) -> list[PaperOut]:
     for pid, paper in _papers.items():
+        if _ensure_host_is_author(paper):
+            _persist_paper(pid)
         if _auto_advance_assignment_if_ready(paper):
             _persist_paper(pid)
 
@@ -208,6 +250,14 @@ def create_paper(req: CreatePaperRequest, actor_user_id: str, lab_id: str | None
     author_ids = [*requested_author_ids]
     if actor_user_id not in author_ids:
         author_ids.append(actor_user_id)
+
+    try:
+        lab_row = (lab_repository.get_lab_by_id(str(effective_lab_id)).data or [None])[0]
+    except Exception:
+        lab_row = None
+    host_id = lab_row.get("host_id") if isinstance(lab_row, dict) else None
+    if host_id and host_id not in author_ids:
+        author_ids.append(host_id)
     paper = {
         "id": paper_id,
         "lab_id": effective_lab_id,
@@ -220,6 +270,7 @@ def create_paper(req: CreatePaperRequest, actor_user_id: str, lab_id: str | None
         "reviewer_ids": [],
         "reviewer_assignments": {},
         "reviewer_deadlines": {},
+        "reviewer_assignment_by": {},
         "deadline_date": None,
         "ai_review_done": False,
         "reference_check_done": False,
@@ -246,6 +297,8 @@ def set_paper_venue(paper_id: str, venue_id: int, actor_user_id: str, actor_emai
 def get_paper(paper_id: str) -> PaperOut:
     if paper_id not in _papers:
         raise HTTPException(status_code=404, detail=f"Paper '{paper_id}' not found")
+    if _ensure_host_is_author(_papers[paper_id]):
+        _persist_paper(paper_id)
     if _auto_advance_assignment_if_ready(_papers[paper_id]):
         _persist_paper(paper_id)
     return _build_paper_out(_papers[paper_id])

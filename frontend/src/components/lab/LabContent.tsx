@@ -55,7 +55,17 @@ export default function LabContent({
     if (withLoading) setPapersLoading(true);
     try {
       const data = await getAllPapers(labId);
-      const mapped = data.map((p) => ({
+      const mapped = data.map((p) => {
+        const assignmentStatuses = new Map(
+          (p.requests ?? [])
+            .filter((r) => r.type === 'assignment')
+            .map((r) => [r.reviewer_info.id, r.status] as const)
+        );
+        const approvedReviewers = p.reviewers.filter((r) => {
+          const status = assignmentStatuses.get(r.id);
+          return !status || status === 'approved';
+        });
+        return {
         id: p.id,
         title: p.title,
         status: p.status as PaperStatusType,
@@ -67,14 +77,17 @@ export default function LabContent({
         author_submission_request: p.author_submission_request,
         author_ids: p.author_ids,
         authors: p.authors,
+        deadline_date: p.deadline_date,
+        response_deadline: p.response_deadline,
         role: 'host' as const,
-        collaborators: p.reviewers.map((r) => r.name),
+        collaborators: approvedReviewers.map((r) => r.name),
         lastEdited: 'recently',
         round: p.round ?? 1,
         venue_id: p.venue_id ?? null,
         review_done_checklist: p.review_done_checklist,
         members: members.map(m => ({ name: m.name, user_id: m.user_id || m.name, email: m.email })),
-      }));
+      };
+      });
       setPapers(mapped);
       setPapersError(null);
     } catch (err) {
@@ -542,6 +555,8 @@ export default function LabContent({
               author_submission_request: paper.author_submission_request,
               author_ids: paper.author_ids,
               authors: paper.authors,
+              deadline_date: paper.deadline_date,
+              response_deadline: paper.response_deadline,
               role: 'host' as const,
               collaborators: paper.authors,
               lastEdited: 'just now',

@@ -111,24 +111,41 @@ export function HostPaperView({
   const stageIdx = STAGES.indexOf(status as PaperStatus);
   const isTerminal = status === 'accepted' || status === 'rejected' || status === 'change_required';
   const pendingRequests = requests.filter(r => r.status === 'pending');
+  const requestByReviewerId = new Map(
+    requests.map((r) => [r.reviewer_info.id, r] as const)
+  );
+  const assignmentRequests = requests.filter((r) => r.type === 'assignment');
   const assignmentRequestsByReviewerId = new Map(
-    requests
-      .filter((r) => r.type === 'assignment')
-      .map((r) => [r.reviewer_info.id, r.status] as const)
+    assignmentRequests.map((r) => [r.reviewer_info.id, r.status] as const)
   );
   const acceptedReviewers = reviewers.filter((r) => {
     const assignmentStatus = assignmentRequestsByReviewerId.get(r.id);
     return !assignmentStatus || assignmentStatus === 'accepted' || assignmentStatus === 'approved';
   });
+  const approvedReviewers = reviewers.filter((r) => {
+    const assignmentStatus = assignmentRequestsByReviewerId.get(r.id);
+    return !assignmentStatus || assignmentStatus === 'approved';
+  });
   const pendingInvitationReviewers = reviewers.filter((r) => {
     const assignmentStatus = assignmentRequestsByReviewerId.get(r.id);
     return assignmentStatus === 'pending';
   });
+  const acceptedPendingApproval = assignmentRequests.filter((r) => r.status === 'accepted');
+  const allResponsesReceived = reviewers.length > 0 && reviewers.every((r) => {
+    const req = requestByReviewerId.get(r.id);
+    return req && req.status !== 'pending';
+  });
+  const anyAccepted = assignmentRequests.some((r) => r.status === 'accepted' || r.status === 'approved');
+  const canProceedToVenue = allResponsesReceived && anyAccepted && acceptedPendingApproval.length === 0;
 
   const handleAssign = async (overrideName?: string) => {
     const name = overrideName || newReviewer.trim();
     if (!name || !newDeadline) {
       setError('Please select a reviewer and a review deadline.');
+      return;
+    }
+    if (!responseDeadline) {
+      setError('Please set a response deadline before assigning reviewers.');
       return;
     }
     const member = members.find(m => m.name === name);
@@ -146,7 +163,7 @@ export function HostPaperView({
     setLoading(true);
     setError(null);
     try {
-      const updated = await assignReviewer(paperId, reviewerId, newDeadline);
+      const updated = await assignReviewer(paperId, reviewerId, newDeadline, responseDeadline);
       setReviewers(updated.reviewers);
       onPaperUpdated?.(updated);
       setNewReviewer('');
@@ -519,10 +536,50 @@ export function HostPaperView({
                 </div>
               )}
 
+              {acceptedPendingApproval.length > 0 && (
+                <div className="flex flex-col gap-2">
+                  <div className="flex items-center gap-2 px-3 py-2 rounded-xl border border-amber-200 dark:border-amber-800 bg-amber-50 dark:bg-amber-900/20">
+                    <AlertCircle size={13} className="text-amber-600 dark:text-amber-400" />
+                    <span className="text-xs font-semibold text-amber-800 dark:text-amber-200">
+                      Host approval needed for accepted reviewers
+                    </span>
+                  </div>
+                  {acceptedPendingApproval.map((req) => (
+                    <div key={`approve-${req.reviewer_info.id}`} className="flex items-center justify-between gap-2 bg-amber-50/60 dark:bg-amber-900/10 border border-amber-200 dark:border-amber-800 rounded-xl px-3 py-2">
+                      <div className="flex items-center gap-2">
+                        <div className="w-7 h-7 rounded-full bg-gradient-to-br from-amber-500 to-orange-500 flex items-center justify-center text-white text-xs font-bold flex-shrink-0">
+                          {req.reviewer_info.avatar}
+                        </div>
+                        <div className="flex flex-col">
+                          <span className="text-xs font-medium text-foreground">{req.reviewer_info.name}</span>
+                          <span className="text-[10px] text-amber-700 dark:text-amber-400">Accepted — needs approval</span>
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <button
+                          onClick={() => handleResolveRequest(req.reviewer_info.id, true)}
+                          disabled={loading}
+                          className="text-[10px] font-semibold text-white bg-amber-600 hover:bg-amber-700 px-2.5 py-1 rounded-lg transition disabled:opacity-50"
+                        >
+                          Approve
+                        </button>
+                        <button
+                          onClick={() => handleResolveRequest(req.reviewer_info.id, false)}
+                          disabled={loading}
+                          className="text-[10px] font-semibold text-amber-700 dark:text-amber-300 bg-amber-100 dark:bg-amber-900/40 hover:bg-amber-200 dark:hover:bg-amber-900/60 px-2.5 py-1 rounded-lg transition disabled:opacity-50"
+                        >
+                          Reject
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+
               {acceptedReviewers.length > 0 && (
                 <button
                   onClick={() => handleAdvanceStage('venue_decision')}
-                  disabled={loadingStage || pendingInvitationReviewers.length > 0}
+                  disabled={loadingStage || !canProceedToVenue || pendingRequests.length > 0}
                   className="flex items-center justify-center gap-2 bg-violet-600 hover:bg-violet-700 text-white text-xs font-semibold px-4 py-2.5 rounded-xl transition disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   {loadingStage ? <Loader2 size={13} className="animate-spin" /> : <Send size={13} />}
@@ -656,27 +713,6 @@ export function HostPaperView({
         </div>
       )}
 
-      {status === 'review_done' && (
-        <div className="flex flex-col gap-3">
-          <div className="p-3 rounded-xl border border-indigo-200 dark:border-indigo-800 bg-indigo-50 dark:bg-indigo-900/20">
-            <p className="text-xs font-semibold text-indigo-800 dark:text-indigo-200">All checks completed</p>
-            <p className="text-[10px] text-indigo-700 dark:text-indigo-400 mt-0.5">Record the venue's decision below.</p>
-          </div>
-          <div className="flex gap-2">
-            <button onClick={() => handleOutcome('accepted')} disabled={loadingOutcome} className="flex-1 bg-green-600 hover:bg-green-700 text-white text-xs font-semibold py-2 rounded-xl transition disabled:opacity-50 flex items-center justify-center gap-1">
-              <Trophy size={12} /> Accept
-            </button>
-            <button onClick={() => handleOutcome('rejected')} disabled={loadingOutcome} className="flex-1 bg-red-600 hover:bg-red-700 text-white text-xs font-semibold py-2 rounded-xl transition disabled:opacity-50 flex items-center justify-center gap-1">
-              <X size={12} /> Reject
-            </button>
-            <button onClick={() => handleOutcome('change_required')} disabled={loadingOutcome} className="flex-1 bg-orange-500 hover:bg-orange-600 text-white text-xs font-semibold py-2 rounded-xl transition disabled:opacity-50 flex items-center justify-center gap-1">
-              <AlertCircle size={12} /> Change Req.
-            </button>
-          </div>
-          {loadingOutcome && <div className="flex items-center justify-center"><Loader2 size={14} className="animate-spin text-muted-foreground" /></div>}
-        </div>
-      )}
-
       {status === 'accepted' && (
         <div className="p-4 rounded-xl border border-green-200 dark:border-green-800 bg-green-50 dark:bg-green-900/20 flex items-center gap-3">
           <Trophy size={20} className="text-green-600 dark:text-green-400 flex-shrink-0" />
@@ -714,10 +750,10 @@ export function HostPaperView({
         <span className="text-xs text-neutral-500 dark:text-neutral-400 uppercase tracking-wider font-medium">
           Reviewers — Round {round}
         </span>
-        {acceptedReviewers.length === 0 ? (
+        {approvedReviewers.length === 0 ? (
           <p className="text-xs text-neutral-400 dark:text-neutral-600 italic">None assigned yet</p>
         ) : (
-          acceptedReviewers.map(r => {
+          approvedReviewers.map(r => {
             const activeReq = requests?.find(
               req => req.reviewer_info.id === r.id && req.status === 'pending' && req.type !== 'assignment'
             );

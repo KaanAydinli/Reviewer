@@ -215,10 +215,15 @@ export const assignReviewer = (
   paperId: string,
   reviewerId: string,
   deadlineDate: string,
+  responseDeadline?: string,
 ): Promise<PaperOut> =>
   apiFetch<PaperOut>(`/papers/${paperId}/reviewers`, {
     method: 'POST',
-    body: JSON.stringify({ reviewer_id: reviewerId, deadline_date: deadlineDate }),
+    body: JSON.stringify({
+      reviewer_id: reviewerId,
+      deadline_date: deadlineDate,
+      response_deadline: responseDeadline,
+    }),
   });
 
 export const unassignReviewer = (paperId: string, reviewerId: string): Promise<PaperOut> =>

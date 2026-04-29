@@ -66,7 +66,14 @@ def get_reviewer_stats(reviewer_id: str, lab_id: str | None = None) -> ReviewerS
     )
 
 
-def assign_reviewer(paper_id: str, reviewer_id: str, deadline_date: str) -> PaperOut:
+def assign_reviewer(
+    paper_id: str,
+    reviewer_id: str,
+    deadline_date: str,
+    response_deadline: str | None,
+    actor_user_id: str,
+    actor_email: str | None,
+) -> PaperOut:
     if paper_id not in _papers:
         raise HTTPException(status_code=404, detail=f"Paper '{paper_id}' not found")
     
@@ -82,6 +89,7 @@ def assign_reviewer(paper_id: str, reviewer_id: str, deadline_date: str) -> Pape
         _reviewers[reviewer_id] = reviewer
 
     paper = _papers[paper_id]
+    _require_paper_role(paper, actor_user_id, actor_email, {"host", "author"})
 
     paper["status"] = _normalize_status(paper.get("status"))
 
@@ -103,10 +111,30 @@ def assign_reviewer(paper_id: str, reviewer_id: str, deadline_date: str) -> Pape
             detail="This reviewer already reviewed the paper in a previous round. Please assign a different reviewer."
         )
 
-    from app.paper.paper_calendar_service import _validate_deadline_not_before_today, _validate_deadline_not_after_paper, _validate_deadline_after_response
+    from app.paper.paper_calendar_service import (
+        _validate_deadline_not_before_today,
+        _validate_deadline_not_after_paper,
+        _validate_deadline_after_response,
+        upsert_response_deadline,
+    )
+    from app.paper.paper_utils import _actor_roles_for_paper
+
+    if response_deadline:
+        _validate_deadline_not_after_paper(paper_id, response_deadline)
+        paper["response_deadline"] = response_deadline
+        paper["response_deadline_set_at"] = _today_str()
+        upsert_response_deadline(paper_id, response_deadline)
+    elif not paper.get("response_deadline"):
+        raise HTTPException(
+            status_code=400,
+            detail="Response deadline must be set before assigning reviewers.",
+        )
     _validate_deadline_not_before_today(deadline_date)
     _validate_deadline_not_after_paper(paper_id, deadline_date)
     _validate_deadline_after_response(paper_id, deadline_date)
+
+    roles = _actor_roles_for_paper(paper, actor_user_id, actor_email)
+    assigned_by = "host" if "host" in roles else "author"
 
     if reviewer_id not in paper.get("reviewer_ids", []):
         if "reviewer_ids" not in paper:
@@ -134,6 +162,10 @@ def assign_reviewer(paper_id: str, reviewer_id: str, deadline_date: str) -> Pape
         "status": "pending",
     }
 
+    if "reviewer_assignment_by" not in paper:
+        paper["reviewer_assignment_by"] = {}
+    paper["reviewer_assignment_by"][reviewer_id] = assigned_by
+
     _persist_paper(paper_id)
     _persist_calendar_events_for_paper(paper_id)
 
@@ -155,12 +187,18 @@ def assign_reviewer(paper_id: str, reviewer_id: str, deadline_date: str) -> Pape
     return _build_paper_out(paper)
 
 
-def unassign_reviewer(paper_id: str, reviewer_id: str) -> PaperOut:
+def unassign_reviewer(
+    paper_id: str,
+    reviewer_id: str,
+    actor_user_id: str,
+    actor_email: str | None,
+) -> PaperOut:
     if paper_id not in _papers:
         raise HTTPException(status_code=404, detail=f"Paper '{paper_id}' not found")
     
     # We allow unassigning even if reviewer info is missing from repo (just in case)
     paper = _papers[paper_id]
+    _require_paper_role(paper, actor_user_id, actor_email, {"host", "author"})
 
     paper = _papers[paper_id]
     if reviewer_id in paper["reviewer_ids"]:
@@ -168,6 +206,8 @@ def unassign_reviewer(paper_id: str, reviewer_id: str) -> PaperOut:
         remove_reviewer_deadline(paper_id, reviewer_id)
         if "reviewer_completions" in paper:
             paper["reviewer_completions"].pop(reviewer_id, None)
+        if "reviewer_assignment_by" in paper:
+            paper["reviewer_assignment_by"].pop(reviewer_id, None)
         # Notify the reviewer that they were unassigned
         msg = f"You have been unassigned from the paper '{paper['title']}' by the host."
         _notifications.append({
@@ -259,17 +299,37 @@ def respond_to_assignment(paper_id: str, reviewer_id: str, accept: bool, reason:
             f"Reviewer {reviewer_name} requested to decline the review assignment for '{paper['title']}'. Reason: {reason_text}",
         )
 
-    # If all currently assigned reviewers answered, advance to venue_decision
-    # so the host can pick a submission venue before review starts.
     if _normalize_status(paper.get("status")) == "reviewer_assignment" and _all_assignment_responses_received(paper):
+        reviewer_ids = paper.get("reviewer_ids", [])
         requests = paper.get("requests", {})
         any_accepted = any(
-            req.get("status") == "accepted"
+            req.get("type") == "assignment" and req.get("status") in {"accepted", "approved"}
             for rid, req in requests.items()
-            if rid in paper.get("reviewer_ids", [])
+            if rid in reviewer_ids
         )
-        if any_accepted:
-            paper["status"] = "venue_decision"
+        assignment_by = paper.get("reviewer_assignment_by", {})
+        author_assigned = any(
+            assignment_by.get(rid) == "author" for rid in reviewer_ids
+        )
+        if any_accepted and author_assigned:
+            try:
+                from app.db import lab_repository
+                lab_row = (lab_repository.get_lab_by_id(str(paper.get("lab_id"))).data or [None])[0]
+            except Exception:
+                lab_row = None
+            host_id = lab_row.get("host_id") if isinstance(lab_row, dict) else None
+            if host_id:
+                accepted_names = []
+                for rid, req in requests.items():
+                    if rid in reviewer_ids and req.get("status") == "accepted":
+                        reviewer_name = (_get_reviewer_info(rid) or {}).get("name", rid)
+                        accepted_names.append(reviewer_name)
+                accepted_text = ", ".join(accepted_names) if accepted_names else "accepted reviewers"
+                _notify_users(
+                    [host_id],
+                    "task",
+                    f"Reviewer responses received for '{paper['title']}'. Please approve: {accepted_text}.",
+                )
 
     _persist_paper(paper_id)
     _persist_calendar_events_for_paper(paper_id)
@@ -336,7 +396,13 @@ def create_reviewer_request(paper_id: str, reviewer_id: str, req: ReviewerReques
     return _build_paper_out(paper)
 
 
-def resolve_reviewer_request(paper_id: str, reviewer_id: str, accept: bool) -> PaperOut:
+def resolve_reviewer_request(
+    paper_id: str,
+    reviewer_id: str,
+    accept: bool,
+    actor_user_id: str,
+    actor_email: str | None,
+) -> PaperOut:
     if paper_id not in _papers:
         raise HTTPException(status_code=404, detail=f"Paper '{paper_id}' not found")
 
@@ -346,6 +412,47 @@ def resolve_reviewer_request(paper_id: str, reviewer_id: str, accept: bool) -> P
 
     req = paper["requests"][reviewer_id]
     req_type = req["type"]
+
+    if req_type == "assignment":
+        _require_paper_role(paper, actor_user_id, actor_email, {"host"})
+        if req.get("status") not in {"accepted", "approved"}:
+            raise HTTPException(status_code=400, detail="Reviewer has not accepted yet.")
+        if accept:
+            req["status"] = "approved"
+            reviewer_name = (_get_reviewer_info(reviewer_id) or {}).get("name", reviewer_id)
+            _notify_users(
+                [uid for uid in paper.get("author_ids", []) if uid != reviewer_id],
+                "task",
+                f"Host approved reviewer {reviewer_name} for '{paper['title']}'.",
+            )
+            _notify_users(
+                [reviewer_id],
+                "task",
+                f"Host approved your reviewer assignment for '{paper['title']}'.",
+            )
+        else:
+            req["status"] = "rejected"
+            if reviewer_id in paper.get("reviewer_ids", []):
+                paper["reviewer_ids"].remove(reviewer_id)
+            if "reviewer_assignment_by" in paper:
+                paper["reviewer_assignment_by"].pop(reviewer_id, None)
+            remove_reviewer_deadline(paper_id, reviewer_id)
+            if "reviewer_completions" in paper:
+                paper["reviewer_completions"].pop(reviewer_id, None)
+            reviewer_name = (_get_reviewer_info(reviewer_id) or {}).get("name", reviewer_id)
+            _notify_users(
+                [uid for uid in paper.get("author_ids", []) if uid != reviewer_id],
+                "task",
+                f"Host rejected reviewer {reviewer_name} for '{paper['title']}'.",
+            )
+            _notify_users(
+                [reviewer_id],
+                "task",
+                f"Host did not approve your reviewer assignment for '{paper['title']}'.",
+            )
+        _persist_paper(paper_id)
+        _persist_calendar_events_for_paper(paper_id)
+        return _build_paper_out(paper)
 
     if accept:
         req["status"] = "approved"

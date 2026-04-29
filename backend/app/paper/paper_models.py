@@ -140,6 +140,7 @@ class ReviewerStats(BaseModel):
 class AssignReviewerRequest(BaseModel):
     reviewer_id: str
     deadline_date: str
+    response_deadline: Optional[str] = None
 
     @field_validator('deadline_date')
     @classmethod

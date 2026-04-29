@@ -427,6 +427,21 @@ def remove_all_review_deadlines_for_paper(paper_id: str):
     _persist_calendar_events_for_paper(paper_id)
 
 
+def remove_paper_deadline_event(paper_id: str):
+    """Remove the paper deadline event for a paper (used when starting a new round)."""
+    global _calendar_events
+    to_delete = [
+        e["id"] for e in _calendar_events
+        if e.get("type") == "paper_deadline" and e.get("paper_id") == paper_id
+    ]
+    _calendar_events = [
+        e for e in _calendar_events
+        if not (e.get("type") == "paper_deadline" and e.get("paper_id") == paper_id)
+    ]
+    for eid in to_delete:
+        paper_repository.delete_calendar_event(eid)
+
+
 def upsert_response_deadline(paper_id: str, response_deadline: str):
     """Create or update the shared response deadline event for all reviewers on a paper."""
     paper = _papers.get(paper_id)
