@@ -76,7 +76,7 @@ class Venue(Base):
     format_spec_id: Mapped[int | None] = mapped_column(BigInteger, ForeignKey("format_specs.id"), nullable=True)
     reference_spec_id: Mapped[int | None] = mapped_column(BigInteger, ForeignKey("reference_specs.id"), nullable=True)
     is_system: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
-    lab_id: Mapped[str | None] = mapped_column(String(50), ForeignKey("labs.id"), nullable=True)
+    lab_id: Mapped[str | None] = mapped_column(String(50), nullable=True)
     created_by: Mapped[str | None] = mapped_column(String(50), nullable=True)
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=_now)
