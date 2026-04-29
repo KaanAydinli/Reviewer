@@ -8,6 +8,7 @@ const PUBLIC_ROUTES = [
   "/docs",        // Public documentation
   "/onboarding",  // Post-registration flow (no auth cookie set yet after sign-up)
   "/auth/reset-password", // Password reset page
+  "/dashboard/admin", // Admin panel — gates access on its own (admin login form)
 ];
 
 export async function proxy(request: NextRequest) {

@@ -162,6 +162,7 @@ def get_my_profile(current_user: User = Depends(get_current_user)):
         os.environ.get("DEBUG", "False").lower() == "true"
         and current_user.email == "developer@localhost.com"
     )
+    from app.db.auth_repository import is_admin as _is_admin
     return {
         "id": current_user.id,
         "email": current_user.email,
@@ -172,7 +173,8 @@ def get_my_profile(current_user: User = Depends(get_current_user)):
         "region": current_user.region,
         "auth_provider": current_user.auth_provider,
         "created_at": current_user.created_at,
-        "is_debug": is_debug
+        "is_debug": is_debug,
+        "is_admin": _is_admin(current_user.id),
     }
 
 # Secure Logout

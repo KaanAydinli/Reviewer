@@ -2,7 +2,6 @@
 
 import { useState, useEffect } from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   Shield,
@@ -90,7 +89,6 @@ function FeedbackBanner({ msg }: { msg: { type: 'ok' | 'err'; text: string } | n
 // ─── Main page ────────────────────────────────────────────────────────────────
 
 export default function AdminDashboardPage() {
-  const router = useRouter();
   const [isAuthChecked, setIsAuthChecked] = useState(false);
   const [isAdmin, setIsAdmin]             = useState(false);
 
@@ -125,18 +123,18 @@ export default function AdminDashboardPage() {
   const [labMsg,              setLabMsg]              = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
 
   // check if we already have a valid admin session on load
+  // Any failure (401 not signed in, 403 not an admin, even DEBUG dev-bypass user)
+  // simply falls through to the admin login form. This page is intentionally
+  // self-contained: it does not consult /auth/me or AuthGuard, so anyone can
+  // reach it and the form is the single gate to admin access.
   useEffect(() => {
     adminFetch<{ is_admin: boolean }>('/admin/me')
       .then(() => { setIsAdmin(true); loadData(); })
-      .catch((err: any) => {
-        // If the user is logged in but is NOT an admin (403), kick them to the regular dashboard.
-        // If it's a 401, the proxy should have caught it, but we'll let it show the login form just in case.
-        if (err.status === 403) {
-          router.replace('/dashboard');
-        }
+      .catch(() => {
+        // Not an admin (or not signed in) — show the login form.
       })
       .finally(() => setIsAuthChecked(true));
-  }, [router]);
+  }, []);
 
   // ─── Data fetching ───────────────────────────────────────────────────────────
 

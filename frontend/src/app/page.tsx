@@ -5,12 +5,10 @@ import { FAQ } from '@/components/FAQ';
 import { BookOpen, Sparkles, Workflow, BarChart3, TrendingUp } from 'lucide-react';
 import Link from 'next/link';
 import { DashboardBackground } from '@/components/dashboard/DashboardBackground';
-import { OnboardingRedirect } from '@/components/OnboardingRedirect';
 
 export default function Home() {
   return (
     <div className="min-h-screen flex flex-col relative overflow-hidden">
-      <OnboardingRedirect />
       <DashboardBackground />
 
       {/* Header */}
