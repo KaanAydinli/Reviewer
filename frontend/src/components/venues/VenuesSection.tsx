@@ -99,7 +99,7 @@ export function VenuesSection({ theme, labId }: Props) {
               {search ? 'No venues match your search.' : 'No venues yet. Add one above.'}
             </div>
           ) : (
-            <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
               {filtered.map((v) => (
                 <VenueCard key={v.id} venue={v} onClick={() => setSelectedVenueId(v.id)} theme={theme} />
               ))}

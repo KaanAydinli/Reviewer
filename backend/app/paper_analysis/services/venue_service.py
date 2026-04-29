@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from fastapi import HTTPException
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, joinedload
 
 from ..database.models import (
     CitationStyle,
@@ -89,8 +89,12 @@ def _venue_to_out(v: Venue) -> VenueOut:
         slug=v.slug,
         description=v.description,
         template_id=v.template_id,
+        template_name=v.template.name if v.template else None,
         format_spec_id=v.format_spec_id,
         reference_spec_id=v.reference_spec_id,
+        document_class=v.format_spec.required_document_class if v.format_spec else None,
+        detected_bib_style=v.template.detected_bib_style if v.template else None,
+        paper_count=len(v.papers) if v.papers else 0,
         is_system=v.is_system,
         is_active=v.is_active,
         created_at=v.created_at,
@@ -164,7 +168,13 @@ def _create_reference_spec(db: Session, body: ReferenceSpecIn) -> ReferenceSpec:
 # ---------- Service functions ----------
 
 def get_all(db: Session) -> list[VenueOut]:
-    venues = db.query(Venue).filter_by(is_active=True).order_by(Venue.name).all()
+    venues = (
+        db.query(Venue)
+        .filter_by(is_active=True)
+        .options(joinedload(Venue.template), joinedload(Venue.format_spec), joinedload(Venue.papers))
+        .order_by(Venue.name)
+        .all()
+    )
     return [_venue_to_out(v) for v in venues]
 
 

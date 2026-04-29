@@ -9,8 +9,11 @@ type Props = {
 };
 
 export function VenueCard({ venue, onClick, theme }: Props) {
-  const hasFormat = Boolean(venue.format_spec_id);
-  const hasReference = Boolean(venue.reference_spec_id);
+  const source = venue.is_system
+    ? 'System'
+    : venue.template_name
+      ? venue.template_name
+      : 'Manual';
 
   return (
     <div
@@ -19,49 +22,57 @@ export function VenueCard({ venue, onClick, theme }: Props) {
       onMouseEnter={(e) => { e.currentTarget.style.transform = 'translateY(-2px)'; }}
       onMouseLeave={(e) => { e.currentTarget.style.transform = 'translateY(0)'; }}
     >
-      <div className="flex justify-between items-start mb-4">
-        <div className="flex gap-2">
-          {hasFormat && (
-            <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-blue-100 text-blue-700">
-              Format
+      {/* Name + badges */}
+      <div className="flex justify-between items-start mb-1">
+        <h3 className="text-lg font-semibold leading-snug flex-1 pr-3" style={{ color: theme.text }}>
+          {venue.name}
+        </h3>
+        <div className="flex items-center gap-1.5 shrink-0">
+          {venue.is_system && (
+            <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-700">
+              System
             </span>
           )}
-          {hasReference && (
-            <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-purple-100 text-purple-700">
-              References
-            </span>
-          )}
-          {!hasFormat && !hasReference && (
-            <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-gray-100 text-gray-500">
-              No specs
-            </span>
-          )}
-        </div>
-        {venue.is_system && (
-          <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-700">
-            System
+          <span
+            className="text-[11px] font-semibold px-2 py-0.5 rounded-full"
+            style={{ backgroundColor: theme.chipBgHost, color: theme.primary }}
+            title="Papers using this venue"
+          >
+            {venue.paper_count} {venue.paper_count === 1 ? 'paper' : 'papers'}
           </span>
+        </div>
+      </div>
+
+      {/* Source (template name / Manual / System) */}
+      <p className="text-xs mb-4 truncate" style={{ color: theme.muted }}>
+        {venue.template_name ? `Template: ${source}` : source}
+      </p>
+
+      {/* Key spec info */}
+      <div className="space-y-2 mb-4">
+        {venue.document_class && (
+          <div className="flex items-center gap-2">
+            <span className="text-[11px] font-mono px-2 py-0.5 rounded-md" style={{ backgroundColor: theme.innerBg, color: theme.muted }}>
+              class
+            </span>
+            <span className="text-sm font-mono truncate" style={{ color: theme.text }}>{venue.document_class}</span>
+          </div>
+        )}
+        {venue.detected_bib_style && (
+          <div className="flex items-center gap-2">
+            <span className="text-[11px] font-mono px-2 py-0.5 rounded-md" style={{ backgroundColor: theme.innerBg, color: theme.muted }}>
+              bib
+            </span>
+            <span className="text-sm font-mono truncate" style={{ color: theme.text }}>{venue.detected_bib_style}</span>
+          </div>
         )}
       </div>
 
-      <h3
-        className="text-lg font-medium leading-snug mb-1 flex-1"
-        style={{ color: theme.text }}
-      >
-        {venue.name}
-      </h3>
-
-      {venue.description && (
-        <p className="text-sm leading-relaxed mb-4 line-clamp-2" style={{ color: theme.muted }}>
-          {venue.description}
-        </p>
-      )}
-
+      {/* Footer */}
       <div
-        className="mt-auto pt-4 flex justify-between items-center text-xs"
-        style={{ borderTop: `1px solid ${theme.border}`, color: theme.muted }}
+        className="mt-auto pt-3 flex justify-end items-center text-xs"
+        style={{ borderTop: `1px solid ${theme.border}` }}
       >
-        <span>{new Date(venue.created_at).toLocaleDateString()}</span>
         <span
           className="opacity-0 group-hover:opacity-100 transition-opacity font-medium"
           style={{ color: theme.primary }}

@@ -68,14 +68,6 @@ function NumInput({ value, onChange, theme, placeholder }: { value: string; onCh
   );
 }
 
-function CheckRow({ label, checked, onChange, theme }: { label: string; checked: boolean; onChange: (v: boolean) => void; theme: any }) {
-  return (
-    <label className="flex items-center gap-2 cursor-pointer py-1">
-      <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} className="rounded" />
-      <span className="text-xs" style={{ color: theme.muted }}>{label}</span>
-    </label>
-  );
-}
 
 function EditLabel({ children, theme }: { children: React.ReactNode; theme: any }) {
   return <label className="text-[11px] font-medium mb-1 block" style={{ color: theme.muted }}>{children}</label>;
@@ -153,7 +145,11 @@ export function TemplateDetailPanel({ template, onClose, onStatusChange, onCreat
     if (!template) { setError(''); setCandidates([]); setEditing(false); setEditingBibStyles(false); return; }
     setEditing(false); setSaveError(''); setEditingBibStyles(false); setBibStylesError('');
     if (template.main_file) setMainFile(template.main_file);
-    setBibStylesInput(template.accepted_bib_styles?.join(', ') ?? '');
+    setBibStylesInput(
+      template.accepted_bib_styles?.length
+        ? template.accepted_bib_styles.join(', ')
+        : (template.detected_bib_style ?? '')
+    );
 
     // If spec_override already stored — no need to call API
     if (template.spec_override) {
