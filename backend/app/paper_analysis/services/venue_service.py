@@ -171,13 +171,11 @@ def _create_reference_spec(db: Session, body: ReferenceSpecIn) -> ReferenceSpec:
 # ---------- Service functions ----------
 
 def get_all(db: Session, lab_id: str | None = None) -> list[VenueOut]:
-    venues = (
-        db.query(Venue)
-        .filter_by(is_active=True)
-        .options(joinedload(Venue.template), joinedload(Venue.format_spec), joinedload(Venue.papers))
-        .order_by(Venue.name)
-        .all()
-    )
+    q = db.query(Venue).filter_by(is_active=True)
+    if lab_id is not None:
+        q = q.filter((Venue.is_system == True) | (Venue.lab_id == lab_id))  # noqa: E712
+    q = q.options(joinedload(Venue.template), joinedload(Venue.format_spec), joinedload(Venue.papers))
+    venues = q.order_by(Venue.name).all()
     return [_venue_to_out(v, lab_id=lab_id) for v in venues]
 
 
@@ -216,6 +214,7 @@ def create_custom(db: Session, body: VenueCustomRequest, created_by: int | None 
         name=body.name,
         slug=body.slug,
         description=body.description,
+        lab_id=body.lab_id,
         format_spec_id=fs.id,
         reference_spec_id=rs.id,
         created_by=created_by,
@@ -237,6 +236,7 @@ def create_from_template(db: Session, body: VenueFromTemplateConfirmRequest, cre
         name=body.name,
         slug=body.slug,
         description=body.description,
+        lab_id=body.lab_id,
         template_id=body.template_id,
         format_spec_id=fs.id,
         reference_spec_id=rs.id,

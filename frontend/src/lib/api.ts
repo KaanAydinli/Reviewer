@@ -720,6 +720,7 @@ export type CreateVenueFromTemplateRequest = {
   name: string;
   slug: string;
   description?: string;
+  lab_id?: string;
   format_spec: VenueSpecIn;
   reference_spec: VenueRefSpecIn;
 };
@@ -728,6 +729,7 @@ export type CreateVenueRequest = {
   name: string;
   slug: string;
   description?: string;
+  lab_id?: string;
   format_spec: VenueSpecIn;
   reference_spec: VenueRefSpecIn;
 };

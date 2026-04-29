@@ -194,6 +194,7 @@ class VenueCustomRequest(BaseModel):
     name: str
     slug: str
     description: Optional[str] = None
+    lab_id: Optional[str] = None
     format_spec: FormatSpecIn
     reference_spec: ReferenceSpecIn
 
@@ -304,6 +305,7 @@ class VenueFromTemplateConfirmRequest(BaseModel):
     name: str
     slug: str
     description: Optional[str] = None
+    lab_id: Optional[str] = None
     format_spec: FormatSpecIn
     reference_spec: ReferenceSpecIn
 

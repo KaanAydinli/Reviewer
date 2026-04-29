@@ -333,6 +333,7 @@ export function CreateVenueModal({ open, theme, labId, onClose, onCreated }: Pro
           template_id: extracted.id,
           name: name.trim(), slug,
           description: description.trim() || undefined,
+          lab_id: labId,
           format_spec: buildFormatSpec(),
           reference_spec: { citation_ordering: citationOrdering, verify_via_crossref: verifyCrossref, description: refDescription.trim() || undefined, accepted_style_ids: resolveStyleIds() },
         });
@@ -340,6 +341,7 @@ export function CreateVenueModal({ open, theme, labId, onClose, onCreated }: Pro
         result = await createVenue({
           name: name.trim(), slug,
           description: description.trim() || undefined,
+          lab_id: labId,
           format_spec: buildFormatSpec(),
           reference_spec: {
             citation_ordering: citationOrdering,
@@ -361,14 +363,15 @@ export function CreateVenueModal({ open, theme, labId, onClose, onCreated }: Pro
 
   return (
     <>
-    <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/40 backdrop-blur-sm p-4" onClick={handleClose}>
+    <div className="fixed inset-0 z-40 overflow-y-auto bg-black/40 backdrop-blur-sm" onClick={handleClose}>
+      <div className="flex min-h-full items-center justify-center p-4">
       <div
-        className="w-full max-w-xl rounded-2xl border shadow-xl flex flex-col"
-        style={{ borderColor: theme.border, backgroundColor: theme.surface, color: theme.text, maxHeight: '90vh' }}
+        className="w-full max-w-xl rounded-2xl border shadow-xl"
+        style={{ borderColor: theme.border, backgroundColor: theme.surface, color: theme.text }}
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
-        <div className="flex items-center gap-3 px-6 py-4 shrink-0" style={{ borderBottom: `1px solid ${theme.border}` }}>
+        <div className="flex items-center gap-3 px-6 py-4" style={{ borderBottom: `1px solid ${theme.border}` }}>
           {mode !== 'pick' && (
             <button onClick={() => { setMode('pick'); setError(''); setExtracted(null); }}
               className="p-1.5 rounded-lg hover:bg-black/5 dark:hover:bg-white/5 transition-colors"
@@ -387,7 +390,7 @@ export function CreateVenueModal({ open, theme, labId, onClose, onCreated }: Pro
         </div>
 
         {/* Body */}
-        <div className="overflow-y-auto flex-1 px-6 py-5">
+        <div className="px-6 py-5">
 
           {/* Mode picker */}
           {mode === 'pick' && (
@@ -693,21 +696,21 @@ export function CreateVenueModal({ open, theme, labId, onClose, onCreated }: Pro
           {error && <p className="text-xs mt-4" style={{ color: theme.danger }}>{error}</p>}
         </div>
 
-        {/* Footer */}
         {mode !== 'pick' && (
-          <div className="flex gap-3 px-6 py-4 shrink-0" style={{ borderTop: `1px solid ${theme.border}` }}>
+          <div className="flex gap-3 px-6 py-4" style={{ borderTop: `1px solid ${theme.border}` }}>
             <button onClick={handleClose}
               className="flex-1 rounded-xl px-4 py-2.5 text-sm font-medium transition-colors hover:bg-black/5 dark:hover:bg-white/5"
               style={{ color: theme.muted }}>
               Cancel
             </button>
             <button onClick={handleSubmit} disabled={loading || (mode === 'template' && !extracted)}
-              className="flex-[2] rounded-xl px-4 py-2.5 text-sm font-bold transition-all hover:opacity-90 active:scale-[0.98] disabled:opacity-50"
+              className="flex-[2] rounded-xl px-4 py-2.5 text-sm font-bold transition-all hover:opacity-90 active:scale-[0.98] disabled:opacity-40"
               style={{ backgroundColor: theme.primary, color: 'white' }}>
               {loading ? 'Creating…' : 'Create Venue'}
             </button>
           </div>
         )}
+      </div>
       </div>
     </div>
 

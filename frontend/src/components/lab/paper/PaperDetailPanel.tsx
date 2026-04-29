@@ -46,6 +46,7 @@ type PaperDetailPanelProps = {
   paper: PaperData | null;
   onClose: () => void;
   onPaperUpdated?: (updated: PaperOut) => void;
+  labId?: string;
 };
 
 const checklistItems = [
@@ -141,7 +142,7 @@ function ChecklistPanel({ paperId, onClose }: { paperId: string; onClose: () => 
   );
 }
 
-export function PaperDetailPanel({ paper, onClose, onPaperUpdated }: PaperDetailPanelProps) {
+export function PaperDetailPanel({ paper, onClose, onPaperUpdated, labId }: PaperDetailPanelProps) {
   const [showChecklist, setShowChecklist] = useState(false);
   if (!paper) return null;
 
@@ -223,6 +224,7 @@ export function PaperDetailPanel({ paper, onClose, onPaperUpdated }: PaperDetail
                   paperTitle={paper.title}
                   venueId={paper.venue_id}
                   reviewDoneChecklist={paper.review_done_checklist}
+                  labId={labId}
                 />
               )}
               {paper.role === 'reviewer' && (

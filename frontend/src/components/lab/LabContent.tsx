@@ -479,6 +479,7 @@ export default function LabContent({
       <PaperDetailPanel
         paper={selectedPaper}
         onClose={() => setSelectedPaper(null)}
+        labId={labId}
         onPaperUpdated={(updated) => {
           setPapers((prev) =>
             prev.map((p) =>

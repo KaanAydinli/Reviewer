@@ -28,6 +28,7 @@ type HostPaperViewProps = {
   paperTitle?: string;
   venueId?: number | null;
   reviewDoneChecklist?: ReviewDoneChecklist;
+  labId?: string;
 };
 
 const STATUS_LABELS: Record<string, string> = {
@@ -74,6 +75,7 @@ export function HostPaperView({
   paperTitle = '',
   venueId: initialVenueId = null,
   reviewDoneChecklist,
+  labId,
 }: HostPaperViewProps) {
   const todayLocalStr = (() => {
     const now = new Date();
@@ -541,6 +543,7 @@ export function HostPaperView({
           <VenueSelector
             paperId={paperId}
             selectedVenueId={venueId}
+            labId={labId}
             onVenueSelected={(updated) => {
               setVenueId(updated.venue_id ?? null);
               onPaperUpdated?.(updated);
