@@ -21,6 +21,11 @@ class UpdateEventDateRequest(BaseModel):
     date: str
 
 
+class ScoreReviewerRequest(BaseModel):
+    points: int
+    reason: str | None = None
+
+
 def _selected_lab_id_or_raise(request: Request, user_id: str) -> str:
     def _derive_or_raise() -> str:
         derived = get_my_labs(user_id=user_id, selected_lab_id=None).selected_lab_id
@@ -213,6 +218,19 @@ def mark_reviewer_completion(
     _assert_paper_in_selected_lab(request, paper_id, current_user.id)
     return paper_reviewer_service.mark_reviewer_completion(paper_id, reviewer_id, body)
 
+
+@router.post("/{paper_id}/reviewers/{reviewer_id}/score", response_model=PaperOut)
+def score_reviewer(
+    paper_id: str,
+    reviewer_id: str,
+    body: ScoreReviewerRequest,
+    request: Request,
+    current_user: User = Depends(get_current_user),
+) -> PaperOut:
+    """Author scores a reviewer after reviews are completed for the paper."""
+    # Ensure the paper belongs to the active lab
+    _assert_paper_in_selected_lab(request, paper_id, current_user.id)
+    return paper_reviewer_service.score_reviewer(paper_id, reviewer_id, current_user.id, body.points, body.reason)
 
 @router.post("/{paper_id}/submission-request", response_model=PaperOut)
 def create_author_submission_request(

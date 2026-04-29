@@ -79,7 +79,8 @@ function AuthCardInner({ isGoogleConfigured }: { isGoogleConfigured: boolean }) 
 
         // Full browser navigation so the auto-login cookie set during
         // registration is guaranteed to be in the proxy's request.
-        window.location.href = `/onboarding/verify-email?email=${encodeURIComponent(formData.email)}`;
+        // Skip the email verification step in onboarding for now.
+        window.location.href = `/onboarding?email=${encodeURIComponent(formData.email)}&step=name`;
 
       }
 

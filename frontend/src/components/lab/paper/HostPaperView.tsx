@@ -1,6 +1,6 @@
 'use client';
 
-import { useRef, useState } from 'react';
+import { useRef, useState, useEffect } from 'react';
 import { ExternalLink, UserPlus, X, CheckCircle, Users, ChevronRight, Loader2, RotateCcw, Send, Clock, Trophy, AlertCircle } from 'lucide-react';
 import { assignReviewer, unassignReviewer, updatePaperStatus, resolveReviewerRequest, recordRoundOutcome, startNewRound, setResponseDeadline, createCalendarEvent, getPaper } from '@/lib/api';
 import type { AuthorSubmissionRequestOut, ReviewerInfo, PaperOut, ReviewerRequestOut, PastRoundInfo, PaperStatus } from '@/lib/api';
@@ -95,6 +95,11 @@ export function HostPaperView({
   const deadlineInputRef = useRef<HTMLInputElement>(null);
   const responseDeadlineRef = useRef<HTMLInputElement>(null);
 
+  // Sync local deadline input with prop when the component mounts or prop changes
+  useEffect(() => {
+    if (deadlineDate) setPaperDeadlineInput(deadlineDate);
+  }, [deadlineDate]);
+
   const stageIdx = STAGES.indexOf(status as PaperStatus);
   const isTerminal = status === 'accepted' || status === 'rejected' || status === 'change_required';
   const isDraft = status === 'draft';
@@ -165,6 +170,12 @@ export function HostPaperView({
   };
 
   const handleAdvanceStage = async (targetStatus: PaperStatus) => {
+    // Prevent advancing to in_review without a venue selected
+    if (targetStatus === 'in_review' && !venue) {
+      setError('Please select a venue before confirming review start.');
+      return;
+    }
+
     setLoadingStage(true);
     setError(null);
     try {
@@ -226,13 +237,15 @@ export function HostPaperView({
     setLoading(true);
     setError(null);
     try {
-      await createCalendarEvent({
+      const created = await createCalendarEvent({
         title: `Deadline: ${paperTitle}`,
         date: paperDeadlineInput,
         type: 'paper_deadline',
         paper_id: paperId,
         color: '#ef4444',
       });
+      // Update local input so the UI reflects saved deadline immediately
+      if (created && created.date) setPaperDeadlineInput(created.date);
       const updated = await getPaper(paperId);
       onPaperUpdated?.(updated);
     } catch (err) {
@@ -344,7 +357,7 @@ export function HostPaperView({
                 </label>
                 <div className="flex gap-2">
                   <input
-                    type="date"
+                    type="date" lang="en-US"
                     min={todayLocalStr}
                     value={paperDeadlineInput}
                     onChange={(e) => setPaperDeadlineInput(e.target.value)}
@@ -371,7 +384,7 @@ export function HostPaperView({
                 <div className="flex gap-2">
                   <input
                     ref={responseDeadlineRef}
-                    type="date"
+                    type="date" lang="en-US"
                     min={todayLocalStr}
                     max={deadlineDate}
                     value={responseDeadline}
@@ -444,7 +457,7 @@ export function HostPaperView({
                     <label className="text-[10px] text-muted-foreground font-medium">Review Deadline</label>
                     <input
                       ref={deadlineInputRef}
-                      type="date"
+                      type="date" lang="en-US"
                       min={responseDeadline || todayLocalStr}
                       max={deadlineDate}
                       value={newDeadline}

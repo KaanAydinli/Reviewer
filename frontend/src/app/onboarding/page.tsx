@@ -9,7 +9,7 @@ function OnboardingPageContent() {
 
   return (
     <OnboardingWizard
-      initialStep="email-verification"
+      initialStep="name"
       onComplete={() => {
         router.push("/dashboard");
       }}

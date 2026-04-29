@@ -376,7 +376,7 @@ const statusCfg = STATUS_CONFIG[status] ?? STATUS_CONFIG.draft;
             <div className="p-5 flex flex-col gap-4">
               {modalType === 'reschedule' && (
                 <input
-                  type="date"
+                  type="date" lang="en-US"
                   value={requestedDate}
                   min={reviewers.find(r => r.id === currentReviewerId)?.deadline}
                   onChange={e => setRequestedDate(e.target.value)}

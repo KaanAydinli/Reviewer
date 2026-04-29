@@ -6,12 +6,10 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { Leaf, ArrowLeft, ArrowRight, Check } from 'lucide-react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { ThemeToggle } from '@/components/ThemeToggle';
-import { EmailVerificationStep } from './onboarding/EmailVerificationStep';
 import { ProfileSetupStep } from './onboarding/ProfileSetupStep';
 import { CompletionStep } from './onboarding/CompletionStep';
 
 export type OnboardingStep =
-  | 'email-verification'
   | 'name'
   | 'university'
   | 'profile-photo'
@@ -24,7 +22,7 @@ interface OnboardingWizardProps {
 }
 
 export function OnboardingWizard({
-  initialStep = 'email-verification',
+  initialStep = 'name',
   userEmail = 'm@example.com',
   onComplete,
 }: OnboardingWizardProps) {
@@ -32,7 +30,6 @@ export function OnboardingWizard({
   const searchParams = useSearchParams();
 
   const steps: OnboardingStep[] = [
-    'email-verification',
     'name',
     'university',
     'profile-photo',
@@ -50,9 +47,11 @@ export function OnboardingWizard({
 
   const [currentStep, setCurrentStep] = useState<OnboardingStep>(getCurrentStepFromURL());
   const [isTransitioning, setIsTransitioning] = useState(false);
+  // Allow passing email via query param (used by AuthCard redirect)
+  const emailFromParams = searchParams.get('email') || userEmail;
   const [userData, setUserData] = useState({
-    email: userEmail,
-    emailVerified: false,
+    email: emailFromParams,
+    emailVerified: true, // skip verification flow by default
     fullName: '',
     university: '',
     profilePhoto: null as File | null,
@@ -138,8 +137,6 @@ export function OnboardingWizard({
 
   const renderStepContent = () => {
     switch (currentStep) {
-      case 'email-verification':
-        return <EmailVerificationStep email={userData.email} onNext={handleNext} />;
       case 'name':
       case 'university':
       case 'profile-photo':

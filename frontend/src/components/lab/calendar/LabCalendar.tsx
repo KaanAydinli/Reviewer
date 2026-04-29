@@ -189,11 +189,11 @@ function AddEventForm({
         className="w-full bg-transparent border-b pb-1.5 outline-none transition"
         style={{ fontSize: compact ? '11px' : '13px', borderColor: theme.border, color: theme.text }}
       />
-      <input
-        type="date" value={newDate} onChange={e => setNewDate(e.target.value)}
-        className="w-full bg-transparent outline-none text-xs"
-        style={{ color: theme.text, colorScheme: darkMode ? 'dark' : 'light' }}
-      />
+            <input
+              type="date" lang="en-US" value={newDate} onChange={e => setNewDate(e.target.value)}
+              className="w-full bg-transparent outline-none text-xs"
+              style={{ color: theme.text, colorScheme: darkMode ? 'dark' : 'light' }}
+            />
       <div className={`grid gap-1 ${compact ? 'grid-cols-2' : 'grid-cols-3'}`}>
         {OCCASIONS.map(occ => (
           <button key={occ.type} type="button" onClick={() => setNewType(occ.type)}
@@ -705,7 +705,7 @@ export function LabCalendar({
                 {isExp && (
                   isEdt ? (
                     <div className="flex items-center gap-2 mt-2">
-                      <input type="date" value={editDate} onChange={e => setEditDate(e.target.value)}
+                      <input type="date" lang="en-US" value={editDate} onChange={e => setEditDate(e.target.value)}
                         className="flex-1 text-xs bg-transparent border rounded-lg px-2 py-1 outline-none"
                         style={{ borderColor: theme.border, color: theme.text, colorScheme: darkMode ? 'dark' : 'light' }} />
                       <button onClick={() => handleSaveDate(ev.id)} disabled={editLoading}
@@ -956,7 +956,7 @@ export function LabCalendar({
                       {ev.description && <p className="text-[10px] leading-relaxed" style={{ color: theme.muted }}>{ev.description}</p>}
                       {isEdt ? (
                         <div className="flex items-center gap-1.5">
-                          <input type="date" value={editDate} onChange={e => setEditDate(e.target.value)}
+                          <input type="date" lang="en-US" value={editDate} onChange={e => setEditDate(e.target.value)}
                             className="flex-1 text-[10px] bg-transparent border rounded-lg px-2 py-1 outline-none"
                             style={{ borderColor: theme.border, color: theme.text, colorScheme: darkMode ? 'dark' : 'light' }} />
                           <button onClick={() => handleSaveDate(ev.id)} disabled={editLoading}

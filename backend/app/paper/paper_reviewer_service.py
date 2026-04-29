@@ -11,6 +11,7 @@ from app.lab.lab_service import get_user_role
 from app.notifications.service import create_notification, get_user_notifications
 from app.notifications.dispatcher import dispatch_event
 from app.db import paper_repository
+from app.db import score_repository
 
 from app.paper.paper_store import (
     _papers, _reviewers, _notifications, _persist_state_to_repository, 
@@ -262,17 +263,20 @@ def respond_to_assignment(paper_id: str, reviewer_id: str, accept: bool, reason:
         )
 
     # If all currently assigned reviewers answered during assignment stage,
-    # move to the next stage automatically (venue_decision) if at least one accepted.
+    # move the paper forward automatically if at least one accepted.
+    # Historically this progressed to `venue_decision`; prefer starting review
+    # directly (`in_review`) so the dashboard reflects active review when
+    # reviewers accepted their assignments.
     if _normalize_status(paper.get("status")) == "reviewer_assignment" and _all_assignment_responses_received(paper):
         # Check if at least one reviewer accepted
         requests = paper.get("requests", {})
         any_accepted = any(
-            req.get("status") == "accepted" 
-            for rid, req in requests.items() 
+            req.get("status") == "accepted"
+            for rid, req in requests.items()
             if rid in paper.get("reviewer_ids", [])
         )
         if any_accepted:
-            paper["status"] = "venue_decision"
+            paper["status"] = "in_review"
 
     _persist_paper(paper_id)
     _persist_calendar_events_for_paper(paper_id)
@@ -412,3 +416,58 @@ def dismiss_notification(reviewer_id: str, notification_id: str):
     if not found:
         raise HTTPException(status_code=404, detail="Notification not found")
     return {"status": "success"}
+
+
+def score_reviewer(paper_id: str, reviewer_id: str, scorer_user_id: str, points: int, reason: str | None = None) -> PaperOut:
+    """Author scores a reviewer for their work on a paper. Creates a score row and notifies the reviewer.
+
+    Preconditions:
+    - paper exists and reviewer is assigned in this paper
+    - scorer_user_id is one of the paper's authors
+    - paper status should be at least 'review_done'
+    """
+    if paper_id not in _papers:
+        raise HTTPException(status_code=404, detail=f"Paper '{paper_id}' not found")
+
+    paper = _papers[paper_id]
+
+    # Only authors can score reviewers for this paper
+    if scorer_user_id not in paper.get("author_ids", []):
+        raise HTTPException(status_code=403, detail="Only authors of the paper can score reviewers")
+
+    if reviewer_id not in paper.get("reviewer_ids", []):
+        raise HTTPException(status_code=400, detail="Reviewer is not assigned to this paper")
+
+    if _normalize_status(paper.get("status")) != "review_done":
+        raise HTTPException(status_code=400, detail="Can only score reviewers after reviews are completed (paper must be in review_done state)")
+
+    lab_id = paper.get("lab_id")
+    reason_text = reason or "Author review feedback"
+
+    # Persist score to scores table
+    score_repository.insert_score(str(lab_id) if lab_id is not None else None, reviewer_id, "reviewer", points, reason_text)
+
+    # Notify the reviewer in-app
+    _notifications.append({
+        "id": str(uuid.uuid4()),
+        "reviewer_id": reviewer_id,
+        "message": f"You received {points} points from the author for your review of '{paper.get('title')}'.",
+        "paper_id": paper_id,
+        "created_at": datetime.utcnow(),
+        "read": False,
+    })
+
+    # Dispatch external notification event if needed
+    dispatch_event(
+        "score_awarded",
+        reviewer_id,
+        (_get_reviewer_info(reviewer_id) or {}).get("email") or None,
+        {
+            "points": points,
+            "paper_title": paper.get("title"),
+            "reason": reason_text,
+        },
+    )
+
+    _persist_paper(paper_id)
+    return _build_paper_out(paper)

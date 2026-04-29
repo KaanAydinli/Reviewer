@@ -296,7 +296,7 @@ export default function DashboardPage() {
                   value={inviteCode}
                   onChange={(e) => setInviteCode(e.target.value)}
                   onKeyDown={(e) => e.key === 'Enter' && handleJoinLab()}
-                  placeholder="Enter invite code or paste link"
+                  placeholder="Enter invite code"
                   className="w-full rounded-xl border px-3 py-2 text-sm"
                   style={{ borderColor: theme.border, backgroundColor: theme.innerBg, color: theme.text }}
                 />
