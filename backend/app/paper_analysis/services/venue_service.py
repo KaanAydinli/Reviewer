@@ -87,7 +87,8 @@ def _reference_spec_to_out(rs: ReferenceSpec) -> ReferenceSpecOut:
 def _venue_to_out(v: Venue, lab_id: str | None = None) -> VenueOut:
     papers = v.papers or []
     if lab_id:
-        papers = [p for p in papers if p.lab_id == lab_id]
+        lab_uuid = _to_uuid(lab_id)
+        papers = [p for p in papers if p.lab_id == lab_uuid]
     return VenueOut(
         id=v.id,
         name=v.name,
