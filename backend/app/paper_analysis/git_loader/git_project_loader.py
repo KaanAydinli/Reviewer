@@ -5,6 +5,7 @@ import re
 import shutil
 import subprocess
 import tempfile
+from pathlib import Path
 
 from ..models.enums import Severity
 from ..models.issues import Issue
@@ -27,6 +28,7 @@ class GitProjectLoader:
         project_id: str,
         main_file: str | None = None,
         include_md: bool = False,
+        persist_to: Path | None = None,
     ) -> ProjectLoadResult:
         """
         Clone the Overleaf project identified by project_id and return a ProjectLoadResult.
@@ -63,6 +65,13 @@ class GitProjectLoader:
             clone_error = self._clone(project_id, creds, temp_dir)
             if clone_error is not None:
                 return clone_error
+
+            if persist_to is not None:
+                persist_to = Path(persist_to)
+                if persist_to.exists():
+                    shutil.rmtree(persist_to)
+                shutil.copytree(temp_dir, persist_to)
+
             extra = frozenset({".md"}) if include_md else frozenset()
             return OverleafProjectLoader().load(
                 temp_dir,
@@ -143,10 +152,11 @@ class GitProjectLoader:
         """
         lower = stderr.lower()
 
+        bot_email = os.getenv("OVERLEAF_BOT_EMAIL", "the bot account")
         if "401" in lower or "403" in lower or "authentication" in lower:
             message = (
                 f"Access denied for project '{project_id}'. "
-                "Make sure the bot account has been invited as a collaborator."
+                f"Please invite {bot_email} as a collaborator on your Overleaf project, then try again."
             )
         elif "repository not found" in lower or "not found" in lower:
             message = (
@@ -156,9 +166,10 @@ class GitProjectLoader:
         elif "could not resolve host" in lower or "unable to connect" in lower:
             message = "Could not reach Overleaf. Check your network connection."
         else:
+            bot_email = os.getenv("OVERLEAF_BOT_EMAIL", "the bot account")
             message = (
                 f"git clone failed for project '{project_id}'. "
-                "Check that the project ID is correct and the bot account has access."
+                f"Check the project ID is correct and that {bot_email} has been invited as a collaborator."
             )
 
         return ProjectLoadResult(
@@ -232,8 +243,13 @@ class GitProjectLoader:
         if re.fullmatch(r"[0-9a-f]{24}", url):
             return url
 
-        # Extract last path segment from an Overleaf URL
+        # git.overleaf.com/{id}
         match = re.search(r"git\.overleaf\.com/([0-9a-f]{24})", url)
+        if match:
+            return match.group(1)
+
+        # overleaf.com/project/{id}
+        match = re.search(r"overleaf\.com/project/([0-9a-f]{24})", url)
         if match:
             return match.group(1)
 

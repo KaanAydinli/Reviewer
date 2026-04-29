@@ -30,7 +30,7 @@ def get_by_id(db: Session, style_id: int) -> CitationStyleOut:
 
 def create(db: Session, body: CitationStyleCreateRequest) -> CitationStyleOut:
     if db.query(CitationStyle).filter_by(slug=body.slug).first():
-        raise HTTPException(status_code=409, detail="Slug already exists")
+        raise HTTPException(status_code=409, detail="A citation style with this name already exists")
 
     style = CitationStyle(name=body.name, slug=body.slug)
     db.add(style)

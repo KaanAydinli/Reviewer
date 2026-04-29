@@ -1,11 +1,12 @@
 from __future__ import annotations
 
 from fastapi import HTTPException
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, joinedload
 
 from ..database.models import (
     CitationStyle,
     FormatSpec,
+    Paper,
     ReferenceSpec,
     ReferenceSpecAcceptedStyle,
     Venue,
@@ -16,6 +17,7 @@ from ..schemas import (
     FormatSpecOut,
     ReferenceSpecIn,
     ReferenceSpecOut,
+    VenueCopyRequest,
     VenueCustomRequest,
     VenueDetailOut,
     VenueFromTemplateConfirmRequest,
@@ -80,15 +82,22 @@ def _reference_spec_to_out(rs: ReferenceSpec) -> ReferenceSpecOut:
     )
 
 
-def _venue_to_out(v: Venue) -> VenueOut:
+def _venue_to_out(v: Venue, lab_id: str | None = None) -> VenueOut:
+    papers = v.papers or []
+    if lab_id:
+        papers = [p for p in papers if p.lab_id == lab_id]
     return VenueOut(
         id=v.id,
         name=v.name,
         slug=v.slug,
         description=v.description,
         template_id=v.template_id,
+        template_name=v.template.name if v.template else None,
         format_spec_id=v.format_spec_id,
         reference_spec_id=v.reference_spec_id,
+        document_class=v.format_spec.required_document_class if v.format_spec else None,
+        detected_bib_style=v.template.detected_bib_style if v.template else None,
+        paper_count=len(papers),
         is_system=v.is_system,
         is_active=v.is_active,
         created_at=v.created_at,
@@ -161,9 +170,15 @@ def _create_reference_spec(db: Session, body: ReferenceSpecIn) -> ReferenceSpec:
 
 # ---------- Service functions ----------
 
-def get_all(db: Session) -> list[VenueOut]:
-    venues = db.query(Venue).filter_by(is_active=True).order_by(Venue.name).all()
-    return [_venue_to_out(v) for v in venues]
+def get_all(db: Session, lab_id: str | None = None) -> list[VenueOut]:
+    venues = (
+        db.query(Venue)
+        .filter_by(is_active=True)
+        .options(joinedload(Venue.template), joinedload(Venue.format_spec), joinedload(Venue.papers))
+        .order_by(Venue.name)
+        .all()
+    )
+    return [_venue_to_out(v, lab_id=lab_id) for v in venues]
 
 
 def get_by_id(db: Session, venue_id: int) -> VenueDetailOut:
@@ -173,9 +188,26 @@ def get_by_id(db: Session, venue_id: int) -> VenueDetailOut:
     return _venue_to_detail_out(venue)
 
 
+def delete(db: Session, venue_id: int) -> None:
+    venue = db.get(Venue, venue_id)
+    if not venue:
+        raise HTTPException(status_code=404, detail="Venue not found")
+
+    linked_papers = db.query(Paper).filter_by(venue_id=venue_id).all()
+    if linked_papers:
+        titles = ", ".join(p.title or f"Paper #{p.id}" for p in linked_papers)
+        raise HTTPException(
+            status_code=409,
+            detail=f"Cannot delete: the following paper(s) are connected — {titles}.",
+        )
+
+    db.delete(venue)
+    db.commit()
+
+
 def create_custom(db: Session, body: VenueCustomRequest, created_by: int | None = None) -> VenueDetailOut:
     if db.query(Venue).filter_by(slug=body.slug).first():
-        raise HTTPException(status_code=409, detail="Slug already exists")
+        raise HTTPException(status_code=409, detail="A venue with this name already exists")
 
     fs = _create_format_spec(db, body.format_spec)
     rs = _create_reference_spec(db, body.reference_spec)
@@ -196,7 +228,7 @@ def create_custom(db: Session, body: VenueCustomRequest, created_by: int | None 
 
 def create_from_template(db: Session, body: VenueFromTemplateConfirmRequest, created_by: int | None = None) -> VenueDetailOut:
     if db.query(Venue).filter_by(slug=body.slug).first():
-        raise HTTPException(status_code=409, detail="Slug already exists")
+        raise HTTPException(status_code=409, detail="A venue with this name already exists")
 
     fs = _create_format_spec(db, body.format_spec, source_template_id=body.template_id)
     rs = _create_reference_spec(db, body.reference_spec)
@@ -214,6 +246,79 @@ def create_from_template(db: Session, body: VenueFromTemplateConfirmRequest, cre
     db.commit()
     db.refresh(venue)
     return _venue_to_detail_out(venue)
+
+
+def copy(db: Session, venue_id: int, body: VenueCopyRequest) -> VenueDetailOut:
+    source = db.get(Venue, venue_id)
+    if not source:
+        raise HTTPException(status_code=404, detail="Venue not found")
+    if db.query(Venue).filter_by(slug=body.slug).first():
+        raise HTTPException(status_code=409, detail="A venue with this name already exists")
+
+    new_fs_id = None
+    if source.format_spec:
+        src = source.format_spec
+        new_fs = FormatSpec(
+            source_template_id=src.source_template_id,
+            required_document_class=src.required_document_class,
+            required_class_options=src.required_class_options,
+            forbidden_class_options=src.forbidden_class_options,
+            allowed_class_options=src.allowed_class_options,
+            required_packages=src.required_packages,
+            forbidden_packages=src.forbidden_packages,
+            required_font_size_pt=src.required_font_size_pt,
+            required_column_count=src.required_column_count,
+            required_paper_size=src.required_paper_size,
+            min_pages=src.min_pages,
+            max_pages=src.max_pages,
+            min_words=src.min_words,
+            max_words=src.max_words,
+            word_count_target=src.word_count_target,
+            include_references_in_word_count=src.include_references_in_word_count,
+            include_appendices_in_word_count=src.include_appendices_in_word_count,
+            include_footnotes_in_word_count=src.include_footnotes_in_word_count,
+            title_required=src.title_required,
+            min_authors=src.min_authors,
+            required_sections=list(src.required_sections) if src.required_sections else None,
+            section_order=list(src.section_order) if src.section_order else None,
+            allow_geometry_override=src.allow_geometry_override,
+            allow_margin_setlength=src.allow_margin_setlength,
+            allow_line_spacing_override=src.allow_line_spacing_override,
+            allow_negative_vspace=src.allow_negative_vspace,
+            allow_fontsize_override=src.allow_fontsize_override,
+            llm_inferred=list(src.llm_inferred) if src.llm_inferred else None,
+            llm_notes=list(src.llm_notes) if src.llm_notes else None,
+        )
+        db.add(new_fs)
+        db.flush()
+        new_fs_id = new_fs.id
+
+    new_rs_id = None
+    if source.reference_spec:
+        src_rs = source.reference_spec
+        new_rs = ReferenceSpec(
+            citation_ordering=src_rs.citation_ordering,
+            verify_via_crossref=src_rs.verify_via_crossref,
+            description=src_rs.description,
+        )
+        db.add(new_rs)
+        db.flush()
+        for link in src_rs.accepted_styles:
+            db.add(ReferenceSpecAcceptedStyle(reference_spec_id=new_rs.id, citation_style_id=link.citation_style_id))
+        new_rs_id = new_rs.id
+
+    new_venue = Venue(
+        name=body.name,
+        slug=body.slug,
+        description=source.description,
+        template_id=source.template_id,
+        format_spec_id=new_fs_id,
+        reference_spec_id=new_rs_id,
+    )
+    db.add(new_venue)
+    db.commit()
+    db.refresh(new_venue)
+    return _venue_to_detail_out(new_venue)
 
 
 def update_format_spec(db: Session, venue_id: int, body: FormatSpecIn) -> FormatSpecOut:

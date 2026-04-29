@@ -139,6 +139,44 @@ const server = createServer(async (req, res) => {
     return;
   }
 
+  if (requestPath === "/api/project/accept-invite" && requestMethod === "POST") {
+    if (!hasValidHandshake(req)) {
+      sendJson(res, 401, { error: "Unauthorized" });
+      return;
+    }
+
+    let payload: Record<string, unknown>;
+    try {
+      payload = await readJsonBody(req) as Record<string, unknown>;
+    } catch (error) {
+      sendJson(res, 400, { error: "Invalid JSON body", details: String(error) });
+      return;
+    }
+
+    const projectUrl = getStringValue(payload.projectUrl);
+    if (!projectUrl) {
+      sendJson(res, 400, { error: "projectUrl is required" });
+      return;
+    }
+
+    try {
+      const { page, context } = await setupBrowser();
+      try {
+        const result = await goToProject(page, projectUrl);
+        if (result.startsWith("Error")) {
+          sendJson(res, 500, { error: "Could not open the invite link. Check the URL is correct and the bot was invited." });
+          return;
+        }
+        sendJson(res, 200, { message: result });
+      } finally {
+        await context.close();
+      }
+    } catch (error) {
+      sendJson(res, 500, { error: "Unexpected error", details: String(error) });
+    }
+    return;
+  }
+
   if (requestPath === "/api/comments/post-range" && requestMethod === "POST") {
     if (!hasValidHandshake(req)) {
       sendJson(res, 401, { error: "Unauthorized" });

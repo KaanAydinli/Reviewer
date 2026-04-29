@@ -185,6 +185,11 @@ class ReferenceSpecIn(BaseModel):
 
 # ---------- Venue schemas ----------
 
+class VenueCopyRequest(BaseModel):
+    name: str
+    slug: str
+
+
 class VenueCustomRequest(BaseModel):
     name: str
     slug: str
@@ -214,8 +219,12 @@ class VenueOut(BaseModel):
     slug: str
     description: Optional[str] = None
     template_id: Optional[int] = None
+    template_name: Optional[str] = None
     format_spec_id: Optional[int] = None
     reference_spec_id: Optional[int] = None
+    document_class: Optional[str] = None
+    detected_bib_style: Optional[str] = None
+    paper_count: int = 0
     is_system: bool
     is_active: bool
     created_at: datetime
@@ -232,7 +241,17 @@ class TemplateCreateRequest(BaseModel):
     name: str
     slug: str
     git_url: str
+    invite_url: Optional[str] = None
     is_system: bool = False
+
+
+class TemplateRegisterRequest(BaseModel):
+    """One-shot: accept invite + clone + extract in a single call."""
+    name: str
+    overleaf_input: str  # accepts overleaf.com/project/... or git.overleaf.com/... or raw hex ID
+    invite_url: str
+    is_system: bool = False
+    lab_id: Optional[str] = None
 
 
 class TemplateOut(BaseModel):
@@ -240,10 +259,37 @@ class TemplateOut(BaseModel):
     name: str
     slug: str
     git_url: str
+    invite_url: Optional[str] = None
+    main_file: Optional[str] = None
+    spec_override: Optional[FormatSpecIn] = None
+    detected_bib_style: Optional[str] = None
+    detected_bib_style_confidence: Optional[float] = None
+    accepted_bib_styles: list[str] = []
+    unresolvable: list[str] = []
+    status: str = "pending"
     is_system: bool
-    created_by: Optional[int] = None
+    created_by: Optional[str] = None
     last_synced_at: Optional[datetime] = None
     created_at: datetime
+
+
+class TemplateRetryRequest(BaseModel):
+    main_file: Optional[str] = None
+
+
+class TemplateBibStylesRequest(BaseModel):
+    accepted_bib_styles: list[str]
+
+
+class TemplateCopyRequest(BaseModel):
+    name: str
+    main_file: Optional[str] = None
+    lab_id: Optional[str] = None
+
+
+class TemplateMultipleCandidatesError(BaseModel):
+    detail: str
+    candidates: list[str]
 
 
 class TemplateExtractOut(TemplateOut):

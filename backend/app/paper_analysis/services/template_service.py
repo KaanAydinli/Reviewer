@@ -1,15 +1,29 @@
 from __future__ import annotations
 
+import os
+import re
+import uuid
+
+import httpx
 from fastapi import HTTPException
 from sqlalchemy.orm import Session
 
 from ..database.models import Template
+from ..git_loader.constants import SNAPSHOTS_DIR
 from ..git_loader.git_project_loader import GitProjectLoader
-from ..models.enums import ProjectFileType
 from ..models.project import OverleafProject
 from ..parser.project_loader import OverleafProjectLoader
 from ..parser.template_spec_extractor import TemplateSpecExtractor
-from ..schemas import FormatSpecIn, TemplateCreateRequest, TemplateExtractOut, TemplateOut
+from ..schemas import (
+    FormatSpecIn,
+    TemplateBibStylesRequest,
+    TemplateCreateRequest,
+    TemplateCopyRequest,
+    TemplateExtractOut,
+    TemplateOut,
+    TemplateRegisterRequest,
+    TemplateRetryRequest,
+)
 from ..template_enhancer.llm_template_enhancer import LLMTemplateEnhancer
 from ..template_enhancer.models import SpecDraft as EnhancerSpecDraft
 
@@ -20,6 +34,14 @@ def _to_out(t: Template) -> TemplateOut:
         name=t.name,
         slug=t.slug,
         git_url=t.git_url,
+        invite_url=t.invite_url,
+        main_file=t.main_file,
+        spec_override=FormatSpecIn(**t.spec_override) if t.spec_override else None,
+        detected_bib_style=t.detected_bib_style,
+        detected_bib_style_confidence=t.detected_bib_style_confidence,
+        accepted_bib_styles=t.accepted_bib_styles or [],
+        unresolvable=t.unresolvable or [],
+        status=t.status,
         is_system=t.is_system,
         created_by=t.created_by,
         last_synced_at=t.last_synced_at,
@@ -27,20 +49,27 @@ def _to_out(t: Template) -> TemplateOut:
     )
 
 
-def get_all(db: Session) -> list[TemplateOut]:
-    return [_to_out(t) for t in db.query(Template).order_by(Template.name).all()]
+def _make_slug(name: str) -> str:
+    base = re.sub(r'[^a-z0-9]+', '-', name.lower()).strip('-')
+    return f"{base}-{uuid.uuid4().hex[:6]}"
 
 
-def create(db: Session, body: TemplateCreateRequest, created_by: int | None = None) -> TemplateOut:
-    if db.query(Template).filter_by(slug=body.slug).first():
-        raise HTTPException(status_code=409, detail="Slug already exists")
+def get_all(db: Session, lab_id: str | None = None) -> list[TemplateOut]:
+    q = db.query(Template)
+    if lab_id:
+        q = q.filter((Template.is_system == True) | (Template.created_by == lab_id))
+    else:
+        q = q.filter(Template.is_system == True)
+    return [_to_out(t) for t in q.order_by(Template.name).all()]
 
+
+def create(db: Session, body: TemplateCreateRequest) -> TemplateOut:
     template = Template(
         name=body.name,
-        slug=body.slug,
+        slug=_make_slug(body.name),
         git_url=body.git_url,
+        invite_url=body.invite_url,
         is_system=body.is_system,
-        created_by=created_by,
     )
     db.add(template)
     db.commit()
@@ -48,70 +77,297 @@ def create(db: Session, body: TemplateCreateRequest, created_by: int | None = No
     return _to_out(template)
 
 
-def extract(db: Session, template_id: int) -> TemplateExtractOut:
+def delete(db: Session, template_id: int) -> None:
     template = db.get(Template, template_id)
     if not template:
         raise HTTPException(status_code=404, detail="Template not found")
 
-    project = _load_project(template)
+    from ..database.models import Venue as VenueModel
+    attached = db.query(VenueModel).filter_by(template_id=template_id).all()
+    if attached:
+        names = ", ".join(v.name for v in attached)
+        raise HTTPException(
+            status_code=409,
+            detail=f"Cannot delete: the following venue(s) are connected — {names}.",
+        )
 
-    # Step 1 — deterministic extraction
-    main_content = _main_tex_content(project)
-    extractor_draft = TemplateSpecExtractor().extract(main_content, style_id=template.slug)
+    db.delete(template)
+    db.commit()
 
-    # Step 2 — LLM enhancement fills in unresolvable fields; detected_bib_style is carried through
-    enhancer_input = EnhancerSpecDraft(
-        spec=extractor_draft.spec,
-        unresolvable=extractor_draft.unresolvable,
-        detected_bib_style=extractor_draft.detected_bib_style,
+
+def register(db: Session, body: TemplateRegisterRequest) -> TemplateExtractOut:
+    """
+    One-shot registration:
+      1. Parse project ID from any Overleaf URL format
+      2. Call ai/ service to navigate to invite URL (auto-accepts the invite)
+      3. Create template DB record
+      4. Git clone → snapshot → extract spec
+      5. Return full TemplateExtractOut
+    """
+    project_id = GitProjectLoader.extract_project_id(body.overleaf_input)
+    if not project_id:
+        raise HTTPException(
+            status_code=422,
+            detail="Could not parse an Overleaf project ID from the URL you provided.",
+        )
+
+    git_url = f"https://git.overleaf.com/{project_id}"
+
+    # Step 1 — create DB record immediately so failures are traceable
+    template = Template(
+        name=body.name,
+        slug=_make_slug(body.name),
+        git_url=git_url,
+        invite_url=body.invite_url,
+        is_system=body.is_system,
+        created_by=body.lab_id,
+        status="pending",
     )
-    enhanced = LLMTemplateEnhancer().enhance(enhancer_input, project)
+    db.add(template)
+    db.commit()
+    db.refresh(template)
 
-    spec = enhanced.spec
-    format_spec_draft = FormatSpecIn(
-        required_document_class=spec.required_document_class,
-        required_class_options=spec.required_class_options or None,
-        forbidden_class_options=spec.forbidden_class_options or None,
-        required_packages=spec.required_packages or None,
-        forbidden_packages=spec.forbidden_packages or None,
-        required_font_size_pt=spec.required_font_size_pt,
-        required_column_count=spec.required_column_count,
-        required_paper_size=spec.required_paper_size,
-        max_pages=spec.max_pages,
-        max_words=spec.max_words,
-        required_sections=spec.required_sections or None,
-        section_order=spec.section_order or None,
-        llm_inferred=enhanced.llm_inferred or None,
-        llm_notes=enhanced.llm_notes or None,
+    # Step 2 — accept invite via Playwright
+    try:
+        _accept_invite_via_ai(body.invite_url)
+    except HTTPException:
+        template.status = "failed"
+        db.commit()
+        raise
+
+    # Step 3 — clone + snapshot + extract (sets ready/failed internally)
+    return extract(db, template.id)
+
+
+def retry(db: Session, template_id: int, body: TemplateRetryRequest | None = None) -> TemplateExtractOut:
+    """Re-run registration for a pending/failed template using stored invite_url."""
+    template = db.get(Template, template_id)
+    if not template:
+        raise HTTPException(status_code=404, detail="Template not found")
+
+    if body and body.main_file:
+        template.main_file = body.main_file
+
+    template.spec_override = None  # clear so fresh LLM output comes through
+    template.status = "pending"
+    db.commit()
+
+    try:
+        if not template.local_path and template.invite_url:
+            _accept_invite_via_ai(template.invite_url)
+    except HTTPException:
+        template.status = "failed"
+        db.commit()
+        raise
+
+    return extract(db, template_id, force=True)
+
+
+def copy(db: Session, template_id: int, body: TemplateCopyRequest) -> TemplateExtractOut:
+    """Duplicate a template under a new name/slug, optionally with a different main file."""
+    source = db.get(Template, template_id)
+    if not source:
+        raise HTTPException(status_code=404, detail="Template not found")
+
+    new_template = Template(
+        name=body.name,
+        slug=_make_slug(body.name),
+        git_url=source.git_url,
+        invite_url=source.invite_url,
+        local_path=source.local_path,  # reuse snapshot — no re-clone needed
+        main_file=body.main_file or source.main_file,
+        is_system=False,
+        created_by=body.lab_id,
+        status="pending",
     )
+    db.add(new_template)
+    db.commit()
+    db.refresh(new_template)
 
-    return TemplateExtractOut(
-        **_to_out(template).model_dump(),
-        format_spec_draft=format_spec_draft,
-        detected_bib_style=enhanced.detected_bib_style.value,
-        detected_bib_style_confidence=enhanced.detected_bib_style.confidence,
-        unresolvable=enhanced.unresolvable,
-    )
+    return extract(db, new_template.id, force=True)
 
 
-def _load_project(template: Template) -> OverleafProject:
-    if template.local_path:
-        result = OverleafProjectLoader().load(template.local_path, project_name=template.slug)
-    else:
-        project_id = GitProjectLoader.extract_project_id(template.git_url)
-        if not project_id:
-            raise HTTPException(status_code=422, detail="Could not parse Overleaf project ID from git_url")
-        result = GitProjectLoader().load(project_id, include_md=True)
+def get_main_file_candidates(db: Session, template_id: int) -> list[str]:
+    template = db.get(Template, template_id)
+    if not template:
+        raise HTTPException(status_code=404, detail="Template not found")
+
+    result = _load_project_result(template, db=db, main_file=None)
+    if result.success and result.project:
+        return [result.project.main_tex_file.path]
+    if result.candidates:
+        return result.candidates
+
+    msgs = "; ".join(i.message for i in result.issues) or "Could not detect main tex candidates."
+    raise HTTPException(status_code=422, detail=msgs)
+
+
+def update_bib_styles(db: Session, template_id: int, body: TemplateBibStylesRequest) -> TemplateOut:
+    template = db.get(Template, template_id)
+    if not template:
+        raise HTTPException(status_code=404, detail="Template not found")
+    template.accepted_bib_styles = body.accepted_bib_styles or None
+    db.commit()
+    return _to_out(template)
+
+
+def update_spec(db: Session, template_id: int, spec: FormatSpecIn) -> TemplateOut:
+    template = db.get(Template, template_id)
+    if not template:
+        raise HTTPException(status_code=404, detail="Template not found")
+    if template.is_system:
+        raise HTTPException(status_code=403, detail="System templates cannot be edited.")
+    template.spec_override = spec.model_dump(exclude_none=True)
+    db.commit()
+    return _to_out(template)
+
+
+def extract(db: Session, template_id: int, force: bool = False, main_file: str | None = None) -> TemplateExtractOut:
+    template = db.get(Template, template_id)
+    if not template:
+        raise HTTPException(status_code=404, detail="Template not found")
+
+    # Return cached result if we already have one — skip LLM entirely (unless main_file override)
+    if not force and not main_file and template.status == "ready" and template.spec_override:
+        cached_spec = FormatSpecIn(**template.spec_override)
+        return TemplateExtractOut(
+            **_to_out(template).model_dump(),
+            format_spec_draft=cached_spec,
+        )
+
+    if main_file:
+        template.main_file = main_file
+        db.flush()
+
+    try:
+        project = _load_project(template, db=db)
+
+        main_content = _main_tex_content(project)
+        extractor_draft = TemplateSpecExtractor().extract(main_content, style_id=template.slug)
+
+        enhancer_input = EnhancerSpecDraft(
+            spec=extractor_draft.spec,
+            unresolvable=extractor_draft.unresolvable,
+            detected_bib_style=extractor_draft.detected_bib_style,
+        )
+        enhanced = LLMTemplateEnhancer().enhance(enhancer_input, project)
+
+        spec = enhanced.spec
+        format_spec_draft = FormatSpecIn(
+            required_document_class=spec.required_document_class,
+            required_class_options=spec.required_class_options or None,
+            forbidden_class_options=spec.forbidden_class_options or None,
+            required_packages=spec.required_packages or None,
+            forbidden_packages=spec.forbidden_packages or None,
+            required_font_size_pt=spec.required_font_size_pt,
+            required_column_count=spec.required_column_count,
+            required_paper_size=spec.required_paper_size,
+            max_pages=spec.max_pages,
+            max_words=spec.max_words,
+            required_sections=spec.required_sections or None,
+            section_order=spec.section_order or None,
+            llm_inferred=enhanced.llm_inferred or None,
+            llm_notes=enhanced.llm_notes or None,
+        )
+
+        template.spec_override = format_spec_draft.model_dump(exclude_none=True)
+        template.detected_bib_style = enhanced.detected_bib_style.value
+        template.detected_bib_style_confidence = enhanced.detected_bib_style.confidence
+        template.unresolvable = enhanced.unresolvable or []
+        if not template.accepted_bib_styles and enhanced.detected_bib_style.value:
+            template.accepted_bib_styles = [enhanced.detected_bib_style.value]
+        template.status = "ready"
+        db.commit()
+
+        return TemplateExtractOut(
+            **_to_out(template).model_dump(),
+            format_spec_draft=format_spec_draft,
+        )
+    except HTTPException:
+        template.status = "failed"
+        db.commit()
+        raise
+
+
+def _accept_invite_via_ai(invite_url: str) -> None:
+    """Navigate to the Overleaf invite URL via the Playwright service, which auto-accepts the invite."""
+    ai_url = os.getenv("AI_SERVICE_URL", "http://localhost:2500")
+    secret = os.getenv("PLAYWRIGHT_HANDSHAKE_SECRET", "").strip()
+    header_name = os.getenv("PLAYWRIGHT_HANDSHAKE_HEADER", "x-playwright-handshake")
+
+    if not secret:
+        raise HTTPException(
+            status_code=503,
+            detail="PLAYWRIGHT_HANDSHAKE_SECRET is not configured — cannot accept Overleaf invite.",
+        )
+
+    try:
+        resp = httpx.post(
+            f"{ai_url}/api/project/accept-invite",
+            json={"projectUrl": invite_url},
+            headers={header_name: secret},
+            timeout=60.0,
+        )
+    except httpx.RequestError:
+        raise HTTPException(status_code=502, detail="Could not reach the automation service. Make sure it is running.")
+
+    if resp.status_code != 200:
+        raise HTTPException(
+            status_code=502,
+            detail=(
+                "Could not accept the Overleaf invite. "
+                "Make sure the invite link is correct and that the bot account has been invited as a collaborator."
+            ),
+        )
+
+
+def _load_project(template: Template, db: Session | None = None) -> OverleafProject:
+    result = _load_project_result(template, db=db, main_file=template.main_file or None)
 
     if not result.success:
         msgs = "; ".join(i.message for i in result.issues)
+        if result.candidates:
+            raise HTTPException(
+                status_code=409,
+                detail={
+                    "message": msgs,
+                    "candidates": result.candidates,
+                    "template_id": template.id,
+                },
+            )
         raise HTTPException(status_code=422, detail=f"Could not load template: {msgs}")
 
     return result.project
 
 
 def _main_tex_content(project: OverleafProject) -> str:
-    main = next((f for f in project.files if f.type == ProjectFileType.MAIN_TEX), None)
-    if main is None:
-        raise HTTPException(status_code=422, detail="No main .tex file found in template")
-    return main.content
+    return project.main_tex_file.content
+
+
+def _load_project_result(
+    template: Template,
+    db: Session | None = None,
+    main_file: str | None = None,
+):
+    if template.local_path:
+        return OverleafProjectLoader().load(
+            template.local_path, project_name=template.slug, main_file=main_file
+        )
+
+    project_id = GitProjectLoader.extract_project_id(template.git_url)
+    if not project_id:
+        raise HTTPException(status_code=422, detail="Could not parse Overleaf project ID from git_url")
+
+    snapshot_path = SNAPSHOTS_DIR / project_id
+    SNAPSHOTS_DIR.mkdir(parents=True, exist_ok=True)
+
+    result = GitProjectLoader().load(
+        project_id, main_file=main_file, include_md=True, persist_to=snapshot_path
+    )
+
+    # Save snapshot path as soon as it's on disk so retries skip the invite step
+    if snapshot_path.exists() and db is not None and not template.local_path:
+        template.local_path = str(snapshot_path)
+        db.commit()
+
+    return result

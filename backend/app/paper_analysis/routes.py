@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
 
 from app.auth.auth_model import User
@@ -14,10 +14,10 @@ from .schemas import (
     FormatReportSchema, FormatSpecIn, FormatSpecOut,
     ReferenceReportSchema, ReferenceSpecIn, ReferenceSpecOut,
     RunAnalysisRequest, RunCheckRequest,
-    TemplateCreateRequest, TemplateExtractOut, TemplateOut,
-    VenueCustomRequest, VenueDetailOut, VenueFromTemplateConfirmRequest, VenueOut,
+    TemplateBibStylesRequest, TemplateCreateRequest, TemplateCopyRequest, TemplateExtractOut, TemplateOut, TemplateRegisterRequest, TemplateRetryRequest,
+    VenueCopyRequest, VenueCustomRequest, VenueDetailOut, VenueFromTemplateConfirmRequest, VenueOut,
 )
-from .services import analysis_service, citation_style_service, converter_service, template_service, venue_service
+from .services import analysis_service, citation_style_service, converter_service, format_spec_service, reference_spec_service, template_service, venue_service
 
 router = APIRouter(prefix="/paper-analysis", tags=["paper-analysis"])
 
@@ -55,38 +55,139 @@ def create_citation_style(
 # ---------- Templates ----------
 
 @router.get("/templates", response_model=list[TemplateOut])
-def list_templates(db: Session = Depends(get_db)):
-    return template_service.get_all(db)
+def list_templates(lab_id: str | None = Query(None), db: Session = Depends(get_db)):
+    return template_service.get_all(db, lab_id=lab_id)
 
 
 @router.post("/templates", response_model=TemplateOut, status_code=201)
 def create_template(
     body: TemplateCreateRequest,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    _: User = Depends(get_current_user),
 ):
-    return template_service.create(db, body, created_by=current_user.id)
+    return template_service.create(db, body)
+
+
+@router.delete("/templates/{template_id}", status_code=204)
+def delete_template(
+    template_id: int,
+    db: Session = Depends(get_db),
+    _: User = Depends(get_current_user),
+):
+    template_service.delete(db, template_id)
+
+
+@router.post("/templates/register", response_model=TemplateExtractOut, status_code=201)
+def register_template(
+    body: TemplateRegisterRequest,
+    db: Session = Depends(get_db),
+    _: User = Depends(get_current_user),
+):
+    return template_service.register(db, body)
+
+
+@router.post("/templates/{template_id}/retry", response_model=TemplateExtractOut)
+def retry_template(
+    template_id: int,
+    body: TemplateRetryRequest = TemplateRetryRequest(),
+    db: Session = Depends(get_db),
+    _: User = Depends(get_current_user),
+):
+    return template_service.retry(db, template_id, body)
+
+
+@router.post("/templates/{template_id}/copy", response_model=TemplateExtractOut, status_code=201)
+def copy_template(
+    template_id: int,
+    body: TemplateCopyRequest,
+    db: Session = Depends(get_db),
+    _: User = Depends(get_current_user),
+):
+    return template_service.copy(db, template_id, body)
+
+
+@router.put("/templates/{template_id}/bib-styles", response_model=TemplateOut)
+def update_template_bib_styles(
+    template_id: int,
+    body: TemplateBibStylesRequest,
+    db: Session = Depends(get_db),
+    _: User = Depends(get_current_user),
+):
+    return template_service.update_bib_styles(db, template_id, body)
+
+
+@router.put("/templates/{template_id}/spec", response_model=TemplateOut)
+def update_template_spec(
+    template_id: int,
+    body: FormatSpecIn,
+    db: Session = Depends(get_db),
+    _: User = Depends(get_current_user),
+):
+    return template_service.update_spec(db, template_id, body)
 
 
 @router.post("/templates/{template_id}/extract", response_model=TemplateExtractOut)
 def extract_template(
     template_id: int,
+    body: TemplateRetryRequest = TemplateRetryRequest(),
     db: Session = Depends(get_db),
     _: User = Depends(get_current_user),
 ):
-    return template_service.extract(db, template_id)
+    return template_service.extract(db, template_id, main_file=body.main_file)
+
+
+@router.get("/templates/{template_id}/main-file-candidates", response_model=list[str])
+def get_template_main_file_candidates(
+    template_id: int,
+    db: Session = Depends(get_db),
+    _: User = Depends(get_current_user),
+):
+    return template_service.get_main_file_candidates(db, template_id)
+
+
+# ---------- Format specs ----------
+
+@router.get("/format-specs", response_model=list[FormatSpecOut])
+def list_format_specs(lab_id: str | None = Query(default=None), db: Session = Depends(get_db)):
+    return format_spec_service.get_all(db, lab_id=lab_id)
+
+
+@router.get("/format-specs/{spec_id}", response_model=FormatSpecOut)
+def get_format_spec(spec_id: int, db: Session = Depends(get_db)):
+    return format_spec_service.get_by_id(db, spec_id)
+
+
+# ---------- Reference specs ----------
+
+@router.get("/reference-specs", response_model=list[ReferenceSpecOut])
+def list_reference_specs(lab_id: str | None = Query(default=None), db: Session = Depends(get_db)):
+    return reference_spec_service.get_all(db, lab_id=lab_id)
+
+
+@router.get("/reference-specs/{spec_id}", response_model=ReferenceSpecOut)
+def get_reference_spec(spec_id: int, db: Session = Depends(get_db)):
+    return reference_spec_service.get_by_id(db, spec_id)
 
 
 # ---------- Venues ----------
 
 @router.get("/venues", response_model=list[VenueOut])
-def list_venues(db: Session = Depends(get_db)):
-    return venue_service.get_all(db)
+def list_venues(lab_id: str | None = Query(None), db: Session = Depends(get_db)):
+    return venue_service.get_all(db, lab_id=lab_id)
 
 
 @router.get("/venues/{venue_id}", response_model=VenueDetailOut)
 def get_venue(venue_id: int, db: Session = Depends(get_db)):
     return venue_service.get_by_id(db, venue_id)
+
+
+@router.delete("/venues/{venue_id}", status_code=204)
+def delete_venue(
+    venue_id: int,
+    db: Session = Depends(get_db),
+    _: User = Depends(get_current_user),
+):
+    venue_service.delete(db, venue_id)
 
 
 @router.post("/venues", response_model=VenueDetailOut, status_code=201)
@@ -95,7 +196,7 @@ def create_venue_custom(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    return venue_service.create_custom(db, body, created_by=current_user.id)
+    return venue_service.create_custom(db, body)
 
 
 @router.post("/venues/from-template", response_model=VenueDetailOut, status_code=201)
@@ -104,7 +205,7 @@ def create_venue_from_template(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    return venue_service.create_from_template(db, body, created_by=current_user.id)
+    return venue_service.create_from_template(db, body)
 
 
 @router.put("/venues/{venue_id}/format-spec", response_model=FormatSpecOut)
@@ -125,6 +226,16 @@ def update_reference_spec(
     _: User = Depends(get_current_user),
 ):
     return venue_service.update_reference_spec(db, venue_id, body)
+
+
+@router.post("/venues/{venue_id}/copy", response_model=VenueDetailOut, status_code=201)
+def copy_venue(
+    venue_id: int,
+    body: VenueCopyRequest,
+    db: Session = Depends(get_db),
+    _: User = Depends(get_current_user),
+):
+    return venue_service.copy(db, venue_id, body)
 
 
 # ---------- Analysis runs ----------
