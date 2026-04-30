@@ -187,7 +187,6 @@ export function PaperDetailPanel({ paper, onClose, onPaperUpdated, labId }: Pape
   const [targetConversionVenueId, setTargetConversionVenueId] = useState<number | null>(null);
   const [conversionOutputMode, setConversionOutputMode] = useState<'download_bundle' | 'in_place' | 'new_project'>('download_bundle');
   const [conversionMainTexPath, setConversionMainTexPath] = useState('');
-  const [convertedPaperName, setConvertedPaperName] = useState('');
   const [conversionMessage, setConversionMessage] = useState<string | null>(null);
 
   useEffect(() => {
@@ -232,7 +231,6 @@ export function PaperDetailPanel({ paper, onClose, onPaperUpdated, labId }: Pape
     setTargetConversionVenueId(null);
     setConversionOutputMode('download_bundle');
     setConversionMainTexPath('');
-    setConvertedPaperName('');
     setConversionMessage(null);
   }, [paper?.id, paper?.overleafUrl, paper?.overleafInviteUrl]);
 
@@ -844,20 +842,6 @@ export function PaperDetailPanel({ paper, onClose, onPaperUpdated, labId }: Pape
                           </div>
                         )}
 
-                        {(conversionOutputMode === 'download_bundle' || conversionOutputMode === 'new_project') && (
-                          <div className="flex flex-col gap-1">
-                            <label className="text-[10px] font-semibold uppercase tracking-wide text-neutral-500 dark:text-neutral-400">
-                              Converted Paper Name
-                            </label>
-                            <input
-                              type="text"
-                              value={convertedPaperName}
-                              onChange={(event) => setConvertedPaperName(event.target.value)}
-                              placeholder="My Paper - Converted"
-                              className="w-full rounded-xl border border-neutral-200 bg-neutral-100 px-3 py-2.5 text-xs text-neutral-900 outline-none transition placeholder:text-neutral-400 focus:border-blue-400 focus:bg-neutral-100 focus:ring-2 focus:ring-blue-100 dark:border-neutral-800 dark:bg-neutral-900 dark:text-white dark:placeholder:text-neutral-500 dark:focus:border-blue-500 dark:focus:bg-neutral-900 dark:focus:ring-blue-500/10"
-                            />
-                          </div>
-                        )}
                         <button
                           type="button"
                           onClick={handleDoConversion}
