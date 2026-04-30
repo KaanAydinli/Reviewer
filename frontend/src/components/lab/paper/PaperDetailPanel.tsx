@@ -6,7 +6,7 @@ import { HostPaperView } from './HostPaperView';
 import { ReviewerPaperView } from './ReviewerPaperView';
 import { AuthorPaperView } from './AuthorPaperView';
 import { VenueSelector } from '@/components/venues/VenueSelector';
-import { createAnalysisPaper, getAnalysisPaperMainFileCandidates, getAnalysisRun, listAnalysisPapers, listAnalysisRuns, listVenues, postFormatComments, postReferenceComments, runFormatCheck, runReferenceCheck, updateAnalysisPaper } from '@/lib/api';
+import { createAnalysisPaper, getAnalysisPaperMainFileCandidates, getAnalysisPaperProjectTexFiles, getAnalysisRun, listAnalysisPapers, listAnalysisRuns, listVenues, postFormatComments, postReferenceComments, runFormatCheck, runReferenceCheck, updateAnalysisPaper } from '@/lib/api';
 import type {
   AnalysisPaperOut,
   AnalysisRunOut,
@@ -186,8 +186,11 @@ export function PaperDetailPanel({ paper, onClose, onPaperUpdated, labId }: Pape
   const [postedFormatCommentsResult, setPostedFormatCommentsResult] = useState<PostedCommentsOut | null>(null);
   const [targetConversionVenueId, setTargetConversionVenueId] = useState<number | null>(null);
   const [conversionOutputMode, setConversionOutputMode] = useState<'download_bundle' | 'in_place' | 'new_project'>('download_bundle');
-  const [conversionMainTexPath, setConversionMainTexPath] = useState('');
+  const [conversionBaseName, setConversionBaseName] = useState('');
+  const [existingProjectTexFiles, setExistingProjectTexFiles] = useState<string[]>([]);
+  const [loadingProjectTexFiles, setLoadingProjectTexFiles] = useState(false);
   const [conversionMessage, setConversionMessage] = useState<string | null>(null);
+  const [conversionError, setConversionError] = useState<string | null>(null);
 
   useEffect(() => {
     setSelectedVenueId(paper?.venue_id ?? null);
@@ -230,13 +233,40 @@ export function PaperDetailPanel({ paper, onClose, onPaperUpdated, labId }: Pape
     setSetupView('analysis');
     setTargetConversionVenueId(null);
     setConversionOutputMode('download_bundle');
-    setConversionMainTexPath('');
+    setConversionBaseName('');
+    setExistingProjectTexFiles([]);
+    setLoadingProjectTexFiles(false);
     setConversionMessage(null);
+    setConversionError(null);
   }, [paper?.id, paper?.overleafUrl, paper?.overleafInviteUrl]);
 
   useEffect(() => {
     setSelectedMainTexPath(analysisPaper?.main_tex_path ?? '');
   }, [analysisPaper?.id, analysisPaper?.main_tex_path]);
+
+  useEffect(() => {
+    if (setupView !== 'conversion' || !analysisPaper) {
+      setExistingProjectTexFiles([]);
+      return;
+    }
+
+    let cancelled = false;
+    setLoadingProjectTexFiles(true);
+    getAnalysisPaperProjectTexFiles(analysisPaper.id)
+      .then((paths) => {
+        if (!cancelled) setExistingProjectTexFiles(paths);
+      })
+      .catch(() => {
+        if (!cancelled) setExistingProjectTexFiles([]);
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingProjectTexFiles(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [setupView, analysisPaper?.id]);
 
   useEffect(() => {
     if (!paper || !labId || !selectedVenueId) {
@@ -432,6 +462,14 @@ export function PaperDetailPanel({ paper, onClose, onPaperUpdated, labId }: Pape
   const formatReport: FormatReportOut | null = formatRun?.format_report ?? null;
   const currentVenue = availableVenues.find((venue) => venue.id === selectedVenueId) ?? null;
   const targetConversionVenue = availableVenues.find((venue) => venue.id === targetConversionVenueId) ?? null;
+  const normalizedConversionBaseName = conversionBaseName.trim().replace(/\.tex$/i, '');
+  const derivedConversionTexPath = normalizedConversionBaseName ? `${normalizedConversionBaseName}.tex` : '';
+  const conversionPathConflicts = derivedConversionTexPath
+    ? existingProjectTexFiles.includes(derivedConversionTexPath)
+    : false;
+  const conversionBaseNameValid = normalizedConversionBaseName
+    ? /^[A-Za-z0-9._-]+$/.test(normalizedConversionBaseName)
+    : false;
 
   const handleDetectMainTexCandidates = async () => {
     if (!analysisOverleafUrl.trim() || !analysisOverleafInviteUrl.trim()) {
@@ -458,6 +496,22 @@ export function PaperDetailPanel({ paper, onClose, onPaperUpdated, labId }: Pape
   };
 
   const handleDoConversion = () => {
+    if (!targetConversionVenueId) {
+      setConversionError('Choose a target conversion venue first.');
+      setConversionMessage(null);
+      return;
+    }
+    if (!conversionBaseNameValid) {
+      setConversionError('Use only letters, numbers, dots, underscores, or hyphens for the generated file name.');
+      setConversionMessage(null);
+      return;
+    }
+    if (conversionPathConflicts) {
+      setConversionError('That generated .tex file already exists in the current project. Choose a different name.');
+      setConversionMessage(null);
+      return;
+    }
+    setConversionError(null);
     setConversionMessage('Conversion action is not wired yet.');
   };
 
@@ -830,27 +884,54 @@ export function PaperDetailPanel({ paper, onClose, onPaperUpdated, labId }: Pape
                         {(conversionOutputMode === 'download_bundle' || conversionOutputMode === 'in_place' || conversionOutputMode === 'new_project') && (
                           <div className="flex flex-col gap-1">
                             <label className="text-[10px] font-semibold uppercase tracking-wide text-neutral-500 dark:text-neutral-400">
-                              Generated Main .tex Path
+                              Generated Main .tex Name
                             </label>
                             <input
                               type="text"
-                              value={conversionMainTexPath}
-                              onChange={(event) => setConversionMainTexPath(event.target.value)}
-                              placeholder="main_converted.tex"
+                              value={conversionBaseName}
+                              onChange={(event) => {
+                                setConversionBaseName(event.target.value);
+                                setConversionError(null);
+                                setConversionMessage(null);
+                              }}
+                              placeholder="main_converted"
                               className="w-full rounded-xl border border-neutral-200 bg-neutral-100 px-3 py-2.5 text-xs font-mono text-neutral-900 outline-none transition placeholder:text-neutral-400 focus:border-blue-400 focus:bg-neutral-100 focus:ring-2 focus:ring-blue-100 dark:border-neutral-800 dark:bg-neutral-900 dark:text-white dark:placeholder:text-neutral-500 dark:focus:border-blue-500 dark:focus:bg-neutral-900 dark:focus:ring-blue-500/10"
                             />
+                            <p className="text-[11px] text-neutral-500 dark:text-neutral-400">
+                              Final file: {derivedConversionTexPath || '... .tex'}
+                            </p>
+                            {loadingProjectTexFiles ? (
+                              <p className="text-[11px] text-neutral-500 dark:text-neutral-400">
+                                Checking current project files...
+                              </p>
+                            ) : null}
+                            {conversionBaseName && !conversionBaseNameValid ? (
+                              <p className="text-[11px] text-red-500 dark:text-red-400">
+                                Only letters, numbers, dots, underscores, and hyphens are allowed.
+                              </p>
+                            ) : null}
+                            {derivedConversionTexPath && conversionPathConflicts ? (
+                              <p className="text-[11px] text-amber-600 dark:text-amber-400">
+                                `{derivedConversionTexPath}` already exists in the current project.
+                              </p>
+                            ) : null}
                           </div>
                         )}
 
                         <button
                           type="button"
                           onClick={handleDoConversion}
-                          disabled={!targetConversionVenueId}
+                          disabled={!targetConversionVenueId || !conversionBaseNameValid || conversionPathConflicts}
                           className="flex items-center justify-center gap-2 rounded-xl bg-neutral-900 px-3 py-2.5 text-[11px] font-semibold text-white transition hover:bg-neutral-800 disabled:opacity-60 dark:bg-white dark:text-neutral-900 dark:hover:bg-neutral-200"
                         >
                           <Wand2 size={13} />
                           Do It
                         </button>
+                        {conversionError ? (
+                          <p className="text-[10px] text-red-500 dark:text-red-400">
+                            {conversionError}
+                          </p>
+                        ) : null}
                         {conversionMessage ? (
                           <p className="text-[10px] text-neutral-500 dark:text-neutral-400">
                             {conversionMessage}

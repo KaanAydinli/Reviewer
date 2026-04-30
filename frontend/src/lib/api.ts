@@ -771,6 +771,9 @@ export const getAnalysisPaperMainFileCandidates = (
     }),
   });
 
+export const getAnalysisPaperProjectTexFiles = (paperId: string): Promise<string[]> =>
+  apiFetch<string[]>(`/paper-analysis/papers/${paperId}/project-tex-files`);
+
 export const runReferenceCheck = (paperId: string, venueId: number): Promise<AnalysisRunOut> =>
   apiFetch<AnalysisRunOut>(`/paper-analysis/papers/${paperId}/analysis/run-reference-check`, {
     method: 'POST',
