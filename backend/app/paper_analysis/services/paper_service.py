@@ -7,6 +7,7 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from ..database.models import AnalysisRun, ConversionJob, MainPaper, Paper, Venue
+from ..models.enums import ProjectFileType
 from ..git_loader.git_project_loader import GitProjectLoader
 from ..schemas import (
     AnalysisPaperCreateRequest,
@@ -92,6 +93,34 @@ def get_main_file_candidates(overleaf_url: str, overleaf_invite_url: str) -> lis
 
     msgs = "; ".join(issue.message for issue in result.issues) or "Could not detect main tex candidates."
     raise HTTPException(status_code=422, detail=msgs)
+
+
+def get_project_tex_files(db: Session, paper_id: uuid.UUID) -> list[str]:
+    paper = db.get(Paper, paper_id)
+    if not paper:
+        raise HTTPException(status_code=404, detail="Paper not found")
+
+    _accept_invite_via_ai(paper.overleaf_invite_url)
+
+    project_id = GitProjectLoader.extract_project_id(paper.overleaf_url)
+    if not project_id:
+        raise HTTPException(
+            status_code=422,
+            detail="Could not parse an Overleaf project ID from the paper's Overleaf URL.",
+        )
+
+    result = GitProjectLoader().load(project_id, main_file=paper.main_tex_path or None)
+    if not result.success or not result.project:
+        msgs = "; ".join(issue.message for issue in result.issues) or "Could not load project files."
+        raise HTTPException(status_code=422, detail=msgs)
+
+    tex_paths = [result.project.main_tex_file.path]
+    tex_paths.extend(
+        file.path
+        for file in result.project.project_files
+        if file.type in (ProjectFileType.TEX, ProjectFileType.MAIN_TEX)
+    )
+    return sorted(set(tex_paths))
 
 
 def create(db: Session, body: AnalysisPaperCreateRequest, created_by: uuid.UUID) -> AnalysisPaperOut:

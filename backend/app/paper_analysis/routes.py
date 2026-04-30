@@ -278,6 +278,15 @@ def get_paper(paper_id: uuid.UUID, db: Session = Depends(get_db)):
     return paper_service.get_by_id(db, paper_id)
 
 
+@router.get("/papers/{paper_id}/project-tex-files", response_model=list[str])
+def get_paper_project_tex_files(
+    paper_id: uuid.UUID,
+    db: Session = Depends(get_db),
+    _: User = Depends(get_current_user),
+):
+    return paper_service.get_project_tex_files(db, paper_id)
+
+
 @router.patch("/papers/{paper_id}", response_model=AnalysisPaperOut)
 def update_paper(
     paper_id: uuid.UUID,
