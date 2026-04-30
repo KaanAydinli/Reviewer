@@ -279,7 +279,7 @@ def extract(db: Session, template_id: int, force: bool = False, main_file: str |
         template.detected_bib_style = enhanced.detected_bib_style.value
         template.detected_bib_style_confidence = enhanced.detected_bib_style.confidence
         template.unresolvable = enhanced.unresolvable or []
-        if not template.accepted_bib_styles and enhanced.detected_bib_style.value:
+        if enhanced.detected_bib_style.value and (force or main_file or not template.accepted_bib_styles):
             template.accepted_bib_styles = [enhanced.detected_bib_style.value]
         template.status = "ready"
         db.commit()
