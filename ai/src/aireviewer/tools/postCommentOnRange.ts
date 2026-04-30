@@ -69,46 +69,25 @@ export async function postCommentOnRange(
     );
 
     if (scrollResult !== "ok") return scrollResult;
-    await page.waitForTimeout(400);
+    await page.waitForTimeout(500);
 
-    // Click startLine to place cursor, then keyboard-select to endLine
-    const startLineEl = page.locator(".cm-line").nth(startLine - 1);
-    await startLineEl.waitFor({ timeout: 3000 });
-    await startLineEl.click({ position: { x: 5, y: 5 }, force: true });
-    await page.waitForTimeout(300);
+    // CM dispatch already placed the cursor at the start of startLine and
+    // scrolled it into view. Don't try to click .cm-line.nth(startLine - 1) —
+    // CodeMirror virtualizes lines, so DOM index does NOT match document line
+    // number once we've scrolled past the first viewport.
     await page.keyboard.press("Home");
-    await page.waitForTimeout(200);
+    await page.waitForTimeout(150);
 
     if (startLine === endLine) {
       await page.keyboard.press("Shift+End");
       await page.keyboard.press("Shift+End");
     } else {
-      await page.waitForTimeout(300);
-
-      // Try Shift+click on endLine if it's already in the DOM (short ranges)
-      const endLineEl = page.locator(".cm-line").nth(endLine - 1);
-      const endLineVisible = await endLineEl.count() > 0;
-
-      if (endLineVisible) {
-        const endBbox = await endLineEl.boundingBox();
-        if (!endBbox) return `Error: Could not get position of line ${endLine}.`;
-        // Click near the end of the line but well within the editor (not review panel)
-        const safeX = Math.min(endBbox.x + endBbox.width - 10, endBbox.x + 600);
-        await page.keyboard.down("Shift");
-        await page.mouse.click(safeX, endBbox.y + endBbox.height / 2);
-        await page.keyboard.up("Shift");
-        // Extend selection to logical end of endLine (handles soft-wrap)
-        await page.keyboard.press("Shift+End");
-        await page.keyboard.press("Shift+End");
-      } else {
-        // Fallback for large ranges: keyboard navigation with extra Shift+End presses
-        const lineDelta = endLine - startLine;
-        for (let i = 0; i < lineDelta; i++) {
-          await page.keyboard.press("Shift+ArrowDown");
-        }
-        await page.keyboard.press("Shift+End");
-        await page.keyboard.press("Shift+End");
+      const lineDelta = endLine - startLine;
+      for (let i = 0; i < lineDelta; i++) {
+        await page.keyboard.press("Shift+ArrowDown");
       }
+      await page.keyboard.press("Shift+End");
+      await page.keyboard.press("Shift+End");
     }
 
     await page.waitForTimeout(300);

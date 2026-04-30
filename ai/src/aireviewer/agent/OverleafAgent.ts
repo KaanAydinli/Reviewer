@@ -121,7 +121,30 @@ ${paperText}
 === EXISTING COMMENTS ===
 ${commentsText}${reviewerSnapshot ? `\n\n${reviewerSnapshot}` : ""}`;
 
-    const messages: unknown[] = [{ role: "user", content: instruction }];
+    const cachedSystem = [
+      {
+        type: "text" as const,
+        text: getSystemPrompt(),
+        cache_control: { type: "ephemeral" as const },
+      },
+    ];
+
+    const toolsArr = toolDefinitions as any[];
+    const cachedTools = toolsArr.map((tool, i) =>
+      i === toolsArr.length - 1
+        ? { ...tool, cache_control: { type: "ephemeral" as const } }
+        : tool,
+    );
+
+    const initialUserContent = [
+      {
+        type: "text" as const,
+        text: instruction,
+        cache_control: { type: "ephemeral" as const },
+      },
+    ];
+
+    const messages: unknown[] = [{ role: "user", content: initialUserContent }];
     let toolCallCount = 0;
     let finalText = "";
 
@@ -129,8 +152,8 @@ ${commentsText}${reviewerSnapshot ? `\n\n${reviewerSnapshot}` : ""}`;
       const response = await this.client.messages.create({
         model: this.model,
         max_tokens: 1200,
-        system: getSystemPrompt(),
-        tools: toolDefinitions as any,
+        system: cachedSystem as any,
+        tools: cachedTools as any,
         messages: messages as Anthropic.MessageParam[],
       });
 
@@ -207,7 +230,7 @@ ${commentsText}${reviewerSnapshot ? `\n\n${reviewerSnapshot}` : ""}`;
       const followUp = await this.client.messages.create({
         model: this.model,
         max_tokens: 600,
-        system: getSystemPrompt(),
+        system: cachedSystem as any,
         messages: messages as Anthropic.MessageParam[],
       });
 

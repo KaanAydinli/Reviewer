@@ -5,6 +5,12 @@ import { runAIReview } from "./index.js";
 import { setupBrowser } from "./browser.js";
 import { goToProject } from "./aireviewer/tools/goToProject.js";
 import { postCommentOnRange } from "./aireviewer/tools/postCommentOnRange.js";
+import {
+  extractAuthorsFromOverleaf,
+  getFullDocText,
+  parseAuthorsFromLatex,
+} from "./extractAuthors.js";
+import { parseTitleFromLatex } from "./extractTitle.js";
 
 dotenv.config({ path: process.env.DOTENV_CONFIG_PATH ?? ".env" });
 
@@ -182,6 +188,40 @@ const server = createServer(async (req, res) => {
     return;
   }
 
+  if (requestPath === "/api/authors/extract" && requestMethod === "POST") {
+    if (!hasValidHandshake(req)) {
+      sendJson(res, 401, { error: "Unauthorized" });
+      return;
+    }
+
+    let payload: ReviewRequestBody;
+    try {
+      payload = await readJsonBody(req);
+    } catch (error) {
+      sendJson(res, 400, { error: "Invalid JSON body", details: String(error) });
+      return;
+    }
+
+    const projectNameOrLink =
+      getStringValue(payload.projectNameOrLink) ?? getStringValue(payload.projectName);
+
+    if (!projectNameOrLink) {
+      sendJson(res, 400, { error: "projectNameOrLink is required" });
+      return;
+    }
+
+    try {
+      const authors = await extractAuthorsFromOverleaf(projectNameOrLink);
+      sendJson(res, 200, { authors });
+    } catch (error) {
+      sendJson(res, 500, {
+        error: "Unexpected error while extracting authors",
+        details: String(error),
+      });
+    }
+    return;
+  }
+
   if (requestPath === "/api/scrape/overleaf" && requestMethod === "POST") {
     if (!hasValidHandshake(req)) {
       sendJson(res, 401, { error: "Unauthorized" });
@@ -212,98 +252,9 @@ const server = createServer(async (req, res) => {
           sendJson(res, 500, { error: navResult });
           return;
         }
-
-        const tex = await page.evaluate(() => {
-          const editor = document.querySelector(".cm-content");
-          return editor ? (editor as HTMLElement).innerText : "";
-        });
-
-        // Brace-balanced match for \cmd{ ... } — handles nested braces that a
-        // plain `[^}]*` regex can't.
-        const matchBalanced = (source: string, command: string): string | null => {
-          const opener = source.search(new RegExp(`\\\\${command}\\s*\\{`));
-          if (opener === -1) return null;
-          const start = source.indexOf("{", opener) + 1;
-          let depth = 1;
-          for (let i = start; i < source.length; i++) {
-            const ch = source[i];
-            if (ch === "{") depth++;
-            else if (ch === "}") {
-              depth--;
-              if (depth === 0) return source.slice(start, i);
-            }
-          }
-          return null;
-        };
-
-        // Normalise a name fragment: drop \textit{..}, emails, math, residual
-        // braces, and collapse whitespace. Mirrors paper_analysis cleanup.
-        const cleanName = (input: string): string =>
-          input
-            .replace(/\\thanks\s*\{[\s\S]*?\}/g, "")
-            .replace(/\\textit\s*\{[\s\S]*?\}/g, "")
-            .replace(/\\IEEEauthorblockA\s*\{[\s\S]*?\}/g, "")
-            .replace(/\\institute\s*\{[\s\S]*?\}/g, "")
-            .replace(/\\affiliation\s*\{[\s\S]*?\}/g, "")
-            .replace(/\\email\s*\{[\s\S]*?\}/g, "")
-            .replace(/\\href\s*\{[^}]*\}\s*\{[^}]*\}/g, "")
-            .replace(/\\url\s*\{[^}]*\}/g, "")
-            .replace(/\$[^$]+\$/g, "")
-            // Strip emails (anything resembling user@domain)
-            .replace(/\S+@\S+/g, "")
-            // Strip remaining \command{...} pairs
-            .replace(/\\[a-zA-Z]+\*?\s*\{[^}]*\}/g, "")
-            // Strip remaining \command (no args)
-            .replace(/\\[a-zA-Z]+\*?/g, "")
-            // Strip footnote numbers and bracket marks
-            .replace(/\^\{[^}]*\}/g, "")
-            .replace(/[\^\{\}]/g, "")
-            // Drop anything in (parens) — usually footnote refs
-            .replace(/\([^)]*\)/g, "")
-            .replace(/\s+/g, " ")
-            .trim()
-            // Trim trailing punctuation/symbols
-            .replace(/^[,;:\-–—\.]+|[,;:\-–—\.]+$/g, "")
-            .trim();
-
-        const title = cleanName(matchBalanced(tex, "title") ?? "");
-
-        const authorBlock = matchBalanced(tex, "author") ?? "";
-
-        // Split first by \and (true author separator), then by \\ (line break
-        // inside an author entry — typically separates name from affiliation).
-        // Take only the first non-empty line of each \and-segment as the name.
-        const authors: string[] = [];
-        const seen = new Set<string>();
-        for (const segment of authorBlock.split(/\\and\b/)) {
-          // Within a segment: lines (split on \\) — first line is the name.
-          const firstLine = segment.split(/\\\\/)[0] ?? "";
-          const name = cleanName(firstLine);
-          if (!name) continue;
-          // A real author name has at least 2 chars and 1 space (first + last).
-          if (name.length < 2) continue;
-          const key = name.toLowerCase();
-          if (seen.has(key)) continue;
-          seen.add(key);
-          authors.push(name);
-        }
-
-        // Fallback: if \and wasn't used, try splitting the whole block by \\.
-        if (authors.length === 0 && authorBlock.trim()) {
-          for (const line of authorBlock.split(/\\\\/)) {
-            const name = cleanName(line);
-            if (!name || name.length < 2) continue;
-            // Reject lines that look like affiliations / emails — heuristic:
-            // contains common affiliation words or numbers.
-            if (/\b(University|Institute|Department|Lab|Laboratory|Inc|Corp|Center|School|@)\b/i.test(line)) continue;
-            const key = name.toLowerCase();
-            if (seen.has(key)) continue;
-            seen.add(key);
-            authors.push(name);
-            if (authors.length >= 20) break;
-          }
-        }
-
+        const text = await getFullDocText(page);
+        const title = parseTitleFromLatex(text);
+        const authors = parseAuthorsFromLatex(text);
         sendJson(res, 200, { title, authors });
       } finally {
         await context.close();

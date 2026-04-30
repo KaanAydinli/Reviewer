@@ -1,4 +1,5 @@
 import type { Page } from "playwright";
+import { scrollAndCollectAll, linesMapToOrderedTexts } from "./editorScroll.js";
 
 export interface CommentEntry {
   text: string;
@@ -26,97 +27,59 @@ export interface CommentThread {
 export const AI_REVIEWER_AUTHOR = "AI Reviewer";
 
 export async function readCommentThreads(page: Page): Promise<CommentThread[]> {
-  await page
+  const reviewPanelVisible = await page
     .locator('[data-testid="review-panel"]')
     .first()
-    .waitFor({ timeout: 10000 });
+    .waitFor({ timeout: 10000 })
+    .then(() => true)
+    .catch(() => false);
 
-  await page
-    .locator(".review-panel-entry-comment")
-    .first()
-    .waitFor({ timeout: 5000 })
-    .catch(() => {});
+  if (!reviewPanelVisible) {
+    return [];
+  }
 
-  const lines = await page.locator(".cm-line").allTextContents();
+  const { lines, comments } = await scrollAndCollectAll(page);
+
+  if (comments.size === 0) {
+    return [];
+  }
+
+  const orderedLines = linesMapToOrderedTexts(lines);
 
   let currentPos = 0;
   const positionToLine: { [key: number]: number } = {};
-
-  for (let i = 0; i < lines.length; i++) {
-    const lineLength = lines[i].length;
+  for (let i = 0; i < orderedLines.length; i++) {
+    const lineLength = orderedLines[i].length;
     for (let j = 0; j <= lineLength; j++) {
       positionToLine[currentPos + j] = i + 1;
     }
     currentPos += lineLength + 1;
   }
 
-  const commentEntries = page.locator(".review-panel-entry-comment");
-  const count = await commentEntries.count();
+  const sortedComments = Array.from(comments.values()).sort(
+    (a, b) => a.dataPos - b.dataPos,
+  );
 
-  const commentThreads: CommentThread[] = [];
-
-  for (let i = 0; i < count; i++) {
-    const entry = commentEntries.nth(i);
-    const dataPos = await entry.getAttribute("data-pos");
-
-    const commentWrappers = entry.locator(".review-panel-comment-wrapper");
-    const wrapperCount = await commentWrappers.count();
-
-    if (wrapperCount === 0 || !dataPos) continue;
-
-    const pos = parseInt(dataPos, 10);
-    const lineNum = positionToLine[pos] || 0;
-
-    const mainWrapper = commentWrappers.nth(0);
-    const mainBody = mainWrapper
-      .locator(".review-panel-comment-body")
-      .first();
-    const mainText = await mainBody.textContent();
-    const mainAuthor = await mainWrapper
-      .locator(".review-panel-entry-user")
-      .first()
-      .textContent();
-    const mainTime = await mainWrapper
-      .locator(".review-panel-entry-time")
-      .first()
-      .textContent();
-
-    const thread: CommentThread = {
-      domIndex: i + 1,
+  const commentThreads: CommentThread[] = sortedComments.map((c, idx) => {
+    const lineNum = positionToLine[c.dataPos] || 0;
+    const main = c.wrappers[0];
+    const replies = c.wrappers.slice(1);
+    return {
+      domIndex: idx + 1,
       lineNumber: lineNum,
-      lineContext: buildLineContext(lines, lineNum),
+      lineContext: buildLineContext(orderedLines, lineNum),
       mainComment: {
-        text: mainText?.trim() || "",
-        author: mainAuthor?.trim() || "Unknown",
-        time: mainTime?.trim() || "",
+        text: main.text,
+        author: main.author,
+        time: main.time,
       },
-      replies: [],
+      replies: replies.map((r) => ({
+        text: r.text,
+        author: r.author,
+        time: r.time,
+      })),
     };
-
-    for (let j = 1; j < wrapperCount; j++) {
-      const replyWrapper = commentWrappers.nth(j);
-      const replyBody = replyWrapper
-        .locator(".review-panel-comment-body")
-        .first();
-      const replyText = await replyBody.textContent();
-      const replyAuthor = await replyWrapper
-        .locator(".review-panel-entry-user")
-        .first()
-        .textContent();
-      const replyTime = await replyWrapper
-        .locator(".review-panel-entry-time")
-        .first()
-        .textContent();
-
-      thread.replies.push({
-        text: replyText?.trim() || "",
-        author: replyAuthor?.trim() || "Unknown",
-        time: replyTime?.trim() || "",
-      });
-    }
-
-    commentThreads.push(thread);
-  }
+  });
 
   return commentThreads;
 }

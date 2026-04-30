@@ -1,12 +1,12 @@
 import type { Page } from "playwright";
+import { scrollAndCollectAll, linesMapToOrderedTexts } from "./editorScroll.js";
 
 export async function readPaper(page: Page): Promise<string> {
   try {
-    const editor = page.locator(".cm-content[contenteditable='true']");
-    await editor.waitFor({ timeout: 5000 });
-
-    const lines = await page.locator(".cm-line").allTextContents();
-    return lines.map((text, i) => `${i + 1}: ${text}`).join("\n");
+    const { lines } = await scrollAndCollectAll(page);
+    if (lines.size === 0) return "";
+    const ordered = linesMapToOrderedTexts(lines);
+    return ordered.map((text, i) => `${i + 1}: ${text}`).join("\n");
   } catch (error) {
     return `Error reading paper: ${error}`;
   }
