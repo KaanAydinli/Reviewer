@@ -982,7 +982,19 @@ export function PaperDetailPanel({ paper, onClose, onPaperUpdated, labId }: Pape
                             <p className="mt-1 text-xs font-semibold text-neutral-900 dark:text-white">
                               Job #{conversionJob.id} · {conversionJob.status}
                             </p>
-                            {conversionJob.output_mode === 'download_bundle' ? (
+                            {conversionJob.errors.length > 0 ? (
+                              <div className="mt-2 flex flex-col gap-1">
+                                {conversionJob.errors.map((error, index) => (
+                                  <p
+                                    key={`${conversionJob.id}-error-${index}`}
+                                    className="text-[11px] text-red-500 dark:text-red-400"
+                                  >
+                                    {error}
+                                  </p>
+                                ))}
+                              </div>
+                            ) : null}
+                            {conversionJob.status === 'completed' && conversionJob.output_mode === 'download_bundle' ? (
                               <a
                                 href={getConversionDownloadUrl(conversionJob.id)}
                                 target="_blank"

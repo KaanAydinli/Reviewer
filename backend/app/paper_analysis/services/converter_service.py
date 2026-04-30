@@ -30,6 +30,13 @@ class PaperSource:
     main_tex_path: str | None = None
 
 
+@dataclass(frozen=True, slots=True)
+class BundleSource:
+    project_ref: str
+    main_tex_path: str | None = None
+    error_label: str = "project"
+
+
 # ---------- Output converter ----------
 
 def _job_to_out(job: ConversionJob) -> ConversionJobOut:
@@ -72,6 +79,11 @@ def convert(
     )
     target_template_git_url = target_template.git_url
     target_venue_slug = target_venue.slug
+    bundle_source = BundleSource(
+        project_ref=target_template_git_url,
+        main_tex_path=None,
+        error_label="template",
+    )
 
     source_profile = _build_venue_profile(source_venue)
     target_profile = _build_venue_profile(target_venue)
@@ -94,17 +106,21 @@ def convert(
             parse_result, source_profile, target_profile, target_template_tex
         )
 
-        _deliver_output(
-            paper_source=paper_source,
-            job=job,
-            output_mode=body.output_mode,
-            generated_tex=result.review_tex,
-            generated_main_tex_path=_resolve_generated_main_tex_path(
-                main_tex_path=paper_source.main_tex_path,
-                requested_path=body.generated_main_tex_path,
-                suffix=target_venue_slug,
-            ),
+        generated_main_tex_path = _resolve_generated_main_tex_path(
+            main_tex_path=paper_source.main_tex_path,
+            requested_path=body.generated_main_tex_path,
+            suffix=target_venue_slug,
         )
+        if result.success:
+            _deliver_output(
+                bundle_source=bundle_source,
+                job=job,
+                output_mode=body.output_mode,
+                generated_tex=result.review_tex,
+                generated_main_tex_path=generated_main_tex_path,
+            )
+        else:
+            _clear_output_fields(job)
         job.result_json = {
             "similarity_score": result.similarity_score,
             "attempts": result.attempts,
@@ -116,6 +132,11 @@ def convert(
 
     except Exception as exc:
         db.rollback()
+        _clear_output_fields(job)
+        job.result_json = {
+            "errors": [str(exc)],
+            "delivery_mode": body.output_mode,
+        }
         job.status = "failed"
         job.completed_at = datetime.now(timezone.utc)
         db.commit()
@@ -139,6 +160,11 @@ def anonymize(
         overleaf_url=paper.overleaf_url,
         main_tex_path=paper.main_tex_path,
     )
+    bundle_source = BundleSource(
+        project_ref=paper.overleaf_url,
+        main_tex_path=paper.main_tex_path,
+        error_label="paper",
+    )
     venue_profile = _build_venue_profile(venue)
 
     job = ConversionJob(
@@ -156,17 +182,21 @@ def anonymize(
         parse_result = _parse_paper(paper_source, venue_profile)
         result = PaperConverter().anonymize(parse_result, venue_profile)
 
-        _deliver_output(
-            paper_source=paper_source,
-            job=job,
-            output_mode=body.output_mode,
-            generated_tex=result.review_tex,
-            generated_main_tex_path=_resolve_generated_main_tex_path(
-                main_tex_path=paper_source.main_tex_path,
-                requested_path=body.generated_main_tex_path,
-                suffix="anonymized",
-            ),
+        generated_main_tex_path = _resolve_generated_main_tex_path(
+            main_tex_path=paper_source.main_tex_path,
+            requested_path=body.generated_main_tex_path,
+            suffix="anonymized",
         )
+        if result.success:
+            _deliver_output(
+                bundle_source=bundle_source,
+                job=job,
+                output_mode=body.output_mode,
+                generated_tex=result.review_tex,
+                generated_main_tex_path=generated_main_tex_path,
+            )
+        else:
+            _clear_output_fields(job)
         job.result_json = {
             "similarity_score": result.similarity_score,
             "attempts": result.attempts,
@@ -178,6 +208,11 @@ def anonymize(
 
     except Exception as exc:
         db.rollback()
+        _clear_output_fields(job)
+        job.result_json = {
+            "errors": [str(exc)],
+            "delivery_mode": body.output_mode,
+        }
         job.status = "failed"
         job.completed_at = datetime.now(timezone.utc)
         db.commit()
@@ -285,7 +320,7 @@ def _resolve_generated_main_tex_path(
 
 
 def _deliver_output(
-    paper_source: PaperSource,
+    bundle_source: BundleSource,
     job: ConversionJob,
     output_mode: str,
     generated_tex: str,
@@ -293,7 +328,7 @@ def _deliver_output(
 ) -> None:
     if output_mode == "download_bundle":
         bundle_path = _persist_download_bundle(
-            paper_source=paper_source,
+            bundle_source=bundle_source,
             job=job,
             generated_main_tex_path=generated_main_tex_path,
             generated_tex=generated_tex,
@@ -323,23 +358,36 @@ def _deliver_output(
     raise HTTPException(status_code=422, detail=f"Unsupported output_mode '{output_mode}'")
 
 
-def _clone_project_tree_for_bundle(paper: PaperSource) -> Path:
-    project_id = GitProjectLoader.extract_project_id(paper.overleaf_url)
+def _clear_output_fields(job: ConversionJob) -> None:
+    job.output_main_tex_path = None
+    job.output_bundle_path = None
+    job.output_url = None
+    job.output_tex = None
+
+
+def _clone_project_tree_for_bundle(bundle_source: BundleSource) -> Path:
+    project_id = GitProjectLoader.extract_project_id(bundle_source.project_ref)
     if not project_id:
-        raise HTTPException(status_code=422, detail="Could not parse project ID from paper overleaf_url")
+        raise HTTPException(
+            status_code=422,
+            detail=f"Could not parse project ID from {bundle_source.error_label} source",
+        )
 
     temp_root = Path(tempfile.mkdtemp(prefix="conversion_bundle_"))
     project_dir = temp_root / project_id
     load_result = GitProjectLoader().load(
         project_id,
-        main_file=paper.main_tex_path or None,
+        main_file=bundle_source.main_tex_path or None,
         persist_to=project_dir,
     )
     if not project_dir.exists():
         msgs = "; ".join(i.message for i in load_result.issues)
         raise HTTPException(
             status_code=422,
-            detail=f"Could not clone project for download bundle: {msgs or 'unknown error'}",
+            detail=(
+                f"Could not clone {bundle_source.error_label} project for download bundle: "
+                f"{msgs or 'unknown error'}"
+            ),
         )
     return project_dir
 
@@ -376,12 +424,12 @@ def _build_download_bundle(
 
 
 def _persist_download_bundle(
-    paper_source: PaperSource,
+    bundle_source: BundleSource,
     job: ConversionJob,
     generated_main_tex_path: str,
     generated_tex: str,
 ) -> Path:
-    project_dir = _clone_project_tree_for_bundle(paper_source)
+    project_dir = _clone_project_tree_for_bundle(bundle_source)
     try:
         bundle = _build_download_bundle(
             project_dir=project_dir,
