@@ -36,7 +36,7 @@ export default function PaperDetailPage() {
   const isHost = role === 'host' && labData?.hosted_lab?.id === paper?.lab_id;
 
   return (
-    <main className="mx-auto max-w-5xl px-6 py-8">
+    <main className="mx-auto max-w-6xl px-6 py-6">
       <button
         type="button"
         onClick={() => router.back()}
