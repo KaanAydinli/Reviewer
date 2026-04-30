@@ -539,6 +539,53 @@ def list_ratings_for_paper(paper_id: str, round_: int) -> list[dict[str, Any]]:
     return res.data or []
 
 
+def list_completed_reviews_for_lab(lab_id: str) -> list[dict[str, Any]]:
+    """Every paper_reviewers row with status COMPLETED for papers in
+    this lab. The embedded ``papers`` join scopes to the lab; ``users``
+    gives display info for the reviewer."""
+    res = _exec(
+        lambda: supabase.table(PAPER_REVIEWERS)
+        .select(
+            "id, user_id, paper_id, completed_at, round, "
+            "papers!inner(id, lab_id, title), "
+            "users!inner(id, email, display_name, photo_url)"
+        )
+        .eq("papers.lab_id", lab_id)
+        .eq("status", ReviewerStatus.COMPLETED.value)
+        .not_.is_("completed_at", "null")
+    )
+    return res.data or []
+
+
+def list_ratings_for_lab(lab_id: str) -> list[dict[str, Any]]:
+    """All review_ratings rows for papers in this lab, with the rated
+    reviewer's user info embedded via paper_reviewers."""
+    paper_res = _exec(
+        lambda: supabase.table(PAPERS).select("id, title").eq("lab_id", lab_id)
+    )
+    paper_rows = paper_res.data or []
+    if not paper_rows:
+        return []
+
+    paper_ids = [p["id"] for p in paper_rows]
+    title_by_paper = {p["id"]: p.get("title") or "" for p in paper_rows}
+
+    res = _exec(
+        lambda: supabase.table(REVIEW_RATINGS)
+        .select(
+            "id, paper_id, reviewer_id, rater_id, rating, reason_text, round, created_at, "
+            "paper_reviewers!inner(user_id, "
+            "users!inner(id, email, display_name, photo_url))"
+        )
+        .in_("paper_id", paper_ids)
+        .order("created_at", desc=True)
+    )
+    rows = res.data or []
+    for row in rows:
+        row["paper_title"] = title_by_paper.get(row["paper_id"], "")
+    return rows
+
+
 # ---------------------------------------------------------------------------
 # paper_activity
 # ---------------------------------------------------------------------------

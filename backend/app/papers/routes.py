@@ -23,6 +23,10 @@ from .models import (
     PaperOut,
     RescheduleRequest,
     ResolveRequestRequest,
+    ReviewHeatmapItem,
+    ReviewerDetailOut,
+    ReviewerLeaderboardItem,
+    ReviewerScoreTimeseriesItem,
     SetDeadlineRequest,
     SubmitRatingsRequest,
 )
@@ -220,3 +224,51 @@ def lab_activity(
     lab_id: UUID, current_user: User = Depends(get_current_user)
 ) -> list[ActivityOut]:
     return service.list_lab_activity(str(lab_id), current_user)
+
+
+# ---------------------------------------------------------------------------
+# Lab review analytics
+# ---------------------------------------------------------------------------
+
+
+@router.get(
+    "/labs/{lab_id}/review-heatmap", response_model=list[ReviewHeatmapItem]
+)
+def lab_review_heatmap(
+    lab_id: UUID, current_user: User = Depends(get_current_user)
+) -> list[ReviewHeatmapItem]:
+    return service.get_review_heatmap(str(lab_id), current_user)
+
+
+@router.get(
+    "/labs/{lab_id}/review-leaderboard",
+    response_model=list[ReviewerLeaderboardItem],
+)
+def lab_review_leaderboard(
+    lab_id: UUID, current_user: User = Depends(get_current_user)
+) -> list[ReviewerLeaderboardItem]:
+    return service.get_reviewer_leaderboard(str(lab_id), current_user)
+
+
+@router.get(
+    "/labs/{lab_id}/reviewers/{user_id}/review-detail",
+    response_model=ReviewerDetailOut,
+)
+def lab_reviewer_detail(
+    lab_id: UUID,
+    user_id: UUID,
+    current_user: User = Depends(get_current_user),
+) -> ReviewerDetailOut:
+    return service.get_reviewer_review_detail(str(lab_id), str(user_id), current_user)
+
+
+@router.get(
+    "/labs/{lab_id}/reviewers/{user_id}/score-timeseries",
+    response_model=list[ReviewerScoreTimeseriesItem],
+)
+def lab_reviewer_score_timeseries(
+    lab_id: UUID,
+    user_id: UUID,
+    current_user: User = Depends(get_current_user),
+) -> list[ReviewerScoreTimeseriesItem]:
+    return service.get_reviewer_score_timeseries(str(lab_id), str(user_id), current_user)

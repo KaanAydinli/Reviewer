@@ -141,7 +141,13 @@ export default function MemberLabContent({
                 </div>
               )}
 
-              {activeTab === 'activity' && <LabActivity labId={labId} />}
+              {activeTab === 'activity' && (
+                <LabActivity
+                  labId={labId}
+                  mode="attendee"
+                  currentUserId={currentUserId ?? undefined}
+                />
+              )}
             </div>
 
             {onLeaveLab && (

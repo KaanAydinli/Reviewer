@@ -248,6 +248,67 @@ export const listPaperActivity = (paperId: string): Promise<PaperActivity[]> =>
 export const listLabActivity = (labId: string): Promise<PaperActivity[]> =>
   call<PaperActivity[]>(`/labs/${labId}/paper-activity`);
 
+// ---- Lab review analytics ----
+
+export type ReviewHeatmapItem = {
+  date: string;
+  count: number;
+};
+
+export type ReviewerLeaderboardItem = {
+  user: UserBrief;
+  average_rating: number;
+  rating_count: number;
+  completed_review_count: number;
+};
+
+export type ReviewerRatingDetail = {
+  rating_id: string;
+  paper_id: string;
+  paper_title: string;
+  rating: number;
+  reason_text?: string | null;
+  rater?: UserBrief | null;
+  round: number;
+  created_at: string;
+};
+
+export type ReviewerDetail = {
+  user: UserBrief;
+  average_rating: number;
+  rating_count: number;
+  completed_review_count: number;
+  ratings: ReviewerRatingDetail[];
+};
+
+export type ReviewerScoreTimeseriesItem = {
+  date: string;
+  average_rating: number;
+  rating_count: number;
+};
+
+export const getReviewHeatmap = (labId: string): Promise<ReviewHeatmapItem[]> =>
+  call<ReviewHeatmapItem[]>(`/labs/${labId}/review-heatmap`);
+
+export const getReviewerLeaderboard = (
+  labId: string,
+): Promise<ReviewerLeaderboardItem[]> =>
+  call<ReviewerLeaderboardItem[]>(`/labs/${labId}/review-leaderboard`);
+
+export const getReviewerDetail = (
+  labId: string,
+  userId: string,
+): Promise<ReviewerDetail> =>
+  call<ReviewerDetail>(`/labs/${labId}/reviewers/${userId}/review-detail`);
+
+export const getReviewerScoreTimeseries = (
+  labId: string,
+  userId: string,
+): Promise<ReviewerScoreTimeseriesItem[]> =>
+  call<ReviewerScoreTimeseriesItem[]>(
+    `/labs/${labId}/reviewers/${userId}/score-timeseries`,
+  );
+
 // ---- UI helpers ----
 
 export const STATUS_ORDER: PaperStatus[] = [

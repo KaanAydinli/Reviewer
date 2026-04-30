@@ -1,24 +1,171 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import LabActivityChart from "./LabActivityChart";
 import LabHeatmap from "./LabHeatmap";
-import { apiUrl } from "@/lib/api";
+import {
+  getReviewerDetail,
+  getReviewerLeaderboard,
+  listLabActivity,
+  ACTIVITY_LABEL,
+  type PaperActivity,
+  type ReviewerDetail,
+  type ReviewerLeaderboardItem,
+} from "@/lib/papers";
 
-type UserScore = {
-  user_id: string;
-  score: number;
-};
+function formatDate(iso: string) {
+  try {
+    return new Date(iso).toLocaleString();
+  } catch {
+    return iso;
+  }
+}
 
-type LeaderboardData = {
-  reviewers: UserScore[];
-};
+function StarRow({ rating }: { rating: number }) {
+  return (
+    <span className="inline-flex items-center gap-0.5">
+      {Array.from({ length: 5 }).map((_, i) => (
+        <span
+          key={i}
+          className={
+            i < rating
+              ? "text-amber-400"
+              : "text-neutral-300 dark:text-neutral-700"
+          }
+        >
+          ★
+        </span>
+      ))}
+    </span>
+  );
+}
 
-type ActivityItem = {
-  user_id: string;
-  reason: string;
-  points: number;
-};
+function ReviewerDetailPanel({
+  labId,
+  userId,
+  fallbackName,
+  onClose,
+}: {
+  labId: string;
+  userId: string;
+  fallbackName: string;
+  onClose: () => void;
+}) {
+  const [detail, setDetail] = useState<ReviewerDetail | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    setDetail(null);
+    setError(null);
+    getReviewerDetail(labId, userId)
+      .then((d) => {
+        if (!cancelled) setDetail(d);
+      })
+      .catch((e: Error) => {
+        if (!cancelled) setError(e.message);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [labId, userId]);
+
+  return (
+    <div className="rounded-2xl border border-neutral-200 dark:border-neutral-800 p-5 bg-white/70 dark:bg-white/5 backdrop-blur space-y-4">
+      <div className="flex items-start justify-between gap-3">
+        <div>
+          <h4 className="text-base font-semibold">
+            {detail?.user.display_name ?? fallbackName}
+          </h4>
+          {detail?.user.email && (
+            <p className="text-xs opacity-60">{detail.user.email}</p>
+          )}
+        </div>
+        <button
+          type="button"
+          onClick={onClose}
+          className="rounded-lg border px-2 py-1 text-xs opacity-70 hover:opacity-100"
+        >
+          Close
+        </button>
+      </div>
+
+      {error && <div className="text-sm text-red-500">{error}</div>}
+
+      {detail && (
+        <>
+          <div className="grid grid-cols-3 gap-4 text-sm">
+            <div>
+              <div className="opacity-60 text-xs uppercase tracking-wide">
+                Average
+              </div>
+              <div className="text-xl font-semibold">
+                {detail.rating_count
+                  ? detail.average_rating.toFixed(2)
+                  : "—"}
+              </div>
+            </div>
+            <div>
+              <div className="opacity-60 text-xs uppercase tracking-wide">
+                Ratings
+              </div>
+              <div className="text-xl font-semibold">{detail.rating_count}</div>
+            </div>
+            <div>
+              <div className="opacity-60 text-xs uppercase tracking-wide">
+                Reviews done
+              </div>
+              <div className="text-xl font-semibold">
+                {detail.completed_review_count}
+              </div>
+            </div>
+          </div>
+
+          <div className="space-y-3">
+            {detail.ratings.length ? (
+              detail.ratings.map((r) => (
+                <div
+                  key={r.rating_id}
+                  className="rounded-xl border border-neutral-200 dark:border-neutral-800 p-3 bg-white/60 dark:bg-white/5"
+                >
+                  <div className="flex items-center justify-between text-sm gap-2">
+                    <div className="font-medium truncate">
+                      {r.paper_title || "Untitled paper"}
+                    </div>
+                    <StarRow rating={r.rating} />
+                  </div>
+                  <div className="mt-1 text-xs opacity-60 flex justify-between gap-3">
+                    <span>
+                      {r.rater?.display_name
+                        ? `Rated by ${r.rater.display_name}`
+                        : "Rated by host"}
+                      {" · Round "}
+                      {r.round}
+                    </span>
+                    <span>{formatDate(r.created_at)}</span>
+                  </div>
+                  {r.reason_text && (
+                    <p className="mt-2 text-sm whitespace-pre-wrap">
+                      {r.reason_text}
+                    </p>
+                  )}
+                </div>
+              ))
+            ) : (
+              <div className="text-sm opacity-60">
+                No ratings recorded yet.
+              </div>
+            )}
+          </div>
+        </>
+      )}
+
+      {!detail && !error && (
+        <div className="text-sm opacity-60">Loading reviewer detail…</div>
+      )}
+    </div>
+  );
+}
 
 export default function LabActivity({
   labId,
@@ -29,65 +176,94 @@ export default function LabActivity({
   mode?: "host" | "attendee";
   currentUserId?: string;
 }) {
-  const [leaderboard, setLeaderboard] = useState<LeaderboardData | null>(null);
-  const [activity, setActivity] = useState<ActivityItem[]>([]);
+  const [leaderboard, setLeaderboard] = useState<ReviewerLeaderboardItem[]>([]);
+  const [activity, setActivity] = useState<PaperActivity[]>([]);
   const [loading, setLoading] = useState(true);
+  const [selectedReviewerId, setSelectedReviewerId] = useState<string | null>(
+    null,
+  );
 
   useEffect(() => {
-    const fetchOptions = { credentials: 'include' as const };
-
+    let cancelled = false;
     setLoading(true);
-    const requests: Promise<any>[] = [
-      fetch(apiUrl(`/score/lab/${labId}`), fetchOptions).then(res => res.json()),
-    ];
 
-    if (mode === "host") {
-      requests.push(fetch(apiUrl(`/score/lab/${labId}/activity`), fetchOptions).then(res => res.json()));
-    }
-
-    Promise.all(requests).then(([leaderboardData, activityData]) => {
-      setLeaderboard(leaderboardData);
-      setActivity(mode === "host" ? (activityData || []) : []);
+    Promise.all([
+      getReviewerLeaderboard(labId).catch(() => []),
+      mode === "host"
+        ? listLabActivity(labId).catch(() => [])
+        : Promise.resolve<PaperActivity[]>([]),
+    ]).then(([lb, act]) => {
+      if (cancelled) return;
+      setLeaderboard(lb);
+      setActivity(act);
       setLoading(false);
-    }).catch(() => setLoading(false));
+    });
+
+    return () => {
+      cancelled = true;
+    };
   }, [labId, mode]);
 
+  const reviewActivity = useMemo(
+    () =>
+      activity.filter(
+        (a) =>
+          a.event_type === "reviewer.completed" ||
+          a.event_type === "ratings.submitted",
+      ),
+    [activity],
+  );
+
   if (loading) {
-    return (
-      <div className="text-sm opacity-60">
-        Loading lab analytics...
-      </div>
-    );
+    return <div className="text-sm opacity-60">Loading lab analytics...</div>;
   }
 
-  const top5 = (leaderboard?.reviewers || []).slice(0, 5);
-  const myScore =
-    mode === "attendee" && currentUserId
-      ? (leaderboard?.reviewers || []).find((u) => u.user_id === currentUserId)?.score || 0
-      : null;
+  const selectedReviewer =
+    selectedReviewerId &&
+    leaderboard.find((r) => r.user.id === selectedReviewerId);
 
   if (mode === "attendee") {
+    const me = currentUserId
+      ? leaderboard.find((r) => r.user.id === currentUserId)
+      : undefined;
+    const top5 = leaderboard.slice(0, 5);
+
     return (
       <div className="space-y-6">
         <div className="rounded-2xl border border-neutral-200 dark:border-neutral-800 p-4 bg-white/60 dark:bg-white/5 backdrop-blur">
-          <h3 className="mb-2 text-sm uppercase tracking-wide opacity-70">My Score</h3>
-          <div className="text-3xl font-semibold text-green-600 dark:text-green-400">{myScore ?? 0}</div>
+          <h3 className="mb-2 text-sm uppercase tracking-wide opacity-70">
+            My Average Rating
+          </h3>
+          <div className="text-3xl font-semibold text-green-600 dark:text-green-400">
+            {me && me.rating_count > 0 ? me.average_rating.toFixed(2) : "—"}
+          </div>
+          <p className="text-xs opacity-60 mt-1">
+            {me
+              ? `${me.rating_count} rating${me.rating_count === 1 ? "" : "s"} · ${me.completed_review_count} review${me.completed_review_count === 1 ? "" : "s"} completed`
+              : "No reviews yet"}
+          </p>
         </div>
 
         <div className="rounded-2xl border border-neutral-200 dark:border-neutral-800 p-4 bg-white/60 dark:bg-white/5 backdrop-blur">
-          <h3 className="mb-4 text-sm uppercase tracking-wide opacity-70">Top 5 Reviewers</h3>
+          <h3 className="mb-4 text-sm uppercase tracking-wide opacity-70">
+            Top 5 Reviewers
+          </h3>
 
           {top5.length ? (
-            top5.map((u, i) => (
+            top5.map((r, i) => (
               <div
-                key={u.user_id}
+                key={r.user.id}
                 className="flex justify-between items-center py-2 border-b border-neutral-200 dark:border-neutral-800 last:border-none text-sm"
               >
-                <span className="flex gap-2">
+                <span className="flex gap-2 items-center">
                   <span className="opacity-50">{i + 1}.</span>
-                  {u.user_id}
+                  <span className="font-medium">{r.user.display_name}</span>
                 </span>
-                <span className="font-medium">{u.score}</span>
+                <span className="font-medium">
+                  {r.rating_count
+                    ? `${r.average_rating.toFixed(2)} ★ (${r.rating_count})`
+                    : "—"}
+                </span>
               </div>
             ))
           ) : (
@@ -100,65 +276,99 @@ export default function LabActivity({
 
   return (
     <div className="space-y-8">
-
-      {/* LEADERBOARD */}
-      <div className="grid grid-cols-1 gap-6">
-        {/* REVIEWERS */}
-        <div className="rounded-2xl border border-neutral-200 dark:border-neutral-800 p-4 bg-white/60 dark:bg-white/5 backdrop-blur">
-          <h3 className="mb-4 text-sm uppercase tracking-wide opacity-70">
-            Reviewers
-          </h3>
-
-          {leaderboard?.reviewers?.length ? (
-            leaderboard.reviewers.map((u, i) => (
-              <div
-                key={i}
-                className="flex justify-between items-center py-2 border-b border-neutral-200 dark:border-neutral-800 last:border-none text-sm"
-              >
-                <span className="flex gap-2">
-                  <span className="opacity-50">{i + 1}.</span>
-                  {u.user_id}
-                </span>
-                <span className="font-medium">{u.score}</span>
-              </div>
-            ))
-          ) : (
-            <div className="text-sm opacity-50">No reviewer scores</div>
-          )}
-        </div>
-
-      </div>
-      {/* 🟩 HEATMAP */}
-      <LabHeatmap labId={labId} />
-      {/* 📈 ACTIVITY CHART */}
-      <LabActivityChart labId={labId} />
-
-      {/* ⚡ ACTIVITY LOG */}
+      {/* REVIEWERS — sorted by descending average */}
       <div className="rounded-2xl border border-neutral-200 dark:border-neutral-800 p-4 bg-white/60 dark:bg-white/5 backdrop-blur">
         <h3 className="mb-4 text-sm uppercase tracking-wide opacity-70">
-          Activity
+          Reviewers · ranked by average rating
         </h3>
 
-        {activity.length ? (
-          activity.map((a, i) => (
+        {leaderboard.length ? (
+          leaderboard.map((r, i) => {
+            const isOpen = selectedReviewerId === r.user.id;
+            return (
+              <button
+                key={r.user.id}
+                type="button"
+                onClick={() =>
+                  setSelectedReviewerId(isOpen ? null : r.user.id)
+                }
+                className={`w-full flex justify-between items-center py-2.5 px-2 rounded-lg text-sm text-left transition border-b border-neutral-200 dark:border-neutral-800 last:border-none ${
+                  isOpen
+                    ? "bg-primary/5 dark:bg-primary/10"
+                    : "hover:bg-neutral-100/60 dark:hover:bg-white/5"
+                }`}
+              >
+                <span className="flex gap-3 items-center min-w-0">
+                  <span className="opacity-50 w-6 text-right">{i + 1}.</span>
+                  <span className="flex flex-col min-w-0">
+                    <span className="font-medium truncate">
+                      {r.user.display_name}
+                    </span>
+                    <span className="text-xs opacity-60">
+                      {r.rating_count} rating{r.rating_count === 1 ? "" : "s"}
+                      {" · "}
+                      {r.completed_review_count} review
+                      {r.completed_review_count === 1 ? "" : "s"} completed
+                    </span>
+                  </span>
+                </span>
+                <span className="flex items-center gap-2 shrink-0">
+                  {r.rating_count > 0 ? (
+                    <>
+                      <StarRow rating={Math.round(r.average_rating)} />
+                      <span className="font-semibold tabular-nums">
+                        {r.average_rating.toFixed(2)}
+                      </span>
+                    </>
+                  ) : (
+                    <span className="opacity-50 text-xs">no ratings</span>
+                  )}
+                </span>
+              </button>
+            );
+          })
+        ) : (
+          <div className="text-sm opacity-50">No reviewers yet</div>
+        )}
+
+        {selectedReviewer && (
+          <div className="mt-4">
+            <ReviewerDetailPanel
+              labId={labId}
+              userId={selectedReviewer.user.id}
+              fallbackName={selectedReviewer.user.display_name}
+              onClose={() => setSelectedReviewerId(null)}
+            />
+          </div>
+        )}
+      </div>
+
+      <LabHeatmap labId={labId} />
+      <LabActivityChart labId={labId} />
+
+      <div className="rounded-2xl border border-neutral-200 dark:border-neutral-800 p-4 bg-white/60 dark:bg-white/5 backdrop-blur">
+        <h3 className="mb-4 text-sm uppercase tracking-wide opacity-70">
+          Recent Review Activity
+        </h3>
+
+        {reviewActivity.length ? (
+          reviewActivity.slice(0, 30).map((a) => (
             <div
-              key={i}
+              key={a.id}
               className="flex justify-between items-center py-2 border-b border-neutral-200 dark:border-neutral-800 last:border-none text-sm"
             >
               <span>
-                {a.user_id} → {a.reason}
+                {ACTIVITY_LABEL[a.event_type] ?? a.event_type}
               </span>
-
-              <span className="font-medium text-green-500">
-                +{a.points}
+              <span className="text-xs opacity-60">
+                {formatDate(a.created_at)}
               </span>
             </div>
           ))
         ) : (
-          <div className="text-sm opacity-50">No activity yet</div>
+          <div className="text-sm opacity-50">No review activity yet</div>
         )}
       </div>
-
     </div>
   );
 }

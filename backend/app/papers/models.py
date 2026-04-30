@@ -168,6 +168,48 @@ class ActivityOut(BaseModel):
 
 
 # -----------------------------
+# Review analytics
+# -----------------------------
+
+
+class ReviewHeatmapItem(BaseModel):
+    date: str  # YYYY-MM-DD
+    count: int
+
+
+class ReviewerLeaderboardItem(BaseModel):
+    user: UserBrief
+    average_rating: float
+    rating_count: int
+    completed_review_count: int
+
+
+class ReviewerRatingDetail(BaseModel):
+    rating_id: UUID
+    paper_id: UUID
+    paper_title: str
+    rating: int
+    reason_text: str | None = None
+    rater: UserBrief | None = None
+    round: int
+    created_at: datetime
+
+
+class ReviewerDetailOut(BaseModel):
+    user: UserBrief
+    average_rating: float
+    rating_count: int
+    completed_review_count: int
+    ratings: list[ReviewerRatingDetail]
+
+
+class ReviewerScoreTimeseriesItem(BaseModel):
+    date: str
+    average_rating: float
+    rating_count: int
+
+
+# -----------------------------
 # Errors
 # -----------------------------
 

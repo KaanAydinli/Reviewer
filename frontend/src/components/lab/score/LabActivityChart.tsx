@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   AreaChart,
   Area,
@@ -9,79 +9,147 @@ import {
   CartesianGrid,
   Tooltip,
   Legend,
+  ResponsiveContainer,
 } from "recharts";
-import { apiUrl } from "@/lib/api";
+import {
+  getReviewerLeaderboard,
+  getReviewerScoreTimeseries,
+  type ReviewerLeaderboardItem,
+  type ReviewerScoreTimeseriesItem,
+} from "@/lib/papers";
+
+type Mode = "average" | "single";
 
 export default function LabActivityChart({ labId }: { labId: string }) {
-  const [data, setData] = useState<any[]>([]);
-  const [users, setUsers] = useState<string[]>([]);
+  const [reviewers, setReviewers] = useState<ReviewerLeaderboardItem[]>([]);
+  const [series, setSeries] = useState<
+    Record<string, ReviewerScoreTimeseriesItem[]>
+  >({});
+  const [mode, setMode] = useState<Mode>("average");
   const [selectedUser, setSelectedUser] = useState<string>("");
+  const [loading, setLoading] = useState(true);
 
-  // 🔹 kullanıcıları al
+  // Pull reviewers + their per-day average ratings
   useEffect(() => {
-    fetch(apiUrl(`/score/lab/${labId}`), { credentials: 'include' })
-      .then(res => res.json())
-      .then(res => {
-        const unique = (res.reviewers || []).map((u: any) => u.user_id);
-        setUsers(unique);
-        setSelectedUser(unique[0] || "");
-      });
+    let cancelled = false;
+    setLoading(true);
+
+    (async () => {
+      const list = await getReviewerLeaderboard(labId).catch(() => []);
+      if (cancelled) return;
+
+      const rated = list.filter((r) => r.rating_count > 0);
+      setReviewers(rated);
+      setSelectedUser((prev) => prev || rated[0]?.user.id || "");
+
+      const allSeries = await Promise.all(
+        rated.map((r) =>
+          getReviewerScoreTimeseries(labId, r.user.id)
+            .then((s) => [r.user.id, s] as const)
+            .catch(() => [r.user.id, [] as ReviewerScoreTimeseriesItem[]] as const),
+        ),
+      );
+      if (cancelled) return;
+
+      const map: Record<string, ReviewerScoreTimeseriesItem[]> = {};
+      for (const [uid, s] of allSeries) map[uid] = s;
+      setSeries(map);
+      setLoading(false);
+    })();
+
+    return () => {
+      cancelled = true;
+    };
   }, [labId]);
 
-  // 🔥 LIVE UPDATE (2 saniye)
-  useEffect(() => {
-    if (!selectedUser) return;
+  const chartData = useMemo(() => {
+    if (mode === "single") {
+      return (series[selectedUser] || []).map((p) => ({
+        date: p.date,
+        average: p.average_rating,
+      }));
+    }
+    // average across all reviewers per day
+    const byDay: Record<string, { sum: number; count: number }> = {};
+    for (const uid of Object.keys(series)) {
+      for (const point of series[uid]) {
+        if (!byDay[point.date]) byDay[point.date] = { sum: 0, count: 0 };
+        byDay[point.date].sum += point.average_rating * point.rating_count;
+        byDay[point.date].count += point.rating_count;
+      }
+    }
+    return Object.entries(byDay)
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([date, agg]) => ({
+        date,
+        average: agg.count ? Number((agg.sum / agg.count).toFixed(2)) : 0,
+      }));
+  }, [mode, selectedUser, series]);
 
-    const fetchData = () => {
-      fetch(apiUrl(`/score/lab/${labId}/user/${selectedUser}/timeseries-role`), { credentials: 'include' })
-        .then(res => res.json())
-        .then(setData);
-    };
-
-    fetchData();
-    const interval = setInterval(fetchData, 2000);
-
-    return () => clearInterval(interval);
-  }, [selectedUser, labId]);
+  const headerLabel =
+    mode === "average"
+      ? "Lab average reviewer rating"
+      : `${reviewers.find((r) => r.user.id === selectedUser)?.user.display_name ?? "Reviewer"} rating over time`;
 
   return (
     <div className="rounded-2xl border p-4 bg-white/60 dark:bg-white/5 backdrop-blur">
+      <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
+        <h3 className="text-sm opacity-70">{headerLabel}</h3>
 
-      {/* HEADER */}
-      <div className="flex justify-between items-center mb-4">
-        <h3 className="text-sm opacity-70"> User Activity</h3>
+        <div className="flex items-center gap-2">
+          <select
+            value={mode}
+            onChange={(e) => setMode(e.target.value as Mode)}
+            className="text-sm px-2 py-1 rounded border dark:bg-black"
+          >
+            <option value="average">Lab average</option>
+            <option value="single">Single reviewer</option>
+          </select>
 
-        <select
-          value={selectedUser}
-          onChange={(e) => setSelectedUser(e.target.value)}
-          className="text-sm px-2 py-1 rounded border dark:bg-black"
-        >
-          {users.map(u => (
-            <option key={u}>{u}</option>
-          ))}
-        </select>
+          {mode === "single" && (
+            <select
+              value={selectedUser}
+              onChange={(e) => setSelectedUser(e.target.value)}
+              className="text-sm px-2 py-1 rounded border dark:bg-black"
+              disabled={!reviewers.length}
+            >
+              {reviewers.map((r) => (
+                <option key={r.user.id} value={r.user.id}>
+                  {r.user.display_name}
+                </option>
+              ))}
+            </select>
+          )}
+        </div>
       </div>
 
-      {/* CHART */}
-      <AreaChart width={750} height={300} data={data}>
-        <CartesianGrid strokeDasharray="3 3" opacity={0.2} />
-
-        <XAxis dataKey="date" />
-        <YAxis /> {/* 🔥 BU YOKTU → ŞİMDİ VAR */}
-
-        <Tooltip />
-        <Legend />
-
-        {/* REVIEWER */}
-        <Area
-          type="monotone"
-          dataKey="reviewer"
-          stroke="#60a5fa"
-          fill="#60a5fa"
-          fillOpacity={0.2}
-          name="Reviewer"
-        />
-      </AreaChart>
+      {loading ? (
+        <div className="text-sm opacity-60 py-12 text-center">
+          Loading review scores...
+        </div>
+      ) : chartData.length ? (
+        <ResponsiveContainer width="100%" height={300}>
+          <AreaChart data={chartData}>
+            <CartesianGrid strokeDasharray="3 3" opacity={0.2} />
+            <XAxis dataKey="date" />
+            <YAxis domain={[0, 5]} />
+            <Tooltip />
+            <Legend />
+            <Area
+              type="monotone"
+              dataKey="average"
+              stroke="#60a5fa"
+              fill="#60a5fa"
+              fillOpacity={0.25}
+              name="Average rating"
+            />
+          </AreaChart>
+        </ResponsiveContainer>
+      ) : (
+        <div className="text-sm opacity-60 py-12 text-center">
+          No reviewer ratings yet
+        </div>
+      )}
     </div>
   );
 }
