@@ -17,7 +17,7 @@ type Props = {
 
 type Mode = 'idle' | 'decline' | 'reschedule';
 
-export function ReviewPanel({ paper, reviewer, onUpdated }: Props) {
+export function ReviewPanel({ paper: _paper, reviewer, onUpdated }: Props) {
   const [mode, setMode] = useState<Mode>('idle');
   const [reason, setReason] = useState('');
   const [requestedDate, setRequestedDate] = useState('');
@@ -106,33 +106,25 @@ export function ReviewPanel({ paper, reviewer, onUpdated }: Props) {
   return (
     <div className="space-y-3 rounded-xl border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-900 p-4">
       <div className="flex flex-wrap items-center gap-2">
-        <a
-          href={paper.overleaf_url}
-          target="_blank"
-          rel="noreferrer"
-          className="inline-flex items-center gap-1.5 rounded-lg border border-neutral-200 dark:border-neutral-700 px-3 py-1.5 text-sm hover:bg-neutral-100 dark:hover:bg-neutral-800"
-        >
-          Open Overleaf →
-        </a>
         <button
           type="button"
           onClick={finish}
           disabled={busy}
-          className="rounded-lg bg-emerald-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-emerald-500 disabled:opacity-50"
+          className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-emerald-500 disabled:opacity-50"
         >
           {busy ? 'Submitting…' : 'Finish Review'}
         </button>
         <button
           type="button"
           onClick={() => setMode(mode === 'decline' ? 'idle' : 'decline')}
-          className="rounded-lg border border-rose-500/40 bg-rose-500/10 px-3 py-1.5 text-sm text-rose-700 dark:text-rose-300"
+          className="rounded-lg border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-sm text-rose-700 dark:text-rose-300 hover:bg-rose-500/15"
         >
           Decline
         </button>
         <button
           type="button"
           onClick={() => setMode(mode === 'reschedule' ? 'idle' : 'reschedule')}
-          className="rounded-lg border border-blue-500/40 bg-blue-500/10 px-3 py-1.5 text-sm text-blue-700 dark:text-blue-300"
+          className="rounded-lg border border-blue-500/40 bg-blue-500/10 px-3 py-2 text-sm text-blue-700 dark:text-blue-300 hover:bg-blue-500/15"
         >
           Reschedule
         </button>

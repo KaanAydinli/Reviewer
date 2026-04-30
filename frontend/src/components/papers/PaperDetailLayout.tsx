@@ -66,30 +66,32 @@ export function PaperDetailLayout({ paper: initial, currentUserId, isHost, onPap
   const update = (next: Paper) => setPaper(next);
 
   return (
-    <div className="space-y-5">
-      {/* Slim header bar */}
-      <header className="flex flex-wrap items-center justify-between gap-3">
+    <div className="space-y-6">
+      {/* Header: identity + primary Overleaf CTA + secondary actions */}
+      <header className="flex flex-wrap items-center justify-between gap-3 pr-10">
         <div className="flex items-center gap-2.5">
-          <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-gradient-to-br from-blue-500 to-violet-500 text-white">
-            <FileText size={13} />
+          <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-gradient-to-br from-blue-500 to-violet-500 text-white shadow-sm">
+            <FileText size={14} />
           </span>
-          <div className="flex items-center gap-2 text-xs text-neutral-500">
-            <span className="rounded-md bg-neutral-100 dark:bg-neutral-800 px-2 py-0.5 font-medium">
-              Round {paper.round}
-            </span>
-            <span className="text-neutral-300 dark:text-neutral-700">·</span>
-            <a
-              href={paper.overleaf_url}
-              target="_blank"
-              rel="noreferrer"
-              className="inline-flex items-center gap-1 hover:text-primary"
-            >
-              <ExternalLink size={11} />
-              Overleaf
-            </a>
+          <div>
+            <p className="text-[10px] font-semibold uppercase tracking-widest text-neutral-400">
+              Paper · Round {paper.round}
+            </p>
+            <p className="mt-0.5 text-sm font-semibold text-neutral-900 dark:text-neutral-100">
+              {role === 'host' ? 'Host view' : role === 'author' ? 'Author view' : role === 'reviewer' ? 'Reviewer view' : 'Lab view'}
+            </p>
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          <a
+            href={paper.overleaf_url}
+            target="_blank"
+            rel="noreferrer"
+            className="inline-flex items-center gap-2 rounded-xl bg-primary px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:opacity-90"
+          >
+            <ExternalLink size={14} />
+            Open in Overleaf
+          </a>
           {(role === 'host' || role === 'author') && paper.status === 'READY_TO_SUBMIT' && (
             <RestartRoundButton paper={paper} onRestarted={update} />
           )}
@@ -129,10 +131,10 @@ export function PaperDetailLayout({ paper: initial, currentUserId, isHost, onPap
               <button
                 type="button"
                 onClick={() => setConfirmDelete(true)}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-neutral-200 dark:border-neutral-800 px-2.5 py-1.5 text-xs text-neutral-500 hover:border-rose-500/40 hover:bg-rose-500/5 hover:text-rose-600 dark:hover:text-rose-300"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-neutral-200 dark:border-neutral-800 px-2.5 py-2 text-xs text-neutral-500 hover:border-rose-500/40 hover:bg-rose-500/5 hover:text-rose-600 dark:hover:text-rose-300"
+                aria-label="Delete paper"
               >
-                <Trash2 size={12} />
-                Delete
+                <Trash2 size={13} />
               </button>
             )
           )}
@@ -145,17 +147,18 @@ export function PaperDetailLayout({ paper: initial, currentUserId, isHost, onPap
         </p>
       )}
 
-      {/* Two-column body */}
-      <div className="grid gap-5 lg:grid-cols-[minmax(0,360px)_minmax(0,1fr)]">
+      {/* Slim status stepper */}
+      <StatusProgressBar status={paper.status} />
+
+      {/* Two-column body — preview narrow, actions wide */}
+      <div className="grid gap-6 lg:grid-cols-[minmax(0,300px)_minmax(0,1fr)]">
         <PaperPreview paper={paper} />
 
         <div className="space-y-5">
-          <StatusProgressBar status={paper.status} />
-
           {paper.status === 'WAITING_FOR_REVIEW' && role === 'host' && (
-            <Section title="Assign reviewers">
+            <PrimarySection title="Assign reviewers" subtitle="Pick reviewers for this round and set the deadline.">
               <ReviewerAssignPanel paper={paper} onAssigned={update} />
-            </Section>
+            </PrimarySection>
           )}
 
           {paper.status === 'WAITING_FOR_REVIEW' && role !== 'host' && (
@@ -165,33 +168,33 @@ export function PaperDetailLayout({ paper: initial, currentUserId, isHost, onPap
           {paper.status === 'REVIEW_IN_PROGRESS' && (
             <>
               {myReviewer && role === 'reviewer' && (
-                <Section title="Your review">
+                <PrimarySection title="Your review" subtitle="Open Overleaf, leave comments, then finish your review.">
                   <ReviewPanel paper={paper} reviewer={myReviewer} onUpdated={update} />
-                </Section>
+                </PrimarySection>
               )}
-              <Section title="Reviewers">
+              <PrimarySection title="Reviewers" subtitle={`${paper.reviewers.length} assigned · ${paper.reviewers.filter((r) => r.status === 'COMPLETED').length} done`}>
                 <ReviewerStatusList paper={paper} isHost={isHost} onChange={update} />
-              </Section>
+              </PrimarySection>
             </>
           )}
 
           {paper.status === 'REVIEW_DONE' && (
             <>
               {(role === 'author' || role === 'host') && (
-                <Section title="Rate reviewers">
+                <PrimarySection title="Rate reviewers" subtitle="A 1–5 rating and a short reason are required for each reviewer.">
                   <RatingPanel paper={paper} onSubmitted={update} />
-                </Section>
+                </PrimarySection>
               )}
-              <Section title="Reviewers">
+              <PrimarySection title="Reviewers">
                 <ReviewerStatusList paper={paper} isHost={isHost} onChange={update} />
-              </Section>
+              </PrimarySection>
             </>
           )}
 
           {paper.status === 'CITATION_CHECK' && <Spinner label="Running citation check…" />}
 
           {paper.status === 'AI_REVIEW' && (
-            <Section title="AI review running">
+            <PrimarySection title="AI review running">
               <Spinner label="The AI reviewer is leaving comments on your Overleaf project." />
               {paper.meta.ai_review_error && (
                 <div className="mt-3 rounded-lg bg-red-500/10 px-3 py-2 text-xs text-red-600 dark:text-red-300">
@@ -217,26 +220,26 @@ export function PaperDetailLayout({ paper: initial, currentUserId, isHost, onPap
                   )}
                 </div>
               )}
-            </Section>
+            </PrimarySection>
           )}
 
           {paper.status === 'AI_CHECKLIST' && (
-            <Section title="Pre-submission checklist">
+            <PrimarySection title="Pre-submission checklist" subtitle="Confirm each item before marking the paper ready.">
               {role === 'author' || role === 'host' ? (
                 <ChecklistPanel paper={paper} onUpdated={update} />
               ) : (
                 <Idle text="Authors are completing the checklist." />
               )}
-            </Section>
+            </PrimarySection>
           )}
 
           {paper.status === 'READY_TO_SUBMIT' && (
-            <Section title="Ready to submit">
+            <PrimarySection title="Ready to submit">
               <p className="text-sm text-neutral-700 dark:text-neutral-200">
-                All steps are complete. You can submit the paper to your venue, or
-                start a new round if revisions are needed.
+                All steps are complete. Submit the paper to your venue, or start
+                a new round if revisions are needed.
               </p>
-            </Section>
+            </PrimarySection>
           )}
 
           <CollapsibleActivity paperId={paper.id} />
@@ -259,12 +262,12 @@ function PaperPreview({ paper }: { paper: Paper }) {
   ];
 
   return (
-    <aside className="lg:sticky lg:top-6 lg:self-start">
-      <div className="rounded-2xl border border-neutral-200 dark:border-neutral-800 bg-neutral-50/60 dark:bg-neutral-900/40 p-4">
-        <div className="rounded-xl border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-950 px-6 py-7 shadow-sm">
+    <aside className="lg:sticky lg:top-2 lg:self-start">
+      <div className="rounded-2xl border border-neutral-200 dark:border-neutral-800 bg-neutral-50/60 dark:bg-neutral-900/40 p-3">
+        <div className="rounded-xl border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-950 px-5 py-6 shadow-sm">
           {/* Title + authors — extracted, "real paper" feel */}
-          <div className="mb-6 text-center">
-            <h1 className="font-serif text-base font-semibold leading-snug text-neutral-900 dark:text-neutral-100">
+          <div className="mb-5 text-center">
+            <h1 className="font-serif text-[15px] font-semibold leading-snug text-neutral-900 dark:text-neutral-100">
               {paper.title || 'Untitled — pending scrape'}
             </h1>
             {paper.authors.length > 0 && (
@@ -272,13 +275,13 @@ function PaperPreview({ paper }: { paper: Paper }) {
                 {paper.authors.map((a) => a.display_name).join(', ')}
               </p>
             )}
-            <p className="mt-1 text-[10px] uppercase tracking-widest text-neutral-400">
+            <p className="mt-1.5 text-[9px] uppercase tracking-widest text-neutral-400">
               Academic Research Paper
             </p>
           </div>
 
           {/* Redacted body */}
-          <div className="space-y-4">
+          <div className="space-y-3.5">
             {sections.map((section, idx) => (
               <RedactedSection key={section} title={section} variant={idx} />
             ))}
@@ -290,7 +293,6 @@ function PaperPreview({ paper }: { paper: Paper }) {
 }
 
 function RedactedSection({ title, variant }: { title: string; variant: number }) {
-  // A few different bar-width patterns so it doesn't look uniformly fake
   const widths = [
     ['w-full', 'w-11/12', 'w-4/5'],
     ['w-full', 'w-10/12', 'w-9/12', 'w-7/12'],
@@ -300,7 +302,7 @@ function RedactedSection({ title, variant }: { title: string; variant: number })
 
   return (
     <div>
-      <h2 className="mb-1.5 text-[10px] font-bold uppercase tracking-wide text-neutral-600 dark:text-neutral-400">
+      <h2 className="mb-1.5 text-[9px] font-bold uppercase tracking-wide text-neutral-500 dark:text-neutral-400">
         {title}
       </h2>
       <div className="space-y-1">
@@ -322,14 +324,14 @@ function CollapsibleActivity({ paperId }: { paperId: string }) {
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
-        className="flex w-full items-center justify-between px-5 py-3 text-left"
+        className="flex w-full items-center justify-between px-5 py-3 text-left text-neutral-500 transition hover:text-neutral-800 dark:hover:text-neutral-200"
       >
-        <span className="text-sm font-semibold text-neutral-900 dark:text-neutral-100">
-          Activity
+        <span className="text-xs font-semibold uppercase tracking-wide">
+          Activity log
         </span>
         <ChevronDown
           size={14}
-          className={`text-neutral-500 transition-transform ${open ? 'rotate-180' : ''}`}
+          className={`transition-transform ${open ? 'rotate-180' : ''}`}
         />
       </button>
       {open && (
@@ -341,12 +343,27 @@ function CollapsibleActivity({ paperId }: { paperId: string }) {
   );
 }
 
-function Section({ title, children }: { title: string; children: React.ReactNode }) {
+function PrimarySection({
+  title,
+  subtitle,
+  children,
+}: {
+  title: string;
+  subtitle?: string;
+  children: React.ReactNode;
+}) {
   return (
-    <section className="rounded-2xl border border-neutral-200 dark:border-neutral-800 bg-white/60 dark:bg-neutral-900/40 p-5">
-      <h2 className="mb-3 text-sm font-semibold text-neutral-900 dark:text-neutral-100">
-        {title}
-      </h2>
+    <section className="rounded-2xl border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-900/60 p-6 shadow-sm">
+      <div className="mb-4">
+        <h2 className="text-base font-semibold text-neutral-900 dark:text-neutral-100">
+          {title}
+        </h2>
+        {subtitle && (
+          <p className="mt-1 text-xs text-neutral-500 dark:text-neutral-400">
+            {subtitle}
+          </p>
+        )}
+      </div>
       {children}
     </section>
   );
@@ -354,7 +371,7 @@ function Section({ title, children }: { title: string; children: React.ReactNode
 
 function Idle({ text }: { text: string }) {
   return (
-    <p className="rounded-xl border border-dashed border-neutral-300 dark:border-neutral-700 px-4 py-6 text-center text-sm text-neutral-500">
+    <p className="rounded-xl border border-dashed border-neutral-300 dark:border-neutral-700 px-4 py-8 text-center text-sm text-neutral-500">
       {text}
     </p>
   );
