@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import uuid
 from datetime import datetime, timezone
+from pathlib import Path
 
 from fastapi import HTTPException
 from sqlalchemy.orm import Session
@@ -28,6 +29,7 @@ def _job_to_out(job: ConversionJob) -> ConversionJobOut:
         completed_at=job.completed_at,
         status=job.status,
         output_mode=job.output_mode,
+        output_main_tex_path=job.output_main_tex_path,
         output_tex=job.output_tex,
         similarity_score=result.get("similarity_score"),
         attempts=result.get("attempts"),
@@ -56,7 +58,7 @@ def convert(
         paper_id=paper.id,
         triggered_by=triggered_by,
         status="running",
-        output_mode="convert",
+        output_mode=body.output_mode,
     )
     db.add(job)
     db.flush()
@@ -67,11 +69,22 @@ def convert(
             parse_result, source_profile, target_profile, target_template_tex
         )
 
-        job.output_tex = result.review_tex
+        _deliver_output(
+            paper=paper,
+            job=job,
+            output_mode=body.output_mode,
+            generated_tex=result.review_tex,
+            generated_main_tex_path=_resolve_generated_main_tex_path(
+                paper=paper,
+                requested_path=body.generated_main_tex_path,
+                suffix=target_venue.slug,
+            ),
+        )
         job.result_json = {
             "similarity_score": result.similarity_score,
             "attempts": result.attempts,
             "errors": result.errors,
+            "delivery_mode": body.output_mode,
         }
         job.status = "completed" if result.success else "failed"
         job.completed_at = datetime.now(timezone.utc)
@@ -101,7 +114,7 @@ def anonymize(
         paper_id=paper.id,
         triggered_by=triggered_by,
         status="running",
-        output_mode="anonymize",
+        output_mode=body.output_mode,
     )
     db.add(job)
     db.flush()
@@ -110,11 +123,22 @@ def anonymize(
         parse_result = _parse_paper(paper, venue_profile)
         result = PaperConverter().anonymize(parse_result, venue_profile)
 
-        job.output_tex = result.review_tex
+        _deliver_output(
+            paper=paper,
+            job=job,
+            output_mode=body.output_mode,
+            generated_tex=result.review_tex,
+            generated_main_tex_path=_resolve_generated_main_tex_path(
+                paper=paper,
+                requested_path=body.generated_main_tex_path,
+                suffix="anonymized",
+            ),
+        )
         job.result_json = {
             "similarity_score": result.similarity_score,
             "attempts": result.attempts,
             "errors": result.errors,
+            "delivery_mode": body.output_mode,
         }
         job.status = "completed" if result.success else "failed"
         job.completed_at = datetime.now(timezone.utc)
@@ -196,3 +220,50 @@ def _parse_paper(paper: Paper, venue_profile):
         msgs = "; ".join(i.message for i in load_result.issues)
         raise RuntimeError(f"Failed to load paper project: {msgs}")
     return PaperParser().parse(str(paper.id), load_result.project, venue_profile)
+
+
+def _resolve_generated_main_tex_path(
+    paper: Paper,
+    requested_path: str | None,
+    suffix: str,
+) -> str:
+    if requested_path:
+        return requested_path
+
+    source_path = paper.main_tex_path or "main.tex"
+    source = Path(source_path)
+    stem = source.stem or "main"
+    ext = source.suffix or ".tex"
+    return str(source.with_name(f"{stem}_{suffix}{ext}"))
+
+
+def _deliver_output(
+    paper: Paper,
+    job: ConversionJob,
+    output_mode: str,
+    generated_tex: str,
+    generated_main_tex_path: str,
+) -> None:
+    if output_mode == "download_bundle":
+        job.output_tex = generated_tex
+        job.output_main_tex_path = generated_main_tex_path
+        job.output_url = None
+        return
+
+    if output_mode == "in_place":
+        raise HTTPException(
+            status_code=501,
+            detail=(
+                "In-place delivery is not implemented yet. "
+                "The planned behavior is to add the generated .tex file into the same Overleaf project "
+                "without overwriting the original files."
+            ),
+        )
+
+    if output_mode == "new_project":
+        raise HTTPException(
+            status_code=501,
+            detail="New-project delivery is not implemented yet.",
+        )
+
+    raise HTTPException(status_code=422, detail=f"Unsupported output_mode '{output_mode}'")

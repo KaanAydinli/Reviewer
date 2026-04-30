@@ -142,6 +142,7 @@ class AnalysisPaperCreateRequest(BaseModel):
     venue_id: int
     overleaf_url: str
     overleaf_invite_url: str
+    main_tex_path: Optional[str] = None
     word_count: Optional[int] = None
     page_count: Optional[int] = None
     citation_style: Optional[str] = None
@@ -154,6 +155,7 @@ class AnalysisPaperUpdateRequest(BaseModel):
     venue_id: Optional[int] = None
     overleaf_url: Optional[str] = None
     overleaf_invite_url: Optional[str] = None
+    main_tex_path: Optional[str] = None
     word_count: Optional[int] = None
     page_count: Optional[int] = None
     citation_style: Optional[str] = None
@@ -169,6 +171,7 @@ class AnalysisPaperOut(BaseModel):
     lab_id: uuid.UUID
     overleaf_url: str
     overleaf_invite_url: str
+    main_tex_path: Optional[str] = None
     title: Optional[str] = None
     word_count: Optional[int] = None
     page_count: Optional[int] = None
@@ -367,10 +370,14 @@ class ConvertRequest(BaseModel):
     source_venue_id: int
     target_venue_id: int
     target_template_id: int
+    output_mode: Literal["in_place", "new_project", "download_bundle"] = "download_bundle"
+    generated_main_tex_path: Optional[str] = None
 
 
 class AnonymizeRequest(BaseModel):
     venue_id: int
+    output_mode: Literal["in_place", "new_project", "download_bundle"] = "download_bundle"
+    generated_main_tex_path: Optional[str] = None
 
 
 class ConversionJobOut(BaseModel):
@@ -382,6 +389,7 @@ class ConversionJobOut(BaseModel):
     completed_at: Optional[datetime] = None
     status: str
     output_mode: Optional[str] = None
+    output_main_tex_path: Optional[str] = None
     output_tex: Optional[str] = None
     similarity_score: Optional[float] = None
     attempts: Optional[int] = None
