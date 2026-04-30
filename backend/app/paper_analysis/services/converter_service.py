@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import io
+import shutil
+import tempfile
 import uuid
 import zipfile
 from datetime import datetime, timezone
@@ -184,12 +186,18 @@ def get_download_bundle(db: Session, job_id: int) -> tuple[str, bytes]:
     if not job.output_tex or not job.output_main_tex_path:
         raise HTTPException(status_code=409, detail="Download bundle is not available for this conversion job")
 
-    bundle_name = f"conversion-{job.id}.zip"
-    zip_buffer = io.BytesIO()
-    with zipfile.ZipFile(zip_buffer, mode="w", compression=zipfile.ZIP_DEFLATED) as archive:
-        archive.writestr(job.output_main_tex_path, job.output_tex)
-
-    return bundle_name, zip_buffer.getvalue()
+    paper = _require_paper(db, job.paper_id)
+    project_dir = _clone_project_tree_for_bundle(paper)
+    try:
+        bundle_name = f"conversion-{job.id}.zip"
+        bundle = _build_download_bundle(
+            project_dir=project_dir,
+            generated_main_tex_path=job.output_main_tex_path,
+            generated_tex=job.output_tex,
+        )
+        return bundle_name, bundle
+    finally:
+        shutil.rmtree(project_dir, ignore_errors=True)
 
 
 # ---------- Helpers ----------
@@ -287,3 +295,55 @@ def _deliver_output(
         )
 
     raise HTTPException(status_code=422, detail=f"Unsupported output_mode '{output_mode}'")
+
+
+def _clone_project_tree_for_bundle(paper: Paper) -> Path:
+    project_id = GitProjectLoader.extract_project_id(paper.overleaf_url)
+    if not project_id:
+        raise HTTPException(status_code=422, detail="Could not parse project ID from paper overleaf_url")
+
+    temp_root = Path(tempfile.mkdtemp(prefix="conversion_bundle_"))
+    project_dir = temp_root / project_id
+    load_result = GitProjectLoader().load(
+        project_id,
+        main_file=paper.main_tex_path or None,
+        persist_to=project_dir,
+    )
+    if not project_dir.exists():
+        msgs = "; ".join(i.message for i in load_result.issues)
+        raise HTTPException(
+            status_code=422,
+            detail=f"Could not clone project for download bundle: {msgs or 'unknown error'}",
+        )
+    return project_dir
+
+
+def _build_download_bundle(
+    project_dir: Path,
+    generated_main_tex_path: str,
+    generated_tex: str,
+) -> bytes:
+    generated_path = Path(generated_main_tex_path).as_posix()
+    zip_buffer = io.BytesIO()
+    written_paths: set[str] = set()
+
+    with zipfile.ZipFile(zip_buffer, mode="w", compression=zipfile.ZIP_DEFLATED) as archive:
+        for file_path in project_dir.rglob("*"):
+            if not file_path.is_file():
+                continue
+            if ".git" in file_path.parts:
+                continue
+
+            relative_path = file_path.relative_to(project_dir).as_posix()
+            if relative_path == generated_path:
+                archive.writestr(generated_path, generated_tex)
+                written_paths.add(generated_path)
+                continue
+
+            archive.writestr(relative_path, file_path.read_bytes())
+            written_paths.add(relative_path)
+
+        if generated_path not in written_paths:
+            archive.writestr(generated_path, generated_tex)
+
+    return zip_buffer.getvalue()
