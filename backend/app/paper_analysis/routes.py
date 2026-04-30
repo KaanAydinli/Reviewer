@@ -3,6 +3,7 @@ from __future__ import annotations
 import uuid
 
 from fastapi import APIRouter, Depends, Query
+from fastapi.responses import StreamingResponse
 from sqlalchemy.orm import Session
 
 from app.auth.auth_model import User
@@ -408,3 +409,17 @@ def list_conversion_jobs(paper_id: uuid.UUID, db: Session = Depends(get_db)):
 @router.get("/conversions/{job_id}", response_model=ConversionJobOut)
 def get_conversion_job(job_id: int, db: Session = Depends(get_db)):
     return converter_service.get_by_id(db, job_id)
+
+
+@router.get("/conversions/{job_id}/download")
+def download_conversion_job_bundle(
+    job_id: int,
+    db: Session = Depends(get_db),
+    _: User = Depends(get_current_user),
+):
+    filename, bundle = converter_service.get_download_bundle(db, job_id)
+    return StreamingResponse(
+        iter([bundle]),
+        media_type="application/zip",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )

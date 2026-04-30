@@ -212,6 +212,23 @@ export type AnalysisRunSummaryOut = {
   violation_count: number;
 };
 
+export type ConversionJobOut = {
+  id: number;
+  paper_id: string;
+  output_paper_id?: string | null;
+  triggered_by: string;
+  triggered_at: string;
+  completed_at?: string | null;
+  status: string;
+  output_mode?: 'in_place' | 'new_project' | 'download_bundle' | null;
+  output_url?: string | null;
+  output_main_tex_path?: string | null;
+  output_tex?: string | null;
+  similarity_score?: number | null;
+  attempts?: number | null;
+  errors: string[];
+};
+
 // ---- Helpers ----
 
 async function apiFetch<T>(path: string, options?: RequestInit): Promise<T> {
@@ -791,6 +808,12 @@ export const listAnalysisRuns = (paperId: string): Promise<AnalysisRunSummaryOut
 
 export const getAnalysisRun = (runId: number): Promise<AnalysisRunOut> =>
   apiFetch<AnalysisRunOut>(`/paper-analysis/analysis/${runId}`);
+
+export const getConversionJob = (jobId: number): Promise<ConversionJobOut> =>
+  apiFetch<ConversionJobOut>(`/paper-analysis/conversions/${jobId}`);
+
+export const getConversionDownloadUrl = (jobId: number): string =>
+  apiUrl(`/paper-analysis/conversions/${jobId}/download`);
 
 export const postReferenceComments = (runId: number): Promise<PostedCommentsOut> =>
   apiFetch<PostedCommentsOut>(`/paper-analysis/analysis/${runId}/post-reference-comments`, {

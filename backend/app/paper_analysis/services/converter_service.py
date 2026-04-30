@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import io
 import uuid
+import zipfile
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -29,6 +31,7 @@ def _job_to_out(job: ConversionJob) -> ConversionJobOut:
         completed_at=job.completed_at,
         status=job.status,
         output_mode=job.output_mode,
+        output_url=job.output_url,
         output_main_tex_path=job.output_main_tex_path,
         output_tex=job.output_tex,
         similarity_score=result.get("similarity_score"),
@@ -172,6 +175,23 @@ def get_by_id(db: Session, job_id: int) -> ConversionJobOut:
     return _job_to_out(job)
 
 
+def get_download_bundle(db: Session, job_id: int) -> tuple[str, bytes]:
+    job = db.get(ConversionJob, job_id)
+    if not job:
+        raise HTTPException(status_code=404, detail="Conversion job not found")
+    if job.output_mode != "download_bundle":
+        raise HTTPException(status_code=409, detail="This conversion job is not a download bundle")
+    if not job.output_tex or not job.output_main_tex_path:
+        raise HTTPException(status_code=409, detail="Download bundle is not available for this conversion job")
+
+    bundle_name = f"conversion-{job.id}.zip"
+    zip_buffer = io.BytesIO()
+    with zipfile.ZipFile(zip_buffer, mode="w", compression=zipfile.ZIP_DEFLATED) as archive:
+        archive.writestr(job.output_main_tex_path, job.output_tex)
+
+    return bundle_name, zip_buffer.getvalue()
+
+
 # ---------- Helpers ----------
 
 def _require_paper(db: Session, paper_id: uuid.UUID) -> Paper:
@@ -247,7 +267,7 @@ def _deliver_output(
     if output_mode == "download_bundle":
         job.output_tex = generated_tex
         job.output_main_tex_path = generated_main_tex_path
-        job.output_url = None
+        job.output_url = f"/paper-analysis/conversions/{job.id}/download"
         return
 
     if output_mode == "in_place":
