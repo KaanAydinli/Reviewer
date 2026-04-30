@@ -396,6 +396,7 @@ class ConversionJobOut(BaseModel):
     output_mode: Optional[str] = None
     output_url: Optional[str] = None
     output_main_tex_path: Optional[str] = None
+    output_bundle_path: Optional[str] = None
     output_tex: Optional[str] = None
     similarity_score: Optional[float] = None
     attempts: Optional[int] = None

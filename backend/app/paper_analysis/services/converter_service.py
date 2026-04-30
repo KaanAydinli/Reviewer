@@ -19,6 +19,8 @@ from ..parser.paper_parser import PaperParser
 from ..schemas import AnonymizeRequest, ConversionJobOut, ConvertRequest
 from .analysis_service import _build_venue_profile
 
+GENERATED_CONVERSION_DIR = Path(__file__).resolve().parents[1] / "generated" / "conversions"
+
 
 # ---------- Output converter ----------
 
@@ -35,6 +37,7 @@ def _job_to_out(job: ConversionJob) -> ConversionJobOut:
         output_mode=job.output_mode,
         output_url=job.output_url,
         output_main_tex_path=job.output_main_tex_path,
+        output_bundle_path=job.output_bundle_path,
         output_tex=job.output_tex,
         similarity_score=result.get("similarity_score"),
         attempts=result.get("attempts"),
@@ -183,21 +186,12 @@ def get_download_bundle(db: Session, job_id: int) -> tuple[str, bytes]:
         raise HTTPException(status_code=404, detail="Conversion job not found")
     if job.output_mode != "download_bundle":
         raise HTTPException(status_code=409, detail="This conversion job is not a download bundle")
-    if not job.output_tex or not job.output_main_tex_path:
+    if not job.output_bundle_path:
         raise HTTPException(status_code=409, detail="Download bundle is not available for this conversion job")
-
-    paper = _require_paper(db, job.paper_id)
-    project_dir = _clone_project_tree_for_bundle(paper)
-    try:
-        bundle_name = f"conversion-{job.id}.zip"
-        bundle = _build_download_bundle(
-            project_dir=project_dir,
-            generated_main_tex_path=job.output_main_tex_path,
-            generated_tex=job.output_tex,
-        )
-        return bundle_name, bundle
-    finally:
-        shutil.rmtree(project_dir, ignore_errors=True)
+    bundle_path = Path(job.output_bundle_path)
+    if not bundle_path.exists():
+        raise HTTPException(status_code=409, detail="Stored download bundle file is missing for this conversion job")
+    return bundle_path.name, bundle_path.read_bytes()
 
 
 # ---------- Helpers ----------
@@ -273,8 +267,15 @@ def _deliver_output(
     generated_main_tex_path: str,
 ) -> None:
     if output_mode == "download_bundle":
+        bundle_path = _persist_download_bundle(
+            paper=paper,
+            job=job,
+            generated_main_tex_path=generated_main_tex_path,
+            generated_tex=generated_tex,
+        )
         job.output_tex = generated_tex
         job.output_main_tex_path = generated_main_tex_path
+        job.output_bundle_path = str(bundle_path)
         job.output_url = f"/paper-analysis/conversions/{job.id}/download"
         return
 
@@ -347,3 +348,25 @@ def _build_download_bundle(
             archive.writestr(generated_path, generated_tex)
 
     return zip_buffer.getvalue()
+
+
+def _persist_download_bundle(
+    paper: Paper,
+    job: ConversionJob,
+    generated_main_tex_path: str,
+    generated_tex: str,
+) -> Path:
+    project_dir = _clone_project_tree_for_bundle(paper)
+    try:
+        bundle = _build_download_bundle(
+            project_dir=project_dir,
+            generated_main_tex_path=generated_main_tex_path,
+            generated_tex=generated_tex,
+        )
+    finally:
+        shutil.rmtree(project_dir, ignore_errors=True)
+
+    GENERATED_CONVERSION_DIR.mkdir(parents=True, exist_ok=True)
+    bundle_path = GENERATED_CONVERSION_DIR / f"conversion-{job.id}.zip"
+    bundle_path.write_bytes(bundle)
+    return bundle_path

@@ -259,6 +259,7 @@ class ConversionJob(Base):
     status: Mapped[str] = mapped_column(String(50), nullable=False, default="pending")
     output_mode: Mapped[str | None] = mapped_column(String(20), nullable=True)
     output_main_tex_path: Mapped[str | None] = mapped_column(Text, nullable=True)
+    output_bundle_path: Mapped[str | None] = mapped_column(Text, nullable=True)
     output_url: Mapped[str | None] = mapped_column(Text, nullable=True)
     output_tex: Mapped[str | None] = mapped_column(Text, nullable=True)
     result_json: Mapped[dict | None] = mapped_column(JSONB, nullable=True)

@@ -187,6 +187,7 @@ CREATE TABLE IF NOT EXISTS conversion_jobs (
     status VARCHAR(50) NOT NULL DEFAULT 'pending',
     output_mode VARCHAR(20),
     output_main_tex_path TEXT,
+    output_bundle_path TEXT,
     output_url TEXT,
     output_tex TEXT,
     result_json JSONB,
