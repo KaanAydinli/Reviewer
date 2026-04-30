@@ -7,7 +7,13 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from ..database.models import AnalysisRun, ConversionJob, MainPaper, Paper, Venue
-from ..schemas import AnalysisPaperCreateRequest, AnalysisPaperOut, AnalysisPaperUpdateRequest
+from ..git_loader.git_project_loader import GitProjectLoader
+from ..schemas import (
+    AnalysisPaperCreateRequest,
+    AnalysisPaperOut,
+    AnalysisPaperUpdateRequest,
+)
+from .template_service import _accept_invite_via_ai
 
 
 def _get_main_papers_created_by_shape(db: Session) -> tuple[str | None, bool]:
@@ -66,6 +72,26 @@ def get_by_id(db: Session, paper_id: uuid.UUID) -> AnalysisPaperOut:
     if not paper:
         raise HTTPException(status_code=404, detail="Paper not found")
     return _to_out(paper)
+
+
+def get_main_file_candidates(overleaf_url: str, overleaf_invite_url: str) -> list[str]:
+    _accept_invite_via_ai(overleaf_invite_url)
+
+    project_id = GitProjectLoader.extract_project_id(overleaf_url)
+    if not project_id:
+        raise HTTPException(
+            status_code=422,
+            detail="Could not parse an Overleaf project ID from the URL you provided.",
+        )
+
+    result = GitProjectLoader().load(project_id)
+    if result.success and result.project:
+        return [result.project.main_tex_file.path]
+    if result.candidates:
+        return result.candidates
+
+    msgs = "; ".join(issue.message for issue in result.issues) or "Could not detect main tex candidates."
+    raise HTTPException(status_code=422, detail=msgs)
 
 
 def create(db: Session, body: AnalysisPaperCreateRequest, created_by: uuid.UUID) -> AnalysisPaperOut:

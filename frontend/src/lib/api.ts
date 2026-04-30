@@ -120,6 +120,7 @@ export type AnalysisPaperOut = {
   lab_id: string;
   overleaf_url: string;
   overleaf_invite_url: string;
+  main_tex_path?: string | null;
   title?: string | null;
   word_count?: number | null;
   page_count?: number | null;
@@ -136,6 +137,15 @@ export type CreateAnalysisPaperRequest = {
   venue_id: number;
   overleaf_url: string;
   overleaf_invite_url: string;
+  main_tex_path?: string;
+};
+
+export type UpdateAnalysisPaperRequest = {
+  title?: string;
+  venue_id?: number;
+  overleaf_url?: string;
+  overleaf_invite_url?: string;
+  main_tex_path?: string;
 };
 
 export type AnalysisViolation = {
@@ -738,6 +748,27 @@ export const createAnalysisPaper = (body: CreateAnalysisPaperRequest): Promise<A
   apiFetch<AnalysisPaperOut>('/paper-analysis/papers', {
     method: 'POST',
     body: JSON.stringify(body),
+  });
+
+export const updateAnalysisPaper = (
+  paperId: string,
+  body: UpdateAnalysisPaperRequest,
+): Promise<AnalysisPaperOut> =>
+  apiFetch<AnalysisPaperOut>(`/paper-analysis/papers/${paperId}`, {
+    method: 'PATCH',
+    body: JSON.stringify(body),
+  });
+
+export const getAnalysisPaperMainFileCandidates = (
+  overleafUrl: string,
+  overleafInviteUrl: string,
+): Promise<string[]> =>
+  apiFetch<string[]>('/paper-analysis/papers/main-file-candidates', {
+    method: 'POST',
+    body: JSON.stringify({
+      overleaf_url: overleafUrl,
+      overleaf_invite_url: overleafInviteUrl,
+    }),
   });
 
 export const runReferenceCheck = (paperId: string, venueId: number): Promise<AnalysisRunOut> =>

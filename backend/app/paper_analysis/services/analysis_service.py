@@ -163,7 +163,10 @@ def _execute_run(
         if not project_id:
             raise ValueError(f"Could not parse project ID from: {paper.overleaf_url}")
 
-        load_result = GitProjectLoader().load(project_id)
+        load_result = GitProjectLoader().load(
+            project_id,
+            main_file=paper.main_tex_path or None,
+        )
         if not load_result.success:
             msgs = "; ".join(i.message for i in load_result.issues)
             raise RuntimeError(f"Failed to load project: {msgs}")

@@ -150,6 +150,11 @@ class AnalysisPaperCreateRequest(BaseModel):
     main_paper_id: Optional[uuid.UUID] = None
 
 
+class AnalysisPaperMainFileCandidatesRequest(BaseModel):
+    overleaf_url: str
+    overleaf_invite_url: str
+
+
 class AnalysisPaperUpdateRequest(BaseModel):
     title: Optional[str] = None
     venue_id: Optional[int] = None

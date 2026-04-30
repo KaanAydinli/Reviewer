@@ -6,7 +6,7 @@ import { HostPaperView } from './HostPaperView';
 import { ReviewerPaperView } from './ReviewerPaperView';
 import { AuthorPaperView } from './AuthorPaperView';
 import { VenueSelector } from '@/components/venues/VenueSelector';
-import { createAnalysisPaper, getAnalysisRun, listAnalysisPapers, listAnalysisRuns, postFormatComments, postReferenceComments, runFormatCheck, runReferenceCheck } from '@/lib/api';
+import { createAnalysisPaper, getAnalysisPaperMainFileCandidates, getAnalysisRun, listAnalysisPapers, listAnalysisRuns, postFormatComments, postReferenceComments, runFormatCheck, runReferenceCheck, updateAnalysisPaper } from '@/lib/api';
 import type {
   AnalysisPaperOut,
   AnalysisRunOut,
@@ -163,9 +163,13 @@ export function PaperDetailPanel({ paper, onClose, onPaperUpdated, labId }: Pape
   const [selectedVenueId, setSelectedVenueId] = useState<number | null>(paper?.venue_id ?? null);
   const [analysisPaper, setAnalysisPaper] = useState<AnalysisPaperOut | null>(null);
   const [analysisLoading, setAnalysisLoading] = useState(false);
+  const [creatingAnalysisPaper, setCreatingAnalysisPaper] = useState(false);
   const [analysisError, setAnalysisError] = useState<string | null>(null);
   const [analysisOverleafUrl, setAnalysisOverleafUrl] = useState(paper?.overleafUrl ?? '');
   const [analysisOverleafInviteUrl, setAnalysisOverleafInviteUrl] = useState(paper?.overleafInviteUrl ?? '');
+  const [mainTexCandidates, setMainTexCandidates] = useState<string[]>([]);
+  const [selectedMainTexPath, setSelectedMainTexPath] = useState('');
+  const [detectingMainTex, setDetectingMainTex] = useState(false);
   const [referenceRun, setReferenceRun] = useState<AnalysisRunOut | null>(null);
   const [referenceLoading, setReferenceLoading] = useState(false);
   const [referenceError, setReferenceError] = useState<string | null>(null);
@@ -186,6 +190,8 @@ export function PaperDetailPanel({ paper, onClose, onPaperUpdated, labId }: Pape
   useEffect(() => {
     setAnalysisOverleafUrl(paper?.overleafUrl ?? '');
     setAnalysisOverleafInviteUrl(paper?.overleafInviteUrl ?? '');
+    setMainTexCandidates([]);
+    setSelectedMainTexPath('');
     setAnalysisError(null);
     setReferenceRun(null);
     setReferenceError(null);
@@ -197,6 +203,10 @@ export function PaperDetailPanel({ paper, onClose, onPaperUpdated, labId }: Pape
     setPostedFormatCommentsResult(null);
     setShowAnalysisSetup(false);
   }, [paper?.id, paper?.overleafUrl, paper?.overleafInviteUrl]);
+
+  useEffect(() => {
+    setSelectedMainTexPath(analysisPaper?.main_tex_path ?? '');
+  }, [analysisPaper?.id, analysisPaper?.main_tex_path]);
 
   useEffect(() => {
     if (!paper || !labId || !selectedVenueId) {
@@ -271,28 +281,56 @@ export function PaperDetailPanel({ paper, onClose, onPaperUpdated, labId }: Pape
 
   if (!paper) return null;
 
-  const handleCreateAnalysisPaper = async () => {
+  const handleSaveAnalysisPaper = async () => {
     if (!labId || !selectedVenueId || !analysisOverleafUrl.trim() || !analysisOverleafInviteUrl.trim()) {
-      setAnalysisError('Venue, Overleaf URL, and Overleaf invite URL are required before creating the analysis paper.');
+      setAnalysisError('Venue, Overleaf URL, and Overleaf invite URL are required before saving the analysis paper.');
       return;
     }
 
-    setAnalysisLoading(true);
+    setCreatingAnalysisPaper(true);
     setAnalysisError(null);
     try {
-      const created = await createAnalysisPaper({
-        title: paper.title,
-        lab_id: labId,
-        venue_id: selectedVenueId,
-        overleaf_url: analysisOverleafUrl.trim(),
-        overleaf_invite_url: analysisOverleafInviteUrl.trim(),
-      });
-      setAnalysisPaper(created);
+      const trimmedOverleafUrl = analysisOverleafUrl.trim();
+      const trimmedInviteUrl = analysisOverleafInviteUrl.trim();
+      let resolvedMainTexPath = selectedMainTexPath.trim() || undefined;
+
+      if (!resolvedMainTexPath) {
+        const detectedCandidates = await getAnalysisPaperMainFileCandidates(trimmedOverleafUrl, trimmedInviteUrl);
+        setMainTexCandidates(detectedCandidates);
+
+        if (detectedCandidates.length > 1) {
+          setAnalysisError('Multiple main .tex candidates found. Pick one below before creating the analysis paper.');
+          return;
+        }
+
+        if (detectedCandidates.length === 1) {
+          resolvedMainTexPath = detectedCandidates[0];
+          setSelectedMainTexPath(detectedCandidates[0]);
+        }
+      }
+
+      const saved = analysisPaper
+        ? await updateAnalysisPaper(analysisPaper.id, {
+            title: paper.title,
+            venue_id: selectedVenueId,
+            overleaf_url: trimmedOverleafUrl,
+            overleaf_invite_url: trimmedInviteUrl,
+            main_tex_path: resolvedMainTexPath,
+          })
+        : await createAnalysisPaper({
+            title: paper.title,
+            lab_id: labId,
+            venue_id: selectedVenueId,
+            overleaf_url: trimmedOverleafUrl,
+            overleaf_invite_url: trimmedInviteUrl,
+            main_tex_path: resolvedMainTexPath,
+          });
+      setAnalysisPaper(saved);
       setShowAnalysisSetup(false);
     } catch (err) {
-      setAnalysisError(err instanceof Error ? err.message : 'Failed to create analysis paper');
+      setAnalysisError(err instanceof Error ? err.message : `Failed to ${analysisPaper ? 'update' : 'create'} analysis paper`);
     } finally {
-      setAnalysisLoading(false);
+      setCreatingAnalysisPaper(false);
     }
   };
 
@@ -363,6 +401,30 @@ export function PaperDetailPanel({ paper, onClose, onPaperUpdated, labId }: Pape
   };
 
   const formatReport: FormatReportOut | null = formatRun?.format_report ?? null;
+
+  const handleDetectMainTexCandidates = async () => {
+    if (!analysisOverleafUrl.trim() || !analysisOverleafInviteUrl.trim()) {
+      setAnalysisError('Overleaf URL and invite URL are required before detecting main .tex candidates.');
+      return;
+    }
+
+    setDetectingMainTex(true);
+    setAnalysisError(null);
+    try {
+      const candidates = await getAnalysisPaperMainFileCandidates(
+        analysisOverleafUrl.trim(),
+        analysisOverleafInviteUrl.trim(),
+      );
+      setMainTexCandidates(candidates);
+      if (candidates.length === 1) {
+        setSelectedMainTexPath(candidates[0]);
+      }
+    } catch (err) {
+      setAnalysisError(err instanceof Error ? err.message : 'Failed to detect main .tex candidates');
+    } finally {
+      setDetectingMainTex(false);
+    }
+  };
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-6">
@@ -522,7 +584,11 @@ export function PaperDetailPanel({ paper, onClose, onPaperUpdated, labId }: Pape
                           <input
                             type="url"
                             value={analysisOverleafUrl}
-                            onChange={(event) => setAnalysisOverleafUrl(event.target.value)}
+                            onChange={(event) => {
+                              setAnalysisOverleafUrl(event.target.value);
+                              setMainTexCandidates([]);
+                              setSelectedMainTexPath('');
+                            }}
                             placeholder="https://www.overleaf.com/project/..."
                             className="w-full rounded-xl border border-neutral-200 bg-neutral-100 px-3 py-2.5 text-xs text-neutral-900 outline-none transition placeholder:text-neutral-400 focus:border-blue-400 focus:bg-neutral-100 focus:ring-2 focus:ring-blue-100 dark:border-neutral-800 dark:bg-neutral-900 dark:text-white dark:placeholder:text-neutral-500 dark:focus:border-blue-500 dark:focus:bg-neutral-900 dark:focus:ring-blue-500/10"
                           />
@@ -534,25 +600,70 @@ export function PaperDetailPanel({ paper, onClose, onPaperUpdated, labId }: Pape
                           <input
                             type="url"
                             value={analysisOverleafInviteUrl}
-                            onChange={(event) => setAnalysisOverleafInviteUrl(event.target.value)}
+                            onChange={(event) => {
+                              setAnalysisOverleafInviteUrl(event.target.value);
+                              setMainTexCandidates([]);
+                              setSelectedMainTexPath('');
+                            }}
                             placeholder="https://www.overleaf.com/project/.../invite/..."
                             className="w-full rounded-xl border border-neutral-200 bg-neutral-100 px-3 py-2.5 text-xs text-neutral-900 outline-none transition placeholder:text-neutral-400 focus:border-blue-400 focus:bg-neutral-100 focus:ring-2 focus:ring-blue-100 dark:border-neutral-800 dark:bg-neutral-900 dark:text-white dark:placeholder:text-neutral-500 dark:focus:border-blue-500 dark:focus:bg-neutral-900 dark:focus:ring-blue-500/10"
                           />
                         </div>
                         <button
                           type="button"
-                          onClick={handleCreateAnalysisPaper}
+                          onClick={handleDetectMainTexCandidates}
                           disabled={
-                            analysisLoading ||
-                            !!analysisPaper ||
+                            detectingMainTex ||
+                            !analysisOverleafUrl.trim() ||
+                            !analysisOverleafInviteUrl.trim()
+                          }
+                          className="flex items-center justify-center gap-2 rounded-xl border border-neutral-200 bg-white px-3 py-2.5 text-[11px] font-semibold text-neutral-700 transition hover:bg-neutral-100 disabled:opacity-60 dark:border-neutral-800 dark:bg-neutral-900 dark:text-neutral-200 dark:hover:bg-neutral-800"
+                        >
+                          {detectingMainTex ? <Loader2 size={13} className="animate-spin" /> : <FileSearch size={13} />}
+                          Detect Main .tex
+                        </button>
+                        {mainTexCandidates.length > 0 && (
+                          <div className="rounded-xl border border-neutral-200 bg-neutral-50 p-2.5 dark:border-neutral-800 dark:bg-neutral-900/50">
+                            <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-neutral-500 dark:text-neutral-400">
+                              Main .tex Candidates
+                            </p>
+                            <div className="mt-2 flex flex-col gap-1.5">
+                              {mainTexCandidates.map((candidate) => {
+                                const selected = selectedMainTexPath === candidate;
+                                return (
+                                  <button
+                                    key={candidate}
+                                    type="button"
+                                    onClick={() => {
+                                      setSelectedMainTexPath(candidate);
+                                      setAnalysisError(null);
+                                    }}
+                                    className={`w-full rounded-xl border px-3 py-2 text-left text-[11px] font-mono transition ${
+                                      selected
+                                        ? 'border-blue-500 bg-blue-50 text-blue-700 dark:border-blue-500 dark:bg-blue-500/10 dark:text-blue-300'
+                                        : 'border-neutral-200 bg-white text-neutral-700 hover:bg-neutral-100 dark:border-neutral-800 dark:bg-neutral-950 dark:text-neutral-200 dark:hover:bg-neutral-800'
+                                    }`}
+                                  >
+                                    {candidate}
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          </div>
+                        )}
+                        <button
+                          type="button"
+                          onClick={handleSaveAnalysisPaper}
+                          disabled={
+                            creatingAnalysisPaper ||
                             !selectedVenueId ||
                             !analysisOverleafUrl.trim() ||
                             !analysisOverleafInviteUrl.trim()
                           }
                           className="flex items-center justify-center gap-2 rounded-xl bg-neutral-900 px-3 py-2.5 text-[11px] font-semibold text-white transition hover:bg-neutral-800 disabled:opacity-60 dark:bg-white dark:text-neutral-900 dark:hover:bg-neutral-200"
                         >
-                          {analysisLoading ? <Loader2 size={13} className="animate-spin" /> : <Database size={13} />}
-                          Save Analysis Paper
+                          {creatingAnalysisPaper ? <Loader2 size={13} className="animate-spin" /> : <Database size={13} />}
+                          {analysisPaper ? 'Update Analysis Paper' : 'Save Analysis Paper'}
                         </button>
                       </div>
                     </div>

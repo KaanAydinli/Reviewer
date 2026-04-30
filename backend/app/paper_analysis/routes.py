@@ -10,7 +10,7 @@ from app.auth.dependencies import get_current_user
 
 from .database.base import get_session_factory
 from .schemas import (
-    AnalysisPaperCreateRequest, AnalysisPaperOut, AnalysisPaperUpdateRequest,
+    AnalysisPaperCreateRequest, AnalysisPaperMainFileCandidatesRequest, AnalysisPaperOut, AnalysisPaperUpdateRequest,
     AnalysisRunOut, AnalysisRunSummary,
     AnonymizeRequest, CitationStyleCreateRequest, CitationStyleOut,
     ConvertRequest, ConversionJobOut,
@@ -260,6 +260,17 @@ def create_paper(
     current_user: User = Depends(get_current_user),
 ):
     return paper_service.create(db, body, created_by=current_user.id)
+
+
+@router.post("/papers/main-file-candidates", response_model=list[str])
+def get_paper_main_file_candidates(
+    body: AnalysisPaperMainFileCandidatesRequest,
+    _: User = Depends(get_current_user),
+):
+    return paper_service.get_main_file_candidates(
+        overleaf_url=body.overleaf_url,
+        overleaf_invite_url=body.overleaf_invite_url,
+    )
 
 
 @router.get("/papers/{paper_id}", response_model=AnalysisPaperOut)
