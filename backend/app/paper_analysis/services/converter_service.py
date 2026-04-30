@@ -5,6 +5,7 @@ import shutil
 import tempfile
 import uuid
 import zipfile
+from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -20,6 +21,13 @@ from ..schemas import AnonymizeRequest, ConversionJobOut, ConvertRequest
 from .analysis_service import _build_venue_profile
 
 GENERATED_CONVERSION_DIR = Path(__file__).resolve().parents[1] / "generated" / "conversions"
+
+
+@dataclass(frozen=True, slots=True)
+class PaperSource:
+    id: uuid.UUID
+    overleaf_url: str
+    main_tex_path: str | None = None
 
 
 # ---------- Output converter ----------
@@ -57,10 +65,16 @@ def convert(
     source_venue = _require_venue(db, body.source_venue_id)
     target_venue = _require_venue(db, body.target_venue_id)
     target_template = _require_template(db, body.target_template_id)
+    paper_source = PaperSource(
+        id=paper.id,
+        overleaf_url=paper.overleaf_url,
+        main_tex_path=paper.main_tex_path,
+    )
+    target_template_git_url = target_template.git_url
+    target_venue_slug = target_venue.slug
 
     source_profile = _build_venue_profile(source_venue)
     target_profile = _build_venue_profile(target_venue)
-    target_template_tex = _load_template_tex(target_template)
 
     job = ConversionJob(
         paper_id=paper.id,
@@ -70,22 +84,25 @@ def convert(
     )
     db.add(job)
     db.flush()
+    db.commit()
+    db.refresh(job)
 
     try:
-        parse_result = _parse_paper(paper, source_profile)
+        target_template_tex = _load_template_tex(target_template_git_url)
+        parse_result = _parse_paper(paper_source, source_profile)
         result = PaperConverter().convert(
             parse_result, source_profile, target_profile, target_template_tex
         )
 
         _deliver_output(
-            paper=paper,
+            paper_source=paper_source,
             job=job,
             output_mode=body.output_mode,
             generated_tex=result.review_tex,
             generated_main_tex_path=_resolve_generated_main_tex_path(
-                paper=paper,
+                main_tex_path=paper_source.main_tex_path,
                 requested_path=body.generated_main_tex_path,
-                suffix=target_venue.slug,
+                suffix=target_venue_slug,
             ),
         )
         job.result_json = {
@@ -98,6 +115,7 @@ def convert(
         job.completed_at = datetime.now(timezone.utc)
 
     except Exception as exc:
+        db.rollback()
         job.status = "failed"
         job.completed_at = datetime.now(timezone.utc)
         db.commit()
@@ -116,6 +134,11 @@ def anonymize(
 ) -> ConversionJobOut:
     paper = _require_paper(db, paper_id)
     venue = _require_venue(db, body.venue_id)
+    paper_source = PaperSource(
+        id=paper.id,
+        overleaf_url=paper.overleaf_url,
+        main_tex_path=paper.main_tex_path,
+    )
     venue_profile = _build_venue_profile(venue)
 
     job = ConversionJob(
@@ -126,18 +149,20 @@ def anonymize(
     )
     db.add(job)
     db.flush()
+    db.commit()
+    db.refresh(job)
 
     try:
-        parse_result = _parse_paper(paper, venue_profile)
+        parse_result = _parse_paper(paper_source, venue_profile)
         result = PaperConverter().anonymize(parse_result, venue_profile)
 
         _deliver_output(
-            paper=paper,
+            paper_source=paper_source,
             job=job,
             output_mode=body.output_mode,
             generated_tex=result.review_tex,
             generated_main_tex_path=_resolve_generated_main_tex_path(
-                paper=paper,
+                main_tex_path=paper_source.main_tex_path,
                 requested_path=body.generated_main_tex_path,
                 suffix="anonymized",
             ),
@@ -152,6 +177,7 @@ def anonymize(
         job.completed_at = datetime.now(timezone.utc)
 
     except Exception as exc:
+        db.rollback()
         job.status = "failed"
         job.completed_at = datetime.now(timezone.utc)
         db.commit()
@@ -217,27 +243,26 @@ def _require_template(db: Session, template_id: int) -> Template:
     return template
 
 
-def _load_template_tex(template: Template) -> str:
-    project_id = GitProjectLoader.extract_project_id(template.git_url)
+def _load_template_tex(template_git_url: str) -> str:
+    project_id = GitProjectLoader.extract_project_id(template_git_url)
     if not project_id:
         raise HTTPException(status_code=422, detail="Could not parse project ID from template git_url")
     load_result = GitProjectLoader().load(project_id)
     if not load_result.success:
         msgs = "; ".join(i.message for i in load_result.issues)
         raise HTTPException(status_code=422, detail=f"Could not load template: {msgs}")
-    main_file = next(
-        (f for f in load_result.project.project_files if f.type == ProjectFileType.MAIN_TEX), None
-    )
+    project = load_result.project
+    main_file = project.main_tex_file if project else None
     if not main_file:
         raise HTTPException(status_code=422, detail="No main .tex file found in template")
     return main_file.content
 
 
-def _parse_paper(paper: Paper, venue_profile):
+def _parse_paper(paper: PaperSource, venue_profile):
     project_id = GitProjectLoader.extract_project_id(paper.overleaf_url)
     if not project_id:
         raise ValueError(f"Could not parse project ID from: {paper.overleaf_url}")
-    load_result = GitProjectLoader().load(project_id)
+    load_result = GitProjectLoader().load(project_id, main_file=paper.main_tex_path or None)
     if not load_result.success:
         msgs = "; ".join(i.message for i in load_result.issues)
         raise RuntimeError(f"Failed to load paper project: {msgs}")
@@ -245,14 +270,14 @@ def _parse_paper(paper: Paper, venue_profile):
 
 
 def _resolve_generated_main_tex_path(
-    paper: Paper,
+    main_tex_path: str | None,
     requested_path: str | None,
     suffix: str,
 ) -> str:
     if requested_path:
         return requested_path
 
-    source_path = paper.main_tex_path or "main.tex"
+    source_path = main_tex_path or "main.tex"
     source = Path(source_path)
     stem = source.stem or "main"
     ext = source.suffix or ".tex"
@@ -260,7 +285,7 @@ def _resolve_generated_main_tex_path(
 
 
 def _deliver_output(
-    paper: Paper,
+    paper_source: PaperSource,
     job: ConversionJob,
     output_mode: str,
     generated_tex: str,
@@ -268,7 +293,7 @@ def _deliver_output(
 ) -> None:
     if output_mode == "download_bundle":
         bundle_path = _persist_download_bundle(
-            paper=paper,
+            paper_source=paper_source,
             job=job,
             generated_main_tex_path=generated_main_tex_path,
             generated_tex=generated_tex,
@@ -298,7 +323,7 @@ def _deliver_output(
     raise HTTPException(status_code=422, detail=f"Unsupported output_mode '{output_mode}'")
 
 
-def _clone_project_tree_for_bundle(paper: Paper) -> Path:
+def _clone_project_tree_for_bundle(paper: PaperSource) -> Path:
     project_id = GitProjectLoader.extract_project_id(paper.overleaf_url)
     if not project_id:
         raise HTTPException(status_code=422, detail="Could not parse project ID from paper overleaf_url")
@@ -351,12 +376,12 @@ def _build_download_bundle(
 
 
 def _persist_download_bundle(
-    paper: Paper,
+    paper_source: PaperSource,
     job: ConversionJob,
     generated_main_tex_path: str,
     generated_tex: str,
 ) -> Path:
-    project_dir = _clone_project_tree_for_bundle(paper)
+    project_dir = _clone_project_tree_for_bundle(paper_source)
     try:
         bundle = _build_download_bundle(
             project_dir=project_dir,

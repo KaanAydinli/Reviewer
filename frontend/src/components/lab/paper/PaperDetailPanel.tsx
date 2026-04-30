@@ -6,7 +6,7 @@ import { HostPaperView } from './HostPaperView';
 import { ReviewerPaperView } from './ReviewerPaperView';
 import { AuthorPaperView } from './AuthorPaperView';
 import { VenueSelector } from '@/components/venues/VenueSelector';
-import { createAnalysisPaper, getAnalysisPaperMainFileCandidates, getAnalysisPaperProjectTexFiles, getAnalysisRun, listAnalysisPapers, listAnalysisRuns, listVenues, postFormatComments, postReferenceComments, runFormatCheck, runReferenceCheck, updateAnalysisPaper } from '@/lib/api';
+import { convertAnalysisPaper, createAnalysisPaper, getAnalysisPaperMainFileCandidates, getAnalysisPaperProjectTexFiles, getAnalysisRun, getConversionDownloadUrl, listAnalysisPapers, listAnalysisRuns, listVenues, postFormatComments, postReferenceComments, runFormatCheck, runReferenceCheck, updateAnalysisPaper } from '@/lib/api';
 import type {
   AnalysisPaperOut,
   AnalysisRunOut,
@@ -189,6 +189,8 @@ export function PaperDetailPanel({ paper, onClose, onPaperUpdated, labId }: Pape
   const [conversionBaseName, setConversionBaseName] = useState('');
   const [existingProjectTexFiles, setExistingProjectTexFiles] = useState<string[]>([]);
   const [loadingProjectTexFiles, setLoadingProjectTexFiles] = useState(false);
+  const [conversionLoading, setConversionLoading] = useState(false);
+  const [conversionJob, setConversionJob] = useState<import('@/lib/api').ConversionJobOut | null>(null);
   const [conversionMessage, setConversionMessage] = useState<string | null>(null);
   const [conversionError, setConversionError] = useState<string | null>(null);
 
@@ -236,6 +238,8 @@ export function PaperDetailPanel({ paper, onClose, onPaperUpdated, labId }: Pape
     setConversionBaseName('');
     setExistingProjectTexFiles([]);
     setLoadingProjectTexFiles(false);
+    setConversionLoading(false);
+    setConversionJob(null);
     setConversionMessage(null);
     setConversionError(null);
   }, [paper?.id, paper?.overleafUrl, paper?.overleafInviteUrl]);
@@ -495,9 +499,24 @@ export function PaperDetailPanel({ paper, onClose, onPaperUpdated, labId }: Pape
     }
   };
 
-  const handleDoConversion = () => {
+  const handleDoConversion = async () => {
+    if (!analysisPaper) {
+      setConversionError('Create the analysis paper first.');
+      setConversionMessage(null);
+      return;
+    }
+    if (!selectedVenueId) {
+      setConversionError('Choose the current venue in the analysis setup first.');
+      setConversionMessage(null);
+      return;
+    }
     if (!targetConversionVenueId) {
       setConversionError('Choose a target conversion venue first.');
+      setConversionMessage(null);
+      return;
+    }
+    if (!targetConversionVenue?.template_id) {
+      setConversionError('The selected target venue does not have a template yet.');
       setConversionMessage(null);
       return;
     }
@@ -511,8 +530,29 @@ export function PaperDetailPanel({ paper, onClose, onPaperUpdated, labId }: Pape
       setConversionMessage(null);
       return;
     }
+    setConversionLoading(true);
     setConversionError(null);
-    setConversionMessage('Conversion action is not wired yet.');
+    setConversionJob(null);
+    setConversionMessage(null);
+    try {
+      const job = await convertAnalysisPaper(analysisPaper.id, {
+        source_venue_id: selectedVenueId,
+        target_venue_id: targetConversionVenueId,
+        target_template_id: targetConversionVenue.template_id,
+        output_mode: conversionOutputMode,
+        generated_main_tex_path: derivedConversionTexPath,
+      });
+      setConversionJob(job);
+      if (job.output_mode === 'download_bundle') {
+        setConversionMessage('Conversion completed. Your project bundle is ready to download.');
+      } else {
+        setConversionMessage(`Conversion completed with ${job.output_mode} output mode.`);
+      }
+    } catch (err) {
+      setConversionError(err instanceof Error ? err.message : 'Failed to convert the paper');
+    } finally {
+      setConversionLoading(false);
+    }
   };
 
   return (
@@ -921,12 +961,40 @@ export function PaperDetailPanel({ paper, onClose, onPaperUpdated, labId }: Pape
                         <button
                           type="button"
                           onClick={handleDoConversion}
-                          disabled={!targetConversionVenueId || !conversionBaseNameValid || conversionPathConflicts}
+                          disabled={
+                            conversionLoading ||
+                            !analysisPaper ||
+                            !selectedVenueId ||
+                            !targetConversionVenueId ||
+                            !conversionBaseNameValid ||
+                            conversionPathConflicts
+                          }
                           className="flex items-center justify-center gap-2 rounded-xl bg-neutral-900 px-3 py-2.5 text-[11px] font-semibold text-white transition hover:bg-neutral-800 disabled:opacity-60 dark:bg-white dark:text-neutral-900 dark:hover:bg-neutral-200"
                         >
-                          <Wand2 size={13} />
+                          {conversionLoading ? <Loader2 size={13} className="animate-spin" /> : <Wand2 size={13} />}
                           Do It
                         </button>
+                        {conversionJob ? (
+                          <div className="rounded-xl border border-neutral-200 bg-neutral-50 px-3 py-2.5 dark:border-neutral-800 dark:bg-neutral-900/60">
+                            <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-neutral-500 dark:text-neutral-400">
+                              Conversion Result
+                            </p>
+                            <p className="mt-1 text-xs font-semibold text-neutral-900 dark:text-white">
+                              Job #{conversionJob.id} · {conversionJob.status}
+                            </p>
+                            {conversionJob.output_mode === 'download_bundle' ? (
+                              <a
+                                href={getConversionDownloadUrl(conversionJob.id)}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="mt-2 inline-flex items-center gap-1.5 text-[11px] font-semibold text-blue-600 hover:text-blue-500 dark:text-blue-400 dark:hover:text-blue-300"
+                              >
+                                <Download size={12} />
+                                Download converted project
+                              </a>
+                            ) : null}
+                          </div>
+                        ) : null}
                         {conversionError ? (
                           <p className="text-[10px] text-red-500 dark:text-red-400">
                             {conversionError}

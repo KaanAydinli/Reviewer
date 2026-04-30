@@ -223,6 +223,7 @@ export type ConversionJobOut = {
   output_mode?: 'in_place' | 'new_project' | 'download_bundle' | null;
   output_url?: string | null;
   output_main_tex_path?: string | null;
+  output_bundle_path?: string | null;
   output_tex?: string | null;
   similarity_score?: number | null;
   attempts?: number | null;
@@ -814,6 +815,21 @@ export const getConversionJob = (jobId: number): Promise<ConversionJobOut> =>
 
 export const getConversionDownloadUrl = (jobId: number): string =>
   apiUrl(`/paper-analysis/conversions/${jobId}/download`);
+
+export const convertAnalysisPaper = (
+  paperId: string,
+  body: {
+    source_venue_id: number;
+    target_venue_id: number;
+    target_template_id: number;
+    output_mode: 'download_bundle' | 'in_place' | 'new_project';
+    generated_main_tex_path?: string;
+  },
+): Promise<ConversionJobOut> =>
+  apiFetch<ConversionJobOut>(`/paper-analysis/papers/${paperId}/convert`, {
+    method: 'POST',
+    body: JSON.stringify(body),
+  });
 
 export const postReferenceComments = (runId: number): Promise<PostedCommentsOut> =>
   apiFetch<PostedCommentsOut>(`/paper-analysis/analysis/${runId}/post-reference-comments`, {
