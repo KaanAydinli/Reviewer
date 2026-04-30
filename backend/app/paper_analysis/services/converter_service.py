@@ -18,6 +18,7 @@ from ..models.enums import ProjectFileType
 from ..paper_converter.paper_converter import PaperConverter
 from ..parser.paper_parser import PaperParser
 from ..schemas import AnonymizeRequest, ConversionJobOut, ConvertRequest
+from ..storage import upload_conversion_zip, download_conversion_zip, conversion_path
 from .analysis_service import _build_venue_profile
 
 GENERATED_CONVERSION_DIR = Path(__file__).resolve().parents[1] / "generated" / "conversions"
@@ -268,10 +269,11 @@ def get_download_bundle(db: Session, job_id: int) -> tuple[str, bytes]:
         raise HTTPException(status_code=409, detail="This conversion job is not a download bundle")
     if not job.output_bundle_path:
         raise HTTPException(status_code=409, detail="Download bundle is not available for this conversion job")
-    bundle_path = Path(job.output_bundle_path)
-    if not bundle_path.exists():
-        raise HTTPException(status_code=409, detail="Stored download bundle file is missing for this conversion job")
-    return bundle_path.name, bundle_path.read_bytes()
+    try:
+        data = download_conversion_zip(job_id)
+    except RuntimeError as exc:
+        raise HTTPException(status_code=409, detail=f"Could not retrieve download bundle: {exc}") from exc
+    return f"conversion-{job_id}.zip", data
 
 
 # ---------- Helpers ----------
@@ -354,7 +356,7 @@ def _deliver_output(
         )
         job.output_tex = generated_tex
         job.output_main_tex_path = generated_main_tex_path
-        job.output_bundle_path = str(bundle_path)
+        job.output_bundle_path = bundle_path  # Supabase storage path
         job.output_url = f"/paper-analysis/conversions/{job.id}/download"
         return
 
@@ -455,7 +457,7 @@ def _persist_download_bundle(
     job: ConversionJob,
     generated_main_tex_path: str,
     generated_tex: str,
-) -> Path:
+) -> str:
     project_dir = _clone_project_tree_for_bundle(bundle_source)
     try:
         bundle = _build_download_bundle(
@@ -466,7 +468,4 @@ def _persist_download_bundle(
     finally:
         shutil.rmtree(project_dir, ignore_errors=True)
 
-    GENERATED_CONVERSION_DIR.mkdir(parents=True, exist_ok=True)
-    bundle_path = GENERATED_CONVERSION_DIR / f"conversion-{job.id}.zip"
-    bundle_path.write_bytes(bundle)
-    return bundle_path
+    return upload_conversion_zip(job.id, bundle)

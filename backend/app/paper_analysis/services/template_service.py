@@ -9,8 +9,8 @@ from fastapi import HTTPException
 from sqlalchemy.orm import Session
 
 from ..database.models import Template
-from ..git_loader.constants import SNAPSHOTS_DIR
 from ..git_loader.git_project_loader import GitProjectLoader
+from ..storage import download_template_to_directory, upload_template_directory, template_zip_path
 from ..models.project import OverleafProject
 from ..parser.project_loader import OverleafProjectLoader
 from ..parser.template_spec_extractor import TemplateSpecExtractor
@@ -354,25 +354,42 @@ def _load_project_result(
     db: Session | None = None,
     main_file: str | None = None,
 ):
-    if template.local_path:
-        return OverleafProjectLoader().load(
-            template.local_path, project_name=template.slug, main_file=main_file
-        )
+    import tempfile
+    from pathlib import Path
 
     project_id = GitProjectLoader.extract_project_id(template.git_url)
     if not project_id:
         raise HTTPException(status_code=422, detail="Could not parse Overleaf project ID from git_url")
 
-    snapshot_path = SNAPSHOTS_DIR / project_id
-    SNAPSHOTS_DIR.mkdir(parents=True, exist_ok=True)
+    # If already uploaded to Supabase (local_path stores the Supabase storage path),
+    # download to a temp dir, load, then let the temp dir be cleaned up automatically.
+    if template.local_path:
+        with tempfile.TemporaryDirectory(prefix="template_load_") as tmp:
+            try:
+                download_template_to_directory(project_id, Path(tmp))
+            except RuntimeError as exc:
+                raise HTTPException(
+                    status_code=422,
+                    detail=f"Could not restore template from storage: {exc}",
+                )
+            return OverleafProjectLoader().load(
+                tmp, project_name=template.slug, main_file=main_file
+            )
 
-    result = GitProjectLoader().load(
-        project_id, main_file=main_file, include_md=True, persist_to=snapshot_path
-    )
+    # No Supabase snapshot yet — clone from Overleaf, upload, then discard local copy.
+    with tempfile.TemporaryDirectory(prefix="template_clone_") as tmp:
+        clone_path = Path(tmp) / project_id
+        result = GitProjectLoader().load(
+            project_id, main_file=main_file, include_md=True, persist_to=clone_path
+        )
 
-    # Save snapshot path as soon as it's on disk so retries skip the invite step
-    if snapshot_path.exists() and db is not None and not template.local_path:
-        template.local_path = str(snapshot_path)
-        db.commit()
+        if clone_path.exists():
+            try:
+                upload_template_directory(project_id, clone_path)
+                if db is not None and not template.local_path:
+                    template.local_path = template_zip_path(project_id)
+                    db.commit()
+            except RuntimeError:
+                pass  # non-fatal — clone result still returned for this request
 
     return result
