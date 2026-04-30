@@ -298,9 +298,15 @@ def _post_report_comments(db: Session, run: AnalysisRun, report: dict, prefix: s
             raise HTTPException(status_code=502, detail="Could not reach the automation service to post Overleaf comments.")
 
         if resp.status_code != 200:
+            report_label = prefix.replace("-", " ")
+            response_detail = resp.text.strip()
             raise HTTPException(
                 status_code=502,
-                detail="Could not post one or more Overleaf comments for this reference run.",
+                detail=(
+                    f"Could not post one or more Overleaf comments for this {report_label} run. "
+                    f"Automation service returned {resp.status_code}"
+                    f"{f': {response_detail}' if response_detail else '.'}"
+                ),
             )
 
         posted_count += 1

@@ -242,12 +242,12 @@ export function PaperDetailPanel({ paper, onClose, onPaperUpdated, labId }: Pape
       .then(async (runs) => {
         if (cancelled) return;
 
-        const latestReference =
-          runs.find((run) => run.check_type === 'reference') ??
-          runs.find((run) => run.check_type === 'both');
-        const latestFormat =
-          runs.find((run) => run.check_type === 'format') ??
-          runs.find((run) => run.check_type === 'both');
+        const latestReference = runs.find(
+          (run) => run.check_type === 'reference' || run.check_type === 'both',
+        );
+        const latestFormat = runs.find(
+          (run) => run.check_type === 'format' || run.check_type === 'both',
+        );
 
         const uniqueRunIds = Array.from(
           new Set([latestReference?.id, latestFormat?.id].filter((value): value is number => typeof value === 'number')),
