@@ -1,12 +1,12 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { X, FileText, ListChecks, CheckSquare, Square, FileSearch, BookCheck, Building2, Database, Loader2, ChevronDown, ChevronRight } from 'lucide-react';
+import { X, FileText, ListChecks, CheckSquare, Square, FileSearch, BookCheck, Building2, Database, Loader2, ChevronDown, ChevronRight, Wand2, FolderInput, Download, GitBranch } from 'lucide-react';
 import { HostPaperView } from './HostPaperView';
 import { ReviewerPaperView } from './ReviewerPaperView';
 import { AuthorPaperView } from './AuthorPaperView';
 import { VenueSelector } from '@/components/venues/VenueSelector';
-import { createAnalysisPaper, getAnalysisPaperMainFileCandidates, getAnalysisRun, listAnalysisPapers, listAnalysisRuns, postFormatComments, postReferenceComments, runFormatCheck, runReferenceCheck, updateAnalysisPaper } from '@/lib/api';
+import { createAnalysisPaper, getAnalysisPaperMainFileCandidates, getAnalysisRun, listAnalysisPapers, listAnalysisRuns, listVenues, postFormatComments, postReferenceComments, runFormatCheck, runReferenceCheck, updateAnalysisPaper } from '@/lib/api';
 import type {
   AnalysisPaperOut,
   AnalysisRunOut,
@@ -18,6 +18,7 @@ import type {
   ReviewerInfo,
   ReviewerRequestOut,
   ReviewDoneChecklist,
+  VenueOut,
 } from '@/lib/api';
 
 export type PaperStatusType =
@@ -159,8 +160,9 @@ function ChecklistPanel({ paperId, onClose }: { paperId: string; onClose: () => 
 export function PaperDetailPanel({ paper, onClose, onPaperUpdated, labId }: PaperDetailPanelProps) {
   const [showChecklist, setShowChecklist] = useState(false);
   const [showVenueSelector, setShowVenueSelector] = useState(false);
-  const [showAnalysisSetup, setShowAnalysisSetup] = useState(false);
+  const [setupView, setSetupView] = useState<'analysis' | 'conversion'>('analysis');
   const [selectedVenueId, setSelectedVenueId] = useState<number | null>(paper?.venue_id ?? null);
+  const [availableVenues, setAvailableVenues] = useState<VenueOut[]>([]);
   const [analysisPaper, setAnalysisPaper] = useState<AnalysisPaperOut | null>(null);
   const [analysisLoading, setAnalysisLoading] = useState(false);
   const [creatingAnalysisPaper, setCreatingAnalysisPaper] = useState(false);
@@ -182,10 +184,35 @@ export function PaperDetailPanel({ paper, onClose, onPaperUpdated, labId }: Pape
   const [showFormatDetails, setShowFormatDetails] = useState(false);
   const [postingFormatComments, setPostingFormatComments] = useState(false);
   const [postedFormatCommentsResult, setPostedFormatCommentsResult] = useState<PostedCommentsOut | null>(null);
+  const [targetConversionVenueId, setTargetConversionVenueId] = useState<number | null>(null);
+  const [conversionOutputMode, setConversionOutputMode] = useState<'download_bundle' | 'in_place' | 'new_project'>('download_bundle');
+  const [conversionMainTexPath, setConversionMainTexPath] = useState('');
+  const [convertedPaperName, setConvertedPaperName] = useState('');
+  const [conversionMessage, setConversionMessage] = useState<string | null>(null);
 
   useEffect(() => {
     setSelectedVenueId(paper?.venue_id ?? null);
   }, [paper?.venue_id]);
+
+  useEffect(() => {
+    if (!labId) {
+      setAvailableVenues([]);
+      return;
+    }
+
+    let cancelled = false;
+    listVenues(labId)
+      .then((venues) => {
+        if (!cancelled) setAvailableVenues(venues);
+      })
+      .catch(() => {
+        if (!cancelled) setAvailableVenues([]);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [labId]);
 
   useEffect(() => {
     setAnalysisOverleafUrl(paper?.overleafUrl ?? '');
@@ -201,7 +228,12 @@ export function PaperDetailPanel({ paper, onClose, onPaperUpdated, labId }: Pape
     setFormatError(null);
     setShowFormatDetails(false);
     setPostedFormatCommentsResult(null);
-    setShowAnalysisSetup(false);
+    setSetupView('analysis');
+    setTargetConversionVenueId(null);
+    setConversionOutputMode('download_bundle');
+    setConversionMainTexPath('');
+    setConvertedPaperName('');
+    setConversionMessage(null);
   }, [paper?.id, paper?.overleafUrl, paper?.overleafInviteUrl]);
 
   useEffect(() => {
@@ -326,7 +358,6 @@ export function PaperDetailPanel({ paper, onClose, onPaperUpdated, labId }: Pape
             main_tex_path: resolvedMainTexPath,
           });
       setAnalysisPaper(saved);
-      setShowAnalysisSetup(false);
     } catch (err) {
       setAnalysisError(err instanceof Error ? err.message : `Failed to ${analysisPaper ? 'update' : 'create'} analysis paper`);
     } finally {
@@ -401,6 +432,8 @@ export function PaperDetailPanel({ paper, onClose, onPaperUpdated, labId }: Pape
   };
 
   const formatReport: FormatReportOut | null = formatRun?.format_report ?? null;
+  const currentVenue = availableVenues.find((venue) => venue.id === selectedVenueId) ?? null;
+  const targetConversionVenue = availableVenues.find((venue) => venue.id === targetConversionVenueId) ?? null;
 
   const handleDetectMainTexCandidates = async () => {
     if (!analysisOverleafUrl.trim() || !analysisOverleafInviteUrl.trim()) {
@@ -424,6 +457,10 @@ export function PaperDetailPanel({ paper, onClose, onPaperUpdated, labId }: Pape
     } finally {
       setDetectingMainTex(false);
     }
+  };
+
+  const handleDoConversion = () => {
+    setConversionMessage('Conversion action is not wired yet.');
   };
 
   return (
@@ -491,10 +528,10 @@ export function PaperDetailPanel({ paper, onClose, onPaperUpdated, labId }: Pape
                   <div className="mb-3 flex items-start justify-between gap-3">
                     <div>
                       <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-neutral-500 dark:text-neutral-400">
-                        Analysis Setup
+                        Paper Setup
                       </p>
                       <p className="mt-1 text-xs text-neutral-600 dark:text-neutral-300">
-                        Pick a venue and create the analysis-side paper record for testing.
+                        Switch between analysis setup and conversion setup for this paper.
                       </p>
                     </div>
                     {analysisPaper ? (
@@ -504,69 +541,96 @@ export function PaperDetailPanel({ paper, onClose, onPaperUpdated, labId }: Pape
                       </div>
                     ) : null}
                   </div>
+                  <div className="mb-3 grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setSetupView('analysis')}
+                      className="rounded-xl border px-3 py-2 text-[11px] font-semibold transition"
+                      style={{
+                        borderColor: setupView === 'analysis' ? '#2563eb' : undefined,
+                        backgroundColor: setupView === 'analysis' ? '#eff6ff' : undefined,
+                        color: setupView === 'analysis' ? '#1d4ed8' : undefined,
+                      }}
+                    >
+                      Analysis
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setSetupView('conversion')}
+                      className="rounded-xl border px-3 py-2 text-[11px] font-semibold transition"
+                      style={{
+                        borderColor: setupView === 'conversion' ? '#2563eb' : undefined,
+                        backgroundColor: setupView === 'conversion' ? '#eff6ff' : undefined,
+                        color: setupView === 'conversion' ? '#1d4ed8' : undefined,
+                      }}
+                    >
+                      Conversion
+                    </button>
+                  </div>
                   <div className="flex flex-col gap-2.5">
-                    <div className="grid grid-cols-2 gap-2">
-                      <button
-                        type="button"
-                        onClick={handleReferenceCheck}
-                        disabled={referenceLoading || !analysisPaper || !selectedVenueId}
-                        className="flex items-center justify-center gap-2 rounded-xl border border-neutral-200 bg-white px-3 py-2.5 text-[11px] font-semibold text-neutral-700 transition hover:bg-neutral-100 dark:border-neutral-800 dark:bg-neutral-900 dark:text-neutral-200 dark:hover:bg-neutral-800"
-                      >
-                        {referenceLoading ? <Loader2 size={13} className="animate-spin" /> : <BookCheck size={13} />}
-                        Reference Check
-                      </button>
-                      <button
-                        type="button"
-                        onClick={handleFormatCheck}
-                        disabled={formatLoading || !analysisPaper || !selectedVenueId}
-                        className="flex items-center justify-center gap-2 rounded-xl border border-neutral-200 bg-white px-3 py-2.5 text-[11px] font-semibold text-neutral-700 transition hover:bg-neutral-100 dark:border-neutral-800 dark:bg-neutral-900 dark:text-neutral-200 dark:hover:bg-neutral-800"
-                      >
-                        {formatLoading ? <Loader2 size={13} className="animate-spin" /> : <FileSearch size={13} />}
-                        Format Check
-                      </button>
-                    </div>
-                  <button
-                    type="button"
-                    onClick={() => setShowVenueSelector((prev) => !prev)}
-                    className="flex items-center justify-center gap-2 rounded-xl border border-dashed border-neutral-300 bg-white px-3 py-2.5 text-[11px] font-semibold text-neutral-700 transition hover:bg-neutral-100 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-200 dark:hover:bg-neutral-800"
-                  >
-                    <FileText size={13} />
-                    {selectedVenueId ? 'Change Venue' : 'Choose Venue'}
-                  </button>
-                  {selectedVenueId && (
-                    <div className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-[11px] font-semibold text-emerald-700 dark:border-emerald-800 dark:bg-emerald-900/20 dark:text-emerald-300">
-                      <Building2 size={13} />
-                      <span>Venue selected</span>
-                    </div>
-                  )}
-                  {showVenueSelector && (
-                    <div className="rounded-xl border border-neutral-200 bg-white p-2.5 dark:border-neutral-800 dark:bg-neutral-950">
-                      <VenueSelector
-                        paperId={paper.id}
-                        selectedVenueId={selectedVenueId}
-                        labId={labId}
-                        onVenueSelected={(updated) => {
-                          setSelectedVenueId(updated.venue_id ?? null);
-                          setAnalysisPaper(null);
-                          setShowVenueSelector(false);
-                          onPaperUpdated?.(updated);
-                        }}
-                      />
-                    </div>
-                  )}
-                  <button
-                    type="button"
-                    onClick={() => setShowAnalysisSetup((prev) => !prev)}
-                    className={`flex items-center justify-center gap-2 rounded-xl border px-3 py-2 text-[11px] font-semibold transition ${
-                      analysisPaper
-                        ? 'border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-800 dark:bg-emerald-900/20 dark:text-emerald-300'
-                        : 'border-neutral-200 bg-white text-neutral-700 hover:bg-neutral-100 disabled:opacity-60 dark:border-neutral-800 dark:bg-neutral-900 dark:text-neutral-200 dark:hover:bg-neutral-800'
-                    }`}
-                  >
-                    <Database size={13} />
-                    {analysisPaper ? 'Analysis Paper Created' : 'Create Analysis Paper'}
-                  </button>
-                  {showAnalysisSetup && (
+                    {setupView === 'analysis' && (
+                      <>
+                        <div className="grid grid-cols-2 gap-2">
+                          <button
+                            type="button"
+                            onClick={handleReferenceCheck}
+                            disabled={referenceLoading || !analysisPaper || !selectedVenueId}
+                            className="flex items-center justify-center gap-2 rounded-xl border border-neutral-200 bg-white px-3 py-2.5 text-[11px] font-semibold text-neutral-700 transition hover:bg-neutral-100 dark:border-neutral-800 dark:bg-neutral-900 dark:text-neutral-200 dark:hover:bg-neutral-800"
+                          >
+                            {referenceLoading ? <Loader2 size={13} className="animate-spin" /> : <BookCheck size={13} />}
+                            Reference Check
+                          </button>
+                          <button
+                            type="button"
+                            onClick={handleFormatCheck}
+                            disabled={formatLoading || !analysisPaper || !selectedVenueId}
+                            className="flex items-center justify-center gap-2 rounded-xl border border-neutral-200 bg-white px-3 py-2.5 text-[11px] font-semibold text-neutral-700 transition hover:bg-neutral-100 dark:border-neutral-800 dark:bg-neutral-900 dark:text-neutral-200 dark:hover:bg-neutral-800"
+                          >
+                            {formatLoading ? <Loader2 size={13} className="animate-spin" /> : <FileSearch size={13} />}
+                            Format Check
+                          </button>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setShowVenueSelector((prev) => !prev)}
+                          className="flex items-center justify-center gap-2 rounded-xl border border-dashed border-neutral-300 bg-white px-3 py-2.5 text-[11px] font-semibold text-neutral-700 transition hover:bg-neutral-100 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-200 dark:hover:bg-neutral-800"
+                        >
+                          <FileText size={13} />
+                          {selectedVenueId ? 'Change Venue' : 'Choose Venue'}
+                        </button>
+                        {selectedVenueId && (
+                          <div className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-[11px] font-semibold text-emerald-700 dark:border-emerald-800 dark:bg-emerald-900/20 dark:text-emerald-300">
+                            <Building2 size={13} />
+                            <span>Venue selected</span>
+                          </div>
+                        )}
+                        {showVenueSelector && (
+                          <div className="rounded-xl border border-neutral-200 bg-white p-2.5 dark:border-neutral-800 dark:bg-neutral-950">
+                            <VenueSelector
+                              paperId={paper.id}
+                              selectedVenueId={selectedVenueId}
+                              labId={labId}
+                              onVenueSelected={(updated) => {
+                                setSelectedVenueId(updated.venue_id ?? null);
+                                setAnalysisPaper(null);
+                                setShowVenueSelector(false);
+                                onPaperUpdated?.(updated);
+                              }}
+                            />
+                          </div>
+                        )}
+                        <button
+                          type="button"
+                          className={`flex items-center justify-center gap-2 rounded-xl border px-3 py-2 text-[11px] font-semibold transition ${
+                            analysisPaper
+                              ? 'border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-800 dark:bg-emerald-900/20 dark:text-emerald-300'
+                              : 'border-neutral-200 bg-white text-neutral-700 hover:bg-neutral-100 disabled:opacity-60 dark:border-neutral-800 dark:bg-neutral-900 dark:text-neutral-200 dark:hover:bg-neutral-800'
+                          }`}
+                        >
+                          <Database size={13} />
+                          {analysisPaper ? 'Analysis Paper Created' : 'Analysis Paper Setup'}
+                        </button>
+                    
                     <div className="rounded-2xl border border-neutral-200 bg-white p-3.5 shadow-sm dark:border-neutral-800 dark:bg-neutral-950">
                       <div className="mb-3">
                         <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-neutral-500 dark:text-neutral-400">
@@ -667,7 +731,150 @@ export function PaperDetailPanel({ paper, onClose, onPaperUpdated, labId }: Pape
                         </button>
                       </div>
                     </div>
-                  )}
+                      </>
+                    )}
+                    {setupView === 'conversion' && (
+                    <div className="rounded-2xl border border-neutral-200 bg-white p-3.5 shadow-sm dark:border-neutral-800 dark:bg-neutral-950">
+                    <div className="mb-3 flex items-start justify-between gap-3">
+                      <div>
+                        <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-neutral-500 dark:text-neutral-400">
+                          Conversion Setup
+                        </p>
+                        <p className="mt-1 text-[11px] leading-relaxed text-neutral-500 dark:text-neutral-400">
+                          Testing setup for converting this paper into another venue with a chosen delivery mode.
+                        </p>
+                      </div>
+                      <div className="inline-flex items-center gap-1.5 rounded-full border border-neutral-200 bg-neutral-50 px-2.5 py-1 text-[10px] font-semibold text-neutral-700 dark:border-neutral-800 dark:bg-neutral-900 dark:text-neutral-300">
+                        <Wand2 size={11} />
+                        Draft
+                      </div>
+                    </div>
+                    <div className="flex flex-col gap-3">
+                      <div className="rounded-xl border border-neutral-200 bg-neutral-50 px-3 py-2 dark:border-neutral-800 dark:bg-neutral-900/50">
+                        <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-neutral-500 dark:text-neutral-400">
+                          Current Venue
+                        </p>
+                        <p className="mt-1 text-xs font-semibold text-neutral-900 dark:text-white">
+                          {currentVenue?.name ?? (selectedVenueId ? `Venue #${selectedVenueId}` : 'No venue selected')}
+                        </p>
+                      </div>
+
+                      <div className="flex flex-col gap-1">
+                        <label className="text-[10px] font-semibold uppercase tracking-wide text-neutral-500 dark:text-neutral-400">
+                          Target Conversion Venue
+                        </label>
+                        <select
+                          value={targetConversionVenueId ?? ''}
+                          onChange={(event) =>
+                            setTargetConversionVenueId(
+                              event.target.value ? Number(event.target.value) : null,
+                            )
+                          }
+                          className="w-full rounded-xl border border-neutral-200 bg-neutral-100 px-3 py-2.5 text-xs text-neutral-900 outline-none transition focus:border-blue-400 focus:bg-neutral-100 focus:ring-2 focus:ring-blue-100 dark:border-neutral-800 dark:bg-neutral-900 dark:text-white dark:focus:border-blue-500 dark:focus:bg-neutral-900 dark:focus:ring-blue-500/10"
+                        >
+                          <option value="">Choose a target venue</option>
+                          {availableVenues
+                            .filter((venue) => venue.id !== selectedVenueId)
+                            .map((venue) => (
+                              <option key={venue.id} value={venue.id}>
+                                {venue.name}
+                              </option>
+                            ))}
+                        </select>
+                        {targetConversionVenue ? (
+                          <p className="text-[11px] text-neutral-500 dark:text-neutral-400">
+                            Target: {targetConversionVenue.name}
+                          </p>
+                        ) : null}
+                      </div>
+
+                        <div>
+                          <p className="mb-2 text-[10px] font-semibold uppercase tracking-[0.18em] text-neutral-500 dark:text-neutral-400">
+                            Output Mode
+                        </p>
+                        <div className="grid grid-cols-3 gap-2">
+                          {[
+                            {
+                              id: 'download_bundle' as const,
+                              label: 'Download',
+                              icon: <Download size={12} />,
+                            },
+                            {
+                              id: 'in_place' as const,
+                              label: 'Same Project',
+                              icon: <FolderInput size={12} />,
+                            },
+                            {
+                              id: 'new_project' as const,
+                              label: 'New Project',
+                              icon: <GitBranch size={12} />,
+                            },
+                          ].map((option) => {
+                            const active = conversionOutputMode === option.id;
+                            return (
+                              <button
+                                key={option.id}
+                                type="button"
+                                onClick={() => setConversionOutputMode(option.id)}
+                                className="flex items-center justify-center gap-1.5 rounded-xl border px-2 py-2 text-[11px] font-semibold transition"
+                                style={{
+                                  borderColor: active ? '#2563eb' : undefined,
+                                }}
+                              >
+                                {option.icon}
+                                {option.label}
+                              </button>
+                            );
+                          })}
+                          </div>
+                        </div>
+
+                        {(conversionOutputMode === 'download_bundle' || conversionOutputMode === 'in_place' || conversionOutputMode === 'new_project') && (
+                          <div className="flex flex-col gap-1">
+                            <label className="text-[10px] font-semibold uppercase tracking-wide text-neutral-500 dark:text-neutral-400">
+                              Generated Main .tex Path
+                            </label>
+                            <input
+                              type="text"
+                              value={conversionMainTexPath}
+                              onChange={(event) => setConversionMainTexPath(event.target.value)}
+                              placeholder="main_converted.tex"
+                              className="w-full rounded-xl border border-neutral-200 bg-neutral-100 px-3 py-2.5 text-xs font-mono text-neutral-900 outline-none transition placeholder:text-neutral-400 focus:border-blue-400 focus:bg-neutral-100 focus:ring-2 focus:ring-blue-100 dark:border-neutral-800 dark:bg-neutral-900 dark:text-white dark:placeholder:text-neutral-500 dark:focus:border-blue-500 dark:focus:bg-neutral-900 dark:focus:ring-blue-500/10"
+                            />
+                          </div>
+                        )}
+
+                        {(conversionOutputMode === 'download_bundle' || conversionOutputMode === 'new_project') && (
+                          <div className="flex flex-col gap-1">
+                            <label className="text-[10px] font-semibold uppercase tracking-wide text-neutral-500 dark:text-neutral-400">
+                              Converted Paper Name
+                            </label>
+                            <input
+                              type="text"
+                              value={convertedPaperName}
+                              onChange={(event) => setConvertedPaperName(event.target.value)}
+                              placeholder="My Paper - Converted"
+                              className="w-full rounded-xl border border-neutral-200 bg-neutral-100 px-3 py-2.5 text-xs text-neutral-900 outline-none transition placeholder:text-neutral-400 focus:border-blue-400 focus:bg-neutral-100 focus:ring-2 focus:ring-blue-100 dark:border-neutral-800 dark:bg-neutral-900 dark:text-white dark:placeholder:text-neutral-500 dark:focus:border-blue-500 dark:focus:bg-neutral-900 dark:focus:ring-blue-500/10"
+                            />
+                          </div>
+                        )}
+                        <button
+                          type="button"
+                          onClick={handleDoConversion}
+                          disabled={!targetConversionVenueId}
+                          className="flex items-center justify-center gap-2 rounded-xl bg-neutral-900 px-3 py-2.5 text-[11px] font-semibold text-white transition hover:bg-neutral-800 disabled:opacity-60 dark:bg-white dark:text-neutral-900 dark:hover:bg-neutral-200"
+                        >
+                          <Wand2 size={13} />
+                          Do It
+                        </button>
+                        {conversionMessage ? (
+                          <p className="text-[10px] text-neutral-500 dark:text-neutral-400">
+                            {conversionMessage}
+                          </p>
+                        ) : null}
+                      </div>
+                    </div>
+                    )}
                   {analysisError && (
                     <p className="text-[10px] text-red-500 dark:text-red-400">{analysisError}</p>
                   )}
@@ -677,7 +884,7 @@ export function PaperDetailPanel({ paper, onClose, onPaperUpdated, labId }: Pape
                   {formatError && (
                     <p className="text-[10px] text-red-500 dark:text-red-400">{formatError}</p>
                   )}
-                  {referenceReport && (
+                  {setupView === 'analysis' && referenceReport && (
                     <div className="rounded-2xl border border-neutral-200 bg-white shadow-sm dark:border-neutral-800 dark:bg-neutral-950">
                       <button
                         type="button"
@@ -822,7 +1029,7 @@ export function PaperDetailPanel({ paper, onClose, onPaperUpdated, labId }: Pape
                       )}
                     </div>
                   )}
-                  {formatReport && (
+                  {setupView === 'analysis' && formatReport && (
                     <div className="rounded-2xl border border-neutral-200 bg-white shadow-sm dark:border-neutral-800 dark:bg-neutral-950">
                       <button
                         type="button"
