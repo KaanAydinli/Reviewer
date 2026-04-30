@@ -99,6 +99,7 @@ export default function MemberLabContent({
           title: p.title,
           status: p.status as PaperStatusType,
           overleafUrl: p.overleaf_url,
+          overleafInviteUrl: p.overleaf_invite_url,
           abstract: p.abstract,
           reviewers: p.reviewers,
           declined_reviewers: p.declined_reviewers,
@@ -589,6 +590,7 @@ export default function MemberLabContent({
       <PaperDetailPanel
         paper={selectedPaper}
         onClose={() => setSelectedPaper(null)}
+        labId={labId}
         onPaperUpdated={(updated) => {
           setAllPapers((prev) =>
             prev.map((p) =>
@@ -602,6 +604,7 @@ export default function MemberLabContent({
                     author_submission_request: updated.author_submission_request,
                     author_ids: updated.author_ids,
                     authors: updated.authors,
+                    venue_id: updated.venue_id ?? null,
                     collaborators: updated.authors,
                     round: getPaperRound({ round: updated.round ?? p.round }),
                   }
@@ -618,6 +621,7 @@ export default function MemberLabContent({
                   requests: updated.requests,
                   author_submission_request: updated.author_submission_request,
                   author_ids: updated.author_ids,
+                  venue_id: updated.venue_id ?? null,
                   round: getPaperRound({ round: updated.round ?? prev.round }),
                 }
               : prev
@@ -637,6 +641,7 @@ export default function MemberLabContent({
               title: paper.title,
               status: paper.status as PaperStatusType,
               overleafUrl: paper.overleaf_url,
+              overleafInviteUrl: paper.overleaf_invite_url,
               abstract: paper.abstract,
               reviewers: paper.reviewers,
               declined_reviewers: paper.declined_reviewers,

@@ -3,10 +3,29 @@ from __future__ import annotations
 import uuid
 
 from fastapi import HTTPException
+from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from ..database.models import AnalysisRun, ConversionJob, MainPaper, Paper, Venue
 from ..schemas import AnalysisPaperCreateRequest, AnalysisPaperOut, AnalysisPaperUpdateRequest
+
+
+def _get_main_papers_created_by_shape(db: Session) -> tuple[str | None, bool]:
+    row = db.execute(
+        text(
+            """
+            SELECT data_type, is_nullable
+            FROM information_schema.columns
+            WHERE table_schema = 'public'
+              AND table_name = 'main_papers'
+              AND column_name = 'created_by'
+            LIMIT 1
+            """
+        )
+    ).first()
+    if not row:
+        return None, True
+    return row[0], row[1] == "YES"
 
 
 def _to_out(paper: Paper) -> AnalysisPaperOut:
@@ -59,9 +78,23 @@ def create(db: Session, body: AnalysisPaperCreateRequest, created_by: uuid.UUID)
         if not main_paper:
             raise HTTPException(status_code=404, detail="Main paper not found")
     else:
+        created_by_type, created_by_nullable = _get_main_papers_created_by_shape(db)
+        main_paper_created_by: uuid.UUID | None = created_by
+        if created_by_type not in (None, "uuid"):
+            if created_by_nullable:
+                main_paper_created_by = None
+            else:
+                raise HTTPException(
+                    status_code=500,
+                    detail=(
+                        "main_papers.created_by is still on the legacy schema. "
+                        "Run the migration for that column before creating analysis papers."
+                    ),
+                )
+
         main_paper = MainPaper(
             title=body.title,
-            created_by=created_by,
+            created_by=main_paper_created_by,
             lab_id=body.lab_id,
         )
         db.add(main_paper)

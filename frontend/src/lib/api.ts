@@ -113,6 +113,31 @@ export type ReviewerStats = {
   papers: PaperOut[];
 };
 
+export type AnalysisPaperOut = {
+  id: string;
+  main_paper_id: string;
+  venue_id: number;
+  lab_id: string;
+  overleaf_url: string;
+  overleaf_invite_url: string;
+  title?: string | null;
+  word_count?: number | null;
+  page_count?: number | null;
+  citation_style?: string | null;
+  is_converted: boolean;
+  deadline?: string | null;
+  status: string;
+  created_at: string;
+};
+
+export type CreateAnalysisPaperRequest = {
+  title: string;
+  lab_id: string;
+  venue_id: number;
+  overleaf_url: string;
+  overleaf_invite_url: string;
+};
+
 // ---- Helpers ----
 
 async function apiFetch<T>(path: string, options?: RequestInit): Promise<T> {
@@ -636,6 +661,20 @@ export const listVenues = (labId?: string): Promise<VenueOut[]> =>
 
 export const deleteVenue = (venueId: number): Promise<void> =>
   apiFetch<void>(`/paper-analysis/venues/${venueId}`, { method: 'DELETE' });
+
+export const listAnalysisPapers = (labId?: string, venueId?: number): Promise<AnalysisPaperOut[]> => {
+  const params = new URLSearchParams();
+  if (labId) params.set('lab_id', labId);
+  if (typeof venueId === 'number') params.set('venue_id', String(venueId));
+  const query = params.toString();
+  return apiFetch<AnalysisPaperOut[]>(`/paper-analysis/papers${query ? `?${query}` : ''}`);
+};
+
+export const createAnalysisPaper = (body: CreateAnalysisPaperRequest): Promise<AnalysisPaperOut> =>
+  apiFetch<AnalysisPaperOut>('/paper-analysis/papers', {
+    method: 'POST',
+    body: JSON.stringify(body),
+  });
 
 export const getVenue = (id: number): Promise<VenueDetailOut> =>
   apiFetch<VenueDetailOut>(`/paper-analysis/venues/${id}`);

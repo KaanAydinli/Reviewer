@@ -1,11 +1,13 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { X, FileText, ListChecks, CheckSquare, Square } from 'lucide-react';
+import { X, FileText, ListChecks, CheckSquare, Square, FileSearch, BookCheck, Building2, Database, Loader2 } from 'lucide-react';
 import { HostPaperView } from './HostPaperView';
 import { ReviewerPaperView } from './ReviewerPaperView';
 import { AuthorPaperView } from './AuthorPaperView';
-import type { AuthorSubmissionRequestOut, ReviewerInfo, PaperOut, ReviewerRequestOut, ReviewDoneChecklist } from '@/lib/api';
+import { VenueSelector } from '@/components/venues/VenueSelector';
+import { createAnalysisPaper, listAnalysisPapers } from '@/lib/api';
+import type { AnalysisPaperOut, AuthorSubmissionRequestOut, ReviewerInfo, PaperOut, ReviewerRequestOut, ReviewDoneChecklist } from '@/lib/api';
 
 export type PaperStatusType =
   | 'reviewer_assignment'
@@ -23,6 +25,7 @@ export type PaperData = {
   title: string;
   status: PaperStatusType;
   overleafUrl: string;
+  overleafInviteUrl?: string;
   venue_id?: number | null;
   author_ids?: string[];
   authors: string[];
@@ -144,7 +147,83 @@ function ChecklistPanel({ paperId, onClose }: { paperId: string; onClose: () => 
 
 export function PaperDetailPanel({ paper, onClose, onPaperUpdated, labId }: PaperDetailPanelProps) {
   const [showChecklist, setShowChecklist] = useState(false);
+  const [showVenueSelector, setShowVenueSelector] = useState(false);
+  const [showAnalysisSetup, setShowAnalysisSetup] = useState(false);
+  const [selectedVenueId, setSelectedVenueId] = useState<number | null>(paper?.venue_id ?? null);
+  const [analysisPaper, setAnalysisPaper] = useState<AnalysisPaperOut | null>(null);
+  const [analysisLoading, setAnalysisLoading] = useState(false);
+  const [analysisError, setAnalysisError] = useState<string | null>(null);
+  const [analysisOverleafUrl, setAnalysisOverleafUrl] = useState(paper?.overleafUrl ?? '');
+  const [analysisOverleafInviteUrl, setAnalysisOverleafInviteUrl] = useState(paper?.overleafInviteUrl ?? '');
+
+  useEffect(() => {
+    setSelectedVenueId(paper?.venue_id ?? null);
+  }, [paper?.venue_id]);
+
+  useEffect(() => {
+    setAnalysisOverleafUrl(paper?.overleafUrl ?? '');
+    setAnalysisOverleafInviteUrl(paper?.overleafInviteUrl ?? '');
+    setAnalysisError(null);
+    setShowAnalysisSetup(false);
+  }, [paper?.id, paper?.overleafUrl, paper?.overleafInviteUrl]);
+
+  useEffect(() => {
+    if (!paper || !labId || !selectedVenueId) {
+      setAnalysisPaper(null);
+      return;
+    }
+
+    let cancelled = false;
+    setAnalysisLoading(true);
+    setAnalysisError(null);
+
+    listAnalysisPapers(labId, selectedVenueId)
+      .then((papers) => {
+        if (cancelled) return;
+        const matched =
+          papers.find((candidate) => candidate.overleaf_url === analysisOverleafUrl) ??
+          papers.find((candidate) => candidate.title === paper.title);
+        setAnalysisPaper(matched ?? null);
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        setAnalysisError(err instanceof Error ? err.message : 'Failed to load analysis paper state');
+      })
+      .finally(() => {
+        if (!cancelled) setAnalysisLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [paper, labId, selectedVenueId, analysisOverleafUrl]);
+
   if (!paper) return null;
+
+  const handleCreateAnalysisPaper = async () => {
+    if (!labId || !selectedVenueId || !analysisOverleafUrl.trim() || !analysisOverleafInviteUrl.trim()) {
+      setAnalysisError('Venue, Overleaf URL, and Overleaf invite URL are required before creating the analysis paper.');
+      return;
+    }
+
+    setAnalysisLoading(true);
+    setAnalysisError(null);
+    try {
+      const created = await createAnalysisPaper({
+        title: paper.title,
+        lab_id: labId,
+        venue_id: selectedVenueId,
+        overleaf_url: analysisOverleafUrl.trim(),
+        overleaf_invite_url: analysisOverleafInviteUrl.trim(),
+      });
+      setAnalysisPaper(created);
+      setShowAnalysisSetup(false);
+    } catch (err) {
+      setAnalysisError(err instanceof Error ? err.message : 'Failed to create analysis paper');
+    } finally {
+      setAnalysisLoading(false);
+    }
+  };
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-6">
@@ -206,6 +285,141 @@ export function PaperDetailPanel({ paper, onClose, onPaperUpdated, labId }: Pape
           {/* Right — Role Panel */}
           <div className="w-80 flex-shrink-0 border-l border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-950 overflow-y-auto">
             <div className="p-5">
+              {(paper.role === 'host' || paper.role === 'author') && (
+                <div className="mb-5 rounded-2xl border border-neutral-200 bg-gradient-to-b from-neutral-50 to-white p-3.5 shadow-sm dark:border-neutral-800 dark:from-neutral-900 dark:to-neutral-950">
+                  <div className="mb-3 flex items-start justify-between gap-3">
+                    <div>
+                      <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-neutral-500 dark:text-neutral-400">
+                        Analysis Setup
+                      </p>
+                      <p className="mt-1 text-xs text-neutral-600 dark:text-neutral-300">
+                        Pick a venue and create the analysis-side paper record for testing.
+                      </p>
+                    </div>
+                    {analysisPaper ? (
+                      <div className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-[10px] font-semibold text-emerald-700 dark:border-emerald-800 dark:bg-emerald-900/20 dark:text-emerald-300">
+                        <Database size={11} />
+                        Ready
+                      </div>
+                    ) : null}
+                  </div>
+                  <div className="flex flex-col gap-2.5">
+                    <div className="grid grid-cols-2 gap-2">
+                      <button
+                        type="button"
+                        className="flex items-center justify-center gap-2 rounded-xl border border-neutral-200 bg-white px-3 py-2.5 text-[11px] font-semibold text-neutral-700 transition hover:bg-neutral-100 dark:border-neutral-800 dark:bg-neutral-900 dark:text-neutral-200 dark:hover:bg-neutral-800"
+                    >
+                      <BookCheck size={13} />
+                      Reference Check
+                    </button>
+                    <button
+                      type="button"
+                      className="flex items-center justify-center gap-2 rounded-xl border border-neutral-200 bg-white px-3 py-2.5 text-[11px] font-semibold text-neutral-700 transition hover:bg-neutral-100 dark:border-neutral-800 dark:bg-neutral-900 dark:text-neutral-200 dark:hover:bg-neutral-800"
+                    >
+                      <FileSearch size={13} />
+                      Format Check
+                    </button>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setShowVenueSelector((prev) => !prev)}
+                    className="flex items-center justify-center gap-2 rounded-xl border border-dashed border-neutral-300 bg-white px-3 py-2.5 text-[11px] font-semibold text-neutral-700 transition hover:bg-neutral-100 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-200 dark:hover:bg-neutral-800"
+                  >
+                    <FileText size={13} />
+                    {selectedVenueId ? 'Change Venue' : 'Choose Venue'}
+                  </button>
+                  {selectedVenueId && (
+                    <div className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-[11px] font-semibold text-emerald-700 dark:border-emerald-800 dark:bg-emerald-900/20 dark:text-emerald-300">
+                      <Building2 size={13} />
+                      <span>Venue selected</span>
+                    </div>
+                  )}
+                  {showVenueSelector && (
+                    <div className="rounded-xl border border-neutral-200 bg-white p-2.5 dark:border-neutral-800 dark:bg-neutral-950">
+                      <VenueSelector
+                        paperId={paper.id}
+                        selectedVenueId={selectedVenueId}
+                        labId={labId}
+                        onVenueSelected={(updated) => {
+                          setSelectedVenueId(updated.venue_id ?? null);
+                          setAnalysisPaper(null);
+                          setShowVenueSelector(false);
+                          onPaperUpdated?.(updated);
+                        }}
+                      />
+                    </div>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setShowAnalysisSetup((prev) => !prev)}
+                    className={`flex items-center justify-center gap-2 rounded-xl border px-3 py-2 text-[11px] font-semibold transition ${
+                      analysisPaper
+                        ? 'border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-800 dark:bg-emerald-900/20 dark:text-emerald-300'
+                        : 'border-neutral-200 bg-white text-neutral-700 hover:bg-neutral-100 disabled:opacity-60 dark:border-neutral-800 dark:bg-neutral-900 dark:text-neutral-200 dark:hover:bg-neutral-800'
+                    }`}
+                  >
+                    <Database size={13} />
+                    {analysisPaper ? 'Analysis Paper Created' : 'Create Analysis Paper'}
+                  </button>
+                  {showAnalysisSetup && (
+                    <div className="rounded-2xl border border-neutral-200 bg-white p-3.5 shadow-sm dark:border-neutral-800 dark:bg-neutral-950">
+                      <div className="mb-3">
+                        <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-neutral-500 dark:text-neutral-400">
+                          Manual Input
+                        </p>
+                        <p className="mt-1 text-[11px] leading-relaxed text-neutral-500 dark:text-neutral-400">
+                          Re-enter the Overleaf links here and save the paper into the analysis database.
+                        </p>
+                      </div>
+                      <div className="flex flex-col gap-3">
+                        <div className="flex flex-col gap-1">
+                          <label className="text-[10px] font-semibold uppercase tracking-wide text-neutral-500 dark:text-neutral-400">
+                            Overleaf URL
+                          </label>
+                          <input
+                            type="url"
+                            value={analysisOverleafUrl}
+                            onChange={(event) => setAnalysisOverleafUrl(event.target.value)}
+                            placeholder="https://www.overleaf.com/project/..."
+                            className="w-full rounded-xl border border-neutral-200 bg-neutral-100 px-3 py-2.5 text-xs text-neutral-900 outline-none transition placeholder:text-neutral-400 focus:border-blue-400 focus:bg-neutral-100 focus:ring-2 focus:ring-blue-100 dark:border-neutral-800 dark:bg-neutral-900 dark:text-white dark:placeholder:text-neutral-500 dark:focus:border-blue-500 dark:focus:bg-neutral-900 dark:focus:ring-blue-500/10"
+                          />
+                        </div>
+                        <div className="flex flex-col gap-1">
+                          <label className="text-[10px] font-semibold uppercase tracking-wide text-neutral-500 dark:text-neutral-400">
+                            Overleaf Invite URL
+                          </label>
+                          <input
+                            type="url"
+                            value={analysisOverleafInviteUrl}
+                            onChange={(event) => setAnalysisOverleafInviteUrl(event.target.value)}
+                            placeholder="https://www.overleaf.com/project/.../invite/..."
+                            className="w-full rounded-xl border border-neutral-200 bg-neutral-100 px-3 py-2.5 text-xs text-neutral-900 outline-none transition placeholder:text-neutral-400 focus:border-blue-400 focus:bg-neutral-100 focus:ring-2 focus:ring-blue-100 dark:border-neutral-800 dark:bg-neutral-900 dark:text-white dark:placeholder:text-neutral-500 dark:focus:border-blue-500 dark:focus:bg-neutral-900 dark:focus:ring-blue-500/10"
+                          />
+                        </div>
+                        <button
+                          type="button"
+                          onClick={handleCreateAnalysisPaper}
+                          disabled={
+                            analysisLoading ||
+                            !!analysisPaper ||
+                            !selectedVenueId ||
+                            !analysisOverleafUrl.trim() ||
+                            !analysisOverleafInviteUrl.trim()
+                          }
+                          className="flex items-center justify-center gap-2 rounded-xl bg-neutral-900 px-3 py-2.5 text-[11px] font-semibold text-white transition hover:bg-neutral-800 disabled:opacity-60 dark:bg-white dark:text-neutral-900 dark:hover:bg-neutral-200"
+                        >
+                          {analysisLoading ? <Loader2 size={13} className="animate-spin" /> : <Database size={13} />}
+                          Save Analysis Paper
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                  {analysisError && (
+                    <p className="text-[10px] text-red-500 dark:text-red-400">{analysisError}</p>
+                  )}
+                  </div>
+                </div>
+              )}
               {paper.role === 'host' && (
                 <HostPaperView
                   paperId={paper.id}
