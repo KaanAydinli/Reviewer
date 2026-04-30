@@ -6,11 +6,12 @@ import { HostPaperView } from './HostPaperView';
 import { ReviewerPaperView } from './ReviewerPaperView';
 import { AuthorPaperView } from './AuthorPaperView';
 import { VenueSelector } from '@/components/venues/VenueSelector';
-import { createAnalysisPaper, listAnalysisPapers, postReferenceComments, runReferenceCheck } from '@/lib/api';
+import { createAnalysisPaper, getAnalysisRun, listAnalysisPapers, listAnalysisRuns, postFormatComments, postReferenceComments, runFormatCheck, runReferenceCheck } from '@/lib/api';
 import type {
   AnalysisPaperOut,
   AnalysisRunOut,
   AuthorSubmissionRequestOut,
+  FormatReportOut,
   PaperOut,
   PostedCommentsOut,
   ReferenceReportOut,
@@ -171,6 +172,12 @@ export function PaperDetailPanel({ paper, onClose, onPaperUpdated, labId }: Pape
   const [showReferenceDetails, setShowReferenceDetails] = useState(false);
   const [postingComments, setPostingComments] = useState(false);
   const [postedCommentsResult, setPostedCommentsResult] = useState<PostedCommentsOut | null>(null);
+  const [formatRun, setFormatRun] = useState<AnalysisRunOut | null>(null);
+  const [formatLoading, setFormatLoading] = useState(false);
+  const [formatError, setFormatError] = useState<string | null>(null);
+  const [showFormatDetails, setShowFormatDetails] = useState(false);
+  const [postingFormatComments, setPostingFormatComments] = useState(false);
+  const [postedFormatCommentsResult, setPostedFormatCommentsResult] = useState<PostedCommentsOut | null>(null);
 
   useEffect(() => {
     setSelectedVenueId(paper?.venue_id ?? null);
@@ -184,6 +191,10 @@ export function PaperDetailPanel({ paper, onClose, onPaperUpdated, labId }: Pape
     setReferenceError(null);
     setShowReferenceDetails(false);
     setPostedCommentsResult(null);
+    setFormatRun(null);
+    setFormatError(null);
+    setShowFormatDetails(false);
+    setPostedFormatCommentsResult(null);
     setShowAnalysisSetup(false);
   }, [paper?.id, paper?.overleafUrl, paper?.overleafInviteUrl]);
 
@@ -217,6 +228,46 @@ export function PaperDetailPanel({ paper, onClose, onPaperUpdated, labId }: Pape
       cancelled = true;
     };
   }, [paper, labId, selectedVenueId, analysisOverleafUrl]);
+
+  useEffect(() => {
+    if (!analysisPaper) {
+      setReferenceRun(null);
+      setFormatRun(null);
+      return;
+    }
+
+    let cancelled = false;
+
+    listAnalysisRuns(analysisPaper.id)
+      .then(async (runs) => {
+        if (cancelled) return;
+
+        const latestReference =
+          runs.find((run) => run.check_type === 'reference') ??
+          runs.find((run) => run.check_type === 'both');
+        const latestFormat =
+          runs.find((run) => run.check_type === 'format') ??
+          runs.find((run) => run.check_type === 'both');
+
+        const uniqueRunIds = Array.from(
+          new Set([latestReference?.id, latestFormat?.id].filter((value): value is number => typeof value === 'number')),
+        );
+
+        const loadedRuns = await Promise.all(uniqueRunIds.map((runId) => getAnalysisRun(runId)));
+        if (cancelled) return;
+
+        const runById = new Map(loadedRuns.map((run) => [run.id, run]));
+        setReferenceRun(latestReference ? (runById.get(latestReference.id) ?? null) : null);
+        setFormatRun(latestFormat ? (runById.get(latestFormat.id) ?? null) : null);
+      })
+      .catch(() => {
+        if (cancelled) return;
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [analysisPaper?.id]);
 
   if (!paper) return null;
 
@@ -278,6 +329,40 @@ export function PaperDetailPanel({ paper, onClose, onPaperUpdated, labId }: Pape
   };
 
   const referenceReport: ReferenceReportOut | null = referenceRun?.reference_report ?? null;
+
+  const handleFormatCheck = async () => {
+    if (!analysisPaper || !selectedVenueId) {
+      setFormatError('Create the analysis paper first.');
+      return;
+    }
+
+    setFormatLoading(true);
+    setFormatError(null);
+    setPostedFormatCommentsResult(null);
+    try {
+      const run = await runFormatCheck(analysisPaper.id, selectedVenueId);
+      setFormatRun(run);
+      setShowFormatDetails(true);
+
+      if ((run.format_report?.violations?.length ?? 0) > 0) {
+        setPostingFormatComments(true);
+        try {
+          const result = await postFormatComments(run.id);
+          setPostedFormatCommentsResult(result);
+        } catch (err) {
+          setFormatError(err instanceof Error ? err.message : 'Format check completed, but posting comments failed');
+        } finally {
+          setPostingFormatComments(false);
+        }
+      }
+    } catch (err) {
+      setFormatError(err instanceof Error ? err.message : 'Failed to run format check');
+    } finally {
+      setFormatLoading(false);
+    }
+  };
+
+  const formatReport: FormatReportOut | null = formatRun?.format_report ?? null;
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-6">
@@ -370,9 +455,11 @@ export function PaperDetailPanel({ paper, onClose, onPaperUpdated, labId }: Pape
                       </button>
                       <button
                         type="button"
+                        onClick={handleFormatCheck}
+                        disabled={formatLoading || !analysisPaper || !selectedVenueId}
                         className="flex items-center justify-center gap-2 rounded-xl border border-neutral-200 bg-white px-3 py-2.5 text-[11px] font-semibold text-neutral-700 transition hover:bg-neutral-100 dark:border-neutral-800 dark:bg-neutral-900 dark:text-neutral-200 dark:hover:bg-neutral-800"
                       >
-                        <FileSearch size={13} />
+                        {formatLoading ? <Loader2 size={13} className="animate-spin" /> : <FileSearch size={13} />}
                         Format Check
                       </button>
                     </div>
@@ -475,6 +562,9 @@ export function PaperDetailPanel({ paper, onClose, onPaperUpdated, labId }: Pape
                   )}
                   {referenceError && (
                     <p className="text-[10px] text-red-500 dark:text-red-400">{referenceError}</p>
+                  )}
+                  {formatError && (
+                    <p className="text-[10px] text-red-500 dark:text-red-400">{formatError}</p>
                   )}
                   {referenceReport && (
                     <div className="rounded-2xl border border-neutral-200 bg-white shadow-sm dark:border-neutral-800 dark:bg-neutral-950">
@@ -594,6 +684,151 @@ export function PaperDetailPanel({ paper, onClose, onPaperUpdated, labId }: Pape
                             </p>
                             <div className="mt-2 flex flex-col gap-2">
                               {referenceReport.rule_results.map((rule) => (
+                                <div
+                                  key={rule.rule_id}
+                                  className="rounded-xl border border-neutral-200 px-3 py-2 dark:border-neutral-800"
+                                >
+                                  <div className="flex items-center justify-between gap-2">
+                                    <p className="text-xs font-semibold text-neutral-900 dark:text-white">{rule.rule_id}</p>
+                                    <span
+                                      className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                                        rule.passed
+                                          ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-900/20 dark:text-emerald-300'
+                                          : 'bg-amber-50 text-amber-700 dark:bg-amber-900/20 dark:text-amber-300'
+                                      }`}
+                                    >
+                                      {rule.passed ? 'Passed' : 'Failed'}
+                                    </span>
+                                  </div>
+                                  <p className="mt-1 text-[11px] text-neutral-500 dark:text-neutral-400">
+                                    {rule.violations.length} violation{rule.violations.length === 1 ? '' : 's'}
+                                  </p>
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  )}
+                  {formatReport && (
+                    <div className="rounded-2xl border border-neutral-200 bg-white shadow-sm dark:border-neutral-800 dark:bg-neutral-950">
+                      <button
+                        type="button"
+                        onClick={() => setShowFormatDetails((prev) => !prev)}
+                        className="flex w-full items-start justify-between gap-3 p-3.5 text-left transition hover:bg-neutral-50 dark:hover:bg-neutral-900/60"
+                      >
+                        <div>
+                          <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-neutral-500 dark:text-neutral-400">
+                            Format Result
+                          </p>
+                          <p className="mt-1 text-xs text-neutral-700 dark:text-neutral-200">
+                            {formatReport.summary}
+                          </p>
+                          <p className="mt-1 text-[11px] text-neutral-500 dark:text-neutral-400">
+                            Run #{formatRun?.id} · {formatRun?.status}
+                          </p>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <div
+                            className={`rounded-full px-2.5 py-1 text-[10px] font-semibold ${
+                              formatReport.is_compliant
+                                ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-900/20 dark:text-emerald-300'
+                                : 'bg-amber-50 text-amber-700 dark:bg-amber-900/20 dark:text-amber-300'
+                            }`}
+                          >
+                            {formatReport.is_compliant ? 'Compliant' : 'Issues Found'}
+                          </div>
+                          {showFormatDetails ? (
+                            <ChevronDown size={14} className="text-neutral-400" />
+                          ) : (
+                            <ChevronRight size={14} className="text-neutral-400" />
+                          )}
+                        </div>
+                      </button>
+                      <div className="grid grid-cols-3 gap-2 px-3.5 pb-3.5">
+                        <div className="rounded-xl bg-neutral-100 px-3 py-2 dark:bg-neutral-900">
+                          <p className="text-[10px] uppercase tracking-wide text-neutral-500 dark:text-neutral-400">Rules</p>
+                          <p className="mt-1 text-xs font-semibold text-neutral-900 dark:text-white">{formatReport.total_rules_checked}</p>
+                        </div>
+                        <div className="rounded-xl bg-neutral-100 px-3 py-2 dark:bg-neutral-900">
+                          <p className="text-[10px] uppercase tracking-wide text-neutral-500 dark:text-neutral-400">Passed</p>
+                          <p className="mt-1 text-xs font-semibold text-neutral-900 dark:text-white">{formatReport.passed_rules_count}</p>
+                        </div>
+                        <div className="rounded-xl bg-neutral-100 px-3 py-2 dark:bg-neutral-900">
+                          <p className="text-[10px] uppercase tracking-wide text-neutral-500 dark:text-neutral-400">Failed</p>
+                          <p className="mt-1 text-xs font-semibold text-neutral-900 dark:text-white">{formatReport.failed_rules_count}</p>
+                        </div>
+                      </div>
+                      {showFormatDetails && (
+                        <div className="border-t border-neutral-200 px-3.5 py-3.5 dark:border-neutral-800">
+                          <div className="grid grid-cols-2 gap-2">
+                            <div className="rounded-xl bg-neutral-100 px-3 py-2 dark:bg-neutral-900">
+                              <p className="text-[10px] uppercase tracking-wide text-neutral-500 dark:text-neutral-400">Triggered At</p>
+                              <p className="mt-1 text-xs font-semibold text-neutral-900 dark:text-white">
+                                {formatRun ? new Date(formatRun.triggered_at).toLocaleString() : '-'}
+                              </p>
+                            </div>
+                            <div className="rounded-xl bg-neutral-100 px-3 py-2 dark:bg-neutral-900">
+                              <p className="text-[10px] uppercase tracking-wide text-neutral-500 dark:text-neutral-400">Completed At</p>
+                              <p className="mt-1 text-xs font-semibold text-neutral-900 dark:text-white">
+                                {formatRun?.completed_at ? new Date(formatRun.completed_at).toLocaleString() : '-'}
+                              </p>
+                            </div>
+                          </div>
+
+                          <div className="mt-3">
+                            <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-neutral-500 dark:text-neutral-400">
+                              Violations
+                            </p>
+                            {formatReport.violations.length > 0 ? (
+                              <div className="mt-2 flex flex-col gap-2">
+                                {formatReport.violations.map((violation, index) => (
+                                  <div
+                                    key={`${violation.rule_id}-${index}`}
+                                    className="rounded-xl border border-neutral-200 px-3 py-2 dark:border-neutral-800"
+                                  >
+                                    <div className="flex items-center justify-between gap-2">
+                                      <p className="text-[10px] font-semibold uppercase tracking-wide text-neutral-500 dark:text-neutral-400">
+                                        {violation.rule_id}
+                                      </p>
+                                      <span className="rounded-full bg-neutral-100 px-2 py-0.5 text-[10px] font-semibold text-neutral-600 dark:bg-neutral-900 dark:text-neutral-300">
+                                        {violation.severity}
+                                      </span>
+                                    </div>
+                                    <p className="mt-1 text-xs text-neutral-800 dark:text-neutral-200">{violation.message}</p>
+                                    {violation.location ? (
+                                      <p className="mt-1 text-[11px] text-neutral-500 dark:text-neutral-400">
+                                        Location: {violation.location}
+                                      </p>
+                                    ) : null}
+                                    {violation.suggestion ? (
+                                      <p className="mt-1 text-[11px] text-neutral-500 dark:text-neutral-400">{violation.suggestion}</p>
+                                    ) : null}
+                                  </div>
+                                ))}
+                              </div>
+                            ) : (
+                              <p className="mt-2 text-xs text-neutral-500 dark:text-neutral-400">No violations in this run.</p>
+                            )}
+                            {postingFormatComments ? (
+                              <p className="mt-2 text-xs text-neutral-500 dark:text-neutral-400">
+                                Posting format comments to Overleaf...
+                              </p>
+                            ) : null}
+                            {postedFormatCommentsResult ? (
+                              <p className="mt-2 text-xs text-emerald-600 dark:text-emerald-400">
+                                Posted {postedFormatCommentsResult.posted_count} comment{postedFormatCommentsResult.posted_count === 1 ? '' : 's'} to Overleaf.
+                              </p>
+                            ) : null}
+                          </div>
+
+                          <div className="mt-3">
+                            <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-neutral-500 dark:text-neutral-400">
+                              Rule Results
+                            </p>
+                            <div className="mt-2 flex flex-col gap-2">
+                              {formatReport.rule_results.map((rule) => (
                                 <div
                                   key={rule.rule_id}
                                   className="rounded-xl border border-neutral-200 px-3 py-2 dark:border-neutral-800"

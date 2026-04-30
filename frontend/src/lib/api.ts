@@ -164,6 +164,16 @@ export type ReferenceReportOut = {
   rule_results: AnalysisRuleResult[];
 };
 
+export type FormatReportOut = {
+  is_compliant: boolean;
+  summary: string;
+  total_rules_checked: number;
+  passed_rules_count: number;
+  failed_rules_count: number;
+  violations: AnalysisViolation[];
+  rule_results: AnalysisRuleResult[];
+};
+
 export type AnalysisRunOut = {
   id: number;
   paper_id: string;
@@ -172,13 +182,24 @@ export type AnalysisRunOut = {
   completed_at?: string | null;
   status: string;
   check_type: 'format' | 'reference' | 'both';
-  format_report?: unknown | null;
+  format_report?: FormatReportOut | null;
   reference_report?: ReferenceReportOut | null;
 };
 
 export type PostedCommentsOut = {
   run_id: number;
   posted_count: number;
+};
+
+export type AnalysisRunSummaryOut = {
+  id: number;
+  paper_id: string;
+  triggered_by: string;
+  triggered_at: string;
+  completed_at?: string | null;
+  status: string;
+  check_type: 'format' | 'reference' | 'both';
+  violation_count: number;
 };
 
 // ---- Helpers ----
@@ -725,8 +746,25 @@ export const runReferenceCheck = (paperId: string, venueId: number): Promise<Ana
     body: JSON.stringify({ venue_id: venueId }),
   });
 
+export const runFormatCheck = (paperId: string, venueId: number): Promise<AnalysisRunOut> =>
+  apiFetch<AnalysisRunOut>(`/paper-analysis/papers/${paperId}/analysis/run-format-check`, {
+    method: 'POST',
+    body: JSON.stringify({ venue_id: venueId }),
+  });
+
+export const listAnalysisRuns = (paperId: string): Promise<AnalysisRunSummaryOut[]> =>
+  apiFetch<AnalysisRunSummaryOut[]>(`/paper-analysis/papers/${paperId}/analysis`);
+
+export const getAnalysisRun = (runId: number): Promise<AnalysisRunOut> =>
+  apiFetch<AnalysisRunOut>(`/paper-analysis/analysis/${runId}`);
+
 export const postReferenceComments = (runId: number): Promise<PostedCommentsOut> =>
   apiFetch<PostedCommentsOut>(`/paper-analysis/analysis/${runId}/post-reference-comments`, {
+    method: 'POST',
+  });
+
+export const postFormatComments = (runId: number): Promise<PostedCommentsOut> =>
+  apiFetch<PostedCommentsOut>(`/paper-analysis/analysis/${runId}/post-format-comments`, {
     method: 'POST',
   });
 

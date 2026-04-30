@@ -232,6 +232,22 @@ def post_reference_comments(db: Session, run_id: int) -> dict:
     if not run.reference_report:
         raise HTTPException(status_code=409, detail="Reference report is missing for this analysis run")
 
+    return _post_report_comments(db, run, run.reference_report, "reference-check")
+
+
+def post_format_comments(db: Session, run_id: int) -> dict:
+    run = db.get(AnalysisRun, run_id)
+    if not run:
+        raise HTTPException(status_code=404, detail="Analysis run not found")
+    if run.check_type not in ("format", "both"):
+        raise HTTPException(status_code=409, detail="This analysis run does not contain a format report")
+    if not run.format_report:
+        raise HTTPException(status_code=409, detail="Format report is missing for this analysis run")
+
+    return _post_report_comments(db, run, run.format_report, "format-check")
+
+
+def _post_report_comments(db: Session, run: AnalysisRun, report: dict, prefix: str) -> dict:
     paper = db.get(Paper, run.paper_id)
     if not paper:
         raise HTTPException(status_code=404, detail="Paper not found for this analysis run")
@@ -248,7 +264,7 @@ def post_reference_comments(db: Session, run_id: int) -> dict:
             detail="PLAYWRIGHT_HANDSHAKE_SECRET is not configured — cannot post Overleaf comments.",
         )
 
-    violations = run.reference_report.get("violations", [])
+    violations = report.get("violations", [])
     posted_count = 0
 
     for violation in violations:
@@ -259,9 +275,9 @@ def post_reference_comments(db: Session, run_id: int) -> dict:
 
         message = str(violation.get("message") or "").strip()
         suggestion = str(violation.get("suggestion") or "").strip()
-        rule_id = str(violation.get("rule_id") or "reference-check").strip()
+        rule_id = str(violation.get("rule_id") or prefix).strip()
 
-        comment_parts = [f"[reference-check:{rule_id}] {message}"]
+        comment_parts = [f"[{prefix}:{rule_id}] {message}"]
         if suggestion:
             comment_parts.append(f"Suggestion: {suggestion}")
         comment_text = "\n\n".join(comment_parts)

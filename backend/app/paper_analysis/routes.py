@@ -349,6 +349,15 @@ def post_reference_comments(
     return analysis_service.post_reference_comments(db, run_id)
 
 
+@router.post("/analysis/{run_id}/post-format-comments", response_model=PostedCommentsOut)
+def post_format_comments(
+    run_id: int,
+    db: Session = Depends(get_db),
+    _: User = Depends(get_current_user),
+):
+    return analysis_service.post_format_comments(db, run_id)
+
+
 # ---------- Conversion jobs ----------
 
 @router.post("/papers/{paper_id}/convert", response_model=ConversionJobOut, status_code=201)
