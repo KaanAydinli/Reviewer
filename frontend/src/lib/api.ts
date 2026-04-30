@@ -228,6 +228,7 @@ export type ConversionJobOut = {
   similarity_score?: number | null;
   attempts?: number | null;
   errors: string[];
+  warnings: string[];
 };
 
 // ---- Helpers ----

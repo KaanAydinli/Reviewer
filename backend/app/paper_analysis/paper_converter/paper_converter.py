@@ -76,6 +76,7 @@ class PaperConverter:
             error_str = self._build_error_string(
                 format_report, reference_report, similarity_score, similarity_threshold
             )
+            warnings = self._build_warning_messages(similarity_score, similarity_threshold)
 
             if not error_str:
                 review_tex = ReviewAnnotator().annotate(
@@ -87,6 +88,7 @@ class PaperConverter:
                     success=True,
                     attempts=attempt_num,
                     errors=[],
+                    warnings=warnings,
                 )
 
             attempts.append(ConversionAttempt(
@@ -147,6 +149,7 @@ class PaperConverter:
             error_str = self._build_error_string(
                 format_report, reference_report, similarity_score, similarity_threshold
             )
+            warnings = self._build_warning_messages(similarity_score, similarity_threshold)
 
             if not error_str:
                 review_tex = ReviewAnnotator().annotate(
@@ -158,6 +161,7 @@ class PaperConverter:
                     success=True,
                     attempts=attempt_num,
                     errors=[],
+                    warnings=warnings,
                 )
 
             attempts.append(ConversionAttempt(
@@ -219,12 +223,18 @@ class PaperConverter:
         if ref_violations:
             parts.append("REFERENCE VIOLATIONS:\n" + "\n".join(ref_violations))
 
-        if similarity_score < similarity_threshold:
-            parts.append(
-                f"CONTENT SIMILARITY TOO LOW:\n"
-                f"  - Similarity score: {similarity_score:.2f} "
-                f"(threshold: {similarity_threshold:.2f}). "
-                f"Too much content was changed or lost — preserve the original text."
-            )
-
         return "\n\n".join(parts)
+
+    @staticmethod
+    def _build_warning_messages(
+        similarity_score: float,
+        similarity_threshold: float,
+    ) -> list[str]:
+        if similarity_score < similarity_threshold:
+            return [
+                (
+                    f"Similarity score {similarity_score:.2f} is below the warning threshold "
+                    f"of {similarity_threshold:.2f}. Content may have changed more than expected."
+                )
+            ]
+        return []

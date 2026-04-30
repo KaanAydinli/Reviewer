@@ -4,7 +4,7 @@ from __future__ import annotations
 MAX_RETRIES = 3
 
 # Sections with word-overlap below this threshold are flagged in review_tex
-SIMILARITY_THRESHOLD = 0.85
+SIMILARITY_THRESHOLD = 0.6
 
 # Claude model used for conversion
 LLM_MODEL = "claude-sonnet-4-6"

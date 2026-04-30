@@ -474,6 +474,13 @@ export function PaperDetailPanel({ paper, onClose, onPaperUpdated, labId }: Pape
   const conversionBaseNameValid = normalizedConversionBaseName
     ? /^[A-Za-z0-9._-]+$/.test(normalizedConversionBaseName)
     : false;
+  const conversionDestinationText = derivedConversionTexPath
+    ? conversionOutputMode === 'download_bundle'
+      ? `Will be added to the target template bundle as: ${derivedConversionTexPath}`
+      : conversionOutputMode === 'in_place'
+        ? `Will be added to the current paper project as: ${derivedConversionTexPath}`
+        : `Will be added to the new project as: ${derivedConversionTexPath}`
+    : null;
 
   const handleDetectMainTexCandidates = async () => {
     if (!analysisOverleafUrl.trim() || !analysisOverleafInviteUrl.trim()) {
@@ -938,7 +945,7 @@ export function PaperDetailPanel({ paper, onClose, onPaperUpdated, labId }: Pape
                               className="w-full rounded-xl border border-neutral-200 bg-neutral-100 px-3 py-2.5 text-xs font-mono text-neutral-900 outline-none transition placeholder:text-neutral-400 focus:border-blue-400 focus:bg-neutral-100 focus:ring-2 focus:ring-blue-100 dark:border-neutral-800 dark:bg-neutral-900 dark:text-white dark:placeholder:text-neutral-500 dark:focus:border-blue-500 dark:focus:bg-neutral-900 dark:focus:ring-blue-500/10"
                             />
                             <p className="text-[11px] text-neutral-500 dark:text-neutral-400">
-                              Final file: {derivedConversionTexPath || '... .tex'}
+                              {conversionDestinationText ?? 'Output destination will appear here once the filename is valid.'}
                             </p>
                             {loadingProjectTexFiles ? (
                               <p className="text-[11px] text-neutral-500 dark:text-neutral-400">
@@ -982,15 +989,42 @@ export function PaperDetailPanel({ paper, onClose, onPaperUpdated, labId }: Pape
                             <p className="mt-1 text-xs font-semibold text-neutral-900 dark:text-white">
                               Job #{conversionJob.id} · {conversionJob.status}
                             </p>
-                            {conversionJob.errors.length > 0 ? (
-                              <div className="mt-2 flex flex-col gap-1">
-                                {conversionJob.errors.map((error, index) => (
-                                  <p
-                                    key={`${conversionJob.id}-error-${index}`}
-                                    className="text-[11px] text-red-500 dark:text-red-400"
+                            {typeof conversionJob.similarity_score === 'number' ? (
+                              <p className="mt-1 text-[11px] text-neutral-500 dark:text-neutral-400">
+                                Similarity {conversionJob.similarity_score.toFixed(2)} · warning threshold 0.60
+                              </p>
+                            ) : null}
+                            {conversionJob.warnings.length > 0 ? (
+                              <div className="mt-2 flex flex-col gap-2">
+                                {conversionJob.warnings.map((warning, index) => (
+                                  <div
+                                    key={`${conversionJob.id}-warning-${index}`}
+                                    className="rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-2 dark:border-amber-900/50 dark:bg-amber-950/30"
                                   >
-                                    {error}
-                                  </p>
+                                    <p className="text-[10px] font-semibold uppercase tracking-wide text-amber-700 dark:text-amber-300">
+                                      Warning
+                                    </p>
+                                    <p className="mt-1 text-[11px] leading-relaxed text-amber-700 dark:text-amber-200">
+                                      {warning}
+                                    </p>
+                                  </div>
+                                ))}
+                              </div>
+                            ) : null}
+                            {conversionJob.errors.length > 0 ? (
+                              <div className="mt-2 flex flex-col gap-2">
+                                {conversionJob.errors.map((error, index) => (
+                                  <div
+                                    key={`${conversionJob.id}-error-${index}`}
+                                    className="rounded-lg border border-red-200 bg-red-50 px-2.5 py-2 dark:border-red-900/50 dark:bg-red-950/30"
+                                  >
+                                    <p className="text-[10px] font-semibold uppercase tracking-wide text-red-700 dark:text-red-300">
+                                      Error
+                                    </p>
+                                    <p className="mt-1 text-[11px] leading-relaxed text-red-700 dark:text-red-200">
+                                      {error}
+                                    </p>
+                                  </div>
                                 ))}
                               </div>
                             ) : null}

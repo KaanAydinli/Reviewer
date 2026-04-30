@@ -401,3 +401,4 @@ class ConversionJobOut(BaseModel):
     similarity_score: Optional[float] = None
     attempts: Optional[int] = None
     errors: list[str] = []
+    warnings: list[str] = []

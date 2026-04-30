@@ -57,6 +57,7 @@ def _job_to_out(job: ConversionJob) -> ConversionJobOut:
         similarity_score=result.get("similarity_score"),
         attempts=result.get("attempts"),
         errors=result.get("errors", []),
+        warnings=result.get("warnings", []),
     )
 
 
@@ -125,6 +126,7 @@ def convert(
             "similarity_score": result.similarity_score,
             "attempts": result.attempts,
             "errors": result.errors,
+            "warnings": result.warnings,
             "delivery_mode": body.output_mode,
         }
         job.status = "completed" if result.success else "failed"
@@ -135,6 +137,7 @@ def convert(
         _clear_output_fields(job)
         job.result_json = {
             "errors": [str(exc)],
+            "warnings": [],
             "delivery_mode": body.output_mode,
         }
         job.status = "failed"
@@ -201,6 +204,7 @@ def anonymize(
             "similarity_score": result.similarity_score,
             "attempts": result.attempts,
             "errors": result.errors,
+            "warnings": result.warnings,
             "delivery_mode": body.output_mode,
         }
         job.status = "completed" if result.success else "failed"
@@ -211,6 +215,7 @@ def anonymize(
         _clear_output_fields(job)
         job.result_json = {
             "errors": [str(exc)],
+            "warnings": [],
             "delivery_mode": body.output_mode,
         }
         job.status = "failed"
