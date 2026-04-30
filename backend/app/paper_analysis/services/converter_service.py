@@ -49,6 +49,7 @@ def _job_to_out(job: ConversionJob) -> ConversionJobOut:
         triggered_at=job.triggered_at,
         completed_at=job.completed_at,
         status=job.status,
+        stage=result.get("stage"),
         output_mode=job.output_mode,
         output_url=job.output_url,
         output_main_tex_path=job.output_main_tex_path,
@@ -101,8 +102,11 @@ def convert(
     db.refresh(job)
 
     try:
+        _set_job_stage(db, job, "loading_target_template")
         target_template_tex = _load_template_tex(target_template_git_url)
+        _set_job_stage(db, job, "loading_source_paper")
         parse_result = _parse_paper(paper_source, source_profile)
+        _set_job_stage(db, job, "rewriting_and_validating")
         result = PaperConverter().convert(
             parse_result, source_profile, target_profile, target_template_tex
         )
@@ -113,6 +117,7 @@ def convert(
             suffix=target_venue_slug,
         )
         if result.success:
+            _set_job_stage(db, job, "building_output")
             _deliver_output(
                 bundle_source=bundle_source,
                 job=job,
@@ -128,6 +133,7 @@ def convert(
             "errors": result.errors,
             "warnings": result.warnings,
             "delivery_mode": body.output_mode,
+            "stage": "completed" if result.success else "rewriting_and_validating",
         }
         job.status = "completed" if result.success else "failed"
         job.completed_at = datetime.now(timezone.utc)
@@ -135,10 +141,12 @@ def convert(
     except Exception as exc:
         db.rollback()
         _clear_output_fields(job)
+        current_stage = (job.result_json or {}).get("stage") or "unknown"
         job.result_json = {
             "errors": [str(exc)],
             "warnings": [],
             "delivery_mode": body.output_mode,
+            "stage": current_stage,
         }
         job.status = "failed"
         job.completed_at = datetime.now(timezone.utc)
@@ -182,7 +190,9 @@ def anonymize(
     db.refresh(job)
 
     try:
+        _set_job_stage(db, job, "loading_source_paper")
         parse_result = _parse_paper(paper_source, venue_profile)
+        _set_job_stage(db, job, "rewriting_and_validating")
         result = PaperConverter().anonymize(parse_result, venue_profile)
 
         generated_main_tex_path = _resolve_generated_main_tex_path(
@@ -191,6 +201,7 @@ def anonymize(
             suffix="anonymized",
         )
         if result.success:
+            _set_job_stage(db, job, "building_output")
             _deliver_output(
                 bundle_source=bundle_source,
                 job=job,
@@ -206,6 +217,7 @@ def anonymize(
             "errors": result.errors,
             "warnings": result.warnings,
             "delivery_mode": body.output_mode,
+            "stage": "completed" if result.success else "rewriting_and_validating",
         }
         job.status = "completed" if result.success else "failed"
         job.completed_at = datetime.now(timezone.utc)
@@ -213,10 +225,12 @@ def anonymize(
     except Exception as exc:
         db.rollback()
         _clear_output_fields(job)
+        current_stage = (job.result_json or {}).get("stage") or "unknown"
         job.result_json = {
             "errors": [str(exc)],
             "warnings": [],
             "delivery_mode": body.output_mode,
+            "stage": current_stage,
         }
         job.status = "failed"
         job.completed_at = datetime.now(timezone.utc)
@@ -368,6 +382,14 @@ def _clear_output_fields(job: ConversionJob) -> None:
     job.output_bundle_path = None
     job.output_url = None
     job.output_tex = None
+
+
+def _set_job_stage(db: Session, job: ConversionJob, stage: str) -> None:
+    current = dict(job.result_json or {})
+    current["stage"] = stage
+    job.result_json = current
+    db.commit()
+    db.refresh(job)
 
 
 def _clone_project_tree_for_bundle(bundle_source: BundleSource) -> Path:

@@ -220,6 +220,7 @@ export type ConversionJobOut = {
   triggered_at: string;
   completed_at?: string | null;
   status: string;
+  stage?: string | null;
   output_mode?: 'in_place' | 'new_project' | 'download_bundle' | null;
   output_url?: string | null;
   output_main_tex_path?: string | null;

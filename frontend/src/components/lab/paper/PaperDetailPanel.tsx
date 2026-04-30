@@ -474,6 +474,15 @@ export function PaperDetailPanel({ paper, onClose, onPaperUpdated, labId }: Pape
   const conversionBaseNameValid = normalizedConversionBaseName
     ? /^[A-Za-z0-9._-]+$/.test(normalizedConversionBaseName)
     : false;
+  const conversionStageLabel = conversionJob?.stage
+    ? ({
+        loading_target_template: 'Loading target template',
+        loading_source_paper: 'Loading source paper',
+        rewriting_and_validating: 'Rewriting and validating',
+        building_output: 'Building output',
+        completed: 'Completed',
+      } as const)[conversionJob.stage as 'loading_target_template' | 'loading_source_paper' | 'rewriting_and_validating' | 'building_output' | 'completed'] ?? conversionJob.stage
+    : null;
   const conversionDestinationText = derivedConversionTexPath
     ? conversionOutputMode === 'download_bundle'
       ? `Will be added to the target template bundle as: ${derivedConversionTexPath}`
@@ -989,7 +998,13 @@ export function PaperDetailPanel({ paper, onClose, onPaperUpdated, labId }: Pape
                             <p className="mt-1 text-xs font-semibold text-neutral-900 dark:text-white">
                               Job #{conversionJob.id} · {conversionJob.status}
                             </p>
-                            {typeof conversionJob.similarity_score === 'number' ? (
+                            {conversionStageLabel ? (
+                              <p className="mt-1 text-[11px] text-neutral-500 dark:text-neutral-400">
+                                Stage: {conversionStageLabel}
+                              </p>
+                            ) : null}
+                            {typeof conversionJob.similarity_score === 'number' &&
+                            (conversionJob.status === 'completed' || conversionJob.warnings.length > 0) ? (
                               <p className="mt-1 text-[11px] text-neutral-500 dark:text-neutral-400">
                                 Similarity {conversionJob.similarity_score.toFixed(2)} · warning threshold 0.60
                               </p>

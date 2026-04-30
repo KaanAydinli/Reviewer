@@ -116,6 +116,7 @@ def _run_to_summary(run: AnalysisRun) -> AnalysisRunSummary:
         triggered_at=run.triggered_at,
         completed_at=run.completed_at,
         status=run.status,
+        stage=run.stage,
         check_type=run.check_type,
         violation_count=violation_count,
     )
@@ -129,6 +130,7 @@ def _run_to_out(run: AnalysisRun) -> AnalysisRunOut:
         triggered_at=run.triggered_at,
         completed_at=run.completed_at,
         status=run.status,
+        stage=run.stage,
         check_type=run.check_type,
         format_report=FormatReportSchema.model_validate(run.format_report) if run.format_report else None,
         reference_report=ReferenceReportSchema.model_validate(run.reference_report) if run.reference_report else None,
@@ -136,6 +138,12 @@ def _run_to_out(run: AnalysisRun) -> AnalysisRunOut:
 
 
 # ---------- Core analysis runner ----------
+
+def _set_run_stage(db: Session, run: AnalysisRun, stage: str) -> None:
+    run.stage = stage
+    db.commit()
+    db.refresh(run)
+
 
 def _execute_run(
     db: Session,
@@ -155,10 +163,14 @@ def _execute_run(
     )
     db.add(run)
     db.flush()
+    db.commit()
+    db.refresh(run)
 
     try:
+        _set_run_stage(db, run, "accepting_invite")
         _accept_invite_via_ai(paper.overleaf_invite_url)
 
+        _set_run_stage(db, run, "cloning_project")
         project_id = GitProjectLoader.extract_project_id(paper.overleaf_url)
         if not project_id:
             raise ValueError(f"Could not parse project ID from: {paper.overleaf_url}")
@@ -171,6 +183,7 @@ def _execute_run(
             msgs = "; ".join(i.message for i in load_result.issues)
             raise RuntimeError(f"Failed to load project: {msgs}")
 
+        _set_run_stage(db, run, "parsing")
         venue_profile = _build_venue_profile(venue)
         parse_result = PaperParser().parse(
             paper_id=str(paper.id),
@@ -183,16 +196,19 @@ def _execute_run(
         reference_report_dict = None
 
         if run_format:
+            _set_run_stage(db, run, "running_format_check")
             fmt_report = FormatChecker().run_check(paper_obj, venue_profile, load_result.project)
             format_report_dict = dataclasses.asdict(fmt_report)
 
         if run_reference:
+            _set_run_stage(db, run, "running_reference_check")
             ref_report = ReferenceChecker().run_check(paper_obj, venue_profile)
             reference_report_dict = dataclasses.asdict(ref_report)
 
         run.format_report = format_report_dict
         run.reference_report = reference_report_dict
         run.status = "completed"
+        run.stage = "completed"
         run.completed_at = datetime.now(timezone.utc)
 
     except Exception as exc:

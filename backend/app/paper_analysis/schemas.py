@@ -100,6 +100,7 @@ class AnalysisRunSummary(BaseModel):
     triggered_at: datetime
     completed_at: Optional[datetime] = None
     status: str
+    stage: Optional[str] = None
     check_type: Literal["format", "reference", "both"]
     violation_count: int
 
@@ -124,6 +125,7 @@ class AnalysisRunOut(BaseModel):
     triggered_at: datetime
     completed_at: Optional[datetime] = None
     status: str
+    stage: Optional[str] = None
     check_type: Literal["format", "reference", "both"]
     format_report: Optional[FormatReportSchema] = None
     reference_report: Optional[ReferenceReportSchema] = None
@@ -393,6 +395,7 @@ class ConversionJobOut(BaseModel):
     triggered_at: datetime
     completed_at: Optional[datetime] = None
     status: str
+    stage: Optional[str] = None
     output_mode: Optional[str] = None
     output_url: Optional[str] = None
     output_main_tex_path: Optional[str] = None

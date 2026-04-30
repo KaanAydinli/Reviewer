@@ -240,6 +240,7 @@ class AnalysisRun(Base):
     triggered_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=_now)
     completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     status: Mapped[str] = mapped_column(String(50), nullable=False, default="pending")
+    stage: Mapped[str | None] = mapped_column(String(100), nullable=True)
     check_type: Mapped[str] = mapped_column(String(20), nullable=False, default="both")
     format_report: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
     reference_report: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
