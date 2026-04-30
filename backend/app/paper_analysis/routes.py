@@ -15,6 +15,7 @@ from .schemas import (
     AnonymizeRequest, CitationStyleCreateRequest, CitationStyleOut,
     ConvertRequest, ConversionJobOut,
     FormatReportSchema, FormatSpecIn, FormatSpecOut,
+    PostedCommentsOut,
     ReferenceReportSchema, ReferenceSpecIn, ReferenceSpecOut,
     RunAnalysisRequest, RunCheckRequest,
     TemplateBibStylesRequest, TemplateCreateRequest, TemplateCopyRequest, TemplateExtractOut, TemplateOut, TemplateRegisterRequest, TemplateRetryRequest,
@@ -337,6 +338,15 @@ def get_format_report(run_id: int, db: Session = Depends(get_db)):
 @router.get("/analysis/{run_id}/reference-report", response_model=ReferenceReportSchema)
 def get_reference_report(run_id: int, db: Session = Depends(get_db)):
     return analysis_service.get_reference_report(db, run_id)
+
+
+@router.post("/analysis/{run_id}/post-reference-comments", response_model=PostedCommentsOut)
+def post_reference_comments(
+    run_id: int,
+    db: Session = Depends(get_db),
+    _: User = Depends(get_current_user),
+):
+    return analysis_service.post_reference_comments(db, run_id)
 
 
 # ---------- Conversion jobs ----------

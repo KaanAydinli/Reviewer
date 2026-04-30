@@ -129,6 +129,11 @@ class AnalysisRunOut(BaseModel):
     reference_report: Optional[ReferenceReportSchema] = None
 
 
+class PostedCommentsOut(BaseModel):
+    run_id: int
+    posted_count: int
+
+
 # ---------- Paper schemas ----------
 
 class AnalysisPaperCreateRequest(BaseModel):

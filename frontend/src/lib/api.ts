@@ -138,6 +138,49 @@ export type CreateAnalysisPaperRequest = {
   overleaf_invite_url: string;
 };
 
+export type AnalysisViolation = {
+  rule_id: string;
+  severity: string;
+  message: string;
+  suggestion: string;
+  location: string;
+  start_line?: number | null;
+  end_line?: number | null;
+};
+
+export type AnalysisRuleResult = {
+  rule_id: string;
+  passed: boolean;
+  violations: AnalysisViolation[];
+};
+
+export type ReferenceReportOut = {
+  is_compliant: boolean;
+  summary: string;
+  total_rules_checked: number;
+  total_references_checked: number;
+  references_with_issues: number;
+  violations: AnalysisViolation[];
+  rule_results: AnalysisRuleResult[];
+};
+
+export type AnalysisRunOut = {
+  id: number;
+  paper_id: string;
+  triggered_by: string;
+  triggered_at: string;
+  completed_at?: string | null;
+  status: string;
+  check_type: 'format' | 'reference' | 'both';
+  format_report?: unknown | null;
+  reference_report?: ReferenceReportOut | null;
+};
+
+export type PostedCommentsOut = {
+  run_id: number;
+  posted_count: number;
+};
+
 // ---- Helpers ----
 
 async function apiFetch<T>(path: string, options?: RequestInit): Promise<T> {
@@ -674,6 +717,17 @@ export const createAnalysisPaper = (body: CreateAnalysisPaperRequest): Promise<A
   apiFetch<AnalysisPaperOut>('/paper-analysis/papers', {
     method: 'POST',
     body: JSON.stringify(body),
+  });
+
+export const runReferenceCheck = (paperId: string, venueId: number): Promise<AnalysisRunOut> =>
+  apiFetch<AnalysisRunOut>(`/paper-analysis/papers/${paperId}/analysis/run-reference-check`, {
+    method: 'POST',
+    body: JSON.stringify({ venue_id: venueId }),
+  });
+
+export const postReferenceComments = (runId: number): Promise<PostedCommentsOut> =>
+  apiFetch<PostedCommentsOut>(`/paper-analysis/analysis/${runId}/post-reference-comments`, {
+    method: 'POST',
   });
 
 export const getVenue = (id: number): Promise<VenueDetailOut> =>

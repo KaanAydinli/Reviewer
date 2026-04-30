@@ -1,10 +1,12 @@
 from __future__ import annotations
 
 import dataclasses
+import os
 import uuid
 from datetime import datetime, timezone
 
 from fastapi import HTTPException
+import httpx
 from sqlalchemy.orm import Session
 
 from ..database.models import AnalysisRun, Paper, Venue
@@ -25,6 +27,7 @@ from ..schemas import (
     RunAnalysisRequest,
     RunCheckRequest,
 )
+from .template_service import _accept_invite_via_ai
 
 
 # ---------- Domain model builders ----------
@@ -154,6 +157,8 @@ def _execute_run(
     db.flush()
 
     try:
+        _accept_invite_via_ai(paper.overleaf_invite_url)
+
         project_id = GitProjectLoader.extract_project_id(paper.overleaf_url)
         if not project_id:
             raise ValueError(f"Could not parse project ID from: {paper.overleaf_url}")
@@ -216,6 +221,75 @@ def run_reference_check(db: Session, paper_id: uuid.UUID, body: RunCheckRequest,
     paper, venue = _load_paper_and_venue(db, paper_id, body.venue_id)
     run = _execute_run(db, paper, venue, run_format=False, run_reference=True, triggered_by=triggered_by)
     return _run_to_out(run)
+
+
+def post_reference_comments(db: Session, run_id: int) -> dict:
+    run = db.get(AnalysisRun, run_id)
+    if not run:
+        raise HTTPException(status_code=404, detail="Analysis run not found")
+    if run.check_type not in ("reference", "both"):
+        raise HTTPException(status_code=409, detail="This analysis run does not contain a reference report")
+    if not run.reference_report:
+        raise HTTPException(status_code=409, detail="Reference report is missing for this analysis run")
+
+    paper = db.get(Paper, run.paper_id)
+    if not paper:
+        raise HTTPException(status_code=404, detail="Paper not found for this analysis run")
+
+    _accept_invite_via_ai(paper.overleaf_invite_url)
+
+    ai_url = os.getenv("AI_SERVICE_URL", "http://localhost:2500")
+    secret = os.getenv("PLAYWRIGHT_HANDSHAKE_SECRET", "").strip()
+    header_name = os.getenv("PLAYWRIGHT_HANDSHAKE_HEADER", "x-playwright-handshake")
+
+    if not secret:
+        raise HTTPException(
+            status_code=503,
+            detail="PLAYWRIGHT_HANDSHAKE_SECRET is not configured — cannot post Overleaf comments.",
+        )
+
+    violations = run.reference_report.get("violations", [])
+    posted_count = 0
+
+    for violation in violations:
+        start_line = violation.get("start_line") or 1
+        end_line = violation.get("end_line") or start_line
+        if end_line < start_line:
+            end_line = start_line
+
+        message = str(violation.get("message") or "").strip()
+        suggestion = str(violation.get("suggestion") or "").strip()
+        rule_id = str(violation.get("rule_id") or "reference-check").strip()
+
+        comment_parts = [f"[reference-check:{rule_id}] {message}"]
+        if suggestion:
+            comment_parts.append(f"Suggestion: {suggestion}")
+        comment_text = "\n\n".join(comment_parts)
+
+        try:
+            resp = httpx.post(
+                f"{ai_url}/api/comments/post-range",
+                json={
+                    "projectNameOrLink": paper.overleaf_url,
+                    "startLine": start_line,
+                    "endLine": end_line,
+                    "commentText": comment_text,
+                },
+                headers={header_name: secret},
+                timeout=60.0,
+            )
+        except httpx.RequestError:
+            raise HTTPException(status_code=502, detail="Could not reach the automation service to post Overleaf comments.")
+
+        if resp.status_code != 200:
+            raise HTTPException(
+                status_code=502,
+                detail="Could not post one or more Overleaf comments for this reference run.",
+            )
+
+        posted_count += 1
+
+    return {"run_id": run.id, "posted_count": posted_count}
 
 
 def get_all_for_paper(db: Session, paper_id: uuid.UUID) -> list[AnalysisRunSummary]:

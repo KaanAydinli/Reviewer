@@ -1,13 +1,23 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { X, FileText, ListChecks, CheckSquare, Square, FileSearch, BookCheck, Building2, Database, Loader2 } from 'lucide-react';
+import { X, FileText, ListChecks, CheckSquare, Square, FileSearch, BookCheck, Building2, Database, Loader2, ChevronDown, ChevronRight } from 'lucide-react';
 import { HostPaperView } from './HostPaperView';
 import { ReviewerPaperView } from './ReviewerPaperView';
 import { AuthorPaperView } from './AuthorPaperView';
 import { VenueSelector } from '@/components/venues/VenueSelector';
-import { createAnalysisPaper, listAnalysisPapers } from '@/lib/api';
-import type { AnalysisPaperOut, AuthorSubmissionRequestOut, ReviewerInfo, PaperOut, ReviewerRequestOut, ReviewDoneChecklist } from '@/lib/api';
+import { createAnalysisPaper, listAnalysisPapers, postReferenceComments, runReferenceCheck } from '@/lib/api';
+import type {
+  AnalysisPaperOut,
+  AnalysisRunOut,
+  AuthorSubmissionRequestOut,
+  PaperOut,
+  PostedCommentsOut,
+  ReferenceReportOut,
+  ReviewerInfo,
+  ReviewerRequestOut,
+  ReviewDoneChecklist,
+} from '@/lib/api';
 
 export type PaperStatusType =
   | 'reviewer_assignment'
@@ -155,6 +165,12 @@ export function PaperDetailPanel({ paper, onClose, onPaperUpdated, labId }: Pape
   const [analysisError, setAnalysisError] = useState<string | null>(null);
   const [analysisOverleafUrl, setAnalysisOverleafUrl] = useState(paper?.overleafUrl ?? '');
   const [analysisOverleafInviteUrl, setAnalysisOverleafInviteUrl] = useState(paper?.overleafInviteUrl ?? '');
+  const [referenceRun, setReferenceRun] = useState<AnalysisRunOut | null>(null);
+  const [referenceLoading, setReferenceLoading] = useState(false);
+  const [referenceError, setReferenceError] = useState<string | null>(null);
+  const [showReferenceDetails, setShowReferenceDetails] = useState(false);
+  const [postingComments, setPostingComments] = useState(false);
+  const [postedCommentsResult, setPostedCommentsResult] = useState<PostedCommentsOut | null>(null);
 
   useEffect(() => {
     setSelectedVenueId(paper?.venue_id ?? null);
@@ -164,6 +180,10 @@ export function PaperDetailPanel({ paper, onClose, onPaperUpdated, labId }: Pape
     setAnalysisOverleafUrl(paper?.overleafUrl ?? '');
     setAnalysisOverleafInviteUrl(paper?.overleafInviteUrl ?? '');
     setAnalysisError(null);
+    setReferenceRun(null);
+    setReferenceError(null);
+    setShowReferenceDetails(false);
+    setPostedCommentsResult(null);
     setShowAnalysisSetup(false);
   }, [paper?.id, paper?.overleafUrl, paper?.overleafInviteUrl]);
 
@@ -224,6 +244,40 @@ export function PaperDetailPanel({ paper, onClose, onPaperUpdated, labId }: Pape
       setAnalysisLoading(false);
     }
   };
+
+  const handleReferenceCheck = async () => {
+    if (!analysisPaper || !selectedVenueId) {
+      setReferenceError('Create the analysis paper first.');
+      return;
+    }
+
+    setReferenceLoading(true);
+    setReferenceError(null);
+    setPostedCommentsResult(null);
+    try {
+      const run = await runReferenceCheck(analysisPaper.id, selectedVenueId);
+      setReferenceRun(run);
+      setShowReferenceDetails(true);
+
+      if ((run.reference_report?.violations?.length ?? 0) > 0) {
+        setPostingComments(true);
+        try {
+          const result = await postReferenceComments(run.id);
+          setPostedCommentsResult(result);
+        } catch (err) {
+          setReferenceError(err instanceof Error ? err.message : 'Reference check completed, but posting comments failed');
+        } finally {
+          setPostingComments(false);
+        }
+      }
+    } catch (err) {
+      setReferenceError(err instanceof Error ? err.message : 'Failed to run reference check');
+    } finally {
+      setReferenceLoading(false);
+    }
+  };
+
+  const referenceReport: ReferenceReportOut | null = referenceRun?.reference_report ?? null;
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-6">
@@ -307,19 +361,21 @@ export function PaperDetailPanel({ paper, onClose, onPaperUpdated, labId }: Pape
                     <div className="grid grid-cols-2 gap-2">
                       <button
                         type="button"
+                        onClick={handleReferenceCheck}
+                        disabled={referenceLoading || !analysisPaper || !selectedVenueId}
                         className="flex items-center justify-center gap-2 rounded-xl border border-neutral-200 bg-white px-3 py-2.5 text-[11px] font-semibold text-neutral-700 transition hover:bg-neutral-100 dark:border-neutral-800 dark:bg-neutral-900 dark:text-neutral-200 dark:hover:bg-neutral-800"
-                    >
-                      <BookCheck size={13} />
-                      Reference Check
-                    </button>
-                    <button
-                      type="button"
-                      className="flex items-center justify-center gap-2 rounded-xl border border-neutral-200 bg-white px-3 py-2.5 text-[11px] font-semibold text-neutral-700 transition hover:bg-neutral-100 dark:border-neutral-800 dark:bg-neutral-900 dark:text-neutral-200 dark:hover:bg-neutral-800"
-                    >
-                      <FileSearch size={13} />
-                      Format Check
-                    </button>
-                  </div>
+                      >
+                        {referenceLoading ? <Loader2 size={13} className="animate-spin" /> : <BookCheck size={13} />}
+                        Reference Check
+                      </button>
+                      <button
+                        type="button"
+                        className="flex items-center justify-center gap-2 rounded-xl border border-neutral-200 bg-white px-3 py-2.5 text-[11px] font-semibold text-neutral-700 transition hover:bg-neutral-100 dark:border-neutral-800 dark:bg-neutral-900 dark:text-neutral-200 dark:hover:bg-neutral-800"
+                      >
+                        <FileSearch size={13} />
+                        Format Check
+                      </button>
+                    </div>
                   <button
                     type="button"
                     onClick={() => setShowVenueSelector((prev) => !prev)}
@@ -416,6 +472,154 @@ export function PaperDetailPanel({ paper, onClose, onPaperUpdated, labId }: Pape
                   )}
                   {analysisError && (
                     <p className="text-[10px] text-red-500 dark:text-red-400">{analysisError}</p>
+                  )}
+                  {referenceError && (
+                    <p className="text-[10px] text-red-500 dark:text-red-400">{referenceError}</p>
+                  )}
+                  {referenceReport && (
+                    <div className="rounded-2xl border border-neutral-200 bg-white shadow-sm dark:border-neutral-800 dark:bg-neutral-950">
+                      <button
+                        type="button"
+                        onClick={() => setShowReferenceDetails((prev) => !prev)}
+                        className="flex w-full items-start justify-between gap-3 p-3.5 text-left transition hover:bg-neutral-50 dark:hover:bg-neutral-900/60"
+                      >
+                        <div>
+                          <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-neutral-500 dark:text-neutral-400">
+                            Reference Result
+                          </p>
+                          <p className="mt-1 text-xs text-neutral-700 dark:text-neutral-200">
+                            {referenceReport.summary}
+                          </p>
+                          <p className="mt-1 text-[11px] text-neutral-500 dark:text-neutral-400">
+                            Run #{referenceRun?.id} · {referenceRun?.status}
+                          </p>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <div
+                            className={`rounded-full px-2.5 py-1 text-[10px] font-semibold ${
+                              referenceReport.is_compliant
+                                ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-900/20 dark:text-emerald-300'
+                                : 'bg-amber-50 text-amber-700 dark:bg-amber-900/20 dark:text-amber-300'
+                            }`}
+                          >
+                            {referenceReport.is_compliant ? 'Compliant' : 'Issues Found'}
+                          </div>
+                          {showReferenceDetails ? (
+                            <ChevronDown size={14} className="text-neutral-400" />
+                          ) : (
+                            <ChevronRight size={14} className="text-neutral-400" />
+                          )}
+                        </div>
+                      </button>
+                      <div className="grid grid-cols-3 gap-2 px-3.5 pb-3.5">
+                        <div className="rounded-xl bg-neutral-100 px-3 py-2 dark:bg-neutral-900">
+                          <p className="text-[10px] uppercase tracking-wide text-neutral-500 dark:text-neutral-400">Rules</p>
+                          <p className="mt-1 text-xs font-semibold text-neutral-900 dark:text-white">{referenceReport.total_rules_checked}</p>
+                        </div>
+                        <div className="rounded-xl bg-neutral-100 px-3 py-2 dark:bg-neutral-900">
+                          <p className="text-[10px] uppercase tracking-wide text-neutral-500 dark:text-neutral-400">References</p>
+                          <p className="mt-1 text-xs font-semibold text-neutral-900 dark:text-white">{referenceReport.total_references_checked}</p>
+                        </div>
+                        <div className="rounded-xl bg-neutral-100 px-3 py-2 dark:bg-neutral-900">
+                          <p className="text-[10px] uppercase tracking-wide text-neutral-500 dark:text-neutral-400">Issues</p>
+                          <p className="mt-1 text-xs font-semibold text-neutral-900 dark:text-white">{referenceReport.references_with_issues}</p>
+                        </div>
+                      </div>
+                      {showReferenceDetails && (
+                        <div className="border-t border-neutral-200 px-3.5 py-3.5 dark:border-neutral-800">
+                          <div className="grid grid-cols-2 gap-2">
+                            <div className="rounded-xl bg-neutral-100 px-3 py-2 dark:bg-neutral-900">
+                              <p className="text-[10px] uppercase tracking-wide text-neutral-500 dark:text-neutral-400">Triggered At</p>
+                              <p className="mt-1 text-xs font-semibold text-neutral-900 dark:text-white">
+                                {referenceRun ? new Date(referenceRun.triggered_at).toLocaleString() : '-'}
+                              </p>
+                            </div>
+                            <div className="rounded-xl bg-neutral-100 px-3 py-2 dark:bg-neutral-900">
+                              <p className="text-[10px] uppercase tracking-wide text-neutral-500 dark:text-neutral-400">Completed At</p>
+                              <p className="mt-1 text-xs font-semibold text-neutral-900 dark:text-white">
+                                {referenceRun?.completed_at ? new Date(referenceRun.completed_at).toLocaleString() : '-'}
+                              </p>
+                            </div>
+                          </div>
+
+                          <div className="mt-3">
+                            <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-neutral-500 dark:text-neutral-400">
+                              Violations
+                            </p>
+                            {referenceReport.violations.length > 0 ? (
+                              <div className="mt-2 flex flex-col gap-2">
+                                {referenceReport.violations.map((violation, index) => (
+                                  <div
+                                    key={`${violation.rule_id}-${index}`}
+                                    className="rounded-xl border border-neutral-200 px-3 py-2 dark:border-neutral-800"
+                                  >
+                                    <div className="flex items-center justify-between gap-2">
+                                      <p className="text-[10px] font-semibold uppercase tracking-wide text-neutral-500 dark:text-neutral-400">
+                                        {violation.rule_id}
+                                      </p>
+                                      <span className="rounded-full bg-neutral-100 px-2 py-0.5 text-[10px] font-semibold text-neutral-600 dark:bg-neutral-900 dark:text-neutral-300">
+                                        {violation.severity}
+                                      </span>
+                                    </div>
+                                    <p className="mt-1 text-xs text-neutral-800 dark:text-neutral-200">{violation.message}</p>
+                                    {violation.location ? (
+                                      <p className="mt-1 text-[11px] text-neutral-500 dark:text-neutral-400">
+                                        Location: {violation.location}
+                                      </p>
+                                    ) : null}
+                                    {violation.suggestion ? (
+                                      <p className="mt-1 text-[11px] text-neutral-500 dark:text-neutral-400">{violation.suggestion}</p>
+                                    ) : null}
+                                  </div>
+                                ))}
+                              </div>
+                            ) : (
+                              <p className="mt-2 text-xs text-neutral-500 dark:text-neutral-400">No violations in this run.</p>
+                            )}
+                            {postingComments ? (
+                              <p className="mt-2 text-xs text-neutral-500 dark:text-neutral-400">
+                                Posting reference comments to Overleaf...
+                              </p>
+                            ) : null}
+                            {postedCommentsResult ? (
+                              <p className="mt-2 text-xs text-emerald-600 dark:text-emerald-400">
+                                Posted {postedCommentsResult.posted_count} comment{postedCommentsResult.posted_count === 1 ? '' : 's'} to Overleaf.
+                              </p>
+                            ) : null}
+                          </div>
+
+                          <div className="mt-3">
+                            <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-neutral-500 dark:text-neutral-400">
+                              Rule Results
+                            </p>
+                            <div className="mt-2 flex flex-col gap-2">
+                              {referenceReport.rule_results.map((rule) => (
+                                <div
+                                  key={rule.rule_id}
+                                  className="rounded-xl border border-neutral-200 px-3 py-2 dark:border-neutral-800"
+                                >
+                                  <div className="flex items-center justify-between gap-2">
+                                    <p className="text-xs font-semibold text-neutral-900 dark:text-white">{rule.rule_id}</p>
+                                    <span
+                                      className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                                        rule.passed
+                                          ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-900/20 dark:text-emerald-300'
+                                          : 'bg-amber-50 text-amber-700 dark:bg-amber-900/20 dark:text-amber-300'
+                                      }`}
+                                    >
+                                      {rule.passed ? 'Passed' : 'Failed'}
+                                    </span>
+                                  </div>
+                                  <p className="mt-1 text-[11px] text-neutral-500 dark:text-neutral-400">
+                                    {rule.violations.length} violation{rule.violations.length === 1 ? '' : 's'}
+                                  </p>
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+                        </div>
+                      )}
+                    </div>
                   )}
                   </div>
                 </div>
