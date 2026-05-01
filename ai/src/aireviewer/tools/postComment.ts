@@ -5,6 +5,14 @@ const POST_DIALOG_WAIT_MS = 4000;
 const POST_VERIFY_WAIT_MS = 8000;
 const RENDER_WAIT_MS = 4000;
 const MAX_ATTEMPTS = 2;
+const COMMENT_TEXTAREA_SELECTOR = [
+  ".review-panel textarea",
+  ".review-panel-comment-input",
+  '[data-testid="review-panel"] textarea',
+  'textarea[placeholder*="Add comment"]',
+  'textarea[placeholder*="Leave a comment"]',
+  'textarea[placeholder*="Reply"]',
+].join(", ");
 
 interface QuoteMatch {
   from: number;
@@ -45,6 +53,33 @@ async function waitForNewComment(
     await page.waitForTimeout(200);
   }
   return false;
+}
+
+async function commentTextExists(page: Page, commentText: string): Promise<boolean> {
+  const expected = commentText.trim();
+  if (!expected) return false;
+  return await page.evaluate((text: string) => {
+    const normalize = (value: string) => value.replace(/\s+/g, " ").trim();
+    const wanted = normalize(text);
+    const nodes = Array.from(
+      document.querySelectorAll(
+        ".review-panel-comment-body, .review-panel-entry-comment, .review-panel-comment-wrapper",
+      ),
+    );
+    return nodes.some((node) => normalize(node.textContent || "").includes(wanted));
+  }, expected).catch(() => false);
+}
+
+async function getVisibleCommentBox(page: Page) {
+  const boxes = page.locator(COMMENT_TEXTAREA_SELECTOR);
+  const count = await boxes.count();
+  for (let i = count - 1; i >= 0; i--) {
+    const box = boxes.nth(i);
+    if (await box.isVisible().catch(() => false)) {
+      return box;
+    }
+  }
+  return null;
 }
 
 /**
@@ -329,6 +364,10 @@ export async function postComment(
     await editor.waitFor({ timeout: 5000 });
     await page.waitForTimeout(SETTLE_MS);
 
+    if (await commentTextExists(page, commentText)) {
+      return "Successfully posted comment earlier; duplicate post skipped.";
+    }
+
     const match = await findQuoteInDocument(page, quoteText);
     if (!match) {
       return `Error: Could not locate the quote in the paper. Copy text VERBATIM from the paper (not paraphrased). Tried quote: "${preview}"`;
@@ -336,6 +375,10 @@ export async function postComment(
 
     for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
       const before = await snapshotCommentPositions(page);
+
+      if (await commentTextExists(page, commentText)) {
+        return "Successfully posted comment earlier; duplicate post skipped.";
+      }
 
       await page.keyboard.press("Escape").catch(() => {});
       await page.waitForTimeout(120);
@@ -376,15 +419,14 @@ export async function postComment(
       //    physical keystroke as fallback.
       await dispatchCommentShortcutViaCM6(page);
 
-      const commentBox = page
-        .locator(
-          'textarea[placeholder*="Add"], textarea[placeholder*="comment"], textarea[placeholder*="Leave"], textarea[placeholder*="Write"], .review-panel textarea',
-        )
-        .last();
-
       let dialogOpened = true;
+      let commentBox = await getVisibleCommentBox(page);
       try {
-        await commentBox.waitFor({ timeout: 2000 });
+        if (!commentBox) {
+          await page.waitForTimeout(2000);
+          commentBox = await getVisibleCommentBox(page);
+        }
+        if (!commentBox) throw new Error("comment box not visible");
       } catch {
         dialogOpened = false;
       }
@@ -397,7 +439,12 @@ export async function postComment(
         await page.waitForTimeout(150);
         await page.keyboard.press(playwrightShortcut);
         try {
-          await commentBox.waitFor({ timeout: POST_DIALOG_WAIT_MS });
+          const deadline = Date.now() + POST_DIALOG_WAIT_MS;
+          while (!commentBox && Date.now() < deadline) {
+            await page.waitForTimeout(200);
+            commentBox = await getVisibleCommentBox(page);
+          }
+          if (!commentBox) throw new Error("comment box not visible");
           dialogOpened = true;
         } catch {
           dialogOpened = false;
@@ -414,6 +461,9 @@ export async function postComment(
       }
 
       // 5. Fill and submit.
+      if (!commentBox) {
+        return "Error: Comment dialog opened but no review-panel textarea was visible. Aborting to avoid writing into the document text.";
+      }
       await commentBox.focus();
       await page.waitForTimeout(150);
       await commentBox.fill(commentText);
@@ -431,7 +481,7 @@ export async function postComment(
       await page.keyboard.press("Escape").catch(() => {});
       await page.waitForTimeout(200);
 
-      if (appeared) {
+      if (appeared || await commentTextExists(page, commentText)) {
         const matchPreview =
           match.matchedText.length > 60
             ? `${match.matchedText.slice(0, 60)}…`

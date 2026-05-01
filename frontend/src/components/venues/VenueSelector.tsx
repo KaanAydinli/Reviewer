@@ -1,0 +1,203 @@
+'use client';
+
+import { useEffect, useRef, useState } from 'react';
+import { Search, Plus, Check, Building2, Loader2, X } from 'lucide-react';
+import { listVenues, setPaperVenue } from '@/lib/api';
+import type { PaperOut, VenueDetailOut, VenueOut } from '@/lib/api';
+import { CreateVenueModal } from './CreateVenueModal';
+import { useTheme } from 'next-themes';
+
+type VenueSelectorProps = {
+  paperId: string;
+  selectedVenueId: number | null;
+  onVenueSelected: (paper: PaperOut) => void;
+  labId?: string;
+};
+
+export function VenueSelector({ paperId, selectedVenueId, onVenueSelected, labId }: VenueSelectorProps) {
+  const { resolvedTheme } = useTheme();
+  const darkMode = resolvedTheme === 'dark';
+  const modalTheme = {
+    bg: darkMode ? '#0e1216' : '#f0f2f4',
+    surface: darkMode ? '#13181e' : '#ffffff',
+    surfaceMuted: darkMode ? 'rgba(17,23,20,0.92)' : 'rgba(255,255,255,0.92)',
+    text: darkMode ? '#f3f4f6' : '#111827',
+    muted: darkMode ? '#9ca3af' : '#6b7280',
+    border: darkMode ? 'rgba(42,47,44,0.9)' : 'rgba(229,231,235,0.9)',
+    primary: darkMode ? '#4ade80' : '#2f7d32',
+    secondary: '#059669',
+    tertiary: '#0f766e',
+    innerBg: darkMode ? 'rgba(255,255,255,0.03)' : 'rgba(0,0,0,0.02)',
+    deepLeaf: '#1c451c',
+    chipBgHost: darkMode ? 'rgba(74,222,128,0.12)' : 'rgba(5,150,105,0.08)',
+    chipBgAttendee: darkMode ? 'rgba(15,118,110,0.18)' : 'rgba(15,118,110,0.08)',
+    hoverHost: darkMode ? 'rgba(74,222,128,0.08)' : 'rgba(47,125,50,0.05)',
+    hoverAttendee: darkMode ? 'rgba(15,118,110,0.12)' : 'rgba(15,118,110,0.05)',
+    danger: '#ef4444',
+  };
+  const [query, setQuery] = useState('');
+  const [venues, setVenues] = useState<VenueOut[]>([]);
+  const [filtered, setFiltered] = useState<VenueOut[]>([]);
+  const [open, setOpen] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [showCreateModal, setShowCreateModal] = useState(false);
+  const containerRef = useRef<HTMLDivElement>(null);
+
+  const selectedVenue = venues.find(v => v.id === selectedVenueId) ?? null;
+
+  useEffect(() => {
+    listVenues(labId).then(setVenues).catch(() => {});
+  }, [labId]);
+
+  useEffect(() => {
+    if (!query.trim()) {
+      setFiltered(venues.slice(0, 6));
+    } else {
+      const q = query.toLowerCase();
+      setFiltered(venues.filter(v => v.name.toLowerCase().includes(q) || v.slug.toLowerCase().includes(q)).slice(0, 6));
+    }
+  }, [query, venues]);
+
+  useEffect(() => {
+    const handler = (e: MouseEvent) => {
+      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
+        setOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handler);
+    return () => document.removeEventListener('mousedown', handler);
+  }, []);
+
+  const handleSelect = async (venue: VenueOut) => {
+    setSaving(true);
+    setError(null);
+    try {
+      const updated = await setPaperVenue(paperId, venue.id);
+      onVenueSelected(updated);
+      setOpen(false);
+      setQuery('');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to set venue');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleClear = async () => {
+    // Not supported in this flow — venue is required before starting review
+    setQuery('');
+  };
+
+  const handleVenueCreated = async (created: VenueDetailOut) => {
+    setShowCreateModal(false);
+    setLoading(true);
+    try {
+      const updated = await listVenues(labId);
+      setVenues(updated);
+      const paper = await setPaperVenue(paperId, created.id);
+      onVenueSelected(paper);
+    } catch {
+      // refresh failed silently
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <>
+      <div ref={containerRef} className="relative w-full">
+        {selectedVenue ? (
+          <div className="flex items-center gap-2 p-2.5 rounded-xl border border-violet-300 dark:border-violet-700 bg-violet-50 dark:bg-violet-900/20">
+            <Building2 size={13} className="text-violet-600 dark:text-violet-400 flex-shrink-0" />
+            <div className="flex-1 min-w-0">
+              <p className="text-xs font-semibold text-violet-800 dark:text-violet-200 truncate">{selectedVenue.name}</p>
+              <p className="text-[10px] text-violet-500 dark:text-violet-400">{selectedVenue.slug}</p>
+            </div>
+            <button
+              onClick={() => setOpen(true)}
+              className="text-[10px] text-violet-500 hover:text-violet-700 dark:hover:text-violet-300 transition flex-shrink-0"
+            >
+              Change
+            </button>
+          </div>
+        ) : (
+          <button
+            onClick={() => setOpen(true)}
+            className="w-full flex items-center gap-2 px-3 py-2 rounded-xl border border-dashed border-violet-300 dark:border-violet-700 text-violet-500 dark:text-violet-400 text-xs hover:bg-violet-50 dark:hover:bg-violet-900/20 transition"
+          >
+            <Search size={12} />
+            Search venue…
+          </button>
+        )}
+
+        {open && (
+          <div className="absolute top-full mt-1 left-0 right-0 z-50 bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-700 rounded-xl shadow-lg overflow-hidden">
+            <div className="flex items-center gap-2 px-3 py-2 border-b border-neutral-100 dark:border-neutral-800">
+              <Search size={12} className="text-neutral-400 flex-shrink-0" />
+              <input
+                autoFocus
+                type="text"
+                value={query}
+                onChange={e => setQuery(e.target.value)}
+                placeholder="Search venues…"
+                className="flex-1 text-xs bg-transparent outline-none text-neutral-900 dark:text-white placeholder-neutral-400"
+              />
+              {query && (
+                <button onClick={() => setQuery('')} className="text-neutral-400 hover:text-neutral-600 dark:hover:text-neutral-300">
+                  <X size={12} />
+                </button>
+              )}
+            </div>
+
+            <div className="max-h-48 overflow-y-auto">
+              {filtered.length === 0 && (
+                <p className="text-xs text-neutral-400 text-center py-4">No venues found</p>
+              )}
+              {filtered.map(venue => (
+                <button
+                  key={venue.id}
+                  onClick={() => handleSelect(venue)}
+                  disabled={saving}
+                  className="w-full flex items-center gap-2.5 px-3 py-2.5 hover:bg-neutral-50 dark:hover:bg-neutral-800 transition text-left"
+                >
+                  <Building2 size={12} className="text-violet-500 flex-shrink-0" />
+                  <div className="flex-1 min-w-0">
+                    <p className="text-xs font-medium text-neutral-900 dark:text-white truncate">{venue.name}</p>
+                    <p className="text-[10px] text-neutral-400">{venue.slug}</p>
+                  </div>
+                  {venue.id === selectedVenueId && <Check size={12} className="text-violet-500 flex-shrink-0" />}
+                  {saving && venue.id === selectedVenueId && <Loader2 size={12} className="animate-spin text-violet-400 flex-shrink-0" />}
+                </button>
+              ))}
+            </div>
+
+            <div className="border-t border-neutral-100 dark:border-neutral-800">
+              <button
+                onClick={() => { setOpen(false); setShowCreateModal(true); }}
+                className="w-full flex items-center gap-2 px-3 py-2.5 text-xs text-violet-600 dark:text-violet-400 hover:bg-violet-50 dark:hover:bg-violet-900/20 transition font-medium"
+              >
+                <Plus size={12} />
+                Create new venue
+              </button>
+            </div>
+          </div>
+        )}
+
+        {error && <p className="text-[10px] text-red-500 mt-1">{error}</p>}
+        {loading && <p className="text-[10px] text-neutral-400 mt-1 flex items-center gap-1"><Loader2 size={10} className="animate-spin" /> Refreshing…</p>}
+      </div>
+
+      {showCreateModal && (
+        <CreateVenueModal
+          open={showCreateModal}
+          theme={modalTheme}
+          labId={labId}
+          onClose={() => setShowCreateModal(false)}
+          onCreated={handleVenueCreated}
+        />
+      )}
+    </>
+  );
+}

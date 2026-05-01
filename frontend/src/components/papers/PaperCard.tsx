@@ -43,8 +43,8 @@ export function PaperCard({ paper, onOpen }: Props) {
       <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-neutral-500 dark:text-neutral-400">
         <span>{paper.authors.length} author{paper.authors.length === 1 ? '' : 's'}</span>
         <span>{reviewerCount} reviewer{reviewerCount === 1 ? '' : 's'}</span>
-        {paper.meta.global_deadline && (
-          <span>Due {paper.meta.global_deadline}</span>
+        {paper.meta.paper_deadline && (
+          <span>Due {paper.meta.paper_deadline}</span>
         )}
       </div>
 

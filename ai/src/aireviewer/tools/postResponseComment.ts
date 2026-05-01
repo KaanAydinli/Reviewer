@@ -41,15 +41,17 @@ export async function postResponseComment(
       .locator(".review-panel-comment-wrapper")
       .count();
 
+    if (await responseTextExists(targetComment, responseText)) {
+      return `Successfully posted response to comment ${commentIndex} earlier; duplicate reply skipped.`;
+    }
+
     await replyTextarea.click({ force: true });
     await page.waitForTimeout(200);
     await replyTextarea.focus();
-
-    await replyTextarea.evaluate((el) => {
-      (el as HTMLTextAreaElement).value = "";
-    });
-
-    await page.keyboard.type(responseText, { delay: 10 });
+    if (!(await replyTextarea.isVisible().catch(() => false))) {
+      return `Error: Reply textarea for comment ${commentIndex} is not visible. Aborting to avoid writing into the document text.`;
+    }
+    await replyTextarea.fill(responseText);
     await page.waitForTimeout(300);
 
     const submittedViaButton = await tryClickSubmitButton(targetComment);
@@ -136,6 +138,22 @@ async function isReplyStillUnsent(
   } catch {
     return true;
   }
+}
+
+async function responseTextExists(
+  targetComment: Locator,
+  expectedText: string,
+): Promise<boolean> {
+  const expected = expectedText.trim();
+  if (!expected) return false;
+  return await targetComment
+    .locator(".review-panel-comment-wrapper, .review-panel-comment-body")
+    .evaluateAll((nodes, text) => {
+      const normalize = (value: string) => value.replace(/\s+/g, " ").trim();
+      const wanted = normalize(String(text));
+      return nodes.some((node) => normalize(node.textContent || "").includes(wanted));
+    }, expected)
+    .catch(() => false);
 }
 
 async function tryClickSubmitButton(targetComment: Locator): Promise<boolean> {

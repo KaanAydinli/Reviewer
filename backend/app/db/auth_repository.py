@@ -1,12 +1,25 @@
 from __future__ import annotations
 
 from datetime import datetime
+import time
 from types import SimpleNamespace
+
+import httpx
 
 from app.db.db import supabase
 
 
 USERS_TABLE = "users"
+
+
+def _execute_with_retry(query):
+    for attempt in range(2):
+        try:
+            return query.execute()
+        except httpx.TransportError:
+            if attempt == 1:
+                raise
+            time.sleep(0.2)
 
 
 def _parse_datetime(value: object) -> datetime:
@@ -34,13 +47,17 @@ def _to_user(row: dict):
 
 
 def get_user_by_id(user_id: str):
-    result = supabase.table(USERS_TABLE).select("*").eq("id", user_id).limit(1).execute()
+    result = _execute_with_retry(
+        supabase.table(USERS_TABLE).select("*").eq("id", user_id).limit(1)
+    )
     row = (result.data or [None])[0]
     return _to_user(row) if row else None
 
 
 def get_user_by_email(email: str):
-    result = supabase.table(USERS_TABLE).select("*").eq("email", email).limit(1).execute()
+    result = _execute_with_retry(
+        supabase.table(USERS_TABLE).select("*").eq("email", email).limit(1)
+    )
     row = (result.data or [None])[0]
     return _to_user(row) if row else None
 
@@ -97,4 +114,4 @@ def is_admin(user_id: str) -> bool:
 
 def promote_to_admin(user_id: str) -> None:
     """Grant admin access to an existing user. Idempotent — safe to call twice."""
-    supabase.table(ADMINS_TABLE).upsert({"user_id": user_id}).execute()
+    supabase.table(ADMINS_TABLE).upsert({"user_id": user_id}).execute()

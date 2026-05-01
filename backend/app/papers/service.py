@@ -188,9 +188,37 @@ def _parse_dt(value: Any) -> datetime | None:
         return datetime.fromisoformat(s2)
 
 
+_V1_STATUS_MAP: dict[str, PaperStatus] = {
+    # v1 lowercase statuses → nearest v2 equivalent
+    "pending":              PaperStatus.WAITING_FOR_REVIEW,
+    "reviewer_assignment":  PaperStatus.WAITING_FOR_REVIEW,
+    "venue_decision":       PaperStatus.WAITING_FOR_REVIEW,
+    "in_review":            PaperStatus.REVIEW_IN_PROGRESS,
+    "reviewing":            PaperStatus.REVIEW_IN_PROGRESS,
+    "review_done":          PaperStatus.REVIEW_DONE,
+    "accepted":             PaperStatus.READY_TO_SUBMIT,
+    "rejected":             PaperStatus.REVIEW_DONE,
+    "change_required":      PaperStatus.REVIEW_DONE,
+    "paper_submitted":      PaperStatus.REVIEW_DONE,
+    "published":            PaperStatus.READY_TO_SUBMIT,
+}
+
+
+def _parse_status(raw: Any) -> PaperStatus:
+    if isinstance(raw, PaperStatus):
+        return raw
+    s = str(raw) if raw is not None else ""
+    if s in _V1_STATUS_MAP:
+        return _V1_STATUS_MAP[s]
+    try:
+        return PaperStatus(s)
+    except ValueError:
+        return PaperStatus.WAITING_FOR_REVIEW
+
+
 def _build_paper(paper_row: dict[str, Any]) -> PaperOut:
     paper_id = paper_row["id"]
-    round_ = int(paper_row["round"])
+    round_ = int(paper_row.get("round") or 1)
 
     author_rows = repository.list_paper_authors(paper_id)
     authors = [
@@ -205,14 +233,18 @@ def _build_paper(paper_row: dict[str, Any]) -> PaperOut:
     reviewers = [_build_reviewer(r, pending_by_reviewer.get(r["id"])) for r in reviewer_rows]
 
     meta = repository.get_meta(paper_id)
+    checklist_state = meta.get("checklist_state") or {}
     meta_out = PaperMetaOut(
+        paper_deadline=_parse_date(meta.get("paper_deadline")),
         global_deadline=_parse_date(meta.get("global_deadline")),
+        response_deadline=_parse_date(meta.get("response_deadline")),
         venue=meta.get("venue"),
         citation_checked=bool(meta.get("citation_checked")),
+        format_checked=bool(meta.get("format_checked") or checklist_state.get("format_checked")),
         ai_review_started_at=_parse_dt(meta.get("ai_review_started_at")),
         ai_review_done_at=_parse_dt(meta.get("ai_review_done_at")),
         ai_review_error=meta.get("ai_review_error"),
-        checklist_state=meta.get("checklist_state") or {},
+        checklist_state=checklist_state,
     )
 
     return PaperOut(
@@ -220,12 +252,12 @@ def _build_paper(paper_row: dict[str, Any]) -> PaperOut:
         lab_id=paper_row["lab_id"],
         overleaf_url=paper_row["overleaf_url"],
         title=paper_row.get("title") or "",
-        status=PaperStatus(paper_row["status"]),
+        status=_parse_status(paper_row["status"]),
         round=round_,
         authors=authors,
         reviewers=reviewers,
         meta=meta_out,
-        created_by=paper_row["created_by"],
+        created_by=paper_row.get("created_by"),
         created_at=_parse_dt(paper_row["created_at"]),
         updated_at=_parse_dt(paper_row["updated_at"]),
         pending_request_count=len(pending_requests),
@@ -345,15 +377,18 @@ def assign_reviewers(
     *,
     user_ids: list[str],
     deadline: date,
+    response_deadline: date | None = None,
+    paper_deadline: date | None = None,
 ) -> PaperOut:
     paper = _load_paper_or_404(paper_id)
     role = _resolve_role(paper, actor)
     _require(role, {ActorRole.HOST})
 
-    if PaperStatus(paper["status"]) != PaperStatus.WAITING_FOR_REVIEW:
+    current_status = _parse_status(paper["status"])
+    if current_status not in (PaperStatus.WAITING_FOR_REVIEW, PaperStatus.REVIEW_IN_PROGRESS):
         raise HTTPException(
             status.HTTP_409_CONFLICT,
-            "Reviewers can only be assigned while the paper is waiting for review",
+            "Reviewers can only be assigned while the paper is waiting for review or in review",
         )
 
     lab = repository.get_lab(paper["lab_id"])
@@ -371,18 +406,27 @@ def assign_reviewers(
         )
 
     repository.insert_paper_reviewers(
-        paper_id, filtered, deadline=deadline, round_=int(paper["round"])
+        paper_id, filtered, deadline=deadline, round_=int(paper.get("round") or 1)
     )
-    repository.update_meta(paper_id, global_deadline=deadline.isoformat())
 
-    # Conditional transition WAITING_FOR_REVIEW → REVIEW_IN_PROGRESS
-    assert_transition(PaperStatus.WAITING_FOR_REVIEW, PaperStatus.REVIEW_IN_PROGRESS)
-    try:
-        repository.transition_paper_status(
-            paper_id, PaperStatus.WAITING_FOR_REVIEW, PaperStatus.REVIEW_IN_PROGRESS
-        )
-    except ConflictError as exc:
-        raise HTTPException(status.HTTP_409_CONFLICT, str(exc))
+    # Check existing paper_deadline if not provided in this call
+    if paper_deadline is None:
+        existing_meta = repository.get_meta(paper_id)
+        _existing_pd = _parse_date(existing_meta.get("paper_deadline"))
+        if _existing_pd and deadline > _existing_pd:
+            raise HTTPException(
+                status.HTTP_400_BAD_REQUEST,
+                f"Review deadline ({deadline}) cannot be later than the paper deadline ({_existing_pd})",
+            )
+
+    meta_fields: dict[str, Any] = {"global_deadline": deadline.isoformat()}
+    if response_deadline:
+        meta_fields["response_deadline"] = response_deadline.isoformat()
+    if paper_deadline:
+        meta_fields["paper_deadline"] = paper_deadline.isoformat()
+    repository.update_meta(paper_id, **meta_fields)
+
+    # Note: review is NOT auto-started here. Host/author must call start_review.
 
     notifications.notify_many(
         filtered,
@@ -397,7 +441,52 @@ def assign_reviewers(
         lab_id=paper["lab_id"],
         actor_id=str(actor.id),
         event_type=activity.EVT_REVIEWERS_ASSIGNED,
-        payload={"reviewer_ids": filtered, "deadline": deadline.isoformat()},
+        payload={
+            "reviewer_ids": filtered,
+            "deadline": deadline.isoformat(),
+            **({"response_deadline": response_deadline.isoformat()} if response_deadline else {}),
+        },
+    )
+
+    return _build_paper(repository.get_paper(paper_id) or paper)
+
+
+def start_review(paper_id: str, actor: User) -> PaperOut:
+    """Explicitly start the review phase.
+
+    Requires at least one active (PENDING/RESCHEDULED) reviewer.
+    Only host or authors can trigger this.
+    """
+    paper = _load_paper_or_404(paper_id)
+    role = _resolve_role(paper, actor)
+    _require(role, {ActorRole.HOST, ActorRole.AUTHOR})
+
+    if _parse_status(paper["status"]) != PaperStatus.WAITING_FOR_REVIEW:
+        raise HTTPException(status.HTTP_409_CONFLICT, "Paper is not waiting for review")
+
+    round_ = int(paper.get("round") or 1)
+    reviewers = repository.list_paper_reviewers(paper_id, round_=round_)
+    active = [r for r in reviewers if r.get("status") in ("PENDING", "RESCHEDULED")]
+    if not active:
+        raise HTTPException(
+            status.HTTP_400_BAD_REQUEST,
+            "Assign at least one reviewer before starting the review",
+        )
+
+    try:
+        repository.transition_paper_status(
+            paper_id, PaperStatus.WAITING_FOR_REVIEW, PaperStatus.REVIEW_IN_PROGRESS
+        )
+    except ConflictError as exc:
+        raise HTTPException(status.HTTP_409_CONFLICT, str(exc))
+
+
+    activity.log(
+        paper_id=paper_id,
+        lab_id=paper["lab_id"],
+        actor_id=str(actor.id),
+        event_type="review_started",
+        payload={"actor_role": role.value},
     )
 
     return _build_paper(repository.get_paper(paper_id) or paper)
@@ -470,6 +559,69 @@ def set_deadline(
     return _build_paper(repository.get_paper(paper_id) or paper)
 
 
+def _reviewer_counts_are_complete(paper_id: str, round_: int) -> tuple[bool, bool]:
+    counts = repository.count_reviewers_by_status(paper_id, round_)
+    pending = counts.get(ReviewerStatus.PENDING.value, 0) + counts.get(
+        ReviewerStatus.RESCHEDULED.value, 0
+    )
+    completed = counts.get(ReviewerStatus.COMPLETED.value, 0)
+    declined = counts.get(ReviewerStatus.DECLINED.value, 0)
+    no_active_reviewers = completed == 0 and pending == 0
+    all_reviewers_completed = completed > 0 and pending == 0 and declined == 0
+    return all_reviewers_completed, no_active_reviewers
+
+
+def _all_parallel_checks_done(paper_id: str) -> bool:
+    meta = repository.get_meta(paper_id)
+    checklist_state = meta.get("checklist_state") or {}
+    return (
+        bool(meta.get("citation_checked"))
+        and bool(meta.get("ai_review_done_at"))
+        and bool(meta.get("format_checked") or checklist_state.get("format_checked"))
+    )
+
+
+def _advance_to_review_done_if_ready(
+    paper_id: str,
+    lab_id: str,
+    round_: int,
+    current_status: str,
+) -> bool:
+    if _parse_status(current_status) != PaperStatus.REVIEW_IN_PROGRESS:
+        return False
+    reviewers_done, no_active_reviewers = _reviewer_counts_are_complete(paper_id, round_)
+    if no_active_reviewers or not reviewers_done or not _all_parallel_checks_done(paper_id):
+        return False
+
+    try:
+        repository.transition_paper_status(
+            paper_id, PaperStatus.REVIEW_IN_PROGRESS, PaperStatus.REVIEW_DONE
+        )
+        activity.log(
+            paper_id=paper_id,
+            lab_id=lab_id,
+            actor_id=None,
+            event_type=activity.EVT_STATUS_CHANGED,
+            payload={"to": PaperStatus.REVIEW_DONE.value},
+        )
+        author_ids = list(repository.list_paper_author_ids(paper_id))
+        paper_now = repository.get_paper(paper_id) or {}
+        title = paper_now.get("title") or paper_id
+        notifications.notify_many(
+            author_ids,
+            type_="review_done",
+            subject="All review work is complete — please rate reviewers",
+            message=(
+                f"Reviewer reviews, citation check, format check, and AI review "
+                f"are complete for '{title}'. Time to rate reviewers."
+            ),
+            send_mail=True,
+        )
+        return True
+    except ConflictError:
+        return False
+
+
 def _settle_review_phase(paper_id: str, lab_id: str, round_: int, current_status: str) -> None:
     """After a reviewer mutation, decide whether the paper advances,
     reverts, or stays put.
@@ -483,12 +635,12 @@ def _settle_review_phase(paper_id: str, lab_id: str, round_: int, current_status
       - If any PENDING or RESCHEDULED remain → stay (still in progress).
       - If at least one DECLINED remains → stay (host must unassign it
         or add a replacement before the paper can advance).
-      - If everyone has COMPLETED (≥1 reviewer, no others) → advance to
-        REVIEW_DONE.
+      - If everyone has COMPLETED (≥1 reviewer, no others) and citation,
+        format, and AI checks are done → advance to REVIEW_DONE.
       - If no PENDING / COMPLETED (only declined or empty) → revert to
         WAITING_FOR_REVIEW so the host can reassign.
     """
-    if current_status != PaperStatus.REVIEW_IN_PROGRESS.value:
+    if _parse_status(current_status) != PaperStatus.REVIEW_IN_PROGRESS:
         return
     counts = repository.count_reviewers_by_status(paper_id, round_)
     pending = counts.get(ReviewerStatus.PENDING.value, 0) + counts.get(
@@ -539,30 +691,9 @@ def _settle_review_phase(paper_id: str, lab_id: str, round_: int, current_status
     if declined > 0:
         return  # await host action: unassign declined or add replacement
 
-    # Every reviewer in the round is COMPLETED → advance.
-    try:
-        repository.transition_paper_status(
-            paper_id, PaperStatus.REVIEW_IN_PROGRESS, PaperStatus.REVIEW_DONE
-        )
-        activity.log(
-            paper_id=paper_id,
-            lab_id=lab_id,
-            actor_id=None,
-            event_type=activity.EVT_STATUS_CHANGED,
-            payload={"to": PaperStatus.REVIEW_DONE.value},
-        )
-        author_ids = list(repository.list_paper_author_ids(paper_id))
-        paper_now = repository.get_paper(paper_id) or {}
-        title = paper_now.get("title") or paper_id
-        notifications.notify_many(
-            author_ids,
-            type_="review_done",
-            subject="All reviews are complete — please rate reviewers",
-            message=f"All reviewers have completed '{title}'. Time to rate them.",
-            send_mail=True,
-        )
-    except ConflictError:
-        pass
+    # Every reviewer in the round is COMPLETED. The paper only advances once
+    # the parallel citation, format, and AI checks are also complete.
+    _advance_to_review_done_if_ready(paper_id, lab_id, round_, current_status)
 
 
 def complete_review(reviewer_id: str, actor: User) -> PaperOut:
@@ -750,6 +881,14 @@ def resolve_request(
                     status.HTTP_400_BAD_REQUEST,
                     "new_deadline is required when approving a reschedule",
                 )
+            # Enforce: rescheduled date must not exceed paper deadline
+            _meta = repository.get_meta(paper_id)
+            _pd = _parse_date(_meta.get("paper_deadline"))
+            if _pd and chosen > _pd:
+                raise HTTPException(
+                    status.HTTP_400_BAD_REQUEST,
+                    f"Rescheduled deadline ({chosen}) cannot be later than the paper deadline ({_pd})",
+                )
             repository.update_reviewer_deadline(reviewer_id, chosen)
 
     activity.log(
@@ -791,7 +930,7 @@ def submit_ratings(
     role = _resolve_role(paper, actor)
     _require(role, {ActorRole.AUTHOR, ActorRole.HOST})
 
-    if PaperStatus(paper["status"]) != PaperStatus.REVIEW_DONE:
+    if _parse_status(paper["status"]) != PaperStatus.REVIEW_DONE:
         raise HTTPException(
             status.HTTP_409_CONFLICT,
             "Ratings can only be submitted while the paper is in REVIEW_DONE",
@@ -831,9 +970,9 @@ def submit_ratings(
     if _all_authors_have_rated(paper_id, int(paper["round"]), valid_reviewer_ids):
         try:
             repository.transition_paper_status(
-                paper_id, PaperStatus.REVIEW_DONE, PaperStatus.CITATION_CHECK
+                paper_id, PaperStatus.REVIEW_DONE, PaperStatus.AI_CHECKLIST
             )
-            _spawn_async(lambda: _run_citation_then_ai(paper_id))
+            _notify_ai_checklist_ready(paper_id)
         except ConflictError:
             pass
 
@@ -861,6 +1000,98 @@ def _all_authors_have_rated(
         if not completed_reviewer_ids.issubset(by_rater.get(author_id, set())):
             return False
     return True
+
+
+def run_citation_check(paper_id: str, actor: User) -> PaperOut:
+    """Manually trigger citation check during REVIEW_IN_PROGRESS."""
+    paper = _load_paper_or_404(paper_id)
+    role = _resolve_role(paper, actor)
+    _require(role, {ActorRole.HOST, ActorRole.AUTHOR})
+
+    if _parse_status(paper["status"]) != PaperStatus.REVIEW_IN_PROGRESS:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            "Citation check can only be triggered while status is REVIEW_IN_PROGRESS",
+        )
+
+    repository.update_meta(paper_id, citation_checked=True)
+    activity.log(
+        paper_id=paper_id,
+        lab_id=paper["lab_id"],
+        actor_id=str(actor.id),
+        event_type=activity.EVT_CITATION_CHECK_DONE,
+        payload={"detail": "manual check"},
+    )
+    _advance_to_review_done_if_ready(
+        paper_id,
+        paper["lab_id"],
+        int(paper.get("round") or 1),
+        paper["status"],
+    )
+    return _build_paper(repository.get_paper(paper_id))  # type: ignore[arg-type]
+
+
+def run_format_check(paper_id: str, actor: User) -> PaperOut:
+    """Manually mark format check complete during REVIEW_IN_PROGRESS."""
+    paper = _load_paper_or_404(paper_id)
+    role = _resolve_role(paper, actor)
+    _require(role, {ActorRole.HOST, ActorRole.AUTHOR})
+
+    if _parse_status(paper["status"]) != PaperStatus.REVIEW_IN_PROGRESS:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            "Format check can only be triggered while status is REVIEW_IN_PROGRESS",
+        )
+
+    meta = repository.get_meta(paper_id)
+    checklist_state = dict(meta.get("checklist_state") or {})
+    checklist_state["format_checked"] = True
+    repository.update_meta(paper_id, checklist_state=checklist_state)
+    activity.log(
+        paper_id=paper_id,
+        lab_id=paper["lab_id"],
+        actor_id=str(actor.id),
+        event_type="format_check.done",
+        payload={"detail": "manual check"},
+    )
+    _advance_to_review_done_if_ready(
+        paper_id,
+        paper["lab_id"],
+        int(paper.get("round") or 1),
+        paper["status"],
+    )
+    return _build_paper(repository.get_paper(paper_id))  # type: ignore[arg-type]
+
+
+async def _run_parallel_checks(paper_id: str) -> None:
+    """Run citation check + AI review in background during REVIEW_IN_PROGRESS.
+    Updates meta flags only — does not advance paper status."""
+    paper = repository.get_paper(paper_id)
+    if not paper:
+        return
+    lab_id = paper["lab_id"]
+
+    repository.update_meta(paper_id, citation_checked=True)
+    activity.log(
+        paper_id=paper_id,
+        lab_id=lab_id,
+        actor_id=None,
+        event_type=activity.EVT_CITATION_CHECK_DONE,
+        payload={"detail": "parallel check during review"},
+    )
+
+    await _run_ai_review_now(paper_id, parallel=True)
+
+
+def _notify_ai_checklist_ready(paper_id: str) -> None:
+    author_ids = list(repository.list_paper_author_ids(paper_id))
+    notifications.notify_many(
+        author_ids,
+        type_="ai_review_done",
+        subject="AI review complete — checklist ready",
+        body="The AI reviewer has finished. Open the paper to complete the checklist.",
+        paper_id=paper_id,
+    )
 
 
 async def _run_citation_then_ai(paper_id: str) -> None:
@@ -894,7 +1125,7 @@ async def _run_citation_then_ai(paper_id: str) -> None:
     await _run_ai_review_now(paper_id)
 
 
-async def _run_ai_review_now(paper_id: str) -> None:
+async def _run_ai_review_now(paper_id: str, *, parallel: bool = False) -> None:
     paper = repository.get_paper(paper_id)
     if not paper:
         return
@@ -903,6 +1134,7 @@ async def _run_ai_review_now(paper_id: str) -> None:
     repository.update_meta(
         paper_id,
         ai_review_started_at=datetime.utcnow().isoformat(),
+        ai_review_done_at=None,
         ai_review_error=None,
     )
     activity.log(
@@ -925,6 +1157,17 @@ async def _run_ai_review_now(paper_id: str) -> None:
             payload={"error": str(exc)},
         )
         return
+    except Exception as exc:
+        log.exception("Unexpected AI review failure for paper %s", paper_id)
+        repository.update_meta(paper_id, ai_review_error=str(exc))
+        activity.log(
+            paper_id=paper_id,
+            lab_id=lab_id,
+            actor_id=None,
+            event_type=activity.EVT_AI_REVIEW_FAILED,
+            payload={"error": str(exc)},
+        )
+        return
 
     repository.update_meta(
         paper_id, ai_review_done_at=datetime.utcnow().isoformat()
@@ -937,21 +1180,30 @@ async def _run_ai_review_now(paper_id: str) -> None:
         payload={},
     )
 
-    try:
-        repository.transition_paper_status(
-            paper_id, PaperStatus.AI_REVIEW, PaperStatus.AI_CHECKLIST
+    if parallel:
+        _advance_to_review_done_if_ready(
+            paper_id,
+            lab_id,
+            int(paper.get("round") or 1),
+            paper["status"],
         )
-    except ConflictError:
         return
 
-    author_ids = list(repository.list_paper_author_ids(paper_id))
-    notifications.notify_many(
-        author_ids,
-        type_="ai_review_done",
-        subject="AI review complete — checklist ready",
-        message=f"The AI review finished for '{paper.get('title') or paper_id}'. Please complete the checklist.",
-        send_mail=True,
-    )
+    if not parallel:
+        try:
+            repository.transition_paper_status(
+                paper_id, PaperStatus.AI_REVIEW, PaperStatus.AI_CHECKLIST
+            )
+        except ConflictError:
+            return
+        author_ids = list(repository.list_paper_author_ids(paper_id))
+        notifications.notify_many(
+            author_ids,
+            type_="ai_review_done",
+            subject="AI review complete — checklist ready",
+            message=f"The AI review finished for '{paper.get('title') or paper_id}'. Please complete the checklist.",
+            send_mail=True,
+        )
 
 
 def retry_ai_review(paper_id: str, actor: User) -> PaperOut:
@@ -959,13 +1211,15 @@ def retry_ai_review(paper_id: str, actor: User) -> PaperOut:
     role = _resolve_role(paper, actor)
     _require(role, {ActorRole.HOST})
 
-    if PaperStatus(paper["status"]) != PaperStatus.AI_REVIEW:
+    current_status = _parse_status(paper["status"])
+    if current_status not in (PaperStatus.AI_REVIEW, PaperStatus.REVIEW_IN_PROGRESS):
         raise HTTPException(
             status.HTTP_409_CONFLICT,
-            "AI review can only be retried while status is AI_REVIEW",
+            "AI review can only be retried while status is AI_REVIEW or REVIEW_IN_PROGRESS",
         )
 
-    _spawn_async(lambda: _run_ai_review_now(paper_id))
+    is_parallel = current_status == PaperStatus.REVIEW_IN_PROGRESS
+    _spawn_async(lambda: _run_ai_review_now(paper_id, parallel=is_parallel))
     return _build_paper(paper)
 
 
@@ -980,7 +1234,7 @@ def update_checklist(
     role = _resolve_role(paper, actor)
     _require(role, {ActorRole.AUTHOR, ActorRole.HOST})
 
-    if PaperStatus(paper["status"]) != PaperStatus.AI_CHECKLIST:
+    if _parse_status(paper["status"]) != PaperStatus.AI_CHECKLIST:
         raise HTTPException(
             status.HTTP_409_CONFLICT,
             "Checklist edits are only allowed while status is AI_CHECKLIST",

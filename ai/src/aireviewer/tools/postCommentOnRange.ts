@@ -1,5 +1,41 @@
 import type { Page } from "playwright";
 
+const COMMENT_TEXTAREA_SELECTOR = [
+  ".review-panel textarea",
+  ".review-panel-comment-input",
+  '[data-testid="review-panel"] textarea',
+  'textarea[placeholder*="Add comment"]',
+  'textarea[placeholder*="Leave a comment"]',
+  'textarea[placeholder*="Reply"]',
+].join(", ");
+
+async function getVisibleCommentBox(page: Page) {
+  const boxes = page.locator(COMMENT_TEXTAREA_SELECTOR);
+  const count = await boxes.count();
+  for (let i = count - 1; i >= 0; i--) {
+    const box = boxes.nth(i);
+    if (await box.isVisible().catch(() => false)) {
+      return box;
+    }
+  }
+  return null;
+}
+
+async function commentTextExists(page: Page, commentText: string): Promise<boolean> {
+  const expected = commentText.trim();
+  if (!expected) return false;
+  return await page.evaluate((text: string) => {
+    const normalize = (value: string) => value.replace(/\s+/g, " ").trim();
+    const wanted = normalize(text);
+    const nodes = Array.from(
+      document.querySelectorAll(
+        ".review-panel-comment-body, .review-panel-entry-comment, .review-panel-comment-wrapper",
+      ),
+    );
+    return nodes.some((node) => normalize(node.textContent || "").includes(wanted));
+  }, expected).catch(() => false);
+}
+
 export async function postCommentOnRange(
   page: Page,
   startLine: number,
@@ -20,6 +56,10 @@ export async function postCommentOnRange(
     const isMac = process.platform === "darwin";
     const editor = page.locator(".cm-content[contenteditable='true']");
     await editor.waitFor({ timeout: 5000 });
+
+    if (await commentTextExists(page, commentText)) {
+      return `Successfully posted comment on ${rangeLabel} earlier; duplicate post skipped.`;
+    }
 
     await editor.click({ force: true });
     await page.waitForTimeout(300);
@@ -94,10 +134,15 @@ export async function postCommentOnRange(
     await page.keyboard.press(isMac ? "Meta+Shift+C" : "Control+Shift+C");
     await page.waitForTimeout(1000);
 
-    const commentBox = page
-      .locator('textarea[placeholder*="Add"], textarea[placeholder*="comment"], textarea[placeholder*="Leave"], textarea[placeholder*="Write"], .review-panel textarea')
-      .last();
-    await commentBox.waitFor({ timeout: 5000 });
+    const deadline = Date.now() + 5000;
+    let commentBox = await getVisibleCommentBox(page);
+    while (!commentBox && Date.now() < deadline) {
+      await page.waitForTimeout(200);
+      commentBox = await getVisibleCommentBox(page);
+    }
+    if (!commentBox) {
+      return "Error: Comment dialog did not expose a visible review-panel textarea. Aborting to avoid writing into the document text.";
+    }
 
     await commentBox.fill(commentText);
     await page.waitForTimeout(300);

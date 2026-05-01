@@ -58,9 +58,12 @@ export type Reviewer = {
 };
 
 export type PaperMeta = {
+  paper_deadline?: string | null;
   global_deadline?: string | null;
+  response_deadline?: string | null;
   venue?: string | null;
   citation_checked: boolean;
+  format_checked: boolean;
   ai_review_started_at?: string | null;
   ai_review_done_at?: string | null;
   ai_review_error?: string | null;
@@ -158,11 +161,21 @@ export const assignReviewers = (
   paperId: string,
   userIds: string[],
   deadline: string,
+  responseDeadline?: string,
+  paperDeadline?: string,
 ): Promise<Paper> =>
   call<Paper>(`/papers/${paperId}/assign-reviewers`, {
     method: 'POST',
-    body: JSON.stringify({ user_ids: userIds, deadline }),
+    body: JSON.stringify({
+      user_ids: userIds,
+      deadline,
+      response_deadline: responseDeadline ?? null,
+      paper_deadline: paperDeadline ?? null,
+    }),
   });
+
+export const startReview = (paperId: string): Promise<Paper> =>
+  call<Paper>(`/papers/${paperId}/start-review`, { method: 'POST' });
 
 export const removeReviewer = (
   paperId: string,
@@ -261,6 +274,15 @@ export const restartRound = (paperId: string): Promise<Paper> =>
 export const retryAiReview = (paperId: string): Promise<Paper> =>
   call<Paper>(`/papers/${paperId}/ai-review/retry`, { method: 'POST' });
 
+export const runCitationCheck = (paperId: string): Promise<Paper> =>
+  call<Paper>(`/papers/${paperId}/run-citation-check`, { method: 'POST' });
+
+export const runFormatCheck = (paperId: string): Promise<Paper> =>
+  call<Paper>(`/papers/${paperId}/run-format-check`, { method: 'POST' });
+
+export const runAiReview = (paperId: string): Promise<Paper> =>
+  call<Paper>(`/papers/${paperId}/run-ai-review`, { method: 'POST' });
+
 // ---- Activity ----
 
 export const listPaperActivity = (paperId: string): Promise<PaperActivity[]> =>
@@ -336,8 +358,6 @@ export const STATUS_ORDER: PaperStatus[] = [
   'WAITING_FOR_REVIEW',
   'REVIEW_IN_PROGRESS',
   'REVIEW_DONE',
-  'CITATION_CHECK',
-  'AI_REVIEW',
   'AI_CHECKLIST',
   'READY_TO_SUBMIT',
 ];

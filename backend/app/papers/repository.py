@@ -39,6 +39,27 @@ USERS = "users"
 LABS = "lab_management_labs"
 MEMBERSHIPS = "lab_management_memberships"
 
+# All raw DB strings (v1 legacy + v2 canonical) that map to each v2 PaperStatus.
+# Used by transition_paper_status so a conditional update works on old rows.
+_STATUS_ALIASES: dict[PaperStatus, list[str]] = {
+    PaperStatus.WAITING_FOR_REVIEW: [
+        PaperStatus.WAITING_FOR_REVIEW.value,
+        "pending", "reviewer_assignment", "venue_decision", "waiting",
+    ],
+    PaperStatus.REVIEW_IN_PROGRESS: [
+        PaperStatus.REVIEW_IN_PROGRESS.value,
+        "in_review", "reviewing",
+    ],
+    PaperStatus.REVIEW_DONE: [
+        PaperStatus.REVIEW_DONE.value,
+        "review_done", "accepted", "rejected", "change_required", "paper_submitted",
+    ],
+    PaperStatus.CITATION_CHECK:  [PaperStatus.CITATION_CHECK.value],
+    PaperStatus.AI_REVIEW:       [PaperStatus.AI_REVIEW.value],
+    PaperStatus.AI_CHECKLIST:    [PaperStatus.AI_CHECKLIST.value],
+    PaperStatus.READY_TO_SUBMIT: [PaperStatus.READY_TO_SUBMIT.value, "published"],
+}
+
 
 # ---------------------------------------------------------------------------
 # Retry wrapper for transient transport failures (mirrors lab_repository)
@@ -132,10 +153,12 @@ def update_paper_title(paper_id: str, title: str) -> None:
 def transition_paper_status(
     paper_id: str, expected: PaperStatus, target: PaperStatus
 ) -> dict[str, Any]:
-    """Conditional update: only succeeds if current status matches ``expected``.
+    """Conditional update: only succeeds if current status matches ``expected``
+    (including legacy v1 aliases for that status).
 
     Raises ConflictError when the precondition has changed.
     """
+    aliases = _STATUS_ALIASES.get(expected, [expected.value])
     res = _exec(
         lambda: supabase.table(PAPERS)
         .update(
@@ -145,7 +168,7 @@ def transition_paper_status(
             }
         )
         .eq("id", paper_id)
-        .eq("status", expected.value)
+        .in_("status", aliases)
     )
     rows = res.data or []
     if not rows:
@@ -473,8 +496,8 @@ def get_meta(paper_id: str) -> dict[str, Any]:
     rows = res.data or []
     if rows:
         return rows[0]
-    # Defensive: ensure a row exists
-    _exec(lambda: supabase.table(PAPER_REVIEWS_META).insert({"paper_id": paper_id}))
+    # Defensive: ensure a row exists (upsert avoids duplicate-key on retry)
+    _exec(lambda: supabase.table(PAPER_REVIEWS_META).upsert({"paper_id": paper_id}, on_conflict="paper_id"))
     return {
         "paper_id": paper_id,
         "global_deadline": None,

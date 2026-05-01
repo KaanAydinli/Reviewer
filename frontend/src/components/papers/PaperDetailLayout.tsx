@@ -2,8 +2,8 @@
 
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Bell, ChevronDown, ExternalLink, FileText, Send, Trash2 } from 'lucide-react';
-import { deletePaper, getPaper, notifyReviewers, retryAiReview, type Paper, REVIEWER_STATUS_LABEL } from '@/lib/papers';
+import { Bell, CheckCircle, ChevronDown, ChevronRight, ExternalLink, FileText, Loader2, Send, Trash2, UserPlus } from 'lucide-react';
+import { deletePaper, getPaper, notifyReviewers, retryAiReview, runAiReview, runCitationCheck, runFormatCheck, startReview, type Paper, REVIEWER_STATUS_LABEL } from '@/lib/papers';
 import { StatusProgressBar } from './StatusProgressBar';
 import { ReviewerStatusList } from './ReviewerStatusList';
 import { ReviewerAssignPanel } from './ReviewerAssignPanel';
@@ -35,39 +35,65 @@ export function PaperDetailLayout({ paper: initial, currentUserId, isHost, onPap
   const role = deriveRole(paper, currentUserId, isHost);
   const myReviewer = paper.reviewers.find((r) => r.user.id === currentUserId);
   const [retrying, setRetrying] = useState(false);
+  const [runningCitation, setRunningCitation] = useState(false);
+  const [runningFormat, setRunningFormat] = useState(false);
+  const [runningAi, setRunningAi] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [startingReview, setStartingReview] = useState(false);
+  const [startError, setStartError] = useState<string | null>(null);
+  const [showAddReviewer, setShowAddReviewer] = useState(false);
 
-  // Forward updates to parent
-  useEffect(() => {
-    onPaperChange(paper);
-  }, [paper, onPaperChange]);
+  useEffect(() => { onPaperChange(paper); }, [paper, onPaperChange]);
 
-  // Poll while AI is running so the UI advances automatically
+  // Reset add-reviewer panel when paper changes status
+  useEffect(() => { setShowAddReviewer(false); }, [paper.status]);
+
+  // Poll while AI is running in the parallel review phase.
   useEffect(() => {
-    if (paper.status !== 'CITATION_CHECK' && paper.status !== 'AI_REVIEW') return;
+    if (
+      paper.status !== 'CITATION_CHECK' &&
+      paper.status !== 'AI_REVIEW' &&
+      !(paper.status === 'REVIEW_IN_PROGRESS' && paper.meta.ai_review_started_at && !paper.meta.ai_review_done_at && !paper.meta.ai_review_error)
+    ) return;
     let cancelled = false;
     const tick = async () => {
       try {
         const fresh = await getPaper(paper.id);
         if (!cancelled) setPaper(fresh);
-      } catch {
-        /* ignore polling errors */
-      }
+      } catch { /* ignore */ }
     };
     const interval = setInterval(tick, 6000);
-    return () => {
-      cancelled = true;
-      clearInterval(interval);
-    };
+    return () => { cancelled = true; clearInterval(interval); };
   }, [paper.id, paper.status]);
 
   const update = (next: Paper) => setPaper(next);
 
+  const activeReviewers = paper.reviewers.filter(
+    (r) => r.status === 'PENDING' || r.status === 'RESCHEDULED',
+  );
+  const canStartReview =
+    paper.status === 'WAITING_FOR_REVIEW' &&
+    (role === 'host' || role === 'author') &&
+    activeReviewers.length > 0;
+
+  const handleStartReview = async () => {
+    setStartError(null);
+    setStartingReview(true);
+    try {
+      const updated = await startReview(paper.id);
+      update(updated);
+    } catch (e) {
+      setStartError(e instanceof Error ? e.message : 'Failed to start review');
+    } finally {
+      setStartingReview(false);
+    }
+  };
+
   return (
     <div className="space-y-6">
-      {/* Header: identity + primary Overleaf CTA + secondary actions */}
+      {/* Header */}
       <header className="flex flex-wrap items-center justify-between gap-3 pr-10">
         <div className="flex items-center gap-2.5">
           <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-gradient-to-br from-blue-500 to-violet-500 text-white shadow-sm">
@@ -98,9 +124,7 @@ export function PaperDetailLayout({ paper: initial, currentUserId, isHost, onPap
           {isHost && (
             confirmDelete ? (
               <div className="flex items-center gap-2 rounded-lg border border-rose-500/40 bg-rose-500/10 px-3 py-1.5 text-xs">
-                <span className="font-medium text-rose-700 dark:text-rose-300">
-                  Delete permanently?
-                </span>
+                <span className="font-medium text-rose-700 dark:text-rose-300">Delete permanently?</span>
                 <button
                   type="button"
                   disabled={deleting}
@@ -147,24 +171,81 @@ export function PaperDetailLayout({ paper: initial, currentUserId, isHost, onPap
         </p>
       )}
 
-      {/* Slim status stepper */}
       <StatusProgressBar status={paper.status} />
 
-      {/* Two-column body — preview narrow, actions wide */}
       <div className="grid gap-6 lg:grid-cols-[minmax(0,300px)_minmax(0,1fr)]">
         <PaperPreview paper={paper} />
 
         <div className="space-y-5">
-          {paper.status === 'WAITING_FOR_REVIEW' && role === 'host' && (
-            <PrimarySection title="Assign reviewers" subtitle="Pick reviewers for this round and set the deadline.">
-              <ReviewerAssignPanel paper={paper} onAssigned={update} />
-            </PrimarySection>
+
+          {/* ── WAITING FOR REVIEW ── */}
+          {paper.status === 'WAITING_FOR_REVIEW' && (
+            <>
+              {role === 'host' && (
+                <PrimarySection
+                  title="Assign reviewers"
+                  subtitle="Pick reviewers and set deadlines. You can assign more later."
+                >
+                  <ReviewerAssignPanel paper={paper} onAssigned={update} />
+                </PrimarySection>
+              )}
+
+              {paper.reviewers.length > 0 && (
+                <PrimarySection
+                  title="Reviewers"
+                  subtitle={`${activeReviewers.length} pending · ${paper.reviewers.filter(r => r.status === 'COMPLETED').length} done`}
+                >
+                  <ReviewerStatusList paper={paper} isHost={isHost} onChange={update} />
+
+                  {/* Deadline info */}
+                  {paper.meta.response_deadline && (
+                    <p className="mt-3 text-xs text-neutral-500">
+                      Response deadline:{' '}
+                      <span className="font-medium text-amber-600 dark:text-amber-400">
+                        {paper.meta.response_deadline}
+                      </span>
+                      {' '}— reviewers who haven't replied by then will be auto-accepted.
+                    </p>
+                  )}
+
+                  {/* Start Review button */}
+                  {(role === 'host' || role === 'author') && (
+                    <div className="mt-4 flex flex-col gap-2">
+                      {startError && (
+                        <p className="rounded-lg bg-red-500/10 px-3 py-2 text-xs text-red-600 dark:text-red-300">
+                          {startError}
+                        </p>
+                      )}
+                      <div className="flex justify-end">
+                        <button
+                          type="button"
+                          disabled={!canStartReview || startingReview}
+                          onClick={handleStartReview}
+                          title={activeReviewers.length === 0 ? 'Assign at least one reviewer first' : undefined}
+                          className="rounded-xl bg-primary px-5 py-2 text-sm font-semibold text-white shadow-sm transition hover:opacity-90 disabled:opacity-40 disabled:cursor-not-allowed"
+                        >
+                          {startingReview ? 'Starting…' : 'Start Review →'}
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </PrimarySection>
+              )}
+
+              {paper.reviewers.length === 0 && role !== 'host' && (
+                <Idle text="Waiting for the host to assign reviewers." />
+              )}
+
+              {/* Reviewer self-service (decline/reschedule) at any status */}
+              {myReviewer && role === 'reviewer' && (
+                <PrimarySection title="Your assignment">
+                  <ReviewPanel paper={paper} reviewer={myReviewer} onUpdated={update} />
+                </PrimarySection>
+              )}
+            </>
           )}
 
-          {paper.status === 'WAITING_FOR_REVIEW' && role !== 'host' && (
-            <Idle text="Waiting for the host to assign reviewers." />
-          )}
-
+          {/* ── REVIEW IN PROGRESS ── */}
           {paper.status === 'REVIEW_IN_PROGRESS' && (
             <>
               {myReviewer && role === 'reviewer' && (
@@ -172,13 +253,149 @@ export function PaperDetailLayout({ paper: initial, currentUserId, isHost, onPap
                   <ReviewPanel paper={paper} reviewer={myReviewer} onUpdated={update} />
                 </PrimarySection>
               )}
-              <PrimarySection title="Reviewers" subtitle={`${paper.reviewers.length} assigned · ${paper.reviewers.filter((r) => r.status === 'COMPLETED').length} done`}>
+
+              {/* Parallel checks checklist */}
+              {(role === 'host' || role === 'author') && (
+                <PrimarySection title="Parallel checks" subtitle="Run these alongside the review — paper advances when all are done.">
+                  <div className="flex flex-col gap-2">
+                    {/* Reviewer reviews */}
+                    <div className="flex items-center gap-3 px-3 py-2.5 rounded-xl border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-900">
+                      <div className={`w-4 h-4 rounded-full flex-shrink-0 flex items-center justify-center ${activeReviewers.length === 0 && paper.reviewers.length > 0 ? 'bg-emerald-500' : 'bg-neutral-200 dark:bg-neutral-700'}`}>
+                        {activeReviewers.length === 0 && paper.reviewers.length > 0
+                          ? <CheckCircle size={10} className="text-white" />
+                          : <Loader2 size={9} className="text-neutral-400 animate-spin" />}
+                      </div>
+                      <div className="flex-1 min-w-0">
+                        <p className="text-xs font-medium text-neutral-900 dark:text-neutral-100">Reviewer reviews</p>
+                        <p className="text-[10px] text-neutral-500">
+                          {paper.reviewers.filter(r => r.status === 'COMPLETED').length}/{paper.reviewers.length} completed
+                        </p>
+                      </div>
+                    </div>
+
+                    {/* Citation check */}
+                    <div className="flex items-center gap-3 px-3 py-2.5 rounded-xl border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-900">
+                      <div className={`w-4 h-4 rounded-full flex-shrink-0 flex items-center justify-center ${paper.meta.citation_checked ? 'bg-emerald-500' : 'bg-neutral-200 dark:bg-neutral-700'}`}>
+                        {paper.meta.citation_checked
+                          ? <CheckCircle size={10} className="text-white" />
+                          : <span className="w-2 h-2 rounded-full bg-neutral-400" />}
+                      </div>
+                      <div className="flex-1 min-w-0">
+                        <p className="text-xs font-medium text-neutral-900 dark:text-neutral-100">Citation check</p>
+                        <p className="text-[10px] text-neutral-500">{paper.meta.citation_checked ? 'Completed' : 'Not started'}</p>
+                      </div>
+                      <button
+                        type="button"
+                        disabled={runningCitation}
+                        onClick={async () => {
+                          setRunningCitation(true);
+                          try { const fresh = await runCitationCheck(paper.id); update(fresh); }
+                          finally { setRunningCitation(false); }
+                        }}
+                        className="flex items-center gap-1 px-2.5 py-1 bg-cyan-600 hover:bg-cyan-700 text-white text-[10px] font-semibold rounded-lg transition disabled:opacity-50 flex-shrink-0"
+                      >
+                        {runningCitation ? <Loader2 size={9} className="animate-spin" /> : <ChevronRight size={9} />}
+                        {paper.meta.citation_checked ? 'Re-run' : 'Run'}
+                      </button>
+                    </div>
+
+                    {/* Format check */}
+                    <div className="flex items-center gap-3 px-3 py-2.5 rounded-xl border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-900">
+                      <div className={`w-4 h-4 rounded-full flex-shrink-0 flex items-center justify-center ${paper.meta.format_checked ? 'bg-emerald-500' : 'bg-neutral-200 dark:bg-neutral-700'}`}>
+                        {paper.meta.format_checked
+                          ? <CheckCircle size={10} className="text-white" />
+                          : <span className="w-2 h-2 rounded-full bg-neutral-400" />}
+                      </div>
+                      <div className="flex-1 min-w-0">
+                        <p className="text-xs font-medium text-neutral-900 dark:text-neutral-100">Format check</p>
+                        <p className="text-[10px] text-neutral-500">{paper.meta.format_checked ? 'Completed' : 'Not started'}</p>
+                      </div>
+                      <button
+                        type="button"
+                        disabled={runningFormat}
+                        onClick={async () => {
+                          setRunningFormat(true);
+                          try { const fresh = await runFormatCheck(paper.id); update(fresh); }
+                          finally { setRunningFormat(false); }
+                        }}
+                        className="flex items-center gap-1 px-2.5 py-1 bg-emerald-600 hover:bg-emerald-700 text-white text-[10px] font-semibold rounded-lg transition disabled:opacity-50 flex-shrink-0"
+                      >
+                        {runningFormat ? <Loader2 size={9} className="animate-spin" /> : <ChevronRight size={9} />}
+                        {paper.meta.format_checked ? 'Re-run' : 'Run'}
+                      </button>
+                    </div>
+
+                    {/* AI review */}
+                    <div className="flex items-center gap-3 px-3 py-2.5 rounded-xl border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-900">
+                      <div className={`w-4 h-4 rounded-full flex-shrink-0 flex items-center justify-center ${paper.meta.ai_review_done_at ? 'bg-emerald-500' : paper.meta.ai_review_error ? 'bg-red-500' : paper.meta.ai_review_started_at ? 'bg-amber-400' : 'bg-neutral-200 dark:bg-neutral-700'}`}>
+                        {paper.meta.ai_review_done_at
+                          ? <CheckCircle size={10} className="text-white" />
+                          : paper.meta.ai_review_started_at
+                            ? <Loader2 size={9} className="text-white animate-spin" />
+                            : <span className="w-2 h-2 rounded-full bg-neutral-400" />}
+                      </div>
+                      <div className="flex-1 min-w-0">
+                        <p className="text-xs font-medium text-neutral-900 dark:text-neutral-100">AI review</p>
+                        <p className="text-[10px] text-neutral-500">
+                          {paper.meta.ai_review_error ? 'Failed' : paper.meta.ai_review_done_at ? 'Completed' : paper.meta.ai_review_started_at ? 'Running…' : 'Not started'}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        disabled={runningAi || (!paper.meta.ai_review_done_at && !paper.meta.ai_review_error && !!paper.meta.ai_review_started_at)}
+                        onClick={async () => {
+                          setRunningAi(true);
+                          try { const fresh = await runAiReview(paper.id); update(fresh); }
+                          finally { setRunningAi(false); }
+                        }}
+                        className="flex items-center gap-1 px-2.5 py-1 bg-violet-600 hover:bg-violet-700 text-white text-[10px] font-semibold rounded-lg transition disabled:opacity-50 flex-shrink-0"
+                      >
+                        {runningAi ? <Loader2 size={9} className="animate-spin" /> : <ChevronRight size={9} />}
+                        {paper.meta.ai_review_done_at ? 'Re-run' : paper.meta.ai_review_error ? 'Retry' : 'Run'}
+                      </button>
+                    </div>
+                  </div>
+                </PrimarySection>
+              )}
+
+              <PrimarySection
+                title="Reviewers"
+                subtitle={`${paper.reviewers.length} assigned · ${paper.reviewers.filter((r) => r.status === 'COMPLETED').length} done`}
+              >
                 <ReviewerStatusList paper={paper} isHost={isHost} onChange={update} />
+
+                {/* Inline "Add reviewer" toggle — host only */}
+                {isHost && (
+                  <div className="mt-4">
+                    {showAddReviewer ? (
+                      <div className="rounded-xl border border-neutral-200 dark:border-neutral-800 p-4 mt-2">
+                        <p className="text-xs font-semibold text-neutral-500 uppercase tracking-wide mb-3">
+                          Add reviewer
+                        </p>
+                        <ReviewerAssignPanel
+                          paper={paper}
+                          onAssigned={update}
+                          onClose={() => setShowAddReviewer(false)}
+                        />
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => setShowAddReviewer(true)}
+                        className="flex items-center gap-1.5 rounded-lg border border-dashed border-neutral-300 dark:border-neutral-700 px-3 py-1.5 text-xs text-neutral-500 hover:border-primary hover:text-primary transition"
+                      >
+                        <UserPlus size={12} />
+                        Add reviewer
+                      </button>
+                    )}
+                  </div>
+                )}
               </PrimarySection>
               {role === 'author' && <NotifyReviewersPanel paper={paper} />}
             </>
           )}
 
+          {/* ── REVIEW DONE ── */}
           {paper.status === 'REVIEW_DONE' && (
             <>
               {(role === 'author' || role === 'host') && (
@@ -207,12 +424,8 @@ export function PaperDetailLayout({ paper: initial, currentUserId, isHost, onPap
                       disabled={retrying}
                       onClick={async () => {
                         setRetrying(true);
-                        try {
-                          const fresh = await retryAiReview(paper.id);
-                          update(fresh);
-                        } finally {
-                          setRetrying(false);
-                        }
+                        try { const fresh = await retryAiReview(paper.id); update(fresh); }
+                        finally { setRetrying(false); }
                       }}
                       className="mt-2 rounded-md bg-primary px-2.5 py-1 text-xs font-medium text-white"
                     >
@@ -243,6 +456,16 @@ export function PaperDetailLayout({ paper: initial, currentUserId, isHost, onPap
             </PrimarySection>
           )}
 
+          {/* Reviewer self-service — visible at any stage after WAITING */}
+          {myReviewer &&
+            role === 'reviewer' &&
+            paper.status !== 'WAITING_FOR_REVIEW' &&
+            paper.status !== 'REVIEW_IN_PROGRESS' && (
+            <PrimarySection title="Your assignment">
+              <ReviewPanel paper={paper} reviewer={myReviewer} onUpdated={update} />
+            </PrimarySection>
+          )}
+
           <CollapsibleActivity paperId={paper.id} />
         </div>
       </div>
@@ -250,23 +473,18 @@ export function PaperDetailLayout({ paper: initial, currentUserId, isHost, onPap
   );
 }
 
+// ── Sub-components ──────────────────────────────────────────────────────────
+
 function PaperPreview({ paper }: { paper: Paper }) {
   const sections = [
-    'Abstract',
-    '1. Introduction',
-    '2. Related Work',
-    '3. Methodology',
-    '4. Experiments',
-    '5. Results & Discussion',
-    '6. Conclusion',
-    '7. References',
+    'Abstract', '1. Introduction', '2. Related Work',
+    '3. Methodology', '4. Experiments', '5. Results & Discussion',
+    '6. Conclusion', '7. References',
   ];
-
   return (
     <aside className="lg:sticky lg:top-2 lg:self-start">
       <div className="rounded-2xl border border-neutral-200 dark:border-neutral-800 bg-neutral-50/60 dark:bg-neutral-900/40 p-3">
         <div className="rounded-xl border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-950 px-5 py-6 shadow-sm">
-          {/* Title + authors — extracted, "real paper" feel */}
           <div className="mb-5 text-center">
             <h1 className="font-serif text-[15px] font-semibold leading-snug text-neutral-900 dark:text-neutral-100">
               {paper.title || 'Untitled — pending scrape'}
@@ -279,9 +497,12 @@ function PaperPreview({ paper }: { paper: Paper }) {
             <p className="mt-1.5 text-[9px] uppercase tracking-widest text-neutral-400">
               Academic Research Paper
             </p>
+            {paper.meta.paper_deadline && (
+              <p className="mt-2 inline-block rounded-md bg-rose-500/10 px-2 py-0.5 text-[10px] font-medium text-rose-600 dark:text-rose-400">
+                Due {paper.meta.paper_deadline}
+              </p>
+            )}
           </div>
-
-          {/* Redacted body */}
           <div className="space-y-3.5">
             {sections.map((section, idx) => (
               <RedactedSection key={section} title={section} variant={idx} />
@@ -300,7 +521,6 @@ function RedactedSection({ title, variant }: { title: string; variant: number })
     ['w-11/12', 'w-full', 'w-5/6'],
     ['w-full', 'w-11/12'],
   ][variant % 4];
-
   return (
     <div>
       <h2 className="mb-1.5 text-[9px] font-bold uppercase tracking-wide text-neutral-500 dark:text-neutral-400">
@@ -308,10 +528,7 @@ function RedactedSection({ title, variant }: { title: string; variant: number })
       </h2>
       <div className="space-y-1">
         {widths.map((w, i) => (
-          <div
-            key={i}
-            className={`h-1.5 rounded-full bg-neutral-100 dark:bg-neutral-800 ${w}`}
-          />
+          <div key={i} className={`h-1.5 rounded-full bg-neutral-100 dark:bg-neutral-800 ${w}`} />
         ))}
       </div>
     </div>
@@ -457,13 +674,8 @@ function CollapsibleActivity({ paperId }: { paperId: string }) {
         onClick={() => setOpen((v) => !v)}
         className="flex w-full items-center justify-between px-5 py-3 text-left text-neutral-500 transition hover:text-neutral-800 dark:hover:text-neutral-200"
       >
-        <span className="text-xs font-semibold uppercase tracking-wide">
-          Activity log
-        </span>
-        <ChevronDown
-          size={14}
-          className={`transition-transform ${open ? 'rotate-180' : ''}`}
-        />
+        <span className="text-xs font-semibold uppercase tracking-wide">Activity log</span>
+        <ChevronDown size={14} className={`transition-transform ${open ? 'rotate-180' : ''}`} />
       </button>
       {open && (
         <div className="border-t border-neutral-200 dark:border-neutral-800 px-5 py-4">
@@ -474,11 +686,7 @@ function CollapsibleActivity({ paperId }: { paperId: string }) {
   );
 }
 
-function PrimarySection({
-  title,
-  subtitle,
-  children,
-}: {
+function PrimarySection({ title, subtitle, children }: {
   title: string;
   subtitle?: string;
   children: React.ReactNode;
@@ -486,14 +694,8 @@ function PrimarySection({
   return (
     <section className="rounded-2xl border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-900/60 p-6 shadow-sm">
       <div className="mb-4">
-        <h2 className="text-base font-semibold text-neutral-900 dark:text-neutral-100">
-          {title}
-        </h2>
-        {subtitle && (
-          <p className="mt-1 text-xs text-neutral-500 dark:text-neutral-400">
-            {subtitle}
-          </p>
-        )}
+        <h2 className="text-base font-semibold text-neutral-900 dark:text-neutral-100">{title}</h2>
+        {subtitle && <p className="mt-1 text-xs text-neutral-500 dark:text-neutral-400">{subtitle}</p>}
       </div>
       {children}
     </section>

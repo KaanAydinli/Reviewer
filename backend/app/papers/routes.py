@@ -91,7 +91,17 @@ def assign_reviewers(
         current_user,
         user_ids=[str(u) for u in body.user_ids],
         deadline=body.deadline,
+        response_deadline=body.response_deadline,
+        paper_deadline=body.paper_deadline,
     )
+
+
+@router.post("/papers/{paper_id}/start-review", response_model=PaperOut)
+def start_review(
+    paper_id: UUID,
+    current_user: User = Depends(get_current_user),
+) -> PaperOut:
+    return service.start_review(str(paper_id), current_user)
 
 
 @router.delete("/papers/{paper_id}/reviewers/{reviewer_id}", response_model=PaperOut)
@@ -152,6 +162,27 @@ def notify_reviewers(
         user_ids=[str(u) for u in body.user_ids],
         message=body.message,
     )
+
+
+@router.post("/papers/{paper_id}/run-citation-check", response_model=PaperOut)
+def run_citation_check(
+    paper_id: UUID, current_user: User = Depends(get_current_user)
+) -> PaperOut:
+    return service.run_citation_check(str(paper_id), current_user)
+
+
+@router.post("/papers/{paper_id}/run-format-check", response_model=PaperOut)
+def run_format_check(
+    paper_id: UUID, current_user: User = Depends(get_current_user)
+) -> PaperOut:
+    return service.run_format_check(str(paper_id), current_user)
+
+
+@router.post("/papers/{paper_id}/run-ai-review", response_model=PaperOut)
+def run_ai_review(
+    paper_id: UUID, current_user: User = Depends(get_current_user)
+) -> PaperOut:
+    return service.retry_ai_review(str(paper_id), current_user)
 
 
 @router.post("/papers/{paper_id}/ai-review/retry", response_model=PaperOut)

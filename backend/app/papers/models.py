@@ -45,9 +45,12 @@ class ReviewerOut(BaseModel):
 
 
 class PaperMetaOut(BaseModel):
+    paper_deadline: date | None = None
     global_deadline: date | None = None
+    response_deadline: date | None = None
     venue: str | None = None
     citation_checked: bool = False
+    format_checked: bool = False
     ai_review_started_at: datetime | None = None
     ai_review_done_at: datetime | None = None
     ai_review_error: str | None = None
@@ -64,7 +67,7 @@ class PaperOut(BaseModel):
     authors: list[UserBrief]
     reviewers: list[ReviewerOut]
     meta: PaperMetaOut
-    created_by: UUID
+    created_by: UUID | None = None
     created_at: datetime
     updated_at: datetime
     pending_request_count: int = 0
@@ -99,6 +102,18 @@ class CreatePaperRequest(BaseModel):
 class AssignReviewersRequest(BaseModel):
     user_ids: list[UUID] = Field(min_length=1)
     deadline: date
+    response_deadline: date | None = None
+    paper_deadline: date | None = None
+
+    @model_validator(mode="after")
+    def deadline_order(self) -> "AssignReviewersRequest":
+        if self.response_deadline and self.response_deadline >= self.deadline:
+            raise ValueError("response_deadline must be earlier than the review deadline")
+        if self.paper_deadline and self.deadline > self.paper_deadline:
+            raise ValueError("review deadline cannot be later than the paper deadline")
+        if self.response_deadline and self.paper_deadline and self.response_deadline >= self.paper_deadline:
+            raise ValueError("response_deadline must be earlier than the paper deadline")
+        return self
 
 
 class SetDeadlineRequest(BaseModel):

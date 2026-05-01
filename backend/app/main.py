@@ -6,9 +6,9 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from app.email.email_routes import router as email_router
 from app.papers.routes import router as papers_router
+from app.papers.calendar_routes import router as calendar_router
 from app.notifications.router import router as notification_router
 from app.score.router import router as score_router
-from app.score.service import seed_mock_data
 from app.auth.auth_routes import router as auth_router
 from app.overleafai.ai_service import router as ai_router
 from app.lab.lab_routes import router as lab_router
@@ -37,6 +37,7 @@ app.add_middleware(
 
 app.include_router(email_router)
 app.include_router(papers_router)
+app.include_router(calendar_router)
 app.include_router(notification_router)
 app.include_router(score_router)
 app.include_router(lab_router)
