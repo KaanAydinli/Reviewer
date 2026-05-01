@@ -316,7 +316,7 @@ def _load_template_tex(template_git_url: str) -> str:
     main_file = project.main_tex_file if project else None
     if not main_file:
         raise HTTPException(status_code=422, detail="No main .tex file found in template")
-    return main_file.content
+    return PaperParser()._inline_tex(main_file.content, project)
 
 
 def _parse_paper(paper: PaperSource, venue_profile):
