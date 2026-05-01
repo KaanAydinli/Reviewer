@@ -7,6 +7,7 @@ import { TabNavigation } from './TabNavigation';
 import LabActivity from './score/LabActivity';
 import { PapersTab } from '@/components/papers/PapersTab';
 import { getCurrentUser } from '@/lib/api';
+import type { Paper } from '@/lib/papers';
 
 type MemberItem = { name: string; role: string; is_me?: boolean; user_id?: string };
 
@@ -18,6 +19,7 @@ export default function MemberLabContent({
   onLeaveLab,
   memberCount = 0,
   onRefreshLab,
+  initialPapers,
 }: {
   labId: string;
   labName?: string;
@@ -27,6 +29,7 @@ export default function MemberLabContent({
   onBack?: () => void;
   memberCount?: number;
   onRefreshLab?: () => void | Promise<void>;
+  initialPapers?: Paper[] | null;
 }) {
   const { resolvedTheme } = useTheme();
   const [mounted, setMounted] = useState(false);
@@ -116,6 +119,7 @@ export default function MemberLabContent({
                   canCreate={true}
                   role="attendee"
                   currentUserId={currentUserId ?? undefined}
+                  initialPapers={initialPapers}
                 />
               )}
 

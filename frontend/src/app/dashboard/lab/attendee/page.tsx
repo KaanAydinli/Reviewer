@@ -5,18 +5,30 @@ import { useRouter } from 'next/navigation';
 import MemberLabContent from '@/components/lab/MemberLabContent';
 import { useLab } from '@/context/LabContext';
 import { fetchCurrentLab, leaveLab, type CurrentLabResponse } from '@/hooks/useLabApi';
+import { listPapers, type Paper } from '@/lib/papers';
 import { LabContentSkeleton } from '@/components/ui/skeleton';
 
 export default function AttendeeLabPage() {
   const router = useRouter();
+  const { refreshLabData, selectedLabId } = useLab();
   const [current, setCurrent] = useState<CurrentLabResponse | null>(null);
+  const [initialPapers, setInitialPapers] = useState<Paper[] | null>(null);
   // null = still loading, string = something went wrong
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
+    let cancelled = false;
     const validate = async () => {
       try {
-        const data = await fetchCurrentLab();
+        // Lab + papers in parallel — papers is the default tab.
+        const [data, papersData] = await Promise.all([
+          fetchCurrentLab(),
+          selectedLabId
+            ? listPapers(selectedLabId).catch(() => null)
+            : Promise.resolve<Paper[] | null>(null),
+        ]);
+
+        if (cancelled) return;
 
         if (data.role === 'host') {
           router.replace('/dashboard/lab/host');
@@ -24,18 +36,22 @@ export default function AttendeeLabPage() {
         }
 
         setCurrent(data);
+        if (papersData && selectedLabId === data.lab.id) {
+          setInitialPapers(papersData);
+        }
       } catch (err: any) {
         // Don't redirect here — redirecting on error is what caused the
         // dashboard ↔ attendee infinite loop. Surface the error instead
         // and let the user decide what to do.
-        setError(err?.message ?? 'Could not load lab data.');
+        if (!cancelled) setError(err?.message ?? 'Could not load lab data.');
       }
     };
 
     validate();
-  }, []); // intentionally empty — we only want this to run once on mount
-
-  const { refreshLabData } = useLab();
+    return () => {
+      cancelled = true;
+    };
+  }, [router, selectedLabId]);
 
   const handleRefreshLab = async () => {
     try {
@@ -107,6 +123,7 @@ export default function AttendeeLabPage() {
       onBack={() => router.push('/dashboard?view=selector')}
       memberCount={current.member_count}
       onRefreshLab={handleRefreshLab}
+      initialPapers={initialPapers}
     />
   );
 }

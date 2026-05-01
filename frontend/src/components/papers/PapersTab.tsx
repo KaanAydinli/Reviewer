@@ -15,6 +15,9 @@ type Props = {
    * the user is involved in. Hosts always see every paper. */
   currentUserId?: string;
   role?: 'host' | 'attendee';
+  /** Optional pre-fetched papers from the parent so the tab can render
+   * instantly instead of waiting for its own /papers round trip. */
+  initialPapers?: Paper[] | null;
 };
 
 type Scope = 'reviewing' | 'authored';
@@ -35,9 +38,10 @@ export function PapersTab({
   onSelect,
   currentUserId,
   role = 'host',
+  initialPapers,
 }: Props) {
   const router = useRouter();
-  const [papers, setPapers] = useState<Paper[] | null>(null);
+  const [papers, setPapers] = useState<Paper[] | null>(initialPapers ?? null);
   const [error, setError] = useState<string | null>(null);
   const [filter, setFilter] = useState<'all' | PaperStatus>('all');
   const [search, setSearch] = useState('');
@@ -66,6 +70,14 @@ export function PapersTab({
   };
 
   useEffect(() => {
+    // Skip the initial fetch when the parent has already pre-loaded papers
+    // for this lab — avoids a redundant round trip on first paint.
+    if (initialPapers && initialPapers.length >= 0) {
+      // Still kick a background refresh so the data is fresh, but don't
+      // block the UI on it (papers state already populated).
+      void reload();
+      return;
+    }
     let cancelled = false;
     listPapers(labId)
       .then((d) => {
@@ -80,15 +92,18 @@ export function PapersTab({
     return () => {
       cancelled = true;
     };
+    // initialPapers is only consumed on first mount per labId; intentionally omitted
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [labId]);
 
-  // Background polling so other users' changes appear without manual refresh
+  // Background auto-fetch (5s) so changes from other users appear without
+  // a manual refresh. Skipped when the tab is hidden to avoid wasted load.
   useEffect(() => {
     const tick = () => {
       if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
       void reload();
     };
-    const id = setInterval(tick, 20000);
+    const id = setInterval(tick, 5000);
     return () => clearInterval(id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [labId]);

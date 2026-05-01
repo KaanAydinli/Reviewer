@@ -4,32 +4,52 @@ import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import LabContent from '@/components/lab/LabContent';
 import { fetchCurrentLab, updateLabSettings, type CurrentLabResponse } from '@/hooks/useLabApi';
+import { listPapers, type Paper } from '@/lib/papers';
+import { useLab } from '@/context/LabContext';
 import { LabContentSkeleton } from '@/components/ui/skeleton';
 
 export default function HostLabPage() {
   const router = useRouter();
+  const { selectedLabId } = useLab();
   const [current, setCurrent] = useState<CurrentLabResponse | null>(null);
+  const [initialPapers, setInitialPapers] = useState<Paper[] | null>(null);
 
   useEffect(() => {
+    let cancelled = false;
     const validate = async () => {
       try {
-        const data = await fetchCurrentLab();
+        // Kick the lab + papers fetches in parallel — papers is the
+        // default tab so pre-loading it removes a sequential round trip
+        // on first paint.
+        const [labData, papersData] = await Promise.all([
+          fetchCurrentLab(),
+          selectedLabId
+            ? listPapers(selectedLabId).catch(() => null)
+            : Promise.resolve<Paper[] | null>(null),
+        ]);
 
-        if (data.role !== 'host') {
-          // Role mismatch — redirect to correct view
+        if (cancelled) return;
+
+        if (labData.role !== 'host') {
           router.replace('/dashboard/lab/attendee');
           return;
         }
 
-        setCurrent(data);
+        setCurrent(labData);
+        // Only trust pre-fetched papers if they belong to this lab.
+        if (papersData && selectedLabId === labData.lab.id) {
+          setInitialPapers(papersData);
+        }
       } catch {
-        // No session / no lab → back to dashboard which will show modal
-        router.replace('/dashboard');
+        if (!cancelled) router.replace('/dashboard');
       }
     };
 
     validate();
-  }, [router]);
+    return () => {
+      cancelled = true;
+    };
+  }, [router, selectedLabId]);
 
   const handleRefreshLab = async () => {
     try {
@@ -73,6 +93,7 @@ export default function HostLabPage() {
       onBack={() => router.push('/dashboard?view=selector')}
       memberCount={current.member_count}
       onRefreshLab={handleRefreshLab}
+      initialPapers={initialPapers}
     />
   );
 }
