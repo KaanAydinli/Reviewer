@@ -152,6 +152,11 @@ class RestartRoundRequest(BaseModel):
     pass
 
 
+class NotifyReviewersRequest(BaseModel):
+    user_ids: list[UUID] = Field(default_factory=list)  # empty ⇒ all reviewers
+    message: str | None = Field(default=None, max_length=2000)
+
+
 # -----------------------------
 # Activity
 # -----------------------------

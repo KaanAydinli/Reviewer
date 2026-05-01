@@ -234,6 +234,27 @@ export const updateChecklist = (
 
 // ---- Round + AI ----
 
+export const notifyReviewers = async (
+  paperId: string,
+  userIds: string[],
+  message?: string,
+): Promise<void> => {
+  const res = await fetch(`${BASE_URL}/papers/${paperId}/notify-reviewers`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    credentials: 'include',
+    body: JSON.stringify({ user_ids: userIds, message: message ?? null }),
+  });
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({}));
+    const detail = body?.detail;
+    let msg = `Request failed (${res.status})`;
+    if (typeof detail === 'string') msg = detail;
+    else if (Array.isArray(detail) && detail[0]?.msg) msg = detail[0].msg;
+    throw new Error(msg);
+  }
+};
+
 export const restartRound = (paperId: string): Promise<Paper> =>
   call<Paper>(`/papers/${paperId}/restart`, { method: 'POST' });
 
@@ -369,4 +390,5 @@ export const ACTIVITY_LABEL: Record<string, string> = {
   'checklist.completed': 'Checklist completed',
   'paper.ready_to_submit': 'Ready to submit',
   'paper.status_changed': 'Status changed',
+  'author.notified_reviewers': 'Authors notified reviewers',
 };

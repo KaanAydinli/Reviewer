@@ -20,6 +20,7 @@ from .models import (
     ChecklistRequest,
     CreatePaperRequest,
     DeclineRequest,
+    NotifyReviewersRequest,
     PaperOut,
     RescheduleRequest,
     ResolveRequestRequest,
@@ -136,6 +137,20 @@ def update_checklist(
         current_user,
         checklist_state=body.checklist_state,
         complete=body.complete,
+    )
+
+
+@router.post("/papers/{paper_id}/notify-reviewers", status_code=204)
+def notify_reviewers(
+    paper_id: UUID,
+    body: NotifyReviewersRequest,
+    current_user: User = Depends(get_current_user),
+) -> None:
+    service.notify_reviewers(
+        str(paper_id),
+        current_user,
+        user_ids=[str(u) for u in body.user_ids],
+        message=body.message,
     )
 
 

@@ -289,7 +289,7 @@ def list_paper_reviewers(
 def get_reviewer_row(reviewer_id: str) -> dict[str, Any] | None:
     res = _exec(
         lambda: supabase.table(PAPER_REVIEWERS)
-        .select("*, papers!inner(id, lab_id, status, round), users!inner(id, email, display_name, photo_url)")
+        .select("*, papers!inner(id, lab_id, status, round, title), users!inner(id, email, display_name, photo_url)")
         .eq("id", reviewer_id)
         .limit(1)
     )

@@ -661,14 +661,30 @@ def _submit_request(
     lab_id = paper["lab_id"]
     lab = repository.get_lab(lab_id)
     if lab:
+        reviewer_user = reviewer.get("users") or {}
+        reviewer_name = reviewer_user.get("display_name") or reviewer_user.get("email") or "A reviewer"
+        reviewer_email = reviewer_user.get("email")
+        paper_title = paper.get("title") or paper["id"]
+        original_deadline = reviewer.get("deadline") or "not set"
+        kind = type_.value.lower()
+
+        lines = [
+            f"{reviewer_name} submitted a {kind} request.",
+            "",
+            f"Paper: {paper_title}",
+        ]
+        if reviewer_email:
+            lines.append(f"Reviewer: {reviewer_name} <{reviewer_email}>")
+        lines.append(f"Current deadline: {original_deadline}")
+        if type_ == ReviewerRequestType.RESCHEDULE and requested_date is not None:
+            lines.append(f"Requested new deadline: {requested_date.isoformat()}")
+        lines.extend(["", "Reason:", reason])
+
         notifications.notify(
             lab["host_id"],
             type_="reviewer_request",
-            subject=f"Reviewer {type_.value.lower()} request",
-            message=(
-                f"A reviewer submitted a {type_.value.lower()} request "
-                f"for paper '{paper.get('title') or paper['id']}'."
-            ),
+            subject=f"{kind.capitalize()} request from {reviewer_name} for '{paper_title}'",
+            message="\n".join(lines),
             send_mail=True,
         )
 
@@ -1012,6 +1028,56 @@ def update_checklist(
         )
 
     return _build_paper(repository.get_paper(paper_id))  # type: ignore[arg-type]
+
+
+def notify_reviewers(
+    paper_id: str,
+    actor: User,
+    *,
+    user_ids: list[str],
+    message: str | None,
+) -> None:
+    paper = _load_paper_or_404(paper_id)
+    role = _resolve_role(paper, actor)
+    _require(role, {ActorRole.AUTHOR, ActorRole.HOST})
+
+    current_round = int(paper["round"])
+    all_reviewer_rows = repository.list_paper_reviewers(paper_id, round_=current_round)
+    all_reviewer_user_ids = {r["user_id"] for r in all_reviewer_rows}
+
+    if user_ids:
+        target_ids = [uid for uid in user_ids if uid in all_reviewer_user_ids]
+    else:
+        target_ids = list(all_reviewer_user_ids)
+
+    if not target_ids:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "No matching reviewers to notify")
+
+    title = paper.get("title") or paper_id
+    body = (
+        message.strip()
+        if message and message.strip()
+        else (
+            f"The authors of '{title}' have a message for you. "
+            f"Please check your Overleaf comments or reach out if you have any questions."
+        )
+    )
+
+    notifications.notify_many(
+        target_ids,
+        type_="author_message",
+        subject=f"Message from the authors of '{title}'",
+        message=body,
+        send_mail=True,
+    )
+
+    activity.log(
+        paper_id=paper_id,
+        lab_id=paper["lab_id"],
+        actor_id=str(actor.id),
+        event_type="author.notified_reviewers",
+        payload={"target_user_ids": target_ids, "custom_message": bool(message and message.strip())},
+    )
 
 
 def delete_paper(paper_id: str, actor: User) -> None:
