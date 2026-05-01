@@ -193,6 +193,17 @@ export const resolveReviewerRequest = (
     body: JSON.stringify({ decision, new_deadline: newDeadline ?? null }),
   });
 
+// ---- Authors (host) ----
+
+export const listAuthorCandidates = (paperId: string): Promise<UserBrief[]> =>
+  call<UserBrief[]>(`/papers/${paperId}/author-candidates`);
+
+export const addAuthors = (paperId: string, userIds: string[]): Promise<Paper> =>
+  call<Paper>(`/papers/${paperId}/authors`, {
+    method: 'POST',
+    body: JSON.stringify({ user_ids: userIds }),
+  });
+
 // ---- Reviewer actions (self) ----
 
 export const completeReview = (reviewerId: string): Promise<Paper> =>
@@ -403,4 +414,5 @@ export const ACTIVITY_LABEL: Record<string, string> = {
   'paper.ready_to_submit': 'Ready to submit',
   'paper.status_changed': 'Status changed',
   'author.notified_reviewers': 'Authors notified reviewers',
+  'authors.added': 'Authors added',
 };

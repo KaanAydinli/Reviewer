@@ -15,6 +15,7 @@ from app.auth.dependencies import get_current_user
 from . import service
 from .models import (
     ActivityOut,
+    AddAuthorsRequest,
     AssignReviewersRequest,
     CandidateOut,
     ChecklistRequest,
@@ -30,6 +31,7 @@ from .models import (
     ReviewerScoreTimeseriesItem,
     SetDeadlineRequest,
     SubmitRatingsRequest,
+    UserBrief,
 )
 
 
@@ -78,6 +80,24 @@ def list_reviewer_candidates(
     paper_id: UUID, current_user: User = Depends(get_current_user)
 ) -> list[CandidateOut]:
     return service.list_reviewer_candidates(str(paper_id), current_user)
+
+
+@router.get("/papers/{paper_id}/author-candidates", response_model=list[UserBrief])
+def list_author_candidates(
+    paper_id: UUID, current_user: User = Depends(get_current_user)
+) -> list[UserBrief]:
+    return service.list_author_candidates(str(paper_id), current_user)
+
+
+@router.post("/papers/{paper_id}/authors", response_model=PaperOut)
+def add_authors(
+    paper_id: UUID,
+    body: AddAuthorsRequest,
+    current_user: User = Depends(get_current_user),
+) -> PaperOut:
+    return service.add_authors(
+        str(paper_id), current_user, user_ids=[str(u) for u in body.user_ids]
+    )
 
 
 @router.post("/papers/{paper_id}/assign-reviewers", response_model=PaperOut)

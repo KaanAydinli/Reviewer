@@ -157,6 +157,10 @@ class NotifyReviewersRequest(BaseModel):
     message: str | None = Field(default=None, max_length=2000)
 
 
+class AddAuthorsRequest(BaseModel):
+    user_ids: list[UUID] = Field(min_length=1)
+
+
 # -----------------------------
 # Activity
 # -----------------------------
