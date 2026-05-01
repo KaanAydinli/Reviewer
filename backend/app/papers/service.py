@@ -13,7 +13,9 @@ from fastapi import HTTPException, status
 
 from app.auth.auth_model import User
 
-from . import activity, ai_client, author_matcher, citation_service, notifications, repository, scraper
+from app.db import paper_repository as repository
+
+from . import activity, ai_client, author_matcher, citation_service, notifications, scraper
 from .author_matcher import CandidateUser
 from .enums import (
     ActorRole,

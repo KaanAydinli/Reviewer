@@ -149,8 +149,8 @@ def create_host(
         pass
 
     # 2. Mark as a host candidate so they appear in the Eligible Hosts list
-    from app.db.db import supabase
-    supabase.table("host_candidates").upsert({"user_id": user.id}).execute()
+    from app.db.db import supabase, db_call
+    db_call(lambda: supabase.table("host_candidates").upsert({"user_id": user.id}).execute())
 
     return {
         "message": f"Account '{data.email}' is now an eligible host.",
@@ -166,16 +166,16 @@ def list_hosts(admin: User = Depends(_require_admin)):
     Return users who are eligible to be hosts.
     Eligible = (Owns a lab OR in host_candidates table) AND is not an admin.
     """
-    from app.db.db import supabase
+    from app.db.db import supabase, db_call
     from app.db.auth_repository import is_admin
     from app.db.lab_repository import get_all_host_ids
-    
+
     # 1. Fetch all users
-    result = supabase.table("users").select("id, email").execute()
+    result = db_call(lambda: supabase.table("users").select("id, email").execute())
     all_users = result.data or []
-    
+
     # 2. Fetch all host candidates (explicitly marked by admin)
-    candidates_result = supabase.table("host_candidates").select("user_id").execute()
+    candidates_result = db_call(lambda: supabase.table("host_candidates").select("user_id").execute())
     candidate_ids = {row["user_id"] for row in (candidates_result.data or [])}
     
     # 3. Fetch all current lab owners

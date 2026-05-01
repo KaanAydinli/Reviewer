@@ -7,22 +7,20 @@ storage and lets the service layer compose multiple queries.
 """
 from __future__ import annotations
 
-import time
 from datetime import date, datetime
 from typing import Any, Iterable
 
-import httpx
 from postgrest.exceptions import APIError
 
-from app.db.db import supabase
+from app.db.db import supabase, db_call
 
-from .enums import (
+from app.papers.enums import (
     PaperStatus,
     ReviewerRequestStatus,
     ReviewerRequestType,
     ReviewerStatus,
 )
-from .models import ConflictError
+from app.papers.models import ConflictError
 
 # ---------------------------------------------------------------------------
 # Tables
@@ -40,24 +38,10 @@ LABS = "lab_management_labs"
 MEMBERSHIPS = "lab_management_memberships"
 
 
-# ---------------------------------------------------------------------------
-# Retry wrapper for transient transport failures (mirrors lab_repository)
-# ---------------------------------------------------------------------------
-
-
-def _exec(factory, retries: int = 2, base_delay: float = 0.2):
-    for attempt in range(retries + 1):
-        try:
-            return factory().execute()
-        except (
-            httpx.RemoteProtocolError,
-            httpx.ReadError,
-            httpx.ConnectError,
-            httpx.TransportError,
-        ):
-            if attempt >= retries:
-                raise
-            time.sleep(base_delay * (2**attempt))
+# Local shim that bridges the existing factory-style call sites to the
+# centralized ``db_call`` retry helper in app.db.db.
+def _exec(factory):
+    return db_call(lambda: factory().execute())
 
 
 # ---------------------------------------------------------------------------

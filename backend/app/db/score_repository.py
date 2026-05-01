@@ -1,9 +1,9 @@
-from app.db.db import supabase
+from app.db.db import supabase, db_call
 
 
 def insert_score(lab_id: str, user_id: str, role: str, points: int, reason: str):
-    return (
-        supabase.table("scores")
+    return db_call(
+        lambda: supabase.table("scores")
         .insert(
             {
                 "lab_id": lab_id,
@@ -18,16 +18,16 @@ def insert_score(lab_id: str, user_id: str, role: str, points: int, reason: str)
 
 
 def list_scores_by_lab(lab_id: str):
-    return supabase.table("scores").select("*").eq("lab_id", lab_id).execute()
+    return db_call(lambda: supabase.table("scores").select("*").eq("lab_id", lab_id).execute())
 
 
 def list_scores_by_user(user_id: str):
-    return supabase.table("scores").select("*").eq("user_id", user_id).execute()
+    return db_call(lambda: supabase.table("scores").select("*").eq("user_id", user_id).execute())
 
 
 def list_scores_by_lab_user(lab_id: str, user_id: str):
-    return (
-        supabase.table("scores")
+    return db_call(
+        lambda: supabase.table("scores")
         .select("*")
         .eq("lab_id", lab_id)
         .eq("user_id", user_id)
@@ -36,8 +36,8 @@ def list_scores_by_lab_user(lab_id: str, user_id: str):
 
 
 def list_recent_scores_by_lab(lab_id: str, limit: int = 100):
-    return (
-        supabase.table("scores")
+    return db_call(
+        lambda: supabase.table("scores")
         .select("*")
         .eq("lab_id", lab_id)
         .order("created_at", desc=True)
@@ -46,4 +46,4 @@ def list_recent_scores_by_lab(lab_id: str, limit: int = 100):
     )
 
 def delete_scores_by_lab(lab_id: str):
-    return supabase.table("scores").delete().eq("lab_id", lab_id).execute()
+    return db_call(lambda: supabase.table("scores").delete().eq("lab_id", lab_id).execute())
