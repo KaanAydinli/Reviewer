@@ -115,12 +115,23 @@ class GitProjectLoader:
         _, token = creds
         authenticated_url = f"https://git:{token}@git.overleaf.com/{project_id}"
 
+        env = os.environ.copy()
+        env["GIT_TERMINAL_PROMPT"] = "0"  # fail immediately instead of blocking on a credential prompt
+
         try:
             result = subprocess.run(
-                ["git", "clone", "--depth", "1", authenticated_url, target_dir],
+                [
+                    "git", "clone", "--depth", "1",
+                    "-c", "credential.helper=",       # disable all credential helpers
+                    "-c", "http.connectTimeout=30",   # fail if TCP connect takes >30s
+                    "-c", "http.lowSpeedLimit=1000",  # } fail if transfer drops below
+                    "-c", "http.lowSpeedTime=30",     # } 1KB/s for 30 consecutive seconds
+                    authenticated_url, target_dir,
+                ],
                 capture_output=True,
                 text=True,
                 timeout=GIT_CLONE_TIMEOUT_SECONDS,
+                env=env,
             )
         except FileNotFoundError:
             return ProjectLoadResult(

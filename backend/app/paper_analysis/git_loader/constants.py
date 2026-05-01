@@ -2,7 +2,7 @@ import os
 from pathlib import Path
 
 OVERLEAF_GIT_BASE = "https://git.overleaf.com"
-GIT_CLONE_TIMEOUT_SECONDS = 300
+GIT_CLONE_TIMEOUT_SECONDS = 30
 
 # Persistent snapshot dir — configurable via env, defaults to backend/overleaf_snapshots/
 SNAPSHOTS_DIR = Path(
