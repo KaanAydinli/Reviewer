@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import io
+import re
 import shutil
 import tempfile
 import uuid
@@ -429,8 +430,23 @@ def _clone_project_tree_for_bundle(bundle_source: BundleSource) -> Path:
 
 
 # Extensions that come from the template (venue class/style support).
-# Everything else is treated as a paper asset (figures, .bib, etc.).
 _TEMPLATE_STYLE_EXTENSIONS = frozenset({".cls", ".sty", ".bst"})
+
+_INPUT_PATTERN = re.compile(r"\\(?:input|include)\{([^}]+)\}")
+
+
+def _referenced_tex_paths(tex: str) -> set[str]:
+    """
+    Returns the set of relative .tex paths explicitly \\input/\\include'd
+    in tex. Tries both the raw name and with '.tex' appended.
+    """
+    paths: set[str] = set()
+    for match in _INPUT_PATTERN.finditer(tex):
+        ref = match.group(1).strip()
+        if not ref.endswith(".tex"):
+            ref += ".tex"
+        paths.add(ref)
+    return paths
 
 
 def _build_download_bundle(
@@ -440,29 +456,34 @@ def _build_download_bundle(
     paper_dir: Path | None = None,
 ) -> bytes:
     """
-    Builds a ZIP containing:
-      1. Paper assets (figures, .bib, and all non-.tex / non-style files) — from paper_dir
-      2. Template style files (.cls, .sty, .bst) — from template_dir
-      3. The converted main .tex — injected directly
+    Builds a ZIP containing only what is needed to compile the converted paper:
+      1. Paper non-tex assets (figures, .bib, etc.) — from paper_dir
+      2. Paper .tex files that are explicitly \\input/\\include'd by the converted tex
+      3. Template style files (.cls, .sty, .bst) — from template_dir
+      4. The converted main .tex — injected directly
 
     When paper_dir is None (anonymize mode) template_dir IS the paper project,
-    so we just include all its files plus the converted tex.
+    so we include all its files (minus the replaced main tex) plus the converted tex.
     """
     generated_path = Path(generated_main_tex_path).as_posix()
+    referenced_tex = _referenced_tex_paths(generated_tex)
     zip_buffer = io.BytesIO()
     written_paths: set[str] = set()
 
     with zipfile.ZipFile(zip_buffer, mode="w", compression=zipfile.ZIP_DEFLATED) as archive:
 
         if paper_dir is not None:
-            # Conversion mode: take paper assets (skip .tex and style files — those come
-            # from the template or the converted output respectively).
             for file_path in paper_dir.rglob("*"):
                 if not file_path.is_file() or ".git" in file_path.parts:
                     continue
-                if file_path.suffix.lower() in (".tex", *_TEMPLATE_STYLE_EXTENSIONS):
-                    continue
                 relative = file_path.relative_to(paper_dir).as_posix()
+                suffix = file_path.suffix.lower()
+
+                if suffix in _TEMPLATE_STYLE_EXTENSIONS:
+                    continue  # style files come from the template
+                if suffix == ".tex" and relative not in referenced_tex:
+                    continue  # only include tex files the converted output actually uses
+
                 archive.writestr(relative, file_path.read_bytes())
                 written_paths.add(relative)
 
@@ -479,7 +500,7 @@ def _build_download_bundle(
 
         else:
             # Anonymize mode: template_dir IS the paper project — include everything
-            # except the file that will be replaced by the converted tex.
+            # except the file being replaced by the converted tex.
             for file_path in template_dir.rglob("*"):
                 if not file_path.is_file() or ".git" in file_path.parts:
                     continue
