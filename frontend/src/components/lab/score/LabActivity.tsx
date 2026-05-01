@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import LabActivityChart from "./LabActivityChart";
 import LabHeatmap from "./LabHeatmap";
+import { LabAnalyticsSkeleton } from "@/components/ui/skeleton";
 import {
   getReviewerDetail,
   getReviewerLeaderboard,
@@ -161,7 +162,22 @@ function ReviewerDetailPanel({
       )}
 
       {!detail && !error && (
-        <div className="text-sm opacity-60">Loading reviewer detail…</div>
+        <div className="space-y-3">
+          <div className="grid grid-cols-3 gap-4">
+            {Array.from({ length: 3 }).map((_, i) => (
+              <div key={i} className="space-y-1.5">
+                <div className="h-2.5 w-16 animate-pulse rounded bg-neutral-200/70 dark:bg-neutral-800/70" />
+                <div className="h-6 w-12 animate-pulse rounded bg-neutral-200/70 dark:bg-neutral-800/70" />
+              </div>
+            ))}
+          </div>
+          {Array.from({ length: 2 }).map((_, i) => (
+            <div
+              key={i}
+              className="h-16 animate-pulse rounded-xl bg-neutral-200/70 dark:bg-neutral-800/70"
+            />
+          ))}
+        </div>
       )}
     </div>
   );
@@ -215,7 +231,7 @@ export default function LabActivity({
   );
 
   if (loading) {
-    return <div className="text-sm opacity-60">Loading lab analytics...</div>;
+    return <LabAnalyticsSkeleton />;
   }
 
   const selectedReviewer =

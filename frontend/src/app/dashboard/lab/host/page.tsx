@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import LabContent from '@/components/lab/LabContent';
 import { fetchCurrentLab, updateLabSettings, type CurrentLabResponse } from '@/hooks/useLabApi';
+import { LabContentSkeleton } from '@/components/ui/skeleton';
 
 export default function HostLabPage() {
   const router = useRouter();
@@ -41,12 +42,7 @@ export default function HostLabPage() {
   };
 
   if (!current) {
-    // Minimal loading state prevents the null-flash
-    return (
-      <div className="flex h-full items-center justify-center">
-        <span className="text-sm text-neutral-400">Loading lab...</span>
-      </div>
-    );
+    return <LabContentSkeleton />;
   }
 
   const members = current.members.map((m) => ({

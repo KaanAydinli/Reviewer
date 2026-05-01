@@ -8,6 +8,7 @@ import {
   type Paper,
 } from '@/lib/papers';
 import { Avatar } from './ReviewerStatusList';
+import { ReviewerListSkeleton } from '@/components/ui/skeleton';
 
 type Props = {
   paper: Paper;
@@ -89,7 +90,7 @@ export function ReviewerAssignPanel({ paper, onAssigned }: Props) {
         </label>
       </div>
 
-      {candidates === null && <p className="text-sm text-neutral-500">Loading candidates…</p>}
+      {candidates === null && <ReviewerListSkeleton count={4} />}
 
       {candidates && candidates.length === 0 && (
         <p className="rounded-lg border border-dashed border-neutral-300 dark:border-neutral-700 px-4 py-6 text-center text-sm text-neutral-500">

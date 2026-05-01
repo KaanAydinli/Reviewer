@@ -304,6 +304,11 @@ export default function Navigation() {
                   <p className="text-xs font-semibold uppercase tracking-wider text-neutral-400 dark:text-neutral-500 select-none">
                     My Account
                   </p>
+                  {displayName && (
+                    <p className="mt-0.5 text-sm font-medium text-neutral-900 dark:text-white truncate">
+                      {displayName}
+                    </p>
+                  )}
                 </div>
 
                 {/* Settings link */}

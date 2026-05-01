@@ -7,6 +7,7 @@ import {
   listPaperActivity,
   type PaperActivity,
 } from '@/lib/papers';
+import { ActivityFeedSkeleton } from '@/components/ui/skeleton';
 
 type Props = {
   scope: { paperId: string } | { labId: string };
@@ -44,7 +45,7 @@ export function ActivityFeed({ scope }: Props) {
   }
 
   if (items === null) {
-    return <p className="text-sm text-neutral-500">Loading activity…</p>;
+    return <ActivityFeedSkeleton />;
   }
 
   if (items.length === 0) {
