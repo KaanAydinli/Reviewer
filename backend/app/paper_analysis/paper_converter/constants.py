@@ -22,5 +22,6 @@ MODEL_MAX_OUTPUT_TOKENS_EXTENDED = 64_000
 OUTPUT_TOKEN_SAFETY_MARGIN = 512
 
 # If expected output tokens exceed this, switch to chunked mode.
-# Set to MODEL_MAX_OUTPUT_TOKENS so chunking kicks in before we hit the hard cap.
-CHUNKED_MODE_TOKEN_THRESHOLD = MODEL_MAX_OUTPUT_TOKENS
+# Now that the extended output beta is enabled (64K cap), only chunk papers
+# that genuinely won't fit in a single response.
+CHUNKED_MODE_TOKEN_THRESHOLD = MODEL_MAX_OUTPUT_TOKENS_EXTENDED

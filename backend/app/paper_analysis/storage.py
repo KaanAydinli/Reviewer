@@ -7,7 +7,7 @@ from pathlib import Path
 
 from fastapi import HTTPException
 
-BUCKET = "paper-analysis"
+BUCKET = "paper_analysis"
 TEMPLATES_PREFIX = "templates"
 CONVERSIONS_PREFIX = "conversion_jobs"
 
