@@ -14,6 +14,7 @@ import {
   type MyLabsResponse,
   type UserRole,
 } from '@/hooks/useLabApi';
+import { getPendingLabCode, clearPendingLabCode } from '@/lib/labInvite';
 
 import { useLab } from '@/context/LabContext';
 
@@ -33,15 +34,54 @@ export default function DashboardPage() {
   const [inviteCode, setInviteCode] = useState('');
   const [actionError, setActionError] = useState('');
   const [isActionLoading, setIsActionLoading] = useState(false);
+  const [isAutoJoining, setIsAutoJoining] = useState<boolean>(() => Boolean(getPendingLabCode()));
 
   const navigateToRoleLab = (role: UserRole) => {
     setIsNavigating(true);
     router.replace(role === 'host' ? '/dashboard/lab/host' : '/dashboard/lab/attendee');
   };
 
+  // Auto-join via lab_code captured from a landing-page invite link
+  // (e.g. https://.../#lab_code=12345). Runs once when myLabs first resolves.
+  useEffect(() => {
+    if (contextLoading || !myLabs) return;
+    const code = getPendingLabCode();
+    if (!code) {
+      if (isAutoJoining) setIsAutoJoining(false);
+      return;
+    }
+
+    if (myLabs.role === 'host') {
+      // Hosts cannot join other labs; silently drop the invite.
+      clearPendingLabCode();
+      setIsAutoJoining(false);
+      return;
+    }
+
+    let cancelled = false;
+    (async () => {
+      try {
+        await joinLab(code);
+        if (cancelled) return;
+        await refreshLabData();
+      } catch (error) {
+        if (!cancelled) {
+          setActionError(error instanceof Error ? error.message : 'Failed to auto-join lab.');
+        }
+      } finally {
+        clearPendingLabCode();
+        if (!cancelled) setIsAutoJoining(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [contextLoading, myLabs]);
+
   useEffect(() => {
     setMounted(true);
-    if (contextLoading) return;
+    if (contextLoading || isAutoJoining) return;
 
     if (!myLabs) {
       // API hasn't returned yet or the user truly has no account state
@@ -67,7 +107,7 @@ export default function DashboardPage() {
     if (myLabs.role === 'host') {
       navigateToRoleLab('host');
     }
-  }, [contextLoading, myLabs, router]);
+  }, [contextLoading, myLabs, router, isAutoJoining]);
 
   const selectedLabId = useMemo(() => {
     if (!myLabs) return null;
@@ -165,7 +205,7 @@ export default function DashboardPage() {
     }
   }, [myLabs, pathname, mounted, router, viewSelector, isNavigating]);
 
-  if (!mounted || contextLoading || isNavigating) {
+  if (!mounted || contextLoading || isNavigating || isAutoJoining) {
     return (
       <main
         className="flex-1 transition-colors duration-300 flex flex-col relative"
@@ -173,7 +213,9 @@ export default function DashboardPage() {
       >
         <div className="relative z-10 mx-auto w-full max-w-6xl px-6 py-10 flex-1 flex flex-col items-center justify-center">
            <Leaf className="w-10 h-10 text-primary animate-pulse mb-6" style={{ filter: 'drop-shadow(0 0 15px rgba(71,161,65,0.4))' }} />
-           <p className="text-sm font-medium tracking-wide opacity-50 uppercase">Syncing workspace</p>
+           <p className="text-sm font-medium tracking-wide opacity-50 uppercase">
+             {isAutoJoining ? 'Joining lab' : 'Syncing workspace'}
+           </p>
         </div>
       </main>
     );

@@ -1,11 +1,12 @@
 "use client";
 
 import { login, register, getCurrentUser, logoutUser, forgotPassword } from "@/lib/api";
+import { captureLabCodeFromUrl } from "@/lib/labInvite";
 
 import * as React from "react";
 import { useState, useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { BookOpen, Loader2, Eye, EyeOff } from "lucide-react";
+import { BookOpen, Loader2, Eye, EyeOff, Users } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { GoogleOAuthProvider, useGoogleLogin, type TokenResponse } from "@react-oauth/google";
 
@@ -31,7 +32,19 @@ function AuthCardInner({ isGoogleConfigured }: { isGoogleConfigured: boolean }) 
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [authenticatedUser, setAuthenticatedUser] = useState<{ email: string } | null>(null);
   const [isCheckingAuth, setIsCheckingAuth] = useState(true);
+  const [pendingLabCode, setPendingLabCode] = useState<string | null>(null);
   const router = useRouter();
+
+  // Capture #lab_code=... or ?lab_code=... from the landing-page URL and
+  // persist it to sessionStorage so it survives the auth + onboarding hop.
+  useEffect(() => {
+    const code = captureLabCodeFromUrl();
+    if (code) {
+      setPendingLabCode(code);
+      // Default to Sign Up — invite links target new members.
+      setActiveTab("signup");
+    }
+  }, []);
 
   useEffect(() => {
     if (errorMsg) {
@@ -184,6 +197,15 @@ function AuthCardInner({ isGoogleConfigured }: { isGoogleConfigured: boolean }) 
               </p>
             </div>
 
+            {pendingLabCode && (
+              <div className="w-full p-3 rounded-xl bg-primary/10 border border-primary/20 flex items-center gap-3">
+                <Users className="w-4 h-4 text-primary shrink-0" />
+                <p className="text-xs font-medium text-foreground/80">
+                  Continuing will join you to lab <span className="font-mono font-bold text-primary">{pendingLabCode}</span>.
+                </p>
+              </div>
+            )}
+
             <button
               onClick={() => {
                 setIsLoading(true);
@@ -309,6 +331,19 @@ function AuthCardInner({ isGoogleConfigured }: { isGoogleConfigured: boolean }) 
                     Sign Up
                   </button>
                 </motion.div>
+
+                {pendingLabCode && (
+                  <motion.div
+                    initial={{ opacity: 0, y: -8 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    className="mb-6 p-3 rounded-xl bg-primary/10 border border-primary/20 flex items-center gap-3"
+                  >
+                    <Users className="w-4 h-4 text-primary shrink-0" />
+                    <p className="text-xs font-medium text-foreground/80">
+                      You'll be auto-joined to lab <span className="font-mono font-bold text-primary">{pendingLabCode}</span> after sign{activeTab === "signin" ? " in" : " up"}.
+                    </p>
+                  </motion.div>
+                )}
 
                 <form onSubmit={handleSubmit} noValidate>
                   <AnimatePresence>
