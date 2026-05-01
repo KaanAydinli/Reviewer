@@ -30,7 +30,7 @@ export function PaperCardSkeleton() {
   );
 }
 
-export function PapersGridSkeleton({ count = 6 }: { count?: number }) {
+export function PapersGridSkeleton({ count = 4 }: { count?: number }) {
   return (
     <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
       {Array.from({ length: count }).map((_, i) => (
@@ -215,7 +215,7 @@ export function LabContentSkeleton() {
             </div>
             <Skeleton className="h-8 w-full max-w-xs rounded-xl" />
           </div>
-          <PapersGridSkeleton count={6} />
+          <PapersGridSkeleton count={4} />
         </div>
       </div>
     </div>

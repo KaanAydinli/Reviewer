@@ -37,6 +37,15 @@ export default function AttendeeLabPage() {
 
   const { refreshLabData } = useLab();
 
+  const handleRefreshLab = async () => {
+    try {
+      const data = await fetchCurrentLab();
+      setCurrent(data);
+    } catch {
+      /* ignore — keep current view */
+    }
+  };
+
   const handleLeaveLab = async () => {
     try {
       const result = await leaveLab();
@@ -97,6 +106,7 @@ export default function AttendeeLabPage() {
       onLeaveLab={handleLeaveLab}
       onBack={() => router.push('/dashboard?view=selector')}
       memberCount={current.member_count}
+      onRefreshLab={handleRefreshLab}
     />
   );
 }

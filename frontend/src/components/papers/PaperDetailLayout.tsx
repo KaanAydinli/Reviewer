@@ -109,7 +109,8 @@ export function PaperDetailLayout({ paper: initial, currentUserId, isHost, onPap
                     setDeleting(true);
                     try {
                       await deletePaper(paper.id);
-                      router.push('/dashboard');
+                      router.back();
+                      router.refresh();
                     } catch (e) {
                       setDeleteError(e instanceof Error ? e.message : 'Delete failed');
                       setDeleting(false);

@@ -31,6 +31,15 @@ export default function HostLabPage() {
     validate();
   }, [router]);
 
+  const handleRefreshLab = async () => {
+    try {
+      const data = await fetchCurrentLab();
+      setCurrent(data);
+    } catch {
+      /* ignore — keep current view */
+    }
+  };
+
   const handleUpdateDefinition = async (nextDefinition: string) => {
     if (!current) return;
     try {
@@ -63,6 +72,7 @@ export default function HostLabPage() {
       inviteCode={(current.lab as any).invite_code}
       onBack={() => router.push('/dashboard?view=selector')}
       memberCount={current.member_count}
+      onRefreshLab={handleRefreshLab}
     />
   );
 }

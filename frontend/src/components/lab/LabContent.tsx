@@ -17,6 +17,7 @@ export default function LabContent({
   onUpdateDefinition,
   inviteCode,
   memberCount = 0,
+  onRefreshLab,
 }: {
   labId: string;
   labName?: string;
@@ -26,12 +27,21 @@ export default function LabContent({
   inviteCode?: string;
   onBack?: () => void;
   memberCount?: number;
+  onRefreshLab?: () => void | Promise<void>;
 }) {
   const { resolvedTheme } = useTheme();
   const [mounted, setMounted] = useState(false);
   const [activeTab, setActiveTab] = useState('papers');
   const [definitionDraft, setDefinitionDraft] = useState(labDefinition ?? '');
   const [savingDefinition, setSavingDefinition] = useState(false);
+  const [refreshKeys, setRefreshKeys] = useState<Record<string, number>>({});
+
+  const refreshTab = (tab: string) => {
+    setRefreshKeys((prev) => ({ ...prev, [tab]: (prev[tab] ?? 0) + 1 }));
+    if ((tab === 'members' || tab === 'settings') && onRefreshLab) {
+      void onRefreshLab();
+    }
+  };
 
   useEffect(() => {
     setMounted(true);
@@ -100,15 +110,24 @@ export default function LabContent({
               setActiveTab={setActiveTab}
               theme={theme}
               tabs={['papers', 'members', 'activity', 'settings']}
+              onRefresh={refreshTab}
             />
 
             <div className="p-8">
               {activeTab === 'papers' && (
-                <PapersTab labId={labId} canCreate={true} role="host" />
+                <PapersTab
+                  key={`papers-${refreshKeys.papers ?? 0}`}
+                  labId={labId}
+                  canCreate={true}
+                  role="host"
+                />
               )}
 
               {activeTab === 'members' && (
-                <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6">
+                <div
+                  key={`members-${refreshKeys.members ?? 0}`}
+                  className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6"
+                >
                   {members.map((member, index) => (
                     <div
                       key={index}
@@ -141,10 +160,12 @@ export default function LabContent({
                 </div>
               )}
 
-              {activeTab === 'activity' && <LabActivity labId={labId} />}
+              {activeTab === 'activity' && (
+                <LabActivity key={`activity-${refreshKeys.activity ?? 0}`} labId={labId} />
+              )}
 
               {activeTab === 'settings' && (
-                <div className="space-y-4 max-w-xl">
+                <div key={`settings-${refreshKeys.settings ?? 0}`} className="space-y-4 max-w-xl">
                   <h3 className="text-base font-semibold" style={{ color: theme.text }}>
                     Lab Definition
                   </h3>

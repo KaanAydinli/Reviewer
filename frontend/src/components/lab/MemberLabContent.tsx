@@ -17,6 +17,7 @@ export default function MemberLabContent({
   members: membersProp,
   onLeaveLab,
   memberCount = 0,
+  onRefreshLab,
 }: {
   labId: string;
   labName?: string;
@@ -25,12 +26,21 @@ export default function MemberLabContent({
   onLeaveLab?: () => void | Promise<void>;
   onBack?: () => void;
   memberCount?: number;
+  onRefreshLab?: () => void | Promise<void>;
 }) {
   const { resolvedTheme } = useTheme();
   const [mounted, setMounted] = useState(false);
   const [activeTab, setActiveTab] = useState('papers');
   const [leaving, setLeaving] = useState(false);
   const [currentUserId, setCurrentUserId] = useState<string | null>(null);
+  const [refreshKeys, setRefreshKeys] = useState<Record<string, number>>({});
+
+  const refreshTab = (tab: string) => {
+    setRefreshKeys((prev) => ({ ...prev, [tab]: (prev[tab] ?? 0) + 1 }));
+    if (tab === 'members' && onRefreshLab) {
+      void onRefreshLab();
+    }
+  };
 
   useEffect(() => {
     setMounted(true);
@@ -95,11 +105,13 @@ export default function MemberLabContent({
               setActiveTab={setActiveTab}
               theme={theme}
               tabs={['papers', 'members', 'activity']}
+              onRefresh={refreshTab}
             />
 
             <div className="p-8">
               {activeTab === 'papers' && (
                 <PapersTab
+                  key={`papers-${refreshKeys.papers ?? 0}`}
                   labId={labId}
                   canCreate={true}
                   role="attendee"
@@ -108,7 +120,10 @@ export default function MemberLabContent({
               )}
 
               {activeTab === 'members' && (
-                <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6">
+                <div
+                  key={`members-${refreshKeys.members ?? 0}`}
+                  className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6"
+                >
                   {members.map((member, index) => (
                     <div
                       key={index}
@@ -143,6 +158,7 @@ export default function MemberLabContent({
 
               {activeTab === 'activity' && (
                 <LabActivity
+                  key={`activity-${refreshKeys.activity ?? 0}`}
                   labId={labId}
                   mode="attendee"
                   currentUserId={currentUserId ?? undefined}

@@ -8,9 +8,10 @@ type Props = {
   labId: string;
   onClose: () => void;
   onCreated: (paper: Paper) => void;
+  onFailed?: (message: string) => void;
 };
 
-export function NewPaperDialog({ open, labId, onClose, onCreated }: Props) {
+export function NewPaperDialog({ open, labId, onClose, onCreated, onFailed }: Props) {
   const [url, setUrl] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -30,7 +31,9 @@ export function NewPaperDialog({ open, labId, onClose, onCreated }: Props) {
       setUrl('');
       onClose();
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Failed to create paper');
+      const message = e instanceof Error ? e.message : 'Failed to create paper';
+      setError(message);
+      onFailed?.(message);
     } finally {
       setSubmitting(false);
     }

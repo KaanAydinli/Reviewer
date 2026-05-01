@@ -43,8 +43,17 @@ export function PapersTab({
   const [search, setSearch] = useState('');
   const [showNew, setShowNew] = useState(false);
   const [scope, setScope] = useState<Scope>('reviewing');
+  const [toast, setToast] = useState<{ type: 'success' | 'error'; message: string } | null>(
+    null,
+  );
 
   const isAttendee = role === 'attendee';
+
+  useEffect(() => {
+    if (!toast) return;
+    const t = setTimeout(() => setToast(null), 4000);
+    return () => clearTimeout(t);
+  }, [toast]);
 
   const reload = async () => {
     try {
@@ -226,9 +235,35 @@ export function PapersTab({
         onClose={() => setShowNew(false)}
         onCreated={(paper) => {
           setPapers((prev) => (prev ? [paper, ...prev] : [paper]));
+          const isAuthor =
+            !!currentUserId && paper.authors.some((a) => a.id === currentUserId);
+          if (isAttendee && !isAuthor) {
+            setToast({
+              type: 'success',
+              message:
+                'Paper added. Only its authors and assigned reviewers can open the details.',
+            });
+            return;
+          }
           handleOpen(paper);
         }}
+        onFailed={(message) => setToast({ type: 'error', message })}
       />
+
+      {toast && (
+        <div className="fixed bottom-6 right-6 z-50 max-w-sm">
+          <div
+            role="status"
+            className={`rounded-xl border px-4 py-3 text-sm shadow-lg backdrop-blur ${
+              toast.type === 'success'
+                ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
+                : 'border-red-500/40 bg-red-500/10 text-red-700 dark:text-red-300'
+            }`}
+          >
+            {toast.message}
+          </div>
+        </div>
+      )}
     </div>
   );
 }
