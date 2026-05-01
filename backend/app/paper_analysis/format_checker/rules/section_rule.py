@@ -1,11 +1,12 @@
 from __future__ import annotations
 
-from ...models.enums import Severity
-from ...models.latex_object import LatexCommand, LatexObject
+from ...models.enums import SectionType, Severity
+from ...models.latex_object import LatexCommand, LatexEnvironment, LatexObject
 from ...models.reports import RuleResult, Violation
 from ...models.rules import CheckContext, FormatRule
 
 _BIBLIOGRAPHY_COMMANDS = frozenset({"bibliography", "printbibliography", "addbibresource"})
+_ABSTRACT_ENVIRONMENTS = frozenset({"abstract", "IEEEabstract", "frontmatter"})
 
 
 class SectionRule(FormatRule):
@@ -36,7 +37,9 @@ class SectionRule(FormatRule):
         ]
 
         actual_title_set = set(actual_titles)
-        has_bib_command = self._has_bibliography_command(context.paper.tree.value or [])
+        tree = context.paper.tree.value or []
+        has_bib_command = self._has_bibliography_command(tree)
+        has_abstract_env = self._has_abstract_environment(tree)
 
         for required_title in spec.required_sections:
             normalized_required = required_title.strip().lower()
@@ -44,6 +47,9 @@ class SectionRule(FormatRule):
                 continue
             # "references" / "bibliography" satisfied by \bibliography{} or \printbibliography
             if normalized_required in {"references", "bibliography"} and has_bib_command:
+                continue
+            # "abstract" satisfied by any known abstract environment in the tree
+            if normalized_required == "abstract" and (has_abstract_env or context.paper.has_section(SectionType.ABSTRACT)):
                 continue
             violations.append(Violation(
                 rule_id=self.rule_id,
@@ -95,6 +101,16 @@ class SectionRule(FormatRule):
                 return True
             children = getattr(node, "children", None)
             if children and SectionRule._has_bibliography_command(children):
+                return True
+        return False
+
+    @staticmethod
+    def _has_abstract_environment(nodes: list[LatexObject]) -> bool:
+        for node in nodes:
+            if isinstance(node, LatexEnvironment) and node.name in _ABSTRACT_ENVIRONMENTS:
+                return True
+            children = getattr(node, "children", None)
+            if children and SectionRule._has_abstract_environment(children):
                 return True
         return False
 
