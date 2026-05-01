@@ -6,7 +6,7 @@ import { HostPaperView } from './HostPaperView';
 import { ReviewerPaperView } from './ReviewerPaperView';
 import { AuthorPaperView } from './AuthorPaperView';
 import { VenueSelector } from '@/components/venues/VenueSelector';
-import { convertAnalysisPaper, createAnalysisPaper, getAnalysisPaperMainFileCandidates, getAnalysisPaperProjectTexFiles, getAnalysisRun, getConversionDownloadUrl, listAnalysisPapers, listAnalysisRuns, listVenues, postFormatComments, postReferenceComments, runFormatCheck, runReferenceCheck, updateAnalysisPaper } from '@/lib/api';
+import { anonymizeAnalysisPaper, convertAnalysisPaper, createAnalysisPaper, getAnalysisPaperMainFileCandidates, getAnalysisPaperProjectTexFiles, getAnalysisRun, getConversionDownloadUrl, listAnalysisPapers, listAnalysisRuns, listVenues, postFormatComments, postReferenceComments, runFormatCheck, runReferenceCheck, updateAnalysisPaper } from '@/lib/api';
 import type {
   AnalysisPaperOut,
   AnalysisRunOut,
@@ -184,6 +184,7 @@ export function PaperDetailPanel({ paper, onClose, onPaperUpdated, labId }: Pape
   const [showFormatDetails, setShowFormatDetails] = useState(false);
   const [postingFormatComments, setPostingFormatComments] = useState(false);
   const [postedFormatCommentsResult, setPostedFormatCommentsResult] = useState<PostedCommentsOut | null>(null);
+  const [conversionSubMode, setConversionSubMode] = useState<'convert' | 'anonymize'>('convert');
   const [targetConversionVenueId, setTargetConversionVenueId] = useState<number | null>(null);
   const [conversionOutputMode, setConversionOutputMode] = useState<'download_bundle' | 'in_place' | 'new_project'>('download_bundle');
   const [conversionBaseName, setConversionBaseName] = useState('');
@@ -193,6 +194,12 @@ export function PaperDetailPanel({ paper, onClose, onPaperUpdated, labId }: Pape
   const [conversionJob, setConversionJob] = useState<import('@/lib/api').ConversionJobOut | null>(null);
   const [conversionMessage, setConversionMessage] = useState<string | null>(null);
   const [conversionError, setConversionError] = useState<string | null>(null);
+  const [anonymizeOutputMode, setAnonymizeOutputMode] = useState<'download_bundle' | 'in_place' | 'new_project'>('download_bundle');
+  const [anonymizeBaseName, setAnonymizeBaseName] = useState('');
+  const [anonymizeLoading, setAnonymizeLoading] = useState(false);
+  const [anonymizeJob, setAnonymizeJob] = useState<import('@/lib/api').ConversionJobOut | null>(null);
+  const [anonymizeMessage, setAnonymizeMessage] = useState<string | null>(null);
+  const [anonymizeError, setAnonymizeError] = useState<string | null>(null);
 
   useEffect(() => {
     setSelectedVenueId(paper?.venue_id ?? null);
@@ -233,6 +240,7 @@ export function PaperDetailPanel({ paper, onClose, onPaperUpdated, labId }: Pape
     setShowFormatDetails(false);
     setPostedFormatCommentsResult(null);
     setSetupView('analysis');
+    setConversionSubMode('convert');
     setTargetConversionVenueId(null);
     setConversionOutputMode('download_bundle');
     setConversionBaseName('');
@@ -242,6 +250,12 @@ export function PaperDetailPanel({ paper, onClose, onPaperUpdated, labId }: Pape
     setConversionJob(null);
     setConversionMessage(null);
     setConversionError(null);
+    setAnonymizeOutputMode('download_bundle');
+    setAnonymizeBaseName('');
+    setAnonymizeLoading(false);
+    setAnonymizeJob(null);
+    setAnonymizeMessage(null);
+    setAnonymizeError(null);
   }, [paper?.id, paper?.overleafUrl, paper?.overleafInviteUrl]);
 
   useEffect(() => {
@@ -491,6 +505,27 @@ export function PaperDetailPanel({ paper, onClose, onPaperUpdated, labId }: Pape
         : `Will be added to the new project as: ${derivedConversionTexPath}`
     : null;
 
+  const normalizedAnonymizeBaseName = anonymizeBaseName.trim().replace(/\.tex$/i, '');
+  const derivedAnonymizeTexPath = normalizedAnonymizeBaseName ? `${normalizedAnonymizeBaseName}.tex` : '';
+  const anonymizeBaseNameValid = normalizedAnonymizeBaseName
+    ? /^[A-Za-z0-9._-]+$/.test(normalizedAnonymizeBaseName)
+    : false;
+  const anonymizeStageLabel = anonymizeJob?.stage
+    ? ({
+        loading_source_paper: 'Loading source paper',
+        rewriting_and_validating: 'Rewriting and validating',
+        building_output: 'Building output',
+        completed: 'Completed',
+      } as const)[anonymizeJob.stage as 'loading_source_paper' | 'rewriting_and_validating' | 'building_output' | 'completed'] ?? anonymizeJob.stage
+    : null;
+  const anonymizeDestinationText = derivedAnonymizeTexPath
+    ? anonymizeOutputMode === 'download_bundle'
+      ? `Will be packaged with paper assets as: ${derivedAnonymizeTexPath}`
+      : anonymizeOutputMode === 'in_place'
+        ? `Will be added to the current paper project as: ${derivedAnonymizeTexPath}`
+        : `Will be added to a new project as: ${derivedAnonymizeTexPath}`
+    : null;
+
   const handleDetectMainTexCandidates = async () => {
     if (!analysisOverleafUrl.trim() || !analysisOverleafInviteUrl.trim()) {
       setAnalysisError('Overleaf URL and invite URL are required before detecting main .tex candidates.');
@@ -568,6 +603,42 @@ export function PaperDetailPanel({ paper, onClose, onPaperUpdated, labId }: Pape
       setConversionError(err instanceof Error ? err.message : 'Failed to convert the paper');
     } finally {
       setConversionLoading(false);
+    }
+  };
+
+  const handleDoAnonymize = async () => {
+    if (!analysisPaper) {
+      setAnonymizeError('Create the analysis paper first.');
+      return;
+    }
+    if (!selectedVenueId) {
+      setAnonymizeError('Choose the current venue in the analysis setup first.');
+      return;
+    }
+    if (!anonymizeBaseNameValid) {
+      setAnonymizeError('Use only letters, numbers, dots, underscores, or hyphens for the generated file name.');
+      return;
+    }
+    setAnonymizeLoading(true);
+    setAnonymizeError(null);
+    setAnonymizeJob(null);
+    setAnonymizeMessage(null);
+    try {
+      const job = await anonymizeAnalysisPaper(analysisPaper.id, {
+        venue_id: selectedVenueId,
+        output_mode: anonymizeOutputMode,
+        generated_main_tex_path: derivedAnonymizeTexPath,
+      });
+      setAnonymizeJob(job);
+      if (job.output_mode === 'download_bundle') {
+        setAnonymizeMessage('Anonymization completed. Your project bundle is ready to download.');
+      } else {
+        setAnonymizeMessage(`Anonymization completed with ${job.output_mode} output mode.`);
+      }
+    } catch (err) {
+      setAnonymizeError(err instanceof Error ? err.message : 'Failed to anonymize the paper');
+    } finally {
+      setAnonymizeLoading(false);
     }
   };
 
@@ -843,168 +914,161 @@ export function PaperDetailPanel({ paper, onClose, onPaperUpdated, labId }: Pape
                     )}
                     {setupView === 'conversion' && (
                     <div className="rounded-2xl border border-neutral-200 bg-white p-3.5 shadow-sm dark:border-neutral-800 dark:bg-neutral-950">
-                    <div className="mb-3 flex items-start justify-between gap-3">
-                      <div>
-                        <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-neutral-500 dark:text-neutral-400">
-                          Conversion Setup
-                        </p>
-                        <p className="mt-1 text-[11px] leading-relaxed text-neutral-500 dark:text-neutral-400">
-                          Testing setup for converting this paper into another venue with a chosen delivery mode.
-                        </p>
-                      </div>
-                      <div className="inline-flex items-center gap-1.5 rounded-full border border-neutral-200 bg-neutral-50 px-2.5 py-1 text-[10px] font-semibold text-neutral-700 dark:border-neutral-800 dark:bg-neutral-900 dark:text-neutral-300">
-                        <Wand2 size={11} />
-                        Draft
-                      </div>
-                    </div>
-                    <div className="flex flex-col gap-3">
-                      <div className="rounded-xl border border-neutral-200 bg-neutral-50 px-3 py-2 dark:border-neutral-800 dark:bg-neutral-900/50">
-                        <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-neutral-500 dark:text-neutral-400">
-                          Current Venue
-                        </p>
-                        <p className="mt-1 text-xs font-semibold text-neutral-900 dark:text-white">
-                          {currentVenue?.name ?? (selectedVenueId ? `Venue #${selectedVenueId}` : 'No venue selected')}
-                        </p>
+                      <div className="mb-3 flex items-start justify-between gap-3">
+                        <div>
+                          <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-neutral-500 dark:text-neutral-400">
+                            Conversion Setup
+                          </p>
+                          <p className="mt-1 text-[11px] leading-relaxed text-neutral-500 dark:text-neutral-400">
+                            Convert this paper into another venue, or strip author information for blind review.
+                          </p>
+                        </div>
+                        <div className="inline-flex items-center gap-1.5 rounded-full border border-neutral-200 bg-neutral-50 px-2.5 py-1 text-[10px] font-semibold text-neutral-700 dark:border-neutral-800 dark:bg-neutral-900 dark:text-neutral-300">
+                          <Wand2 size={11} />
+                          Draft
+                        </div>
                       </div>
 
-                      <div className="flex flex-col gap-1">
-                        <label className="text-[10px] font-semibold uppercase tracking-wide text-neutral-500 dark:text-neutral-400">
-                          Target Conversion Venue
-                        </label>
-                        <select
-                          value={targetConversionVenueId ?? ''}
-                          onChange={(event) =>
-                            setTargetConversionVenueId(
-                              event.target.value ? Number(event.target.value) : null,
-                            )
-                          }
-                          className="w-full rounded-xl border border-neutral-200 bg-neutral-100 px-3 py-2.5 text-xs text-neutral-900 outline-none transition focus:border-blue-400 focus:bg-neutral-100 focus:ring-2 focus:ring-blue-100 dark:border-neutral-800 dark:bg-neutral-900 dark:text-white dark:focus:border-blue-500 dark:focus:bg-neutral-900 dark:focus:ring-blue-500/10"
-                        >
-                          <option value="">Choose a target venue</option>
-                          {availableVenues
-                            .filter((venue) => venue.id !== selectedVenueId)
-                            .map((venue) => (
-                              <option key={venue.id} value={venue.id}>
-                                {venue.name}
-                              </option>
-                            ))}
-                        </select>
-                        {targetConversionVenue ? (
-                          <p className="text-[11px] text-neutral-500 dark:text-neutral-400">
-                            Target: {targetConversionVenue.name}
-                          </p>
-                        ) : null}
+                      {/* Sub-mode toggle */}
+                      <div className="mb-3 grid grid-cols-2 gap-1 rounded-xl border border-neutral-200 bg-neutral-50 p-1 dark:border-neutral-800 dark:bg-neutral-900">
+                        {(['convert', 'anonymize'] as const).map((mode) => {
+                          const active = conversionSubMode === mode;
+                          return (
+                            <button
+                              key={mode}
+                              type="button"
+                              onClick={() => setConversionSubMode(mode)}
+                              className="rounded-lg px-3 py-1.5 text-[11px] font-semibold transition"
+                              style={{
+                                backgroundColor: active ? '#ffffff' : undefined,
+                                color: active ? '#111827' : undefined,
+                                boxShadow: active ? '0 1px 3px rgba(0,0,0,0.08)' : undefined,
+                              }}
+                            >
+                              {mode === 'convert' ? 'Convert' : 'Anonymize'}
+                            </button>
+                          );
+                        })}
                       </div>
+
+                      {conversionSubMode === 'convert' && (
+                      <div className="flex flex-col gap-3">
+                        <div className="rounded-xl border border-neutral-200 bg-neutral-50 px-3 py-2 dark:border-neutral-800 dark:bg-neutral-900/50">
+                          <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-neutral-500 dark:text-neutral-400">
+                            Current Venue
+                          </p>
+                          <p className="mt-1 text-xs font-semibold text-neutral-900 dark:text-white">
+                            {currentVenue?.name ?? (selectedVenueId ? `Venue #${selectedVenueId}` : 'No venue selected')}
+                          </p>
+                        </div>
+
+                        <div className="flex flex-col gap-1">
+                          <label className="text-[10px] font-semibold uppercase tracking-wide text-neutral-500 dark:text-neutral-400">
+                            Target Conversion Venue
+                          </label>
+                          <select
+                            value={targetConversionVenueId ?? ''}
+                            onChange={(event) =>
+                              setTargetConversionVenueId(
+                                event.target.value ? Number(event.target.value) : null,
+                              )
+                            }
+                            className="w-full rounded-xl border border-neutral-200 bg-neutral-100 px-3 py-2.5 text-xs text-neutral-900 outline-none transition focus:border-blue-400 focus:bg-neutral-100 focus:ring-2 focus:ring-blue-100 dark:border-neutral-800 dark:bg-neutral-900 dark:text-white dark:focus:border-blue-500 dark:focus:bg-neutral-900 dark:focus:ring-blue-500/10"
+                          >
+                            <option value="">Choose a target venue</option>
+                            {availableVenues
+                              .filter((venue) => venue.id !== selectedVenueId)
+                              .map((venue) => (
+                                <option key={venue.id} value={venue.id}>
+                                  {venue.name}
+                                </option>
+                              ))}
+                          </select>
+                          {targetConversionVenue ? (
+                            <p className="text-[11px] text-neutral-500 dark:text-neutral-400">
+                              Target: {targetConversionVenue.name}
+                            </p>
+                          ) : null}
+                        </div>
 
                         <div>
                           <p className="mb-2 text-[10px] font-semibold uppercase tracking-[0.18em] text-neutral-500 dark:text-neutral-400">
                             Output Mode
-                        </p>
-                        <div className="grid grid-cols-3 gap-2">
-                          {[
-                            {
-                              id: 'download_bundle' as const,
-                              label: 'Download',
-                              icon: <Download size={12} />,
-                            },
-                            {
-                              id: 'in_place' as const,
-                              label: 'Same Project',
-                              icon: <FolderInput size={12} />,
-                            },
-                            {
-                              id: 'new_project' as const,
-                              label: 'New Project',
-                              icon: <GitBranch size={12} />,
-                            },
-                          ].map((option) => {
-                            const active = conversionOutputMode === option.id;
-                            return (
-                              <button
-                                key={option.id}
-                                type="button"
-                                onClick={() => setConversionOutputMode(option.id)}
-                                className="flex items-center justify-center gap-1.5 rounded-xl border px-2 py-2 text-[11px] font-semibold transition"
-                                style={{
-                                  borderColor: active ? '#2563eb' : undefined,
-                                }}
-                              >
-                                {option.icon}
-                                {option.label}
-                              </button>
-                            );
-                          })}
+                          </p>
+                          <div className="grid grid-cols-3 gap-2">
+                            {[
+                              { id: 'download_bundle' as const, label: 'Download', icon: <Download size={12} /> },
+                              { id: 'in_place' as const, label: 'Same Project', icon: <FolderInput size={12} /> },
+                              { id: 'new_project' as const, label: 'New Project', icon: <GitBranch size={12} /> },
+                            ].map((option) => {
+                              const active = conversionOutputMode === option.id;
+                              return (
+                                <button
+                                  key={option.id}
+                                  type="button"
+                                  onClick={() => setConversionOutputMode(option.id)}
+                                  className="flex items-center justify-center gap-1.5 rounded-xl border px-2 py-2 text-[11px] font-semibold transition"
+                                  style={{ borderColor: active ? '#2563eb' : undefined }}
+                                >
+                                  {option.icon}
+                                  {option.label}
+                                </button>
+                              );
+                            })}
                           </div>
                         </div>
 
-                        {(conversionOutputMode === 'download_bundle' || conversionOutputMode === 'in_place' || conversionOutputMode === 'new_project') && (
-                          <div className="flex flex-col gap-1">
-                            <label className="text-[10px] font-semibold uppercase tracking-wide text-neutral-500 dark:text-neutral-400">
-                              Generated Main .tex Name
-                            </label>
-                            <input
-                              type="text"
-                              value={conversionBaseName}
-                              onChange={(event) => {
-                                setConversionBaseName(event.target.value);
-                                setConversionError(null);
-                                setConversionMessage(null);
-                              }}
-                              placeholder="main_converted"
-                              className="w-full rounded-xl border border-neutral-200 bg-neutral-100 px-3 py-2.5 text-xs font-mono text-neutral-900 outline-none transition placeholder:text-neutral-400 focus:border-blue-400 focus:bg-neutral-100 focus:ring-2 focus:ring-blue-100 dark:border-neutral-800 dark:bg-neutral-900 dark:text-white dark:placeholder:text-neutral-500 dark:focus:border-blue-500 dark:focus:bg-neutral-900 dark:focus:ring-blue-500/10"
-                            />
-                            <p className="text-[11px] text-neutral-500 dark:text-neutral-400">
-                              {conversionDestinationText ?? 'Output destination will appear here once the filename is valid.'}
+                        <div className="flex flex-col gap-1">
+                          <label className="text-[10px] font-semibold uppercase tracking-wide text-neutral-500 dark:text-neutral-400">
+                            Generated Main .tex Name
+                          </label>
+                          <input
+                            type="text"
+                            value={conversionBaseName}
+                            onChange={(event) => {
+                              setConversionBaseName(event.target.value);
+                              setConversionError(null);
+                              setConversionMessage(null);
+                            }}
+                            placeholder="main_converted"
+                            className="w-full rounded-xl border border-neutral-200 bg-neutral-100 px-3 py-2.5 text-xs font-mono text-neutral-900 outline-none transition placeholder:text-neutral-400 focus:border-blue-400 focus:bg-neutral-100 focus:ring-2 focus:ring-blue-100 dark:border-neutral-800 dark:bg-neutral-900 dark:text-white dark:placeholder:text-neutral-500 dark:focus:border-blue-500 dark:focus:bg-neutral-900 dark:focus:ring-blue-500/10"
+                          />
+                          <p className="text-[11px] text-neutral-500 dark:text-neutral-400">
+                            {conversionDestinationText ?? 'Output destination will appear here once the filename is valid.'}
+                          </p>
+                          {loadingProjectTexFiles ? (
+                            <p className="text-[11px] text-neutral-500 dark:text-neutral-400">Checking current project files...</p>
+                          ) : null}
+                          {conversionBaseName && !conversionBaseNameValid ? (
+                            <p className="text-[11px] text-red-500 dark:text-red-400">
+                              Only letters, numbers, dots, underscores, and hyphens are allowed.
                             </p>
-                            {loadingProjectTexFiles ? (
-                              <p className="text-[11px] text-neutral-500 dark:text-neutral-400">
-                                Checking current project files...
-                              </p>
-                            ) : null}
-                            {conversionBaseName && !conversionBaseNameValid ? (
-                              <p className="text-[11px] text-red-500 dark:text-red-400">
-                                Only letters, numbers, dots, underscores, and hyphens are allowed.
-                              </p>
-                            ) : null}
-                            {derivedConversionTexPath && conversionPathConflicts ? (
-                              <p className="text-[11px] text-amber-600 dark:text-amber-400">
-                                `{derivedConversionTexPath}` already exists in the current project.
-                              </p>
-                            ) : null}
-                          </div>
-                        )}
+                          ) : null}
+                          {derivedConversionTexPath && conversionPathConflicts ? (
+                            <p className="text-[11px] text-amber-600 dark:text-amber-400">
+                              `{derivedConversionTexPath}` already exists in the current project.
+                            </p>
+                          ) : null}
+                        </div>
 
                         <button
                           type="button"
                           onClick={handleDoConversion}
-                          disabled={
-                            conversionLoading ||
-                            !analysisPaper ||
-                            !selectedVenueId ||
-                            !targetConversionVenueId ||
-                            !conversionBaseNameValid ||
-                            conversionPathConflicts
-                          }
+                          disabled={conversionLoading || !analysisPaper || !selectedVenueId || !targetConversionVenueId || !conversionBaseNameValid || conversionPathConflicts}
                           className="flex items-center justify-center gap-2 rounded-xl bg-neutral-900 px-3 py-2.5 text-[11px] font-semibold text-white transition hover:bg-neutral-800 disabled:opacity-60 dark:bg-white dark:text-neutral-900 dark:hover:bg-neutral-200"
                         >
                           {conversionLoading ? <Loader2 size={13} className="animate-spin" /> : <Wand2 size={13} />}
-                          Do It
+                          Convert
                         </button>
+
                         {conversionJob ? (
                           <div className="rounded-xl border border-neutral-200 bg-neutral-50 px-3 py-2.5 dark:border-neutral-800 dark:bg-neutral-900/60">
-                            <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-neutral-500 dark:text-neutral-400">
-                              Conversion Result
-                            </p>
-                            <p className="mt-1 text-xs font-semibold text-neutral-900 dark:text-white">
-                              Job #{conversionJob.id} · {conversionJob.status}
-                            </p>
+                            <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-neutral-500 dark:text-neutral-400">Conversion Result</p>
+                            <p className="mt-1 text-xs font-semibold text-neutral-900 dark:text-white">Job #{conversionJob.id} · {conversionJob.status}</p>
                             {conversionStageLabel ? (
-                              <p className="mt-1 text-[11px] text-neutral-500 dark:text-neutral-400">
-                                Stage: {conversionStageLabel}
-                              </p>
+                              <p className="mt-1 text-[11px] text-neutral-500 dark:text-neutral-400">Stage: {conversionStageLabel}</p>
                             ) : null}
-                            {typeof conversionJob.similarity_score === 'number' &&
-                            (conversionJob.status === 'completed' || conversionJob.warnings.length > 0) ? (
+                            {typeof conversionJob.similarity_score === 'number' && (conversionJob.status === 'completed' || conversionJob.warnings.length > 0) ? (
                               <p className="mt-1 text-[11px] text-neutral-500 dark:text-neutral-400">
                                 Similarity {conversionJob.similarity_score.toFixed(2)} · warning threshold 0.60
                               </p>
@@ -1012,16 +1076,9 @@ export function PaperDetailPanel({ paper, onClose, onPaperUpdated, labId }: Pape
                             {conversionJob.warnings.length > 0 ? (
                               <div className="mt-2 flex flex-col gap-2">
                                 {conversionJob.warnings.map((warning, index) => (
-                                  <div
-                                    key={`${conversionJob.id}-warning-${index}`}
-                                    className="rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-2 dark:border-amber-900/50 dark:bg-amber-950/30"
-                                  >
-                                    <p className="text-[10px] font-semibold uppercase tracking-wide text-amber-700 dark:text-amber-300">
-                                      Warning
-                                    </p>
-                                    <p className="mt-1 text-[11px] leading-relaxed text-amber-700 dark:text-amber-200">
-                                      {warning}
-                                    </p>
+                                  <div key={`${conversionJob.id}-warning-${index}`} className="rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-2 dark:border-amber-900/50 dark:bg-amber-950/30">
+                                    <p className="text-[10px] font-semibold uppercase tracking-wide text-amber-700 dark:text-amber-300">Warning</p>
+                                    <p className="mt-1 text-[11px] leading-relaxed text-amber-700 dark:text-amber-200">{warning}</p>
                                   </div>
                                 ))}
                               </div>
@@ -1029,44 +1086,142 @@ export function PaperDetailPanel({ paper, onClose, onPaperUpdated, labId }: Pape
                             {conversionJob.errors.length > 0 ? (
                               <div className="mt-2 flex flex-col gap-2">
                                 {conversionJob.errors.map((error, index) => (
-                                  <div
-                                    key={`${conversionJob.id}-error-${index}`}
-                                    className="rounded-lg border border-red-200 bg-red-50 px-2.5 py-2 dark:border-red-900/50 dark:bg-red-950/30"
-                                  >
-                                    <p className="text-[10px] font-semibold uppercase tracking-wide text-red-700 dark:text-red-300">
-                                      Error
-                                    </p>
-                                    <p className="mt-1 text-[11px] leading-relaxed text-red-700 dark:text-red-200">
-                                      {error}
-                                    </p>
+                                  <div key={`${conversionJob.id}-error-${index}`} className="rounded-lg border border-red-200 bg-red-50 px-2.5 py-2 dark:border-red-900/50 dark:bg-red-950/30">
+                                    <p className="text-[10px] font-semibold uppercase tracking-wide text-red-700 dark:text-red-300">Error</p>
+                                    <p className="mt-1 text-[11px] leading-relaxed text-red-700 dark:text-red-200">{error}</p>
                                   </div>
                                 ))}
                               </div>
                             ) : null}
                             {conversionJob.status === 'completed' && conversionJob.output_mode === 'download_bundle' ? (
-                              <a
-                                href={getConversionDownloadUrl(conversionJob.id)}
-                                target="_blank"
-                                rel="noreferrer"
-                                className="mt-2 inline-flex items-center gap-1.5 text-[11px] font-semibold text-blue-600 hover:text-blue-500 dark:text-blue-400 dark:hover:text-blue-300"
-                              >
+                              <a href={getConversionDownloadUrl(conversionJob.id)} target="_blank" rel="noreferrer" className="mt-2 inline-flex items-center gap-1.5 text-[11px] font-semibold text-blue-600 hover:text-blue-500 dark:text-blue-400 dark:hover:text-blue-300">
                                 <Download size={12} />
                                 Download converted project
                               </a>
                             ) : null}
                           </div>
                         ) : null}
-                        {conversionError ? (
-                          <p className="text-[10px] text-red-500 dark:text-red-400">
-                            {conversionError}
-                          </p>
-                        ) : null}
-                        {conversionMessage ? (
-                          <p className="text-[10px] text-neutral-500 dark:text-neutral-400">
-                            {conversionMessage}
-                          </p>
-                        ) : null}
+                        {conversionError ? <p className="text-[10px] text-red-500 dark:text-red-400">{conversionError}</p> : null}
+                        {conversionMessage ? <p className="text-[10px] text-neutral-500 dark:text-neutral-400">{conversionMessage}</p> : null}
                       </div>
+                      )}
+
+                      {conversionSubMode === 'anonymize' && (
+                      <div className="flex flex-col gap-3">
+                        <div className="rounded-xl border border-neutral-200 bg-neutral-50 px-3 py-2 dark:border-neutral-800 dark:bg-neutral-900/50">
+                          <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-neutral-500 dark:text-neutral-400">Venue</p>
+                          <p className="mt-1 text-xs font-semibold text-neutral-900 dark:text-white">
+                            {currentVenue?.name ?? (selectedVenueId ? `Venue #${selectedVenueId}` : 'No venue selected')}
+                          </p>
+                          <p className="mt-0.5 text-[11px] text-neutral-500 dark:text-neutral-400">
+                            Author names, affiliations, and emails will be stripped while all content is preserved.
+                          </p>
+                        </div>
+
+                        <div>
+                          <p className="mb-2 text-[10px] font-semibold uppercase tracking-[0.18em] text-neutral-500 dark:text-neutral-400">Output Mode</p>
+                          <div className="grid grid-cols-3 gap-2">
+                            {[
+                              { id: 'download_bundle' as const, label: 'Download', icon: <Download size={12} /> },
+                              { id: 'in_place' as const, label: 'Same Project', icon: <FolderInput size={12} /> },
+                              { id: 'new_project' as const, label: 'New Project', icon: <GitBranch size={12} /> },
+                            ].map((option) => {
+                              const active = anonymizeOutputMode === option.id;
+                              return (
+                                <button
+                                  key={option.id}
+                                  type="button"
+                                  onClick={() => setAnonymizeOutputMode(option.id)}
+                                  className="flex items-center justify-center gap-1.5 rounded-xl border px-2 py-2 text-[11px] font-semibold transition"
+                                  style={{ borderColor: active ? '#2563eb' : undefined }}
+                                >
+                                  {option.icon}
+                                  {option.label}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+
+                        <div className="flex flex-col gap-1">
+                          <label className="text-[10px] font-semibold uppercase tracking-wide text-neutral-500 dark:text-neutral-400">
+                            Generated Main .tex Name
+                          </label>
+                          <input
+                            type="text"
+                            value={anonymizeBaseName}
+                            onChange={(event) => {
+                              setAnonymizeBaseName(event.target.value);
+                              setAnonymizeError(null);
+                              setAnonymizeMessage(null);
+                            }}
+                            placeholder="main_anonymized"
+                            className="w-full rounded-xl border border-neutral-200 bg-neutral-100 px-3 py-2.5 text-xs font-mono text-neutral-900 outline-none transition placeholder:text-neutral-400 focus:border-blue-400 focus:bg-neutral-100 focus:ring-2 focus:ring-blue-100 dark:border-neutral-800 dark:bg-neutral-900 dark:text-white dark:placeholder:text-neutral-500 dark:focus:border-blue-500 dark:focus:bg-neutral-900 dark:focus:ring-blue-500/10"
+                          />
+                          <p className="text-[11px] text-neutral-500 dark:text-neutral-400">
+                            {anonymizeDestinationText ?? 'Output destination will appear here once the filename is valid.'}
+                          </p>
+                          {anonymizeBaseName && !anonymizeBaseNameValid ? (
+                            <p className="text-[11px] text-red-500 dark:text-red-400">
+                              Only letters, numbers, dots, underscores, and hyphens are allowed.
+                            </p>
+                          ) : null}
+                        </div>
+
+                        <button
+                          type="button"
+                          onClick={handleDoAnonymize}
+                          disabled={anonymizeLoading || !analysisPaper || !selectedVenueId || !anonymizeBaseNameValid}
+                          className="flex items-center justify-center gap-2 rounded-xl bg-neutral-900 px-3 py-2.5 text-[11px] font-semibold text-white transition hover:bg-neutral-800 disabled:opacity-60 dark:bg-white dark:text-neutral-900 dark:hover:bg-neutral-200"
+                        >
+                          {anonymizeLoading ? <Loader2 size={13} className="animate-spin" /> : <Wand2 size={13} />}
+                          Anonymize
+                        </button>
+
+                        {anonymizeJob ? (
+                          <div className="rounded-xl border border-neutral-200 bg-neutral-50 px-3 py-2.5 dark:border-neutral-800 dark:bg-neutral-900/60">
+                            <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-neutral-500 dark:text-neutral-400">Anonymization Result</p>
+                            <p className="mt-1 text-xs font-semibold text-neutral-900 dark:text-white">Job #{anonymizeJob.id} · {anonymizeJob.status}</p>
+                            {anonymizeStageLabel ? (
+                              <p className="mt-1 text-[11px] text-neutral-500 dark:text-neutral-400">Stage: {anonymizeStageLabel}</p>
+                            ) : null}
+                            {typeof anonymizeJob.similarity_score === 'number' && (anonymizeJob.status === 'completed' || anonymizeJob.warnings.length > 0) ? (
+                              <p className="mt-1 text-[11px] text-neutral-500 dark:text-neutral-400">
+                                Similarity {anonymizeJob.similarity_score.toFixed(2)} · warning threshold 0.60
+                              </p>
+                            ) : null}
+                            {anonymizeJob.warnings.length > 0 ? (
+                              <div className="mt-2 flex flex-col gap-2">
+                                {anonymizeJob.warnings.map((warning, index) => (
+                                  <div key={`${anonymizeJob.id}-warning-${index}`} className="rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-2 dark:border-amber-900/50 dark:bg-amber-950/30">
+                                    <p className="text-[10px] font-semibold uppercase tracking-wide text-amber-700 dark:text-amber-300">Warning</p>
+                                    <p className="mt-1 text-[11px] leading-relaxed text-amber-700 dark:text-amber-200">{warning}</p>
+                                  </div>
+                                ))}
+                              </div>
+                            ) : null}
+                            {anonymizeJob.errors.length > 0 ? (
+                              <div className="mt-2 flex flex-col gap-2">
+                                {anonymizeJob.errors.map((error, index) => (
+                                  <div key={`${anonymizeJob.id}-error-${index}`} className="rounded-lg border border-red-200 bg-red-50 px-2.5 py-2 dark:border-red-900/50 dark:bg-red-950/30">
+                                    <p className="text-[10px] font-semibold uppercase tracking-wide text-red-700 dark:text-red-300">Error</p>
+                                    <p className="mt-1 text-[11px] leading-relaxed text-red-700 dark:text-red-200">{error}</p>
+                                  </div>
+                                ))}
+                              </div>
+                            ) : null}
+                            {anonymizeJob.status === 'completed' && anonymizeJob.output_mode === 'download_bundle' ? (
+                              <a href={getConversionDownloadUrl(anonymizeJob.id)} target="_blank" rel="noreferrer" className="mt-2 inline-flex items-center gap-1.5 text-[11px] font-semibold text-blue-600 hover:text-blue-500 dark:text-blue-400 dark:hover:text-blue-300">
+                                <Download size={12} />
+                                Download anonymized project
+                              </a>
+                            ) : null}
+                          </div>
+                        ) : null}
+                        {anonymizeError ? <p className="text-[10px] text-red-500 dark:text-red-400">{anonymizeError}</p> : null}
+                        {anonymizeMessage ? <p className="text-[10px] text-neutral-500 dark:text-neutral-400">{anonymizeMessage}</p> : null}
+                      </div>
+                      )}
                     </div>
                     )}
                   {analysisError && (

@@ -833,6 +833,19 @@ export const convertAnalysisPaper = (
     body: JSON.stringify(body),
   });
 
+export const anonymizeAnalysisPaper = (
+  paperId: string,
+  body: {
+    venue_id: number;
+    output_mode: 'download_bundle' | 'in_place' | 'new_project';
+    generated_main_tex_path?: string;
+  },
+): Promise<ConversionJobOut> =>
+  apiFetch<ConversionJobOut>(`/paper-analysis/papers/${paperId}/anonymize`, {
+    method: 'POST',
+    body: JSON.stringify(body),
+  });
+
 export const postReferenceComments = (runId: number): Promise<PostedCommentsOut> =>
   apiFetch<PostedCommentsOut>(`/paper-analysis/analysis/${runId}/post-reference-comments`, {
     method: 'POST',
