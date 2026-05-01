@@ -121,6 +121,11 @@ def convert(
             _set_job_stage(db, job, "building_output")
             _deliver_output(
                 bundle_source=bundle_source,
+                paper_source=BundleSource(
+                    project_ref=paper_source.overleaf_url,
+                    main_tex_path=paper_source.main_tex_path,
+                    error_label="paper",
+                ),
                 job=job,
                 output_mode=body.output_mode,
                 generated_tex=result.review_tex,
@@ -346,10 +351,12 @@ def _deliver_output(
     output_mode: str,
     generated_tex: str,
     generated_main_tex_path: str,
+    paper_source: BundleSource | None = None,
 ) -> None:
     if output_mode == "download_bundle":
         bundle_path = _persist_download_bundle(
             bundle_source=bundle_source,
+            paper_source=paper_source,
             job=job,
             generated_main_tex_path=generated_main_tex_path,
             generated_tex=generated_tex,
@@ -421,33 +428,69 @@ def _clone_project_tree_for_bundle(bundle_source: BundleSource) -> Path:
     return project_dir
 
 
+# Extensions that come from the template (venue class/style support).
+# Everything else is treated as a paper asset (figures, .bib, etc.).
+_TEMPLATE_STYLE_EXTENSIONS = frozenset({".cls", ".sty", ".bst"})
+
+
 def _build_download_bundle(
-    project_dir: Path,
+    template_dir: Path,
     generated_main_tex_path: str,
     generated_tex: str,
+    paper_dir: Path | None = None,
 ) -> bytes:
+    """
+    Builds a ZIP containing:
+      1. Paper assets (figures, .bib, and all non-.tex / non-style files) — from paper_dir
+      2. Template style files (.cls, .sty, .bst) — from template_dir
+      3. The converted main .tex — injected directly
+
+    When paper_dir is None (anonymize mode) template_dir IS the paper project,
+    so we just include all its files plus the converted tex.
+    """
     generated_path = Path(generated_main_tex_path).as_posix()
     zip_buffer = io.BytesIO()
     written_paths: set[str] = set()
 
     with zipfile.ZipFile(zip_buffer, mode="w", compression=zipfile.ZIP_DEFLATED) as archive:
-        for file_path in project_dir.rglob("*"):
-            if not file_path.is_file():
-                continue
-            if ".git" in file_path.parts:
-                continue
 
-            relative_path = file_path.relative_to(project_dir).as_posix()
-            if relative_path == generated_path:
-                archive.writestr(generated_path, generated_tex)
-                written_paths.add(generated_path)
-                continue
+        if paper_dir is not None:
+            # Conversion mode: take paper assets (skip .tex and style files — those come
+            # from the template or the converted output respectively).
+            for file_path in paper_dir.rglob("*"):
+                if not file_path.is_file() or ".git" in file_path.parts:
+                    continue
+                if file_path.suffix.lower() in (".tex", *_TEMPLATE_STYLE_EXTENSIONS):
+                    continue
+                relative = file_path.relative_to(paper_dir).as_posix()
+                archive.writestr(relative, file_path.read_bytes())
+                written_paths.add(relative)
 
-            archive.writestr(relative_path, file_path.read_bytes())
-            written_paths.add(relative_path)
+            # Template style files (.cls, .sty, .bst) for the target venue.
+            for file_path in template_dir.rglob("*"):
+                if not file_path.is_file() or ".git" in file_path.parts:
+                    continue
+                if file_path.suffix.lower() not in _TEMPLATE_STYLE_EXTENSIONS:
+                    continue
+                relative = file_path.relative_to(template_dir).as_posix()
+                if relative not in written_paths:
+                    archive.writestr(relative, file_path.read_bytes())
+                    written_paths.add(relative)
 
-        if generated_path not in written_paths:
-            archive.writestr(generated_path, generated_tex)
+        else:
+            # Anonymize mode: template_dir IS the paper project — include everything
+            # except the file that will be replaced by the converted tex.
+            for file_path in template_dir.rglob("*"):
+                if not file_path.is_file() or ".git" in file_path.parts:
+                    continue
+                relative = file_path.relative_to(template_dir).as_posix()
+                if relative == generated_path:
+                    continue
+                archive.writestr(relative, file_path.read_bytes())
+                written_paths.add(relative)
+
+        # Always inject the converted tex last.
+        archive.writestr(generated_path, generated_tex)
 
     return zip_buffer.getvalue()
 
@@ -457,15 +500,22 @@ def _persist_download_bundle(
     job: ConversionJob,
     generated_main_tex_path: str,
     generated_tex: str,
+    paper_source: BundleSource | None = None,
 ) -> str:
-    project_dir = _clone_project_tree_for_bundle(bundle_source)
+    template_dir = _clone_project_tree_for_bundle(bundle_source)
+    paper_dir: Path | None = None
+    if paper_source is not None:
+        paper_dir = _clone_project_tree_for_bundle(paper_source)
     try:
         bundle = _build_download_bundle(
-            project_dir=project_dir,
+            template_dir=template_dir,
+            paper_dir=paper_dir,
             generated_main_tex_path=generated_main_tex_path,
             generated_tex=generated_tex,
         )
     finally:
-        shutil.rmtree(project_dir, ignore_errors=True)
+        shutil.rmtree(template_dir, ignore_errors=True)
+        if paper_dir is not None:
+            shutil.rmtree(paper_dir, ignore_errors=True)
 
     return upload_conversion_zip(job.id, bundle)
