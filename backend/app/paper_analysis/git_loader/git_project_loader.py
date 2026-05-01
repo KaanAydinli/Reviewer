@@ -121,11 +121,12 @@ class GitProjectLoader:
         try:
             result = subprocess.run(
                 [
-                    "git", "clone", "--depth", "1",
+                    "git",
                     "-c", "credential.helper=",       # disable all credential helpers
                     "-c", "http.connectTimeout=30",   # fail if TCP connect takes >30s
                     "-c", "http.lowSpeedLimit=1000",  # } fail if transfer drops below
                     "-c", "http.lowSpeedTime=30",     # } 1KB/s for 30 consecutive seconds
+                    "clone", "--depth", "1",
                     authenticated_url, target_dir,
                 ],
                 capture_output=True,
