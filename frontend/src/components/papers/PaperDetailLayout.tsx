@@ -109,6 +109,13 @@ export function PaperDetailLayout({ paper: initial, currentUserId, isHost, onPap
                     setDeleting(true);
                     try {
                       await deletePaper(paper.id);
+                      if (typeof window !== 'undefined') {
+                        window.dispatchEvent(
+                          new CustomEvent('papers:changed', {
+                            detail: { paperId: paper.id, reason: 'deleted' },
+                          }),
+                        );
+                      }
                       router.back();
                       router.refresh();
                     } catch (e) {

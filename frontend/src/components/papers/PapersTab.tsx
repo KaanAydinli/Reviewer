@@ -93,6 +93,24 @@ export function PapersTab({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [labId]);
 
+  // Same-tab signal: when a paper is created/deleted elsewhere in the app
+  // (e.g. the detail modal's delete button), refresh immediately instead of
+  // waiting for the next poll.
+  useEffect(() => {
+    const onChanged = (e: Event) => {
+      const detail = (e as CustomEvent<{ paperId?: string; reason?: string }>).detail;
+      if (detail?.reason === 'deleted' && detail.paperId) {
+        // Optimistic local removal so the card disappears even before the
+        // refetch resolves.
+        setPapers((prev) => (prev ? prev.filter((p) => p.id !== detail.paperId) : prev));
+      }
+      void reload();
+    };
+    window.addEventListener('papers:changed', onChanged);
+    return () => window.removeEventListener('papers:changed', onChanged);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [labId]);
+
   // Dedupe by id — the optimistic insert after createPaper can overlap
   // with the next poll, briefly producing two copies of the same row.
   const dedupedPapers = papers
