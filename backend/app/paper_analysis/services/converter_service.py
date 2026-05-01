@@ -21,6 +21,7 @@ from ..parser.paper_parser import PaperParser
 from ..schemas import AnonymizeRequest, ConversionJobOut, ConvertRequest
 from ..storage import upload_conversion_zip, download_conversion_zip, conversion_path
 from .analysis_service import _build_venue_profile
+from .template_service import _accept_invite_via_ai
 
 GENERATED_CONVERSION_DIR = Path(__file__).resolve().parents[1] / "generated" / "conversions"
 
@@ -29,6 +30,7 @@ GENERATED_CONVERSION_DIR = Path(__file__).resolve().parents[1] / "generated" / "
 class PaperSource:
     id: uuid.UUID
     overleaf_url: str
+    overleaf_invite_url: str
     main_tex_path: str | None = None
 
 
@@ -79,6 +81,7 @@ def convert(
     paper_source = PaperSource(
         id=paper.id,
         overleaf_url=paper.overleaf_url,
+        overleaf_invite_url=paper.overleaf_invite_url,
         main_tex_path=paper.main_tex_path,
     )
     target_template_git_url = target_template.git_url
@@ -176,6 +179,7 @@ def anonymize(
     paper_source = PaperSource(
         id=paper.id,
         overleaf_url=paper.overleaf_url,
+        overleaf_invite_url=paper.overleaf_invite_url,
         main_tex_path=paper.main_tex_path,
     )
     bundle_source = BundleSource(
@@ -321,6 +325,7 @@ def _load_template_tex(template_git_url: str) -> str:
 
 
 def _parse_paper(paper: PaperSource, venue_profile):
+    _accept_invite_via_ai(paper.overleaf_invite_url)
     project_id = GitProjectLoader.extract_project_id(paper.overleaf_url)
     if not project_id:
         raise ValueError(f"Could not parse project ID from: {paper.overleaf_url}")
