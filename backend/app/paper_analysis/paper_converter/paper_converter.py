@@ -210,7 +210,7 @@ class PaperConverter:
         format_violations = [
             f"  - {v.message}"
             for v in format_report.violations
-            if v.severity in (Severity.ERROR, Severity.WARNING)
+            if v.severity == Severity.ERROR
         ]
         if format_violations:
             parts.append("FORMAT VIOLATIONS:\n" + "\n".join(format_violations))
@@ -218,7 +218,7 @@ class PaperConverter:
         ref_violations = [
             f"  - {v.message}"
             for v in reference_report.violations
-            if v.severity in (Severity.ERROR, Severity.WARNING)
+            if v.severity == Severity.ERROR
         ]
         if ref_violations:
             parts.append("REFERENCE VIOLATIONS:\n" + "\n".join(ref_violations))

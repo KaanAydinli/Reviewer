@@ -1,8 +1,11 @@
 from __future__ import annotations
 
 from ...models.enums import Severity
+from ...models.latex_object import LatexCommand, LatexObject
 from ...models.reports import RuleResult, Violation
 from ...models.rules import CheckContext, FormatRule
+
+_BIBLIOGRAPHY_COMMANDS = frozenset({"bibliography", "printbibliography", "addbibresource"})
 
 
 class SectionRule(FormatRule):
@@ -33,15 +36,21 @@ class SectionRule(FormatRule):
         ]
 
         actual_title_set = set(actual_titles)
+        has_bib_command = self._has_bibliography_command(context.paper.tree.value or [])
+
         for required_title in spec.required_sections:
             normalized_required = required_title.strip().lower()
-            if normalized_required and normalized_required not in actual_title_set:
-                violations.append(Violation(
-                    rule_id=self.rule_id,
-                    severity=Severity.ERROR,
-                    message=f"Required section '{normalized_required}' is missing.",
-                    suggestion=f"Add a section titled '{normalized_required}'.",
-                ))
+            if not normalized_required or normalized_required in actual_title_set:
+                continue
+            # "references" / "bibliography" satisfied by \bibliography{} or \printbibliography
+            if normalized_required in {"references", "bibliography"} and has_bib_command:
+                continue
+            violations.append(Violation(
+                rule_id=self.rule_id,
+                severity=Severity.ERROR,
+                message=f"Required section '{normalized_required}' is missing.",
+                suggestion=f"Add a section titled '{normalized_required}'.",
+            ))
 
         # "unsectioned content" is a synthetic name assigned by the parser to
         # pre-section content — it is never a real author-chosen title, so
@@ -78,6 +87,16 @@ class SectionRule(FormatRule):
 
         passed = not any(v.severity == Severity.ERROR for v in violations)
         return RuleResult(rule_id=self.rule_id, passed=passed, violations=violations)
+
+    @staticmethod
+    def _has_bibliography_command(nodes: list[LatexObject]) -> bool:
+        for node in nodes:
+            if isinstance(node, LatexCommand) and node.name in _BIBLIOGRAPHY_COMMANDS:
+                return True
+            children = getattr(node, "children", None)
+            if children and SectionRule._has_bibliography_command(children):
+                return True
+        return False
 
     def _check_section_order(
         self,
