@@ -1,0 +1,21 @@
+\documentclass{article}
+\bibliographystyle{plain}
+
+\begin{document}
+
+\title{Orphan Info Only Test}
+\author{Test Author}
+\maketitle
+
+\section{Introduction}
+Only Smith \cite{smith2020} is cited; Jones and Brown are present in the .bib but uncited.
+
+\section{Method}
+The methodology is based entirely on Smith \cite{smith2020}.
+
+\section{Results}
+The two uncited entries (jones2021, brown2019) are orphans but this should be INFO only.
+
+\bibliography{references}
+
+\end{document}

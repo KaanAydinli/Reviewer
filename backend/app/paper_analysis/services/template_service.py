@@ -1,0 +1,117 @@
+from __future__ import annotations
+
+from fastapi import HTTPException
+from sqlalchemy.orm import Session
+
+from ..database.models import Template
+from ..git_loader.git_project_loader import GitProjectLoader
+from ..models.enums import ProjectFileType
+from ..models.project import OverleafProject
+from ..parser.project_loader import OverleafProjectLoader
+from ..parser.template_spec_extractor import TemplateSpecExtractor
+from ..schemas import FormatSpecIn, TemplateCreateRequest, TemplateExtractOut, TemplateOut
+from ..template_enhancer.llm_template_enhancer import LLMTemplateEnhancer
+from ..template_enhancer.models import SpecDraft as EnhancerSpecDraft
+
+
+def _to_out(t: Template) -> TemplateOut:
+    return TemplateOut(
+        id=t.id,
+        name=t.name,
+        slug=t.slug,
+        git_url=t.git_url,
+        is_system=t.is_system,
+        created_by=t.created_by,
+        last_synced_at=t.last_synced_at,
+        created_at=t.created_at,
+    )
+
+
+def get_all(db: Session) -> list[TemplateOut]:
+    return [_to_out(t) for t in db.query(Template).order_by(Template.name).all()]
+
+
+def create(db: Session, body: TemplateCreateRequest, created_by: int | None = None) -> TemplateOut:
+    if db.query(Template).filter_by(slug=body.slug).first():
+        raise HTTPException(status_code=409, detail="Slug already exists")
+
+    template = Template(
+        name=body.name,
+        slug=body.slug,
+        git_url=body.git_url,
+        is_system=body.is_system,
+        created_by=created_by,
+    )
+    db.add(template)
+    db.commit()
+    db.refresh(template)
+    return _to_out(template)
+
+
+def extract(db: Session, template_id: int) -> TemplateExtractOut:
+    template = db.get(Template, template_id)
+    if not template:
+        raise HTTPException(status_code=404, detail="Template not found")
+
+    project = _load_project(template)
+
+    # Step 1 — deterministic extraction
+    main_content = _main_tex_content(project)
+    extractor_draft = TemplateSpecExtractor().extract(main_content, style_id=template.slug)
+
+    # Step 2 — LLM enhancement fills in unresolvable fields; detected_bib_style is carried through
+    enhancer_input = EnhancerSpecDraft(
+        spec=extractor_draft.spec,
+        unresolvable=extractor_draft.unresolvable,
+        detected_bib_style=extractor_draft.detected_bib_style,
+    )
+    enhanced = LLMTemplateEnhancer().enhance(enhancer_input, project)
+
+    spec = enhanced.spec
+    format_spec_draft = FormatSpecIn(
+        required_document_class=spec.required_document_class,
+        required_class_options=spec.required_class_options or None,
+        forbidden_class_options=spec.forbidden_class_options or None,
+        required_packages=spec.required_packages or None,
+        forbidden_packages=spec.forbidden_packages or None,
+        required_font_size_pt=spec.required_font_size_pt,
+        required_column_count=spec.required_column_count,
+        required_paper_size=spec.required_paper_size,
+        max_pages=spec.max_pages,
+        max_words=spec.max_words,
+        required_sections=spec.required_sections or None,
+        section_order=spec.section_order or None,
+        llm_inferred=enhanced.llm_inferred or None,
+        llm_notes=enhanced.llm_notes or None,
+    )
+
+    return TemplateExtractOut(
+        **_to_out(template).model_dump(),
+        format_spec_draft=format_spec_draft,
+        detected_bib_style=enhanced.detected_bib_style.value,
+        detected_bib_style_confidence=enhanced.detected_bib_style.confidence,
+        unresolvable=enhanced.unresolvable,
+    )
+
+
+def _load_project(template: Template) -> OverleafProject:
+    if template.local_path:
+        result = OverleafProjectLoader().load(template.local_path, project_name=template.slug)
+    else:
+        project_id = GitProjectLoader.extract_project_id(template.git_url)
+        if not project_id:
+            raise HTTPException(status_code=422, detail="Could not parse Overleaf project ID from git_url")
+        result = GitProjectLoader().load(project_id, include_md=True)
+
+    if not result.success:
+        msgs = "; ".join(i.message for i in result.issues)
+        raise HTTPException(status_code=422, detail=f"Could not load template: {msgs}")
+
+    return result.project
+
+
+def _main_tex_content(project: OverleafProject) -> str:
+    main = next((f for f in project.files if f.type == ProjectFileType.MAIN_TEX), None)
+    if main is None:
+        raise HTTPException(status_code=422, detail="No main .tex file found in template")
+    return main.content

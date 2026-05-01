@@ -1,0 +1,216 @@
+from __future__ import annotations
+
+from fastapi import APIRouter, Depends
+from sqlalchemy.orm import Session
+
+from app.auth.auth_model import User
+from app.auth.dependencies import get_current_user
+
+from .database.base import get_session_factory
+from .schemas import (
+    AnalysisRunOut, AnalysisRunSummary,
+    AnonymizeRequest, CitationStyleCreateRequest, CitationStyleOut,
+    ConvertRequest, ConversionJobOut,
+    FormatReportSchema, FormatSpecIn, FormatSpecOut,
+    ReferenceReportSchema, ReferenceSpecIn, ReferenceSpecOut,
+    RunAnalysisRequest, RunCheckRequest,
+    TemplateCreateRequest, TemplateExtractOut, TemplateOut,
+    VenueCustomRequest, VenueDetailOut, VenueFromTemplateConfirmRequest, VenueOut,
+)
+from .services import analysis_service, citation_style_service, converter_service, template_service, venue_service
+
+router = APIRouter(prefix="/paper-analysis", tags=["paper-analysis"])
+
+
+def get_db():
+    factory = get_session_factory()
+    db = factory()
+    try:
+        yield db
+    finally:
+        db.close()
+
+
+# ---------- Citation styles ----------
+
+@router.get("/citation-styles", response_model=list[CitationStyleOut])
+def list_citation_styles(db: Session = Depends(get_db)):
+    return citation_style_service.get_all(db)
+
+
+@router.get("/citation-styles/{style_id}", response_model=CitationStyleOut)
+def get_citation_style(style_id: int, db: Session = Depends(get_db)):
+    return citation_style_service.get_by_id(db, style_id)
+
+
+@router.post("/citation-styles", response_model=CitationStyleOut, status_code=201)
+def create_citation_style(
+    body: CitationStyleCreateRequest,
+    db: Session = Depends(get_db),
+    _: User = Depends(get_current_user),
+):
+    return citation_style_service.create(db, body)
+
+
+# ---------- Templates ----------
+
+@router.get("/templates", response_model=list[TemplateOut])
+def list_templates(db: Session = Depends(get_db)):
+    return template_service.get_all(db)
+
+
+@router.post("/templates", response_model=TemplateOut, status_code=201)
+def create_template(
+    body: TemplateCreateRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    return template_service.create(db, body, created_by=current_user.id)
+
+
+@router.post("/templates/{template_id}/extract", response_model=TemplateExtractOut)
+def extract_template(
+    template_id: int,
+    db: Session = Depends(get_db),
+    _: User = Depends(get_current_user),
+):
+    return template_service.extract(db, template_id)
+
+
+# ---------- Venues ----------
+
+@router.get("/venues", response_model=list[VenueOut])
+def list_venues(db: Session = Depends(get_db)):
+    return venue_service.get_all(db)
+
+
+@router.get("/venues/{venue_id}", response_model=VenueDetailOut)
+def get_venue(venue_id: int, db: Session = Depends(get_db)):
+    return venue_service.get_by_id(db, venue_id)
+
+
+@router.post("/venues", response_model=VenueDetailOut, status_code=201)
+def create_venue_custom(
+    body: VenueCustomRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    return venue_service.create_custom(db, body, created_by=current_user.id)
+
+
+@router.post("/venues/from-template", response_model=VenueDetailOut, status_code=201)
+def create_venue_from_template(
+    body: VenueFromTemplateConfirmRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    return venue_service.create_from_template(db, body, created_by=current_user.id)
+
+
+@router.put("/venues/{venue_id}/format-spec", response_model=FormatSpecOut)
+def update_format_spec(
+    venue_id: int,
+    body: FormatSpecIn,
+    db: Session = Depends(get_db),
+    _: User = Depends(get_current_user),
+):
+    return venue_service.update_format_spec(db, venue_id, body)
+
+
+@router.put("/venues/{venue_id}/reference-spec", response_model=ReferenceSpecOut)
+def update_reference_spec(
+    venue_id: int,
+    body: ReferenceSpecIn,
+    db: Session = Depends(get_db),
+    _: User = Depends(get_current_user),
+):
+    return venue_service.update_reference_spec(db, venue_id, body)
+
+
+# ---------- Analysis runs ----------
+
+@router.post("/papers/{paper_id}/analysis/run", response_model=AnalysisRunOut, status_code=201)
+def run_analysis(
+    paper_id: int,
+    body: RunAnalysisRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    return analysis_service.run_analysis(db, paper_id, body, triggered_by=current_user.id)
+
+
+@router.post("/papers/{paper_id}/analysis/run-format-check", response_model=AnalysisRunOut, status_code=201)
+def run_format_check(
+    paper_id: int,
+    body: RunCheckRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    return analysis_service.run_format_check(db, paper_id, body, triggered_by=current_user.id)
+
+
+@router.post("/papers/{paper_id}/analysis/run-reference-check", response_model=AnalysisRunOut, status_code=201)
+def run_reference_check(
+    paper_id: int,
+    body: RunCheckRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    return analysis_service.run_reference_check(db, paper_id, body, triggered_by=current_user.id)
+
+
+@router.get("/papers/{paper_id}/analysis", response_model=list[AnalysisRunSummary])
+def list_analysis_runs(paper_id: int, db: Session = Depends(get_db)):
+    return analysis_service.get_all_for_paper(db, paper_id)
+
+
+@router.get("/papers/{paper_id}/analysis/latest", response_model=AnalysisRunOut)
+def get_latest_analysis(paper_id: int, db: Session = Depends(get_db)):
+    return analysis_service.get_latest_for_paper(db, paper_id)
+
+
+@router.get("/analysis/{run_id}", response_model=AnalysisRunOut)
+def get_analysis_run(run_id: int, db: Session = Depends(get_db)):
+    return analysis_service.get_by_id(db, run_id)
+
+
+@router.get("/analysis/{run_id}/format-report", response_model=FormatReportSchema)
+def get_format_report(run_id: int, db: Session = Depends(get_db)):
+    return analysis_service.get_format_report(db, run_id)
+
+
+@router.get("/analysis/{run_id}/reference-report", response_model=ReferenceReportSchema)
+def get_reference_report(run_id: int, db: Session = Depends(get_db)):
+    return analysis_service.get_reference_report(db, run_id)
+
+
+# ---------- Conversion jobs ----------
+
+@router.post("/papers/{paper_id}/convert", response_model=ConversionJobOut, status_code=201)
+def convert_paper(
+    paper_id: int,
+    body: ConvertRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    return converter_service.convert(db, paper_id, body, triggered_by=current_user.id)
+
+
+@router.post("/papers/{paper_id}/anonymize", response_model=ConversionJobOut, status_code=201)
+def anonymize_paper(
+    paper_id: int,
+    body: AnonymizeRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    return converter_service.anonymize(db, paper_id, body, triggered_by=current_user.id)
+
+
+@router.get("/papers/{paper_id}/conversions", response_model=list[ConversionJobOut])
+def list_conversion_jobs(paper_id: int, db: Session = Depends(get_db)):
+    return converter_service.get_all_for_paper(db, paper_id)
+
+
+@router.get("/conversions/{job_id}", response_model=ConversionJobOut)
+def get_conversion_job(job_id: int, db: Session = Depends(get_db)):
+    return converter_service.get_by_id(db, job_id)

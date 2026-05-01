@@ -2,9 +2,10 @@ from dataclasses import dataclass
 
 
 
-###TODO discuss whether to implement or not if so create another rule set not sure abt this
 @dataclass(slots=True)
 class Citation:
     key: str | None = None
     raw_text: str | None = None
-    location: str | None = None
+    location: int | None = None   # 1-based line number in the document
+    pre_text: str | None = None   # text node immediately before the citation command
+    post_text: str | None = None  # text node immediately after the citation command

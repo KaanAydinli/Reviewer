@@ -1,0 +1,13 @@
+[
+  {
+    "name": "ieee_conference",
+    "url": "https://git@git.overleaf.com/REPLACE_WITH_YOUR_PROJECT_ID",
+    "style_id": "ieee_conference"
+  },
+  {
+    "name": "acm_conference",
+    "url": "https://git@git.overleaf.com/REPLACE_WITH_YOUR_PROJECT_ID",
+    "style_id": "acm_conference",
+    "main_file": null
+  }
+]

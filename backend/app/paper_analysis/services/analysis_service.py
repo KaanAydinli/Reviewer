@@ -1,0 +1,284 @@
+from __future__ import annotations
+
+import dataclasses
+import uuid
+from datetime import datetime, timezone
+
+from fastapi import HTTPException
+from sqlalchemy.orm import Session
+
+from ..database.models import AnalysisRun, Paper, Venue
+from ..format_checker.format_checker import FormatChecker
+from ..git_loader.git_project_loader import GitProjectLoader
+from ..models.enums import CitationOrdering, WordCountTarget
+from ..models.profiles import VenueProfile
+from ..models.specs import CitationStyle as DomainCitationStyle
+from ..models.specs import FormatSpec as DomainFormatSpec
+from ..models.specs import ReferenceSpec as DomainReferenceSpec
+from ..parser.paper_parser import PaperParser
+from ..reference_checker.reference_checker import ReferenceChecker
+from ..schemas import (
+    AnalysisRunOut,
+    AnalysisRunSummary,
+    FormatReportSchema,
+    ReferenceReportSchema,
+    RunAnalysisRequest,
+    RunCheckRequest,
+)
+
+
+# ---------- Domain model builders ----------
+
+def _build_domain_format_spec(venue: Venue) -> DomainFormatSpec:
+    fs = venue.format_spec
+    if not fs:
+        return DomainFormatSpec(id=str(venue.id), style_id=venue.slug)
+
+    return DomainFormatSpec(
+        id=str(fs.id),
+        style_id=venue.slug,
+        required_document_class=fs.required_document_class,
+        required_class_options=fs.required_class_options or [],
+        forbidden_class_options=fs.forbidden_class_options or [],
+        allowed_class_options=fs.allowed_class_options or [],
+        required_packages=fs.required_packages or [],
+        forbidden_packages=fs.forbidden_packages or [],
+        required_font_size_pt=fs.required_font_size_pt,
+        required_column_count=fs.required_column_count,
+        required_paper_size=fs.required_paper_size,
+        min_pages=fs.min_pages,
+        max_pages=fs.max_pages,
+        min_words=fs.min_words,
+        max_words=fs.max_words,
+        word_count_target=WordCountTarget(fs.word_count_target),
+        include_references_in_word_count=fs.include_references_in_word_count,
+        include_appendices_in_word_count=fs.include_appendices_in_word_count,
+        include_footnotes_in_word_count=fs.include_footnotes_in_word_count,
+        title_required=fs.title_required,
+        min_authors=fs.min_authors,
+        required_sections=fs.required_sections or [],
+        section_order=fs.section_order or [],
+        allow_geometry_override=fs.allow_geometry_override,
+        allow_margin_setlength=fs.allow_margin_setlength,
+        allow_line_spacing_override=fs.allow_line_spacing_override,
+        allow_negative_vspace=fs.allow_negative_vspace,
+        allow_fontsize_override=fs.allow_fontsize_override,
+    )
+
+
+def _build_domain_reference_spec(venue: Venue) -> DomainReferenceSpec:
+    rs = venue.reference_spec
+    if not rs:
+        return DomainReferenceSpec(id=str(venue.id))
+
+    accepted_styles = [
+        DomainCitationStyle(
+            id=str(link.citation_style.id),
+            name=link.citation_style.name,
+            bibliography_names=[b.name for b in link.citation_style.bibliography_names],
+        )
+        for link in rs.accepted_styles
+    ]
+
+    return DomainReferenceSpec(
+        id=str(rs.id),
+        accepted_styles=accepted_styles,
+        citation_ordering=CitationOrdering(rs.citation_ordering),
+        verify_via_crossref=rs.verify_via_crossref,
+        description=rs.description or "",
+    )
+
+
+def _build_venue_profile(venue: Venue) -> VenueProfile:
+    return VenueProfile(
+        id=str(venue.id),
+        format_spec=_build_domain_format_spec(venue),
+        reference_spec=_build_domain_reference_spec(venue),
+    )
+
+
+# ---------- Output converters ----------
+
+def _run_to_summary(run: AnalysisRun) -> AnalysisRunSummary:
+    violation_count = 0
+    if run.format_report:
+        violation_count += len(run.format_report.get("violations", []))
+    if run.reference_report:
+        violation_count += len(run.reference_report.get("violations", []))
+
+    return AnalysisRunSummary(
+        id=run.id,
+        paper_id=run.paper_id,
+        triggered_by=str(run.triggered_by),
+        triggered_at=run.triggered_at,
+        completed_at=run.completed_at,
+        status=run.status,
+        check_type=run.check_type,
+        violation_count=violation_count,
+    )
+
+
+def _run_to_out(run: AnalysisRun) -> AnalysisRunOut:
+    return AnalysisRunOut(
+        id=run.id,
+        paper_id=run.paper_id,
+        triggered_by=str(run.triggered_by),
+        triggered_at=run.triggered_at,
+        completed_at=run.completed_at,
+        status=run.status,
+        check_type=run.check_type,
+        format_report=FormatReportSchema.model_validate(run.format_report) if run.format_report else None,
+        reference_report=ReferenceReportSchema.model_validate(run.reference_report) if run.reference_report else None,
+    )
+
+
+# ---------- Core analysis runner ----------
+
+def _execute_run(
+    db: Session,
+    paper: Paper,
+    venue: Venue,
+    run_format: bool,
+    run_reference: bool,
+    triggered_by: uuid.UUID,
+) -> AnalysisRun:
+    check_type = "both" if (run_format and run_reference) else ("format" if run_format else "reference")
+
+    run = AnalysisRun(
+        paper_id=paper.id,
+        triggered_by=triggered_by,
+        status="running",
+        check_type=check_type,
+    )
+    db.add(run)
+    db.flush()
+
+    try:
+        project_id = GitProjectLoader.extract_project_id(paper.overleaf_url)
+        if not project_id:
+            raise ValueError(f"Could not parse project ID from: {paper.overleaf_url}")
+
+        load_result = GitProjectLoader().load(project_id)
+        if not load_result.success:
+            msgs = "; ".join(i.message for i in load_result.issues)
+            raise RuntimeError(f"Failed to load project: {msgs}")
+
+        venue_profile = _build_venue_profile(venue)
+        parse_result = PaperParser().parse(
+            paper_id=str(paper.id),
+            project=load_result.project,
+            venue_profile=venue_profile,
+        )
+        paper_obj = parse_result.paper
+
+        format_report_dict = None
+        reference_report_dict = None
+
+        if run_format:
+            fmt_report = FormatChecker().run_check(paper_obj, venue_profile, load_result.project)
+            format_report_dict = dataclasses.asdict(fmt_report)
+
+        if run_reference:
+            ref_report = ReferenceChecker().run_check(paper_obj, venue_profile)
+            reference_report_dict = dataclasses.asdict(ref_report)
+
+        run.format_report = format_report_dict
+        run.reference_report = reference_report_dict
+        run.status = "completed"
+        run.completed_at = datetime.now(timezone.utc)
+
+    except Exception as exc:
+        run.status = "failed"
+        run.completed_at = datetime.now(timezone.utc)
+        db.commit()
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
+
+    db.commit()
+    db.refresh(run)
+    return run
+
+
+# ---------- Service functions ----------
+
+def run_analysis(db: Session, paper_id: int, body: RunAnalysisRequest, triggered_by: uuid.UUID) -> AnalysisRunOut:
+    paper, venue = _load_paper_and_venue(db, paper_id, body.venue_id)
+    run = _execute_run(db, paper, venue, body.run_format_check, body.run_reference_check, triggered_by)
+    return _run_to_out(run)
+
+
+def run_format_check(db: Session, paper_id: int, body: RunCheckRequest, triggered_by: uuid.UUID) -> AnalysisRunOut:
+    paper, venue = _load_paper_and_venue(db, paper_id, body.venue_id)
+    run = _execute_run(db, paper, venue, run_format=True, run_reference=False, triggered_by=triggered_by)
+    return _run_to_out(run)
+
+
+def run_reference_check(db: Session, paper_id: int, body: RunCheckRequest, triggered_by: uuid.UUID) -> AnalysisRunOut:
+    paper, venue = _load_paper_and_venue(db, paper_id, body.venue_id)
+    run = _execute_run(db, paper, venue, run_format=False, run_reference=True, triggered_by=triggered_by)
+    return _run_to_out(run)
+
+
+def get_all_for_paper(db: Session, paper_id: int) -> list[AnalysisRunSummary]:
+    _require_paper(db, paper_id)
+    runs = (
+        db.query(AnalysisRun)
+        .filter_by(paper_id=paper_id)
+        .order_by(AnalysisRun.triggered_at.desc())
+        .all()
+    )
+    return [_run_to_summary(r) for r in runs]
+
+
+def get_latest_for_paper(db: Session, paper_id: int) -> AnalysisRunOut:
+    _require_paper(db, paper_id)
+    run = (
+        db.query(AnalysisRun)
+        .filter_by(paper_id=paper_id)
+        .order_by(AnalysisRun.triggered_at.desc())
+        .first()
+    )
+    if not run:
+        raise HTTPException(status_code=404, detail="No analysis runs found for this paper")
+    return _run_to_out(run)
+
+
+def get_by_id(db: Session, run_id: int) -> AnalysisRunOut:
+    run = db.get(AnalysisRun, run_id)
+    if not run:
+        raise HTTPException(status_code=404, detail="Analysis run not found")
+    return _run_to_out(run)
+
+
+def get_format_report(db: Session, run_id: int) -> FormatReportSchema:
+    run = db.get(AnalysisRun, run_id)
+    if not run:
+        raise HTTPException(status_code=404, detail="Analysis run not found")
+    if not run.format_report:
+        raise HTTPException(status_code=404, detail="No format report for this run")
+    return FormatReportSchema.model_validate(run.format_report)
+
+
+def get_reference_report(db: Session, run_id: int) -> ReferenceReportSchema:
+    run = db.get(AnalysisRun, run_id)
+    if not run:
+        raise HTTPException(status_code=404, detail="Analysis run not found")
+    if not run.reference_report:
+        raise HTTPException(status_code=404, detail="No reference report for this run")
+    return ReferenceReportSchema.model_validate(run.reference_report)
+
+
+# ---------- Helpers ----------
+
+def _load_paper_and_venue(db: Session, paper_id: int, venue_id: int) -> tuple[Paper, Venue]:
+    paper = db.get(Paper, paper_id)
+    if not paper:
+        raise HTTPException(status_code=404, detail="Paper not found")
+    venue = db.get(Venue, venue_id)
+    if not venue:
+        raise HTTPException(status_code=404, detail="Venue not found")
+    return paper, venue
+
+
+def _require_paper(db: Session, paper_id: int) -> None:
+    if not db.get(Paper, paper_id):
+        raise HTTPException(status_code=404, detail="Paper not found")

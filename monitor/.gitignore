@@ -1,0 +1,5 @@
+node_modules/
+uptime.db
+uptime.db-shm
+uptime.db-wal
+.env

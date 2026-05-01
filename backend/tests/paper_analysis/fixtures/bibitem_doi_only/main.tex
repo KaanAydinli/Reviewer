@@ -1,0 +1,18 @@
+\documentclass{article}
+\begin{document}
+\begin{thebibliography}{9}
+
+% DOI is literally all that's there — CrossRef must fill the rest
+\bibitem{d1}
+doi:10.1145/3290605.3300400
+
+% DOI with https prefix
+\bibitem{d2}
+https://doi.org/10.1109/CVPR.2020.00028
+
+% Two DOIs on one line — extractor should grab the first
+\bibitem{d3}
+10.1007/s10270-019-00735-0 and 10.1007/s10270-999-99999-x
+
+\end{thebibliography}
+\end{document}

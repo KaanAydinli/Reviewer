@@ -1,0 +1,7 @@
+# Ignore paper contents — do not commit real papers or generated outputs
+inputs/*/
+outputs/*/
+# Keep the directory scaffolding
+!inputs/.gitkeep
+!outputs/.gitkeep
+!templates/.gitkeep
