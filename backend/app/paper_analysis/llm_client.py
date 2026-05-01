@@ -86,6 +86,7 @@ class ClaudeClient(LLMClient):
             max_tokens=max_tokens,
             system=system,
             messages=[{"role": "user", "content": prompt}],
+            betas=["output-128k-2025-02-19"],
         )
         text = response.content[0].text
         if not text:
