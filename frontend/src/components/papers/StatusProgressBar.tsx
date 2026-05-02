@@ -16,26 +16,32 @@ const STAGES: { label: string }[] = [
   { label: 'Ready'                  }, // 7 — READY_TO_SUBMIT
 ];
 
-const STATUS_TO_IDX: Record<PaperStatus, number> = {
+export const STATUS_TO_STAGE_IDX: Record<PaperStatus, number> = {
   WAITING_FOR_REVIEW: 1, // Creation(0) = done, Awaiting Reviewers(1) = current
   CITATION_CHECK:     2,
   REVIEW_IN_PROGRESS: 3,
   AI_REVIEW:          4,
   AI_CHECKLIST:       5,
   REVIEW_DONE:        6,
-  READY_TO_SUBMIT:    8, // all 8 stages done (idx 7 < 8)
+  READY_TO_SUBMIT:    8, // 8 = all 8 stages done (max idx is 7)
 };
 
-type Props = { status: PaperStatus };
+type Props = {
+  status: PaperStatus;
+  activeIdx: number;        // which stage is currently selected for viewing
+  onStageClick: (idx: number) => void;
+};
 
-export function StatusProgressBar({ status }: Props) {
-  const current = STATUS_TO_IDX[status] ?? 1;
+export function StatusProgressBar({ status, activeIdx, onStageClick }: Props) {
+  const current = STATUS_TO_STAGE_IDX[status] ?? 1;
 
   return (
     <div className="flex flex-wrap items-center gap-1.5">
       {STAGES.map(({ label }, idx) => {
-        const isDone    = idx < current;
-        const isCurrent = idx === current;
+        const isDone      = idx < current;
+        const isCurrent   = idx === current;
+        const isClickable = idx <= current;
+        const isActive    = idx === activeIdx;
 
         const pill = isCurrent
           ? 'border-primary/60 bg-primary/10 text-primary'
@@ -49,11 +55,23 @@ export function StatusProgressBar({ status }: Props) {
           ? 'bg-emerald-500 text-white'
           : 'bg-neutral-200 dark:bg-neutral-700 text-neutral-500 dark:text-neutral-400';
 
+        const ringClass = isActive
+          ? 'ring-2 ring-offset-1 ring-current/40'
+          : '';
+
         return (
           <button
             key={label}
             type="button"
-            className={`flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-medium transition-opacity hover:opacity-75 ${pill}`}
+            onClick={isClickable ? () => onStageClick(idx) : undefined}
+            className={[
+              'flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-medium transition-opacity',
+              pill,
+              ringClass,
+              isClickable
+                ? 'cursor-pointer hover:opacity-75'
+                : 'cursor-default opacity-40',
+            ].join(' ')}
           >
             <span className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-full text-[9px] font-bold ${numBg}`}>
               {isDone ? <Check size={8} strokeWidth={3} /> : <span>{idx + 1}</span>}

@@ -62,6 +62,14 @@ export function PaperDetailLayout({ paper: initial, currentUserId, isHost, onPap
     setActiveStageIdx(currentStageIdx);
   }, [currentStageIdx]);
 
+  const currentStageIdx = STATUS_TO_STAGE_IDX[paper.status] ?? 1;
+  const [activeStageIdx, setActiveStageIdx] = useState(currentStageIdx);
+
+  // Follow the paper when its status advances
+  useEffect(() => {
+    setActiveStageIdx(STATUS_TO_STAGE_IDX[paper.status] ?? 1);
+  }, [paper.status]);
+
   useEffect(() => { onPaperChange(paper); }, [paper, onPaperChange]);
 
   useEffect(() => {
@@ -240,8 +248,8 @@ export function PaperDetailLayout({ paper: initial, currentUserId, isHost, onPap
             <NotifyReviewersPanel paper={paper} />
           )}
 
-          {/* Previous round reviewers — hidden on the Creation stage */}
-          {paper.previous_round_reviewers.length > 0 && activeStageIdx > 0 && (
+          {/* Always-visible: previous round reviewers */}
+          {paper.previous_round_reviewers.length > 0 && (
             <PreviousRoundReviewers paper={paper} />
           )}
 
@@ -305,22 +313,19 @@ function StagePanel({
     // ── 0: Creation ──────────────────────────────────────────────────────────
     case 0:
       return (
-        <>
-          <PrimarySection title="Creation">
-            <div className="space-y-2 text-sm">
-              <p><span className="text-neutral-500">Project URL</span></p>
-              <a href={paper.overleaf_url} target="_blank" rel="noreferrer"
-                 className="break-all text-primary hover:underline text-xs font-mono">
-                {paper.overleaf_url}
-              </a>
-              <div className="flex flex-wrap gap-2 pt-1">
-                <span className="rounded-full bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 px-2.5 py-1 text-xs text-emerald-700 dark:text-emerald-300">✓ Invite accepted</span>
-                <span className="rounded-full bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 px-2.5 py-1 text-xs text-emerald-700 dark:text-emerald-300">✓ Project cloned</span>
-              </div>
+        <PrimarySection title="Creation">
+          <div className="space-y-2 text-sm">
+            <p><span className="text-neutral-500">Project URL</span></p>
+            <a href={paper.overleaf_url} target="_blank" rel="noreferrer"
+               className="break-all text-primary hover:underline text-xs font-mono">
+              {paper.overleaf_url}
+            </a>
+            <div className="flex flex-wrap gap-2 pt-1">
+              <span className="rounded-full bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 px-2.5 py-1 text-xs text-emerald-700 dark:text-emerald-300">✓ Invite accepted</span>
+              <span className="rounded-full bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 px-2.5 py-1 text-xs text-emerald-700 dark:text-emerald-300">✓ Project cloned</span>
             </div>
-          </PrimarySection>
-          <SuggestionsPanel paper={paper} onUpdate={update} />
-        </>
+          </div>
+        </PrimarySection>
       );
 
     // ── 1: Awaiting Reviewers ─────────────────────────────────────────────────
