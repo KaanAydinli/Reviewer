@@ -32,6 +32,12 @@ export function ReviewerAssignPanel({ paper, onAssigned }: Props) {
       .join(','),
   ].join('|');
 
+  const activeReviewerIds = new Set(
+    paper.reviewers
+      .filter((r) => ['PENDING', 'RESCHEDULED', 'COMPLETED'].includes(r.status))
+      .map((r) => r.user.id),
+  );
+
   useEffect(() => {
     let cancelled = false;
     const load = async () => {
@@ -105,7 +111,7 @@ export function ReviewerAssignPanel({ paper, onAssigned }: Props) {
 
       {candidates === null && <ReviewerListSkeleton count={4} />}
 
-      {candidates && candidates.length === 0 && (
+      {candidates && candidates.filter((c) => !activeReviewerIds.has(c.user.id)).length === 0 && (
         <p className="rounded-lg border border-dashed border-neutral-300 dark:border-neutral-700 px-4 py-6 text-center text-sm text-neutral-500">
           No eligible reviewers in this lab.
         </p>
@@ -113,7 +119,7 @@ export function ReviewerAssignPanel({ paper, onAssigned }: Props) {
 
       {candidates && candidates.length > 0 && (
         <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-          {candidates.map((c) => {
+          {candidates.filter((c) => !activeReviewerIds.has(c.user.id)).map((c) => {
             const isOn = selected.has(c.user.id);
             return (
               <li key={c.user.id}>
