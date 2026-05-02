@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 
 from ..database.models import PaperTag, ReviewPaper, Venue
 from ..recommender.tag_recommender import TagOption, TagRecommender
+from ..recommender.template_url_recommender import TemplateUrlRecommender
 from ..recommender.type_recommender import TypeRecommender, VenueContext
 from ..recommender.venue_recommender import VenueOption, VenueRecommender
 from ..schemas import (
@@ -94,6 +95,22 @@ def recommend(
                     )
                     for r in (result or [])
                 ]
+
+    # Fire template URL lookup in parallel for external venues (no DB entry)
+    external_indices = [i for i, v in enumerate(venue_results) if v.venue_id is None]
+    if external_indices:
+        url_recommender = TemplateUrlRecommender()
+        with ThreadPoolExecutor(max_workers=len(external_indices)) as pool:
+            url_futures = {
+                pool.submit(url_recommender.suggest_url, venue_results[i].name): i
+                for i in external_indices
+            }
+            for future in as_completed(url_futures):
+                idx = url_futures[future]
+                try:
+                    venue_results[idx].template_url = future.result()
+                except Exception:
+                    pass
 
     return PaperRecommendationsOut(
         tag=TagRecommendationOut(
