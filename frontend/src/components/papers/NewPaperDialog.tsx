@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { ChevronDown, ChevronUp } from 'lucide-react';
 import { createPaper, type Paper } from '@/lib/papers';
+import { acceptOverleafInvite, getAnalysisPaperMainFileCandidates } from '@/lib/api';
 
 type Props = {
   open: boolean;
@@ -29,7 +30,14 @@ export function NewPaperDialog({ open, labId, onClose, onCreated, onFailed }: Pr
     }
     setSubmitting(true);
     try {
-      const paper = await createPaper(url.trim(), inviteUrl.trim(), labId);
+      const trimmedUrl = url.trim();
+      const trimmedInvite = inviteUrl.trim();
+      const [paper] = await Promise.all([
+        createPaper(trimmedUrl, trimmedInvite, labId),
+        acceptOverleafInvite(trimmedInvite).catch(() => null),
+      ]);
+      // Warm the clone cache in the background — no await, failure is silent.
+      getAnalysisPaperMainFileCandidates(trimmedUrl, trimmedInvite).catch(() => null);
       onCreated(paper);
       setUrl('');
       setInviteUrl('');

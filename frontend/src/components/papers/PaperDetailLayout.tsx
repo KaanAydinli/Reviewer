@@ -16,6 +16,7 @@ import { ChecklistPanel } from './ChecklistPanel';
 import { ActivityFeed } from './ActivityFeed';
 import { RestartRoundButton } from './RestartRoundButton';
 import { useTheme } from 'next-themes';
+import { PaperSetupStages } from './PaperSetupStages';
 
 type Role = 'host' | 'author' | 'reviewer' | 'member';
 
@@ -205,6 +206,7 @@ export function PaperDetailLayout({ paper: initial, currentUserId, isHost, onPap
         </p>
       )}
 
+      <PaperSetupStages paper={paper} />
       <StatusProgressBar
         status={paper.status}
         activeIdx={activeStageIdx}
