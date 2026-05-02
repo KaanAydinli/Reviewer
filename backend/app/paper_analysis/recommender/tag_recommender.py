@@ -5,11 +5,9 @@ import logging
 from dataclasses import dataclass
 
 from ..llm_client import LLMClient, make_llm_client
+from .constants import RECOMMENDER_MAX_ATTEMPTS, RECOMMENDER_MAX_OUTPUT_TOKENS
 
 logger = logging.getLogger(__name__)
-
-_MAX_ATTEMPTS = 2
-_MAX_OUTPUT_TOKENS = 128
 
 
 @dataclass
@@ -40,9 +38,9 @@ class TagRecommender:
         slug_map = {o.slug: o for o in options}
         last_error: Exception | None = None
 
-        for _ in range(_MAX_ATTEMPTS):
+        for _ in range(RECOMMENDER_MAX_ATTEMPTS):
             try:
-                raw = self._client.complete(prompt, max_tokens=_MAX_OUTPUT_TOKENS)
+                raw = self._client.complete(prompt, max_tokens=RECOMMENDER_MAX_OUTPUT_TOKENS)
                 cleaned = raw.strip().lstrip("```json").lstrip("```").rstrip("```").strip()
                 parsed = json.loads(cleaned)
                 slug = parsed.get("tag_slug", "").strip()
@@ -59,7 +57,7 @@ class TagRecommender:
             except Exception as exc:
                 last_error = exc
 
-        logger.warning("TagRecommender failed after %d attempts: %s", _MAX_ATTEMPTS, last_error)
+        logger.warning("TagRecommender failed after %d attempts: %s", RECOMMENDER_MAX_ATTEMPTS, last_error)
         return None
 
 
