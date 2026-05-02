@@ -104,10 +104,11 @@ def register(db: Session, body: TemplateRegisterRequest) -> TemplateExtractOut:
     """
     One-shot registration:
       1. Parse project ID from any Overleaf URL format
-      2. Call ai/ service to navigate to invite URL (auto-accepts the invite)
-      3. Create template DB record
-      4. Git clone → snapshot → extract spec
-      5. Return full TemplateExtractOut
+      2. If a failed/pending template already exists for this URL + owner, retry it
+      3. Call ai/ service to navigate to invite URL (auto-accepts the invite)
+      4. Create template DB record
+      5. Git clone → snapshot → extract spec
+      6. Return full TemplateExtractOut
     """
     project_id = GitProjectLoader.extract_project_id(body.overleaf_input)
     if not project_id:
@@ -118,7 +119,23 @@ def register(db: Session, body: TemplateRegisterRequest) -> TemplateExtractOut:
 
     git_url = f"https://git.overleaf.com/{project_id}"
 
-    # Step 1 — create DB record immediately so failures are traceable
+    existing = _find_existing_template(db, git_url, lab_id=body.lab_id, is_system=body.is_system)
+    if existing:
+        if existing.status == "ready":
+            raise HTTPException(
+                status_code=409,
+                detail=(
+                    f"A ready template already exists for this Overleaf URL (id={existing.id}). "
+                    "Use the retry or copy endpoint if you want to re-extract or duplicate it."
+                ),
+            )
+        # Reuse the existing failed/pending entry — update name and invite URL in case they changed
+        existing.name = body.name
+        existing.invite_url = body.invite_url
+        db.commit()
+        return retry(db, existing.id)
+
+    # No existing entry — create a new DB record so failures are traceable
     template = Template(
         name=body.name,
         slug=_make_slug(body.name),
@@ -132,7 +149,6 @@ def register(db: Session, body: TemplateRegisterRequest) -> TemplateExtractOut:
     db.commit()
     db.refresh(template)
 
-    # Step 2 — accept invite via Playwright
     try:
         _accept_invite_via_ai(body.invite_url)
     except HTTPException:
@@ -140,8 +156,21 @@ def register(db: Session, body: TemplateRegisterRequest) -> TemplateExtractOut:
         db.commit()
         raise
 
-    # Step 3 — clone + snapshot + extract (sets ready/failed internally)
     return extract(db, template.id)
+
+
+def _find_existing_template(
+    db: Session,
+    git_url: str,
+    lab_id: str | None,
+    is_system: bool,
+) -> Template | None:
+    q = db.query(Template).filter(Template.git_url == git_url)
+    if is_system:
+        q = q.filter(Template.is_system == True)
+    else:
+        q = q.filter(Template.created_by == lab_id)
+    return q.first()
 
 
 def retry(db: Session, template_id: int, body: TemplateRetryRequest | None = None) -> TemplateExtractOut:
