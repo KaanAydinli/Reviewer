@@ -1,25 +1,12 @@
 from __future__ import annotations
 
 from datetime import datetime
-import time
 from types import SimpleNamespace
 
-import httpx
-
-from app.db.db import supabase
+from app.db.db import supabase, db_call
 
 
 USERS_TABLE = "users"
-
-
-def _execute_with_retry(query):
-    for attempt in range(2):
-        try:
-            return query.execute()
-        except httpx.TransportError:
-            if attempt == 1:
-                raise
-            time.sleep(0.2)
 
 
 def _parse_datetime(value: object) -> datetime:
@@ -47,38 +34,34 @@ def _to_user(row: dict):
 
 
 def get_user_by_id(user_id: str):
-    result = _execute_with_retry(
-        supabase.table(USERS_TABLE).select("*").eq("id", user_id).limit(1)
-    )
+    result = db_call(lambda: supabase.table(USERS_TABLE).select("*").eq("id", user_id).limit(1).execute())
     row = (result.data or [None])[0]
     return _to_user(row) if row else None
 
 
 def get_user_by_email(email: str):
-    result = _execute_with_retry(
-        supabase.table(USERS_TABLE).select("*").eq("email", email).limit(1)
-    )
+    result = db_call(lambda: supabase.table(USERS_TABLE).select("*").eq("email", email).limit(1).execute())
     row = (result.data or [None])[0]
     return _to_user(row) if row else None
 
 
 def insert_user(payload: dict):
-    res = supabase.table(USERS_TABLE).insert(payload).execute()
+    res = db_call(lambda: supabase.table(USERS_TABLE).insert(payload).execute())
     return res
 
 
 def clear_users() -> None:
-    supabase.table(USERS_TABLE).delete().neq("id", "00000000-0000-0000-0000-000000000000").execute()
+    db_call(lambda: supabase.table(USERS_TABLE).delete().neq("id", "00000000-0000-0000-0000-000000000000").execute())
 
 
 def update_user_password(user_id: str, password_hash: str):
-    res = supabase.table(USERS_TABLE).update({"password_hash": password_hash}).eq("id", user_id).execute()
+    res = db_call(lambda: supabase.table(USERS_TABLE).update({"password_hash": password_hash}).eq("id", user_id).execute())
     return res
 
 
 def update_user_profile(user_id: str, payload: dict):
     """Update user profile fields like display_name, university, photo_url, language, region."""
-    res = supabase.table(USERS_TABLE).update(payload).eq("id", user_id).execute()
+    res = db_call(lambda: supabase.table(USERS_TABLE).update(payload).eq("id", user_id).execute())
     return res
 
 
@@ -88,7 +71,7 @@ def delete_user(user_id: str):
     Foreign key cascades should handle related records if configured in Supabase,
     otherwise we'd need manual cleanup here.
     """
-    return supabase.table(USERS_TABLE).delete().eq("id", user_id).execute()
+    return db_call(lambda: supabase.table(USERS_TABLE).delete().eq("id", user_id).execute())
 
 
 users_db = SimpleNamespace(clear=clear_users)
@@ -108,10 +91,10 @@ ADMINS_TABLE = "admins"
 
 def is_admin(user_id: str) -> bool:
     """Check whether the given user has admin privileges."""
-    result = supabase.table(ADMINS_TABLE).select("user_id").eq("user_id", user_id).limit(1).execute()
+    result = db_call(lambda: supabase.table(ADMINS_TABLE).select("user_id").eq("user_id", user_id).limit(1).execute())
     return bool(result.data)
 
 
 def promote_to_admin(user_id: str) -> None:
     """Grant admin access to an existing user. Idempotent — safe to call twice."""
-    supabase.table(ADMINS_TABLE).upsert({"user_id": user_id}).execute()
+    db_call(lambda: supabase.table(ADMINS_TABLE).upsert({"user_id": user_id}).execute())

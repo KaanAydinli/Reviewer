@@ -1,22 +1,12 @@
-from app.db.db import supabase
-import time
-
-import httpx
+from app.db.db import supabase, db_call
 
 
 LAB_TABLE = "lab_management_labs"
 MEMBERSHIP_TABLE = "lab_management_memberships"
 
 
-def _execute_with_retry(factory, retries: int = 2, base_delay: float = 0.2):
-    """Retry transient transport-level failures from Supabase/httpx."""
-    for attempt in range(retries + 1):
-        try:
-            return factory().execute()
-        except (httpx.RemoteProtocolError, httpx.ReadError, httpx.ConnectError, httpx.TransportError):
-            if attempt >= retries:
-                raise
-            time.sleep(base_delay * (2 ** attempt))
+def _execute_with_retry(factory):
+    return db_call(lambda: factory().execute())
 
 
 def get_lab_by_id(lab_id: str):

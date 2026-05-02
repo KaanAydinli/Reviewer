@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { listPapers, type Paper, type PaperStatus } from '@/lib/papers';
 import { PaperCard } from './PaperCard';
 import { NewPaperDialog } from './NewPaperDialog';
+import { PapersGridSkeleton } from '@/components/ui/skeleton';
 
 type Props = {
   labId: string;
@@ -192,9 +193,7 @@ export function PapersTab({
         </p>
       )}
 
-      {papers === null && !error && (
-        <p className="text-sm text-neutral-500">Loading papers…</p>
-      )}
+      {papers === null && !error && <PapersGridSkeleton />}
 
       {papers && (
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">

@@ -10,13 +10,11 @@ import {
   Leaf,
   ChevronRight,
   User,
-  Mail,
   LogOut,
   Settings,
 } from 'lucide-react';
 import NotificationPanel from '@/components/notifications/NotificationPanel';
 import { ThemeToggle } from '@/components/ThemeToggle';
-import MailPanel from '../mail/MailPanel';
 import { useLab } from '@/context/LabContext';
 import {
   apiUrl,
@@ -99,9 +97,6 @@ export default function Navigation() {
 
   const iconBtn =
     'hover:bg-neutral-100 dark:hover:bg-neutral-800 p-2 rounded-xl transition text-neutral-600 dark:text-neutral-300 hover:text-neutral-900 dark:hover:text-white';
-
-
-  const [showMail, setShowMail] = useState(false);
 
   // Close the profile dropdown whenever the user clicks outside of it
   useEffect(() => {
@@ -209,6 +204,23 @@ export default function Navigation() {
     });
   };
 
+  const handleMarkAllRead = () => {
+    const unreadIds = notifications
+      .filter((n) => !n.is_read)
+      .map((n) => n.id);
+
+    if (unreadIds.length === 0) return;
+
+    const previous = notifications;
+    setNotifications((prev) => prev.map((n) => ({ ...n, is_read: true })));
+
+    // Mark all unread as read
+    Promise.all(unreadIds.map((id) => markNotificationRead(id))).catch((err) => {
+      console.error('Mark all as read failed:', err);
+      setNotifications(previous);
+    });
+  };
+
   return (
     <>
       <nav className="h-16 bg-white/60 dark:bg-black/40 backdrop-blur-xl border-b border-neutral-200 dark:border-neutral-800/50 px-8 flex items-center justify-between transition sticky top-0 z-50">
@@ -242,17 +254,6 @@ export default function Navigation() {
             <CalendarFold size={20} />
           </Link>
 
-
-          {/* Mail */}
-          <button
-            onClick={() => {
-              setShowMail(true)
-              setShowNotifications(false)
-            }}
-            className="hover:bg-neutral-100 dark:hover:bg-neutral-800 p-2 rounded-xl transition"
-          >
-          <Mail size={20} />
-          </button>
 
           <button
             onClick={() => {
@@ -304,6 +305,11 @@ export default function Navigation() {
                   <p className="text-xs font-semibold uppercase tracking-wider text-neutral-400 dark:text-neutral-500 select-none">
                     My Account
                   </p>
+                  {displayName && (
+                    <p className="mt-0.5 text-sm font-medium text-neutral-900 dark:text-white truncate">
+                      {displayName}
+                    </p>
+                  )}
                 </div>
 
                 {/* Settings link */}
@@ -344,9 +350,9 @@ export default function Navigation() {
           onMarkRead={handleMarkRead}
           onDelete={handleDeleteNotification}
           onToggleImportant={handleToggleImportant}
+          onMarkAllRead={handleMarkAllRead}
         />
       )}
-      {showMail && <MailPanel onClose={() => setShowMail(false)} />}
     </>
   );
 }

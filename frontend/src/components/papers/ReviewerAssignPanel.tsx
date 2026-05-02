@@ -8,6 +8,7 @@ import {
   type Paper,
 } from '@/lib/papers';
 import { Avatar } from './ReviewerStatusList';
+import { ReviewerListSkeleton } from '@/components/ui/skeleton';
 
 type Props = {
   paper: Paper;
@@ -130,17 +131,14 @@ export function ReviewerAssignPanel({ paper, onAssigned, onClose }: Props) {
         </div>
       </div>
 
-      <div>
-        <p className="text-xs text-neutral-500 mb-2">
-          Sorted by workload — least-busy first. Host and authors are excluded.
+      {candidates === null && <ReviewerListSkeleton count={4} />}
+
+      {candidates && candidates.length === 0 && (
+        <p className="rounded-lg border border-dashed border-neutral-300 dark:border-neutral-700 px-4 py-6 text-center text-sm text-neutral-500">
+          No eligible reviewers in this lab.
         </p>
-        {candidates === null && <p className="text-sm text-neutral-500">Loading candidates…</p>}
-        {candidates?.length === 0 && (
-          <p className="rounded-lg border border-dashed border-neutral-300 dark:border-neutral-700 px-4 py-6 text-center text-sm text-neutral-500">
-            No eligible reviewers in this lab.
-          </p>
-        )}
-        {candidates && candidates.length > 0 && (
+      )}
+      {candidates && candidates.length > 0 && (
           <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2">
             {candidates.map((c) => {
               const isOn = selected.has(c.user.id);
@@ -179,7 +177,6 @@ export function ReviewerAssignPanel({ paper, onAssigned, onClose }: Props) {
             })}
           </ul>
         )}
-      </div>
 
       {error && (
         <p className="rounded-lg bg-red-500/10 px-3 py-2 text-xs text-red-600 dark:text-red-300">

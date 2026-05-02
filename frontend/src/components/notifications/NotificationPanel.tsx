@@ -1,7 +1,7 @@
 "use client"
 
 import { useMemo } from "react"
-import { Check, Star, Trash2 } from "lucide-react"
+import { Star, Trash2 } from "lucide-react"
 
 type Notification = {
   id: string
@@ -19,6 +19,7 @@ export default function NotificationPanel({
   onMarkRead,
   onDelete,
   onToggleImportant,
+  onMarkAllRead,
 }: {
   onClose: () => void
   notifications: Notification[]
@@ -26,6 +27,7 @@ export default function NotificationPanel({
   onMarkRead: (notificationId: string) => void
   onDelete: (notificationId: string) => void
   onToggleImportant: (notificationId: string) => void
+  onMarkAllRead: () => void
 }) {
   const orderedNotifications = useMemo(
     () =>
@@ -88,7 +90,8 @@ export default function NotificationPanel({
           {orderedNotifications.map((n) => (
             <div
               key={n.id}
-              className={`p-4 rounded-2xl border border-neutral-200 dark:border-neutral-800 transition ${
+              onClick={() => !n.is_read && onMarkRead(n.id)}
+              className={`p-4 rounded-2xl border border-neutral-200 dark:border-neutral-800 transition cursor-pointer ${
                 n.is_read
                   ? "opacity-55 bg-neutral-50/60 dark:bg-neutral-900/40"
                   : "hover:bg-neutral-50 dark:hover:bg-neutral-900"
@@ -118,17 +121,10 @@ export default function NotificationPanel({
 
               <div className="mt-3 flex items-center gap-2">
                 <button
-                  onClick={() => onMarkRead(n.id)}
-                  disabled={n.is_read}
-                  className="inline-flex items-center gap-1 rounded-lg border border-neutral-200 dark:border-neutral-700 px-2 py-1 text-xs text-neutral-600 dark:text-neutral-300 hover:bg-neutral-100 dark:hover:bg-neutral-800 disabled:opacity-40"
-                  title="Mark as read"
-                >
-                  <Check size={13} />
-                  Read
-                </button>
-
-                <button
-                  onClick={() => onToggleImportant(n.id)}
+                  onClick={(e) => {
+                    e.stopPropagation()
+                    onToggleImportant(n.id)
+                  }}
                   className={`inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-xs transition ${
                     n.is_important
                       ? "border-yellow-300 bg-yellow-50 text-yellow-700 dark:border-yellow-500/60 dark:bg-yellow-400/10 dark:text-yellow-300"
@@ -141,7 +137,10 @@ export default function NotificationPanel({
                 </button>
 
                 <button
-                  onClick={() => onDelete(n.id)}
+                  onClick={(e) => {
+                    e.stopPropagation()
+                    onDelete(n.id)
+                  }}
                   className="inline-flex items-center gap-1 rounded-lg border border-red-200 dark:border-red-800 px-2 py-1 text-xs text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-900/20"
                   title="Delete notification"
                 >
@@ -157,11 +156,13 @@ export default function NotificationPanel({
 
         {/* Footer */}
         <div className="p-4 border-t border-neutral-200 dark:border-neutral-800">
-
-          <button className="w-full text-sm text-blue-600 hover:underline transition">
-            View all notifications
+          <button
+            onClick={onMarkAllRead}
+            disabled={unreadCount === 0}
+            className="w-full text-sm text-blue-600 hover:text-blue-700 hover:underline transition disabled:opacity-40 disabled:cursor-not-allowed"
+          >
+            Mark all as read
           </button>
-
         </div>
       </div>
     </>

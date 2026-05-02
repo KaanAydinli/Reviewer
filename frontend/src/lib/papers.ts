@@ -352,6 +352,18 @@ export const getReviewerScoreTimeseries = (
     `/labs/${labId}/reviewers/${userId}/score-timeseries`,
   );
 
+export type ReviewerStats = {
+  on_time: number;
+  missed: number;
+  pending: number;
+};
+
+export const getReviewerStats = (
+  labId: string,
+  userId: string,
+): Promise<ReviewerStats> =>
+  call<ReviewerStats>(`/score/lab/${labId}/reviewer/${userId}/stats`);
+
 // ---- UI helpers ----
 
 export const STATUS_ORDER: PaperStatus[] = [

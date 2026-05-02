@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from . import repository
+from app.db import paper_repository as repository
 
 
 # Event type taxonomy — keep these stable, they show up in the UI feed

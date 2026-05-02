@@ -17,8 +17,8 @@ export default function LabHeatmap({ labId }: { labId: string }) {
       .catch(() => setData({}));
   }, [labId]);
 
-  const days = Array.from({ length: 90 }).map((_, i) =>
-    dayjs().subtract(89 - i, "day"),
+  const days = Array.from({ length: 365 }).map((_, i) =>
+    dayjs().subtract(364 - i, "day"),
   );
 
   const weeks: dayjs.Dayjs[][] = [];
@@ -48,7 +48,7 @@ export default function LabHeatmap({ labId }: { labId: string }) {
       <div className="mb-4 flex items-center justify-between">
         <h3 className="text-sm uppercase opacity-70">Review Activity</h3>
         <span className="text-xs opacity-60">
-          {totalReviews} review{totalReviews === 1 ? "" : "s"} · last 90 days
+          {totalReviews} review{totalReviews === 1 ? "" : "s"} · last 365 days
         </span>
       </div>
 
