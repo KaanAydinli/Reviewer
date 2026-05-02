@@ -77,7 +77,29 @@ def get_calendar_events(
     if papers:
         paper_ids = list(papers.keys())
 
-        # --- review_deadline events only ---
+        # --- global paper deadline events ---
+        for meta in (_exec(
+            lambda: supabase.table(PAPER_REVIEWS_META)
+            .select("paper_id,paper_deadline,global_deadline")
+            .in_("paper_id", paper_ids)
+        ).data or []):
+            pid = meta["paper_id"]
+            if allowed is not None and pid not in allowed:
+                continue
+            paper = papers.get(pid, {})
+            if meta.get("global_deadline"):
+                events.append(_fmt({
+                    "id": f"paper_deadline_{pid}",
+                    "title": f"Due: {paper.get('title') or 'Paper'}",
+                    "date": meta["global_deadline"],
+                    "type": "paper_deadline",
+                    "color": "#f97316",
+                    "paper_id": pid,
+                    "description": f"Global deadline for '{paper.get('title') or 'this paper'}'.",
+                    "range_start": _ds(paper.get("created_at")),
+                }))
+
+        # --- review_deadline events ---
         active_statuses = ("PENDING", "RESCHEDULED")
         for rev in (_exec(
             lambda: supabase.table(PAPER_REVIEWERS)
