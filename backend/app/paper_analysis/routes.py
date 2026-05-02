@@ -254,6 +254,15 @@ def copy_venue(
     return venue_service.copy(db, venue_id, body)
 
 
+@router.post("/venues/{venue_id}/generate-description", response_model=VenueDetailOut)
+def generate_venue_description(
+    venue_id: int,
+    db: Session = Depends(get_db),
+    _: User = Depends(get_current_user),
+):
+    return venue_service.generate_description(db, venue_id)
+
+
 # ---------- Analysis runs ----------
 
 @router.get("/papers", response_model=list[AnalysisPaperOut])

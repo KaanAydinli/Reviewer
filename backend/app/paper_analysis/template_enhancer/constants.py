@@ -34,6 +34,10 @@ PROSE_ONLY_FIELDS: frozenset[str] = frozenset({
     "forbidden_class_options",
 })
 
+# Venue description generator settings
+DESCRIPTION_MAX_OUTPUT_TOKENS = 300
+DESCRIPTION_MAX_ATTEMPTS = 2
+
 # All keys the LLM response JSON must contain
 ENHANCEMENT_REQUIRED_KEYS: frozenset[str] = frozenset({
     "required_document_class",

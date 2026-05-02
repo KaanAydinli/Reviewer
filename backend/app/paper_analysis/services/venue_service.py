@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 import uuid as _uuid
 
 from fastapi import HTTPException
@@ -11,6 +12,7 @@ from ..database.models import (
     ReviewPaper,
     ReferenceSpec,
     ReferenceSpecAcceptedStyle,
+    Template,
     Venue,
 )
 from ..schemas import (
@@ -25,6 +27,8 @@ from ..schemas import (
     VenueFromTemplateConfirmRequest,
     VenueOut,
 )
+
+logger = logging.getLogger(__name__)
 
 
 # ---------- Output converters ----------
@@ -260,10 +264,14 @@ def create_from_template(db: Session, body: VenueFromTemplateConfirmRequest, cre
     fs = _create_format_spec(db, body.format_spec, source_template_id=body.template_id)
     rs = _create_reference_spec(db, body.reference_spec)
 
+    description = body.description
+    if not description:
+        description = _try_generate_description(db, body.template_id)
+
     venue = Venue(
         name=body.name,
         slug=body.slug,
-        description=body.description,
+        description=description,
         lab_id=_to_uuid(body.lab_id),
         template_id=body.template_id,
         format_spec_id=fs.id,
@@ -274,6 +282,42 @@ def create_from_template(db: Session, body: VenueFromTemplateConfirmRequest, cre
     db.commit()
     db.refresh(venue)
     return _venue_to_detail_out(venue)
+
+
+def generate_description(db: Session, venue_id: int) -> VenueDetailOut:
+    venue = db.get(Venue, venue_id)
+    if not venue:
+        raise HTTPException(status_code=404, detail="Venue not found")
+    if not venue.template_id:
+        raise HTTPException(status_code=422, detail="Venue has no associated template to generate a description from")
+
+    description = _try_generate_description(db, venue.template_id)
+    if not description:
+        raise HTTPException(status_code=502, detail="Could not generate a description — LLM call failed")
+
+    venue.description = description
+    db.commit()
+    db.refresh(venue)
+    return _venue_to_detail_out(venue)
+
+
+def _try_generate_description(db: Session, template_id: int) -> str | None:
+    try:
+        from ..services.template_service import _load_project_result
+        from ..template_enhancer.venue_description_generator import VenueDescriptionGenerator
+
+        template = db.get(Template, template_id)
+        if not template:
+            return None
+
+        result = _load_project_result(template, db=db, main_file=template.main_file or None)
+        if not result.success or not result.project:
+            return None
+
+        return VenueDescriptionGenerator().generate_from_project(result.project)
+    except Exception as exc:
+        logger.warning("Venue description generation failed (template_id=%s): %s", template_id, exc)
+        return None
 
 
 def copy(db: Session, venue_id: int, body: VenueCopyRequest) -> VenueDetailOut:
