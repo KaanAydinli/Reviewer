@@ -2,8 +2,6 @@
 
 import { useEffect, useState } from 'react';
 import AccountSettingsPage from '@/components/settings/AccountSettings';
-import { useRouter } from 'next/navigation';
-import { useLab } from '@/context/LabContext';
 import {
   fetchCurrentLab,
   regenerateInviteCode,
