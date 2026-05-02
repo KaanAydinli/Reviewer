@@ -89,6 +89,7 @@ function specToForm(s: VenueSpecIn) {
     paperSize: s.required_paper_size ?? '',
     maxPages: s.max_pages?.toString() ?? '',
     maxWords: s.max_words?.toString() ?? '',
+    maxAbstractWords: s.max_abstract_words?.toString() ?? '',
     reqSections: joinTags(s.required_sections),
     sectionOrder: joinTags(s.section_order),
   };
@@ -107,6 +108,7 @@ function formToSpec(f: ReturnType<typeof specToForm>): VenueSpecIn {
     required_paper_size: f.paperSize.trim() || undefined,
     max_pages: f.maxPages ? Number(f.maxPages) : undefined,
     max_words: f.maxWords ? Number(f.maxWords) : undefined,
+    max_abstract_words: f.maxAbstractWords ? Number(f.maxAbstractWords) : undefined,
     required_sections: f.reqSections ? splitTags(f.reqSections) : undefined,
     section_order: f.sectionOrder ? splitTags(f.sectionOrder) : undefined,
   };
@@ -552,6 +554,7 @@ export function TemplateDetailPanel({ template, onClose, onStatusChange, onCreat
                   <FieldRow label="Paper size" value={spec.required_paper_size} theme={theme} />
                   <FieldRow label="Max pages" value={spec.max_pages} theme={theme} />
                   <FieldRow label="Max words" value={spec.max_words} theme={theme} />
+                  <FieldRow label="Max abstract words" value={spec.max_abstract_words} theme={theme} />
                   <FieldRow label="Required sections" value={spec.required_sections} theme={theme} />
                   <FieldRow label="Section order" value={spec.section_order} theme={theme} />
                 </>
@@ -586,6 +589,8 @@ export function TemplateDetailPanel({ template, onClose, onStatusChange, onCreat
                       <NumInput value={form.maxPages} onChange={(v) => setForm(f => ({ ...f, maxPages: v }))} theme={theme} placeholder="8" /></div>
                     <div><EditLabel theme={theme}>Max words</EditLabel>
                       <NumInput value={form.maxWords} onChange={(v) => setForm(f => ({ ...f, maxWords: v }))} theme={theme} placeholder="10000" /></div>
+                    <div><EditLabel theme={theme}>Max abstract words</EditLabel>
+                      <NumInput value={form.maxAbstractWords} onChange={(v) => setForm(f => ({ ...f, maxAbstractWords: v }))} theme={theme} placeholder="250" /></div>
                   </div>
                   <div><EditLabel theme={theme}>Required sections</EditLabel>
                     <TagInput value={form.reqSections} onChange={(v) => setForm(f => ({ ...f, reqSections: v }))} theme={theme} placeholder="Abstract, Introduction…" /></div>

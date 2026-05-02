@@ -672,6 +672,8 @@ export type VenueSpecIn = {
   max_pages?: number;
   min_words?: number;
   max_words?: number;
+  min_abstract_words?: number;
+  max_abstract_words?: number;
   word_count_target?: string;
   include_references_in_word_count?: boolean;
   include_appendices_in_word_count?: boolean;
@@ -771,6 +773,8 @@ export type FormatSpecOut = {
   max_pages?: number;
   min_words: number;
   max_words?: number;
+  min_abstract_words?: number;
+  max_abstract_words?: number;
   word_count_target: string;
   include_references_in_word_count: boolean;
   include_appendices_in_word_count: boolean;

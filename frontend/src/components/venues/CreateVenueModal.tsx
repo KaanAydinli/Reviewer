@@ -131,6 +131,8 @@ export function CreateVenueModal({ open, theme, labId, onClose, onCreated }: Pro
   const [maxPages, setMaxPages] = useState('');
   const [minWords, setMinWords] = useState('');
   const [maxWords, setMaxWords] = useState('');
+  const [minAbstractWords, setMinAbstractWords] = useState('');
+  const [maxAbstractWords, setMaxAbstractWords] = useState('');
   const [wordCountTarget, setWordCountTarget] = useState('BODY');
   const [incRefs, setIncRefs] = useState(false);
   const [incAppendices, setIncAppendices] = useState(false);
@@ -173,7 +175,7 @@ export function CreateVenueModal({ open, theme, labId, onClose, onCreated }: Pro
     setSelectedTemplateId(''); setExtracted(null); setCandidates([]);
     setDocClass(''); setReqClassOptions(''); setForbClassOptions(''); setAllowedClassOptions('');
     setReqPackages(''); setForbPackages(''); setFontSize(''); setColumnCount(''); setPaperSize('');
-    setMinPages(''); setMaxPages(''); setMinWords(''); setMaxWords('');
+    setMinPages(''); setMaxPages(''); setMinWords(''); setMaxWords(''); setMinAbstractWords(''); setMaxAbstractWords('');
     setWordCountTarget('BODY'); setIncRefs(false); setIncAppendices(false); setIncFootnotes(true);
     setTitleRequired(true); setMinAuthors('1'); setReqSections(''); setSectionOrder('');
     setAllowGeometry(true); setAllowMargin(true); setAllowLineSpacing(true);
@@ -199,6 +201,8 @@ export function CreateVenueModal({ open, theme, labId, onClose, onCreated }: Pro
     max_pages: maxPages ? Number(maxPages) : undefined,
     min_words: minWords ? Number(minWords) : undefined,
     max_words: maxWords ? Number(maxWords) : undefined,
+    min_abstract_words: minAbstractWords ? Number(minAbstractWords) : undefined,
+    max_abstract_words: maxAbstractWords ? Number(maxAbstractWords) : undefined,
     word_count_target: wordCountTarget,
     include_references_in_word_count: incRefs,
     include_appendices_in_word_count: incAppendices,
@@ -228,6 +232,8 @@ export function CreateVenueModal({ open, theme, labId, onClose, onCreated }: Pro
     setMaxPages(spec.max_pages?.toString() ?? '');
     setMinWords(spec.min_words?.toString() ?? '');
     setMaxWords(spec.max_words?.toString() ?? '');
+    setMinAbstractWords(spec.min_abstract_words?.toString() ?? '');
+    setMaxAbstractWords(spec.max_abstract_words?.toString() ?? '');
     if (spec.word_count_target) setWordCountTarget(spec.word_count_target);
     if (spec.include_references_in_word_count !== undefined) setIncRefs(spec.include_references_in_word_count);
     if (spec.include_appendices_in_word_count !== undefined) setIncAppendices(spec.include_appendices_in_word_count);
@@ -576,6 +582,16 @@ export function CreateVenueModal({ open, theme, labId, onClose, onCreated }: Pro
                   <Label theme={theme}>Max words</Label>
                   <input type="number" value={maxWords} onChange={(e) => setMaxWords(e.target.value)}
                     placeholder="10000" className="w-full rounded-xl border px-3 py-2 text-sm focus:outline-none" style={inp(theme)} />
+                </div>
+                <div>
+                  <Label theme={theme}>Min abstract words</Label>
+                  <input type="number" value={minAbstractWords} onChange={(e) => setMinAbstractWords(e.target.value)}
+                    placeholder="0" className="w-full rounded-xl border px-3 py-2 text-sm focus:outline-none" style={inp(theme)} />
+                </div>
+                <div>
+                  <Label theme={theme}>Max abstract words</Label>
+                  <input type="number" value={maxAbstractWords} onChange={(e) => setMaxAbstractWords(e.target.value)}
+                    placeholder="250" className="w-full rounded-xl border px-3 py-2 text-sm focus:outline-none" style={inp(theme)} />
                 </div>
               </div>
               <div className="mb-3">

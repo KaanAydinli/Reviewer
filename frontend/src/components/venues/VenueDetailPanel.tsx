@@ -66,6 +66,8 @@ function FormatSpecView({ spec, theme }: { spec: FormatSpecOut; theme: any }) {
       <FieldRow label="Max pages" value={spec.max_pages} />
       <FieldRow label="Min words" value={spec.min_words || null} />
       <FieldRow label="Max words" value={spec.max_words} />
+      <FieldRow label="Min abstract words" value={spec.min_abstract_words || null} />
+      <FieldRow label="Max abstract words" value={spec.max_abstract_words} />
       <FieldRow label="Word count target" value={spec.word_count_target} />
       <BoolRow label="Count references" value={spec.include_references_in_word_count} />
       <BoolRow label="Count appendices" value={spec.include_appendices_in_word_count} />
@@ -210,6 +212,8 @@ export function VenueDetailPanel({ venueId, onClose, onCreated, onDeleted, theme
   const [maxPages, setMaxPages] = useState('');
   const [minWords, setMinWords] = useState('');
   const [maxWords, setMaxWords] = useState('');
+  const [minAbstractWords, setMinAbstractWords] = useState('');
+  const [maxAbstractWords, setMaxAbstractWords] = useState('');
   const [wordCountTarget, setWordCountTarget] = useState('BODY');
   const [incRefs, setIncRefs] = useState(false);
   const [incAppendices, setIncAppendices] = useState(false);
@@ -266,6 +270,8 @@ export function VenueDetailPanel({ venueId, onClose, onCreated, onDeleted, theme
     setMaxPages(fs?.max_pages?.toString() ?? '');
     setMinWords(fs?.min_words ? String(fs.min_words) : '');
     setMaxWords(fs?.max_words?.toString() ?? '');
+    setMinAbstractWords(fs?.min_abstract_words?.toString() ?? '');
+    setMaxAbstractWords(fs?.max_abstract_words?.toString() ?? '');
     setWordCountTarget(fs?.word_count_target ?? 'BODY');
     setIncRefs(fs?.include_references_in_word_count ?? false);
     setIncAppendices(fs?.include_appendices_in_word_count ?? false);
@@ -312,6 +318,8 @@ export function VenueDetailPanel({ venueId, onClose, onCreated, onDeleted, theme
     max_pages: maxPages ? Number(maxPages) : undefined,
     min_words: minWords ? Number(minWords) : 0,
     max_words: maxWords ? Number(maxWords) : undefined,
+    min_abstract_words: minAbstractWords ? Number(minAbstractWords) : undefined,
+    max_abstract_words: maxAbstractWords ? Number(maxAbstractWords) : undefined,
     word_count_target: wordCountTarget,
     include_references_in_word_count: incRefs,
     include_appendices_in_word_count: incAppendices,
@@ -570,6 +578,16 @@ export function VenueDetailPanel({ venueId, onClose, onCreated, onDeleted, theme
                       <Label theme={theme}>Max words</Label>
                       <input type="number" value={maxWords} onChange={(e) => setMaxWords(e.target.value)}
                         placeholder="10000" className="w-full rounded-xl border px-3 py-2 text-sm focus:outline-none" style={inp(theme)} />
+                    </div>
+                    <div>
+                      <Label theme={theme}>Min abstract words</Label>
+                      <input type="number" value={minAbstractWords} onChange={(e) => setMinAbstractWords(e.target.value)}
+                        placeholder="0" className="w-full rounded-xl border px-3 py-2 text-sm focus:outline-none" style={inp(theme)} />
+                    </div>
+                    <div>
+                      <Label theme={theme}>Max abstract words</Label>
+                      <input type="number" value={maxAbstractWords} onChange={(e) => setMaxAbstractWords(e.target.value)}
+                        placeholder="250" className="w-full rounded-xl border px-3 py-2 text-sm focus:outline-none" style={inp(theme)} />
                     </div>
                   </div>
 
