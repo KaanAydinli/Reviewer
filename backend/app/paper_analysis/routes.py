@@ -17,13 +17,14 @@ from .schemas import (
     AnonymizeRequest, CitationStyleCreateRequest, CitationStyleOut,
     ConvertRequest, ConversionJobOut,
     FormatReportSchema, FormatSpecIn, FormatSpecOut,
+    PaperTagAssignRequest, PaperTagCreateRequest, PaperTagOut,
     PostedCommentsOut,
     ReferenceReportSchema, ReferenceSpecIn, ReferenceSpecOut,
     RunAnalysisRequest, RunCheckRequest,
     TemplateBibStylesRequest, TemplateCreateRequest, TemplateCopyRequest, TemplateExtractOut, TemplateOut, TemplateRegisterRequest, TemplateRetryRequest,
     VenueCopyRequest, VenueCustomRequest, VenueDetailOut, VenueFromTemplateConfirmRequest, VenueOut,
 )
-from .services import analysis_service, citation_style_service, converter_service, format_spec_service, paper_service, reference_spec_service, template_service, venue_service
+from .services import analysis_service, citation_style_service, converter_service, format_spec_service, paper_service, reference_spec_service, tag_service, template_service, venue_service
 
 router = APIRouter(prefix="/paper-analysis", tags=["paper-analysis"])
 
@@ -432,3 +433,29 @@ def download_conversion_job_bundle(
         media_type="application/zip",
         headers={"Content-Disposition": f'attachment; filename="{filename}"'},
     )
+
+
+# ---------- Tags ----------
+
+@router.get("/tags", response_model=list[PaperTagOut])
+def list_paper_tags(db: Session = Depends(get_db)):
+    return tag_service.list_tags(db)
+
+
+@router.post("/tags", response_model=PaperTagOut, status_code=201)
+def create_paper_tag(
+    body: PaperTagCreateRequest,
+    db: Session = Depends(get_db),
+    _: User = Depends(get_current_user),
+):
+    return tag_service.create_tag(db, body)
+
+
+@router.put("/papers/{paper_id}/tags", response_model=list[PaperTagOut])
+def set_paper_tags(
+    paper_id: uuid.UUID,
+    body: PaperTagAssignRequest,
+    db: Session = Depends(get_db),
+    _: User = Depends(get_current_user),
+):
+    return tag_service.set_paper_tags(db, paper_id, body)

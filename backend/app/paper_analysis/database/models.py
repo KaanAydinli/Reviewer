@@ -234,6 +234,30 @@ class ReviewPaper(Base):
     analysis_runs: Mapped[list[AnalysisRun]] = relationship("AnalysisRun", back_populates="paper")
     conversion_jobs: Mapped[list[ConversionJob]] = relationship("ConversionJob", back_populates="paper")
     venue: Mapped[Venue | None] = relationship("Venue", back_populates="papers")
+    tag_assignments: Mapped[list[PaperTagAssignment]] = relationship("PaperTagAssignment", back_populates="paper", cascade="all, delete-orphan")
+
+
+class PaperTag(Base):
+    __tablename__ = "paper_tags"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    name: Mapped[str] = mapped_column(String(100), nullable=False)
+    slug: Mapped[str] = mapped_column(String(100), unique=True, nullable=False)
+    description: Mapped[str | None] = mapped_column(Text, nullable=True)
+    is_system: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=_now)
+
+    assignments: Mapped[list[PaperTagAssignment]] = relationship("PaperTagAssignment", back_populates="tag", cascade="all, delete-orphan")
+
+
+class PaperTagAssignment(Base):
+    __tablename__ = "paper_tag_assignments"
+
+    paper_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("papers.id", ondelete="CASCADE"), primary_key=True)
+    tag_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("paper_tags.id", ondelete="CASCADE"), primary_key=True)
+
+    paper: Mapped[ReviewPaper] = relationship("ReviewPaper", back_populates="tag_assignments")
+    tag: Mapped[PaperTag] = relationship("PaperTag", back_populates="assignments")
 
 
 class AnalysisPaper(Base):

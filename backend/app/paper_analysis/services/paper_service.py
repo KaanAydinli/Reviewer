@@ -17,6 +17,7 @@ from .template_service import _accept_invite_via_ai
 
 
 def _to_out(paper: ReviewPaper) -> AnalysisPaperOut:
+    from .tag_service import _to_out as _tag_to_out
     return AnalysisPaperOut(
         id=paper.id,
         lab_id=paper.lab_id,
@@ -27,6 +28,7 @@ def _to_out(paper: ReviewPaper) -> AnalysisPaperOut:
         title=paper.title,
         status=paper.status,
         created_at=paper.created_at,
+        tags=[_tag_to_out(a.tag) for a in paper.tag_assignments],
     )
 
 

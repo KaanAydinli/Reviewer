@@ -172,6 +172,7 @@ class AnalysisPaperOut(BaseModel):
     title: str
     status: str
     created_at: datetime
+    tags: list[PaperTagOut] = []
 
 
 # ---------- Spec input shapes ----------
@@ -282,6 +283,27 @@ class VenueOut(BaseModel):
 class VenueDetailOut(VenueOut):
     format_spec: Optional[FormatSpecOut] = None
     reference_spec: Optional[ReferenceSpecOut] = None
+
+
+# ---------- Tag schemas ----------
+
+class PaperTagOut(BaseModel):
+    id: int
+    name: str
+    slug: str
+    description: Optional[str] = None
+    is_system: bool
+    created_at: datetime
+
+
+class PaperTagCreateRequest(BaseModel):
+    name: str
+    slug: str
+    description: Optional[str] = None
+
+
+class PaperTagAssignRequest(BaseModel):
+    tag_ids: list[int]
 
 
 # ---------- Template schemas ----------
