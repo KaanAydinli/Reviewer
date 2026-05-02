@@ -1318,15 +1318,25 @@ def delete_paper(paper_id: str, actor: User) -> None:
 
     lab_id = paper["lab_id"]
     title = paper.get("title") or paper_id
+    lab = repository.get_lab(lab_id)
+    lab_name = (lab or {}).get("name") or "your lab"
+    host_name = (lab or {}).get("host_display_name") or actor.display_name or actor.email or "the host"
     author_ids = list(repository.list_paper_author_ids(paper_id))
 
     repository.delete_paper(paper_id)
 
+    notification_message = (
+        f"Your paper '{title}' was removed from '{lab_name}' by {host_name}.\n\n"
+        f"Lab: {lab_name}\n"
+        f"Host: {host_name}\n"
+        f"Paper: {title}"
+    )
+
     notifications.notify_many(
         author_ids,
         type_="paper_deleted",
-        subject="A paper has been deleted",
-        message=f"The host removed '{title}' from your lab.",
+        subject=f"Paper removed from {lab_name}",
+        message=notification_message,
         send_mail=True,
     )
 
