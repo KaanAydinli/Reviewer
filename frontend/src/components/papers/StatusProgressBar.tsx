@@ -15,7 +15,7 @@ const STAGE_ORDER: PaperStatus[] = [
 
 const STAGE_LABEL: Record<PaperStatus, string> = {
   WAITING_FOR_REVIEW: 'Creation',
-  CITATION_CHECK:     'Checks',
+  CITATION_CHECK:     'Format & Reference Check',
   REVIEW_IN_PROGRESS: 'In Review',
   AI_REVIEW:          'AI Review',
   AI_CHECKLIST:       'Checklist',
