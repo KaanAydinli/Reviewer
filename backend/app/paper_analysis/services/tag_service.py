@@ -5,7 +5,7 @@ import uuid
 from fastapi import HTTPException
 from sqlalchemy.orm import Session
 
-from ..database.models import PaperTag, PaperTagAssignment, ReviewPaper
+from ..database.models import PaperTag, ReviewPaper
 from ..schemas import PaperTagAssignRequest, PaperTagCreateRequest, PaperTagOut
 
 
@@ -44,19 +44,15 @@ def delete_tag(db: Session, tag_id: int) -> None:
     db.commit()
 
 
-def set_paper_tags(db: Session, paper_id: uuid.UUID, body: PaperTagAssignRequest) -> list[PaperTagOut]:
+def set_paper_tag(db: Session, paper_id: uuid.UUID, body: PaperTagAssignRequest) -> PaperTagOut | None:
     paper = db.get(ReviewPaper, paper_id)
     if not paper:
         raise HTTPException(status_code=404, detail="Paper not found")
 
-    for tag_id in body.tag_ids:
-        if not db.get(PaperTag, tag_id):
-            raise HTTPException(status_code=404, detail=f"Tag {tag_id} not found")
+    if body.tag_id is not None and not db.get(PaperTag, body.tag_id):
+        raise HTTPException(status_code=404, detail=f"Tag {body.tag_id} not found")
 
-    db.query(PaperTagAssignment).filter_by(paper_id=paper_id).delete()
-    for tag_id in body.tag_ids:
-        db.add(PaperTagAssignment(paper_id=paper_id, tag_id=tag_id))
-
+    paper.tag_id = body.tag_id
     db.commit()
     db.refresh(paper)
-    return [_to_out(a.tag) for a in paper.tag_assignments]
+    return _to_out(paper.tag) if paper.tag else None

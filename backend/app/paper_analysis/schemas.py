@@ -172,7 +172,7 @@ class AnalysisPaperOut(BaseModel):
     title: str
     status: str
     created_at: datetime
-    tags: list[PaperTagOut] = []
+    tag: Optional[PaperTagOut] = None
 
 
 # ---------- Spec input shapes ----------
@@ -303,7 +303,7 @@ class PaperTagCreateRequest(BaseModel):
 
 
 class PaperTagAssignRequest(BaseModel):
-    tag_ids: list[int]
+    tag_id: Optional[int] = None
 
 
 # ---------- Template schemas ----------

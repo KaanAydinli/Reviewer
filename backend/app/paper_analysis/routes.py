@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import uuid
+from typing import Optional
 
 from fastapi import APIRouter, Depends, Query
 from fastapi.responses import StreamingResponse
@@ -451,14 +452,14 @@ def create_paper_tag(
     return tag_service.create_tag(db, body)
 
 
-@router.put("/papers/{paper_id}/tags", response_model=list[PaperTagOut])
-def set_paper_tags(
+@router.put("/papers/{paper_id}/tag", response_model=Optional[PaperTagOut])
+def set_paper_tag(
     paper_id: uuid.UUID,
     body: PaperTagAssignRequest,
     db: Session = Depends(get_db),
     _: User = Depends(get_current_user),
 ):
-    return tag_service.set_paper_tags(db, paper_id, body)
+    return tag_service.set_paper_tag(db, paper_id, body)
 
 
 @router.delete("/tags/{tag_id}", status_code=204)
