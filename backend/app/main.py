@@ -14,6 +14,8 @@ from app.overleafai.ai_service import router as ai_router
 from app.lab.lab_routes import router as lab_router
 from app.paper_analysis.routes import router as paper_analysis_router
 from app.admin.admin_routes import router as admin_router
+from app.empirical_standards.routes import router as empirical_standards_router
+from app.empirical_standards.seeder import seed_if_empty as seed_empirical_standards
 
 
 app = FastAPI()
@@ -45,6 +47,12 @@ app.include_router(auth_router)
 app.include_router(ai_router)
 app.include_router(paper_analysis_router)
 app.include_router(admin_router)
+app.include_router(empirical_standards_router)
+
+
+@app.on_event("startup")
+def _seed_empirical_standards_once() -> None:
+    seed_empirical_standards()
 
 @app.get("/")
 def root():

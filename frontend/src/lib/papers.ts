@@ -245,6 +245,71 @@ export const updateChecklist = (
     body: JSON.stringify({ checklist_state: checklistState, complete }),
   });
 
+// ---- Quality checklist (SIGSOFT empirical standards) ----
+
+export type EmpiricalStandard = {
+  id: string;
+  slug: string;
+  name: string;
+  description: string;
+  source_url?: string | null;
+  question_count: number;
+};
+
+export type ChecklistQuestion = {
+  id: string;
+  standard_id: string;
+  standard_name: string;
+  standard_slug: string;
+  category: string;
+  prompt: string;
+  order_index: number;
+};
+
+export type ChecklistAnswer = {
+  question_id: string;
+  answer: boolean;
+  edited_by_author: boolean;
+};
+
+export type QualityChecklist = {
+  paper_id: string;
+  standard_ids: string[];
+  ai_filled_at?: string | null;
+  ai_error?: string | null;
+  questions: ChecklistQuestion[];
+  answers: ChecklistAnswer[];
+};
+
+export const listEmpiricalStandards = (): Promise<EmpiricalStandard[]> =>
+  call<EmpiricalStandard[]>('/empirical-standards');
+
+export const getQualityChecklist = (paperId: string): Promise<QualityChecklist> =>
+  call<QualityChecklist>(`/papers/${paperId}/quality-checklist`);
+
+export const selectQualityStandards = (
+  paperId: string,
+  standardIds: string[],
+): Promise<QualityChecklist> =>
+  call<QualityChecklist>(`/papers/${paperId}/quality-checklist/select`, {
+    method: 'POST',
+    body: JSON.stringify({ standard_ids: standardIds }),
+  });
+
+export const updateQualityAnswers = (
+  paperId: string,
+  answers: ChecklistAnswer[],
+): Promise<QualityChecklist> =>
+  call<QualityChecklist>(`/papers/${paperId}/quality-checklist/answers`, {
+    method: 'POST',
+    body: JSON.stringify({ answers }),
+  });
+
+export const triggerQualityAiFill = (paperId: string): Promise<QualityChecklist> =>
+  call<QualityChecklist>(`/papers/${paperId}/quality-checklist/ai-fill`, {
+    method: 'POST',
+  });
+
 // ---- Round + AI ----
 
 export const notifyReviewers = async (
