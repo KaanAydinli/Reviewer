@@ -17,3 +17,4 @@ openai==1.54.0
 sqlalchemy>=2.0.0
 psycopg2-binary>=2.9.0
 rapidfuzz>=3.6.0
+python-dateutil>=2.8.2

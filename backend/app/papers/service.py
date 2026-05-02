@@ -183,11 +183,12 @@ def _parse_dt(value: Any) -> datetime | None:
     try:
         return datetime.fromisoformat(s)
     except ValueError:
-        # Supabase sometimes returns 7-digit microseconds; truncate.
-        import re
-
-        s2 = re.sub(r"\.(\d{1,6})\d*", lambda m: "." + m.group(1), s)
-        return datetime.fromisoformat(s2)
+        # Fallback: use dateutil for robust ISO parsing (handles variable-length microseconds)
+        from dateutil import parser as dateutil_parser
+        try:
+            return dateutil_parser.isoparse(s)
+        except Exception:
+            return None
 
 
 def _build_paper(paper_row: dict[str, Any]) -> PaperOut:
