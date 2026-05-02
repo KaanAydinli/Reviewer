@@ -6,6 +6,7 @@ from dataclasses import dataclass
 
 from ..llm_client import LLMClient, make_llm_client
 from .constants import RECOMMENDER_MAX_ATTEMPTS, RECOMMENDER_MAX_OUTPUT_TOKENS
+from .validators import validate_tag_output
 
 logger = logging.getLogger(__name__)
 
@@ -43,10 +44,7 @@ class TagRecommender:
                 raw = self._client.complete(prompt, max_tokens=RECOMMENDER_MAX_OUTPUT_TOKENS)
                 cleaned = raw.strip().lstrip("```json").lstrip("```").rstrip("```").strip()
                 parsed = json.loads(cleaned)
-                slug = parsed.get("tag_slug", "").strip()
-                reason = parsed.get("reason", "").strip()
-                if slug not in slug_map:
-                    raise ValueError(f"Unknown tag slug {slug!r}; valid: {list(slug_map)}")
+                slug, reason = validate_tag_output(parsed, list(slug_map))
                 opt = slug_map[slug]
                 return TagRecommendation(
                     tag_slug=opt.slug,

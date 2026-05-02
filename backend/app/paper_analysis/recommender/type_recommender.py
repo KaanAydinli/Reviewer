@@ -6,7 +6,8 @@ from dataclasses import dataclass
 
 from ..llm_client import LLMClient, make_llm_client
 from ..models.enums import PaperType
-from .constants import PAPER_TYPE_DESCRIPTIONS, RECOMMENDER_MAX_ATTEMPTS, RECOMMENDER_MAX_OUTPUT_TOKENS, VALID_PAPER_TYPES
+from .constants import PAPER_TYPE_DESCRIPTIONS, RECOMMENDER_MAX_ATTEMPTS, RECOMMENDER_MAX_OUTPUT_TOKENS
+from .validators import validate_type_output
 
 logger = logging.getLogger(__name__)
 
@@ -40,10 +41,7 @@ class TypeRecommender:
                 raw = self._client.complete(prompt, max_tokens=RECOMMENDER_MAX_OUTPUT_TOKENS)
                 cleaned = raw.strip().lstrip("```json").lstrip("```").rstrip("```").strip()
                 parsed = json.loads(cleaned)
-                paper_type = parsed.get("paper_type", "").strip().upper()
-                reason = parsed.get("reason", "").strip()
-                if paper_type not in VALID_PAPER_TYPES:
-                    raise ValueError(f"Unknown paper_type {paper_type!r}; valid: {VALID_PAPER_TYPES}")
+                paper_type, reason = validate_type_output(parsed)
                 return TypeRecommendation(paper_type=paper_type, reason=reason)
             except Exception as exc:
                 last_error = exc
