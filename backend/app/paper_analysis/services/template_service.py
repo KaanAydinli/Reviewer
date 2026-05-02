@@ -332,6 +332,14 @@ def _load_project(template: Template, db: Session | None = None) -> OverleafProj
     if not result.success:
         msgs = "; ".join(i.message for i in result.issues)
         if result.candidates:
+            if len(result.candidates) == 1:
+                auto = result.candidates[0]
+                if db is not None:
+                    template.main_file = auto
+                    db.commit()
+                retry = _load_project_result(template, db=db, main_file=auto)
+                if retry.success:
+                    return retry.project
             raise HTTPException(
                 status_code=409,
                 detail={

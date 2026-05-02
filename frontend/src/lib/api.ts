@@ -482,6 +482,12 @@ export const listVenues = (labId?: string): Promise<VenueOut[]> =>
 export const deleteVenue = (venueId: number): Promise<void> =>
   apiFetch<void>(`/paper-analysis/venues/${venueId}`, { method: 'DELETE' });
 
+export const acceptOverleafInvite = (inviteUrl: string): Promise<{ accepted: boolean }> =>
+  apiFetch('/paper-analysis/accept-invite', {
+    method: 'POST',
+    body: JSON.stringify({ invite_url: inviteUrl }),
+  });
+
 export const listAnalysisPapers = (labId?: string, venueId?: number): Promise<AnalysisPaperOut[]> => {
   const params = new URLSearchParams();
   if (labId) params.set('lab_id', labId);

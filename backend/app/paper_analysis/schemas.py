@@ -358,6 +358,10 @@ class VenueFromTemplateConfirmRequest(BaseModel):
 
 # ---------- Conversion schemas ----------
 
+class AcceptInviteRequest(BaseModel):
+    invite_url: str
+
+
 class ConvertRequest(BaseModel):
     source_venue_id: int
     target_venue_id: int

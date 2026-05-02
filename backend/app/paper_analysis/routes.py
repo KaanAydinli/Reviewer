@@ -11,6 +11,7 @@ from app.auth.dependencies import get_current_user
 
 from .database.base import get_session_factory
 from .schemas import (
+    AcceptInviteRequest,
     AnalysisPaperCreateRequest, AnalysisPaperMainFileCandidatesRequest, AnalysisPaperOut, AnalysisPaperUpdateRequest,
     AnalysisRunOut, AnalysisRunSummary,
     AnonymizeRequest, CitationStyleCreateRequest, CitationStyleOut,
@@ -34,6 +35,14 @@ def get_db():
         yield db
     finally:
         db.close()
+
+
+# ---------- Invite acceptance ----------
+
+@router.post("/accept-invite", status_code=200)
+def accept_invite(body: AcceptInviteRequest, _: User = Depends(get_current_user)):
+    template_service._accept_invite_via_ai(body.invite_url)
+    return {"accepted": True}
 
 
 # ---------- Citation styles ----------
