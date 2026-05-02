@@ -18,30 +18,174 @@ export type UserNotification = {
   is_important?: boolean;
 };
 
+export type CalendarEvent = {
+  id: string;
+  title: string;
+  date: string;
+  type:
+    | 'paper_deadline'
+    | 'review_deadline'
+    | 'response_deadline'
+    | 'review_start'
+    | 'conference'
+    | 'meeting'
+    | 'workshop'
+    | 'other'
+    | 'custom';
+  color: string;
+  paper_id?: string;
+  reviewer_id?: string;
+  description?: string;
+  range_start?: string;
+};
+
+export type AnalysisPaperOut = {
+  id: string;
+  lab_id: string;
+  venue_id?: number | null;
+  overleaf_url: string;
+  overleaf_invite_url: string;
+  main_tex_path?: string | null;
+  title: string;
+  status: string;
+  created_at: string;
+};
+
+export type CreateAnalysisPaperRequest = {
+  title: string;
+  lab_id: string;
+  venue_id?: number;
+  overleaf_url: string;
+  overleaf_invite_url: string;
+  main_tex_path?: string;
+};
+
+export type UpdateAnalysisPaperRequest = {
+  title?: string;
+  venue_id?: number;
+  overleaf_url?: string;
+  overleaf_invite_url?: string;
+  main_tex_path?: string;
+  status?: string;
+};
+
+export type AnalysisViolation = {
+  rule_id: string;
+  severity: string;
+  message: string;
+  suggestion: string;
+  location: string;
+  start_line?: number | null;
+  end_line?: number | null;
+};
+
+export type AnalysisRuleResult = {
+  rule_id: string;
+  passed: boolean;
+  violations: AnalysisViolation[];
+};
+
+export type ReferenceReportOut = {
+  is_compliant: boolean;
+  summary: string;
+  total_rules_checked: number;
+  total_references_checked: number;
+  references_with_issues: number;
+  violations: AnalysisViolation[];
+  rule_results: AnalysisRuleResult[];
+};
+
+export type FormatReportOut = {
+  is_compliant: boolean;
+  summary: string;
+  total_rules_checked: number;
+  passed_rules_count: number;
+  failed_rules_count: number;
+  violations: AnalysisViolation[];
+  rule_results: AnalysisRuleResult[];
+};
+
+export type AnalysisRunOut = {
+  id: number;
+  paper_id: string;
+  triggered_by: string;
+  triggered_at: string;
+  completed_at?: string | null;
+  status: string;
+  check_type: 'format' | 'reference' | 'both';
+  format_report?: FormatReportOut | null;
+  reference_report?: ReferenceReportOut | null;
+};
+
+export type PostedCommentsOut = {
+  run_id: number;
+  posted_count: number;
+};
+
+export type AnalysisRunSummaryOut = {
+  id: number;
+  paper_id: string;
+  triggered_by: string;
+  triggered_at: string;
+  completed_at?: string | null;
+  status: string;
+  check_type: 'format' | 'reference' | 'both';
+  violation_count: number;
+};
+
+export type ConversionJobOut = {
+  id: number;
+  paper_id: string;
+  output_paper_id?: string | null;
+  triggered_by: string;
+  triggered_at: string;
+  completed_at?: string | null;
+  status: string;
+  stage?: string | null;
+  output_mode?: 'in_place' | 'new_project' | 'download_bundle' | null;
+  output_url?: string | null;
+  output_main_tex_path?: string | null;
+  output_bundle_path?: string | null;
+  output_tex?: string | null;
+  similarity_score?: number | null;
+  attempts?: number | null;
+  errors: string[];
+  warnings: string[];
+};
+
 // ---- Helpers ----
 
 async function apiFetch<T>(path: string, options?: RequestInit): Promise<T> {
   const res = await fetch(`${BASE_URL}${path}`, {
-    headers: { 'Content-Type': 'application/json' },
     credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
     ...options,
   });
   if (!res.ok) {
     const error = await res.json().catch(() => ({ detail: res.statusText }));
-    let errorMsg = 'API error';
+    let errorMsg: string;
     if (typeof error?.detail === 'string') {
       errorMsg = error.detail;
     } else if (Array.isArray(error?.detail) && error.detail.length > 0) {
       errorMsg = error.detail[0]?.msg || 'Validation error';
     } else if (error?.detail) {
       errorMsg = JSON.stringify(error.detail);
+    } else {
+      // Non-standard error body (e.g. {message, candidates}) — stringify whole response
+      errorMsg = JSON.stringify(error);
     }
     throw new Error(errorMsg);
+  }
+  if (res.status === 204 || res.headers.get('content-length') === '0') {
+    return undefined as T;
   }
   return res.json() as Promise<T>;
 }
 
 // ---- Notifications ----
+
+export const getUserNotifications = (userId: string): Promise<UserNotification[]> =>
+  apiFetch<UserNotification[]>(`/notifications/${userId}`);
 
 export const markNotificationRead = (
   notificationId: string,
@@ -66,6 +210,51 @@ export const deleteAllNotificationsForUser = (
   userId: string,
 ): Promise<{ ok: boolean }> =>
   apiFetch<{ ok: boolean }>(`/notifications/user/${userId}`, { method: 'DELETE' });
+
+// ---- Calendar ----
+
+export async function getCalendarEvents(
+  reviewerId?: string,
+  userName?: string,
+  labId?: string,
+): Promise<CalendarEvent[]> {
+  if (!labId) return [];
+  const query = new URLSearchParams({ lab_id: labId });
+  if (reviewerId) query.set('reviewer_id', reviewerId);
+  if (userName) query.set('user_name', userName);
+  return apiFetch<CalendarEvent[]>(`/calendar?${query.toString()}`);
+}
+
+export async function createCalendarEvent(body: {
+  lab_id: string;
+  title: string;
+  date: string;
+  type?: CalendarEvent['type'];
+  color?: string;
+  paper_id?: string;
+  reviewer_id?: string;
+  description?: string;
+  range_start?: string;
+}): Promise<CalendarEvent> {
+  return apiFetch<CalendarEvent>('/calendar', {
+    method: 'POST',
+    body: JSON.stringify(body),
+  });
+}
+
+export async function deleteCalendarEvent(eventId: string): Promise<void> {
+  await apiFetch<void>(`/calendar/${eventId}`, { method: 'DELETE' });
+}
+
+export async function updateCalendarEventDate(
+  eventId: string,
+  date: string,
+): Promise<CalendarEvent> {
+  return apiFetch<CalendarEvent>(`/calendar/${eventId}`, {
+    method: 'PATCH',
+    body: JSON.stringify({ date }),
+  });
+}
 
 // ---- Auth ----
 
@@ -209,8 +398,8 @@ export async function resetPassword(token: string, newPassword: string) {
 export const listCitationStyles = (): Promise<CitationStyleOut[]> =>
   apiFetch<CitationStyleOut[]>('/paper-analysis/citation-styles');
 
-export const listTemplates = (): Promise<TemplateOut[]> =>
-  apiFetch<TemplateOut[]>('/paper-analysis/templates');
+export const listTemplates = (labId?: string): Promise<TemplateOut[]> =>
+  apiFetch<TemplateOut[]>(`/paper-analysis/templates${labId ? `?lab_id=${labId}` : ''}`);
 
 export const createTemplate = (body: CreateTemplateRequest): Promise<TemplateOut> =>
   apiFetch<TemplateOut>('/paper-analysis/templates', {
@@ -218,19 +407,201 @@ export const createTemplate = (body: CreateTemplateRequest): Promise<TemplateOut
     body: JSON.stringify(body),
   });
 
-export const extractTemplate = (templateId: number): Promise<TemplateExtractOut> =>
+export const extractTemplate = (templateId: number, mainFile?: string): Promise<TemplateExtractOut> =>
   apiFetch<TemplateExtractOut>(`/paper-analysis/templates/${templateId}/extract`, {
+    method: 'POST',
+    body: JSON.stringify({ main_file: mainFile ?? null }),
+  });
+
+export const getTemplateMainFileCandidates = (templateId: number): Promise<string[]> =>
+  apiFetch<string[]>(`/paper-analysis/templates/${templateId}/main-file-candidates`);
+
+export const deleteTemplate = (templateId: number): Promise<void> =>
+  apiFetch<void>(`/paper-analysis/templates/${templateId}`, { method: 'DELETE' });
+
+export const retryTemplate = (templateId: number, mainFile?: string): Promise<TemplateExtractOut> =>
+  apiFetch<TemplateExtractOut>(`/paper-analysis/templates/${templateId}/retry`, {
+    method: 'POST',
+    body: JSON.stringify({ main_file: mainFile ?? null }),
+  });
+
+export const updateTemplateSpec = (templateId: number, spec: VenueSpecIn): Promise<TemplateOut> =>
+  apiFetch<TemplateOut>(`/paper-analysis/templates/${templateId}/spec`, {
+    method: 'PUT',
+    body: JSON.stringify(spec),
+  });
+
+export const updateTemplateBibStyles = (templateId: number, accepted_bib_styles: string[]): Promise<TemplateOut> =>
+  apiFetch<TemplateOut>(`/paper-analysis/templates/${templateId}/bib-styles`, {
+    method: 'PUT',
+    body: JSON.stringify({ accepted_bib_styles }),
+  });
+
+export const registerTemplate = (body: RegisterTemplateRequest): Promise<TemplateExtractOut> =>
+  apiFetch<TemplateExtractOut>('/paper-analysis/templates/register', {
+    method: 'POST',
+    body: JSON.stringify(body),
+  });
+
+export type TemplateCopyRequest = { name: string; main_file?: string; lab_id?: string };
+
+export const copyTemplate = (templateId: number, body: TemplateCopyRequest): Promise<TemplateExtractOut> =>
+  apiFetch<TemplateExtractOut>(`/paper-analysis/templates/${templateId}/copy`, {
+    method: 'POST',
+    body: JSON.stringify(body),
+  });
+
+export const getFormatSpec = (id: number): Promise<FormatSpecOut> =>
+  apiFetch<FormatSpecOut>(`/paper-analysis/format-specs/${id}`);
+
+export const getReferenceSpec = (id: number): Promise<ReferenceSpecOut> =>
+  apiFetch<ReferenceSpecOut>(`/paper-analysis/reference-specs/${id}`);
+
+export type VenueCopyRequest = { name: string; slug: string };
+export const copyVenue = (venueId: number, body: VenueCopyRequest): Promise<VenueDetailOut> =>
+  apiFetch<VenueDetailOut>(`/paper-analysis/venues/${venueId}/copy`, {
+    method: 'POST',
+    body: JSON.stringify(body),
+  });
+
+export const updateFormatSpec = (venueId: number, body: VenueSpecIn): Promise<FormatSpecOut> =>
+  apiFetch<FormatSpecOut>(`/paper-analysis/venues/${venueId}/format-spec`, {
+    method: 'PUT',
+    body: JSON.stringify(body),
+  });
+
+export const updateReferenceSpec = (venueId: number, body: VenueRefSpecIn): Promise<ReferenceSpecOut> =>
+  apiFetch<ReferenceSpecOut>(`/paper-analysis/venues/${venueId}/reference-spec`, {
+    method: 'PUT',
+    body: JSON.stringify(body),
+  });
+
+export const listVenues = (labId?: string): Promise<VenueOut[]> =>
+  apiFetch<VenueOut[]>(`/paper-analysis/venues${labId ? `?lab_id=${labId}` : ''}`);
+
+export const deleteVenue = (venueId: number): Promise<void> =>
+  apiFetch<void>(`/paper-analysis/venues/${venueId}`, { method: 'DELETE' });
+
+export const generateVenueDescription = (venueId: number): Promise<VenueDetailOut> =>
+  apiFetch<VenueDetailOut>(`/paper-analysis/venues/${venueId}/generate-description`, { method: 'POST' });
+
+export const acceptOverleafInvite = (inviteUrl: string): Promise<{ accepted: boolean }> =>
+  apiFetch('/paper-analysis/accept-invite', {
+    method: 'POST',
+    body: JSON.stringify({ invite_url: inviteUrl }),
+  });
+
+export const listAnalysisPapers = (labId?: string, venueId?: number): Promise<AnalysisPaperOut[]> => {
+  const params = new URLSearchParams();
+  if (labId) params.set('lab_id', labId);
+  if (typeof venueId === 'number') params.set('venue_id', String(venueId));
+  const query = params.toString();
+  return apiFetch<AnalysisPaperOut[]>(`/paper-analysis/papers${query ? `?${query}` : ''}`);
+};
+
+export const createAnalysisPaper = (body: CreateAnalysisPaperRequest): Promise<AnalysisPaperOut> =>
+  apiFetch<AnalysisPaperOut>('/paper-analysis/papers', {
+    method: 'POST',
+    body: JSON.stringify(body),
+  });
+
+export const updateAnalysisPaper = (
+  paperId: string,
+  body: UpdateAnalysisPaperRequest,
+): Promise<AnalysisPaperOut> =>
+  apiFetch<AnalysisPaperOut>(`/paper-analysis/papers/${paperId}`, {
+    method: 'PATCH',
+    body: JSON.stringify(body),
+  });
+
+export const getAnalysisPaperMainFileCandidates = (
+  overleafUrl: string,
+  overleafInviteUrl: string,
+): Promise<string[]> =>
+  apiFetch<string[]>('/paper-analysis/papers/main-file-candidates', {
+    method: 'POST',
+    body: JSON.stringify({
+      overleaf_url: overleafUrl,
+      overleaf_invite_url: overleafInviteUrl,
+    }),
+  });
+
+export const getAnalysisPaperProjectTexFiles = (paperId: string): Promise<string[]> =>
+  apiFetch<string[]>(`/paper-analysis/papers/${paperId}/project-tex-files`);
+
+export const runReferenceCheck = (paperId: string, venueId: number): Promise<AnalysisRunOut> =>
+  apiFetch<AnalysisRunOut>(`/paper-analysis/papers/${paperId}/analysis/run-reference-check`, {
+    method: 'POST',
+    body: JSON.stringify({ venue_id: venueId }),
+  });
+
+export const runFormatCheck = (paperId: string, venueId: number): Promise<AnalysisRunOut> =>
+  apiFetch<AnalysisRunOut>(`/paper-analysis/papers/${paperId}/analysis/run-format-check`, {
+    method: 'POST',
+    body: JSON.stringify({ venue_id: venueId }),
+  });
+
+export const listAnalysisRuns = (paperId: string): Promise<AnalysisRunSummaryOut[]> =>
+  apiFetch<AnalysisRunSummaryOut[]>(`/paper-analysis/papers/${paperId}/analysis`);
+
+export const getAnalysisRun = (runId: number): Promise<AnalysisRunOut> =>
+  apiFetch<AnalysisRunOut>(`/paper-analysis/analysis/${runId}`);
+
+export const getConversionJob = (jobId: number): Promise<ConversionJobOut> =>
+  apiFetch<ConversionJobOut>(`/paper-analysis/conversions/${jobId}`);
+
+export const getConversionDownloadUrl = (jobId: number): string =>
+  apiUrl(`/paper-analysis/conversions/${jobId}/download`);
+
+export const convertAnalysisPaper = (
+  paperId: string,
+  body: {
+    source_venue_id: number;
+    target_venue_id: number;
+    target_template_id: number;
+    output_mode: 'download_bundle' | 'in_place' | 'new_project';
+    generated_main_tex_path?: string;
+  },
+): Promise<ConversionJobOut> =>
+  apiFetch<ConversionJobOut>(`/paper-analysis/papers/${paperId}/convert`, {
+    method: 'POST',
+    body: JSON.stringify(body),
+  });
+
+export const anonymizeAnalysisPaper = (
+  paperId: string,
+  body: {
+    venue_id: number;
+    output_mode: 'download_bundle' | 'in_place' | 'new_project';
+    generated_main_tex_path?: string;
+  },
+): Promise<ConversionJobOut> =>
+  apiFetch<ConversionJobOut>(`/paper-analysis/papers/${paperId}/anonymize`, {
+    method: 'POST',
+    body: JSON.stringify(body),
+  });
+
+export const postReferenceComments = (runId: number): Promise<PostedCommentsOut> =>
+  apiFetch<PostedCommentsOut>(`/paper-analysis/analysis/${runId}/post-reference-comments`, {
     method: 'POST',
   });
 
-export const listVenues = (): Promise<VenueOut[]> =>
-  apiFetch<VenueOut[]>('/paper-analysis/venues');
+export const postFormatComments = (runId: number): Promise<PostedCommentsOut> =>
+  apiFetch<PostedCommentsOut>(`/paper-analysis/analysis/${runId}/post-format-comments`, {
+    method: 'POST',
+  });
 
 export const getVenue = (id: number): Promise<VenueDetailOut> =>
   apiFetch<VenueDetailOut>(`/paper-analysis/venues/${id}`);
 
 export const createVenue = (body: CreateVenueRequest): Promise<VenueDetailOut> =>
   apiFetch<VenueDetailOut>('/paper-analysis/venues', {
+    method: 'POST',
+    body: JSON.stringify(body),
+  });
+
+export const createVenueFromTemplate = (body: CreateVenueFromTemplateRequest): Promise<VenueDetailOut> =>
+  apiFetch<VenueDetailOut>('/paper-analysis/venues/from-template', {
     method: 'POST',
     body: JSON.stringify(body),
   });
@@ -242,17 +613,45 @@ export type CitationStyleOut = {
   bib_names: string[];
 };
 
+export type PaperOut = {
+  id: string;
+  title: string;
+  status: string;
+  overleaf_url: string;
+  venue_id?: number | null;
+  round: number;
+  created_at: string;
+};
+
+export const setPaperVenue = (paperId: string, venueId: number): Promise<PaperOut> =>
+  apiFetch<PaperOut>(`/papers/${paperId}/venue`, {
+    method: 'PATCH',
+    body: JSON.stringify({ venue_id: venueId }),
+  });
+
 export type VenueOut = {
   id: number;
   name: string;
   slug: string;
   description?: string;
   template_id?: number;
+  template_name?: string;
   format_spec_id?: number;
   reference_spec_id?: number;
+  document_class?: string;
+  detected_bib_style?: string;
+  paper_count: number;
   is_system: boolean;
   is_active: boolean;
   created_at: string;
+};
+
+export type RegisterTemplateRequest = {
+  name: string;
+  overleaf_input: string;
+  invite_url: string;
+  is_system?: boolean;
+  lab_id?: string;
 };
 
 export type CreateTemplateRequest = {
@@ -262,25 +661,63 @@ export type CreateTemplateRequest = {
   is_system?: boolean;
 };
 
+export type VenueSpecIn = {
+  required_document_class?: string;
+  required_class_options?: string[];
+  forbidden_class_options?: string[];
+  allowed_class_options?: string[];
+  required_packages?: string[];
+  forbidden_packages?: string[];
+  required_font_size_pt?: number;
+  required_column_count?: number;
+  required_paper_size?: string;
+  min_pages?: number;
+  max_pages?: number;
+  min_words?: number;
+  max_words?: number;
+  min_abstract_words?: number;
+  max_abstract_words?: number;
+  word_count_target?: string;
+  include_references_in_word_count?: boolean;
+  include_appendices_in_word_count?: boolean;
+  include_footnotes_in_word_count?: boolean;
+  title_required?: boolean;
+  min_authors?: number;
+  required_sections?: string[];
+  section_order?: string[];
+  allow_geometry_override?: boolean;
+  allow_margin_setlength?: boolean;
+  allow_line_spacing_override?: boolean;
+  allow_negative_vspace?: boolean;
+  allow_fontsize_override?: boolean;
+  llm_inferred?: string[];
+  llm_notes?: string[];
+};
+
+export type VenueRefSpecIn = {
+  citation_ordering?: string;
+  verify_via_crossref?: boolean;
+  accepted_style_ids?: number[];
+  description?: string;
+};
+
+export type CreateVenueFromTemplateRequest = {
+  template_id: number;
+  name: string;
+  slug: string;
+  description?: string;
+  lab_id?: string;
+  format_spec: VenueSpecIn;
+  reference_spec: VenueRefSpecIn;
+};
+
 export type CreateVenueRequest = {
   name: string;
   slug: string;
   description?: string;
-  format_spec: {
-    required_document_class?: string;
-    required_packages?: string[];
-    forbidden_packages?: string[];
-    max_pages?: number;
-    max_words?: number;
-    word_count_target?: string;
-    required_sections?: string[];
-  };
-  reference_spec: {
-    citation_ordering?: string;
-    verify_via_crossref?: boolean;
-    accepted_style_ids?: number[];
-    description?: string;
-  };
+  lab_id?: string;
+  format_spec: VenueSpecIn;
+  reference_spec: VenueRefSpecIn;
 };
 
 export type TemplateExtractOut = TemplateOut & {
@@ -295,8 +732,16 @@ export type TemplateOut = {
   name: string;
   slug: string;
   git_url: string;
+  invite_url?: string;
+  main_file?: string;
+  spec_override?: VenueSpecIn;
+  detected_bib_style?: string;
+  detected_bib_style_confidence?: number;
+  accepted_bib_styles: string[];
+  unresolvable: string[];
+  status: 'pending' | 'ready' | 'failed';
   is_system: boolean;
-  created_by?: number;
+  created_by?: string;
   last_synced_at?: string;
   created_at: string;
 };
@@ -321,6 +766,7 @@ export type FormatSpecOut = {
   required_document_class?: string;
   required_class_options?: string[];
   forbidden_class_options?: string[];
+  allowed_class_options?: string[];
   required_packages?: string[];
   forbidden_packages?: string[];
   required_font_size_pt?: number;
@@ -330,6 +776,8 @@ export type FormatSpecOut = {
   max_pages?: number;
   min_words: number;
   max_words?: number;
+  min_abstract_words?: number;
+  max_abstract_words?: number;
   word_count_target: string;
   include_references_in_word_count: boolean;
   include_appendices_in_word_count: boolean;

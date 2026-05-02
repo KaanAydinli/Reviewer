@@ -13,6 +13,7 @@ create table if not exists paper_service_paper_records (
   title text not null default '',
   status text not null default 'draft',
   overleaf_url text,
+  overleaf_invite_url text,
   abstract text,
   deadline_date date,
   response_deadline date,

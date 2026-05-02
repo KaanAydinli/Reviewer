@@ -7,6 +7,8 @@ import { TabNavigation } from './TabNavigation';
 import LabActivity from './score/LabActivity';
 import { PapersTab } from '@/components/papers/PapersTab';
 import type { Paper } from '@/lib/papers';
+import { LabCalendar } from './calendar/LabCalendar';
+import { VenuesSection } from '@/components/venues/VenuesSection';
 
 type MemberItem = { name: string; role: string; user_id?: string; email?: string };
 
@@ -35,6 +37,7 @@ export default function LabContent({
   const { resolvedTheme } = useTheme();
   const [mounted, setMounted] = useState(false);
   const [activeTab, setActiveTab] = useState('papers');
+  const [calendarFocusVersion, setCalendarFocusVersion] = useState(0);
   const [definitionDraft, setDefinitionDraft] = useState(labDefinition ?? '');
   const [savingDefinition, setSavingDefinition] = useState(false);
   const [refreshKeys, setRefreshKeys] = useState<Record<string, number>>({});
@@ -110,9 +113,12 @@ export default function LabContent({
           <div className="relative z-10 w-full">
             <TabNavigation
               activeTab={activeTab}
-              setActiveTab={setActiveTab}
+              setActiveTab={(tab) => {
+                if (tab === 'calendar') setCalendarFocusVersion((v) => v + 1);
+                setActiveTab(tab);
+              }}
               theme={theme}
-              tabs={['papers', 'members', 'activity', 'settings']}
+              tabs={['papers', 'members', 'calendar', 'activity', 'settings']}
               onRefresh={refreshTab}
             />
 
@@ -164,50 +170,69 @@ export default function LabContent({
                 </div>
               )}
 
+              {activeTab === 'calendar' && (
+                <LabCalendar
+                  focusVersion={calendarFocusVersion}
+                  role="host"
+                  labId={labId}
+                  theme={theme}
+                  darkMode={darkMode}
+                />
+              )}
+
               {activeTab === 'activity' && (
                 <LabActivity key={`activity-${refreshKeys.activity ?? 0}`} labId={labId} />
               )}
 
               {activeTab === 'settings' && (
-                <div key={`settings-${refreshKeys.settings ?? 0}`} className="space-y-4 max-w-xl">
-                  <h3 className="text-base font-semibold" style={{ color: theme.text }}>
-                    Lab Definition
-                  </h3>
-                  <textarea
-                    value={definitionDraft}
-                    onChange={(e) => setDefinitionDraft(e.target.value)}
-                    rows={4}
-                    className="w-full rounded-xl border px-3 py-2 text-sm"
-                    style={{
-                      borderColor: theme.border,
-                      backgroundColor: theme.surfaceMuted,
-                      color: theme.text,
-                    }}
-                    placeholder="Write a short definition of what this lab does..."
-                    disabled={!onUpdateDefinition}
-                  />
-                  <div>
-                    <button
-                      type="button"
-                      className="rounded-lg border px-3 py-1.5 text-xs"
+                <div key={`settings-${refreshKeys.settings ?? 0}`} className="space-y-8 max-w-xl">
+                  <div className="space-y-4">
+                    <h3 className="text-base font-semibold" style={{ color: theme.text }}>
+                      Lab Definition
+                    </h3>
+                    <textarea
+                      value={definitionDraft}
+                      onChange={(e) => setDefinitionDraft(e.target.value)}
+                      rows={4}
+                      className="w-full rounded-xl border px-3 py-2 text-sm"
                       style={{
                         borderColor: theme.border,
-                        backgroundColor: theme.chipBgHost,
-                        color: theme.primary,
+                        backgroundColor: theme.surfaceMuted,
+                        color: theme.text,
                       }}
-                      disabled={!onUpdateDefinition || savingDefinition}
-                      onClick={async () => {
-                        if (!onUpdateDefinition) return;
-                        setSavingDefinition(true);
-                        try {
-                          await onUpdateDefinition(definitionDraft);
-                        } finally {
-                          setSavingDefinition(false);
-                        }
-                      }}
-                    >
-                      {savingDefinition ? 'Saving...' : 'Save Definition'}
-                    </button>
+                      placeholder="Write a short definition of what this lab does..."
+                      disabled={!onUpdateDefinition}
+                    />
+                    <div>
+                      <button
+                        type="button"
+                        className="rounded-lg border px-3 py-1.5 text-xs"
+                        style={{
+                          borderColor: theme.border,
+                          backgroundColor: theme.chipBgHost,
+                          color: theme.primary,
+                        }}
+                        disabled={!onUpdateDefinition || savingDefinition}
+                        onClick={async () => {
+                          if (!onUpdateDefinition) return;
+                          setSavingDefinition(true);
+                          try {
+                            await onUpdateDefinition(definitionDraft);
+                          } finally {
+                            setSavingDefinition(false);
+                          }
+                        }}
+                      >
+                        {savingDefinition ? 'Saving...' : 'Save Definition'}
+                      </button>
+                    </div>
+                  </div>
+
+                  <div>
+                    <h3 className="text-base font-semibold mb-4" style={{ color: theme.text }}>
+                      Venues
+                    </h3>
+                    <VenuesSection theme={theme} labId={labId || undefined} />
                   </div>
                 </div>
               )}

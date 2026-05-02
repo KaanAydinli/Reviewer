@@ -3,6 +3,7 @@ from __future__ import annotations
 import pytest
 
 from backend.app.paper_analysis.models.citation import Citation
+from backend.app.paper_analysis.models.metadata import PaperMetadata
 from backend.app.paper_analysis.models.paper import Paper
 from backend.app.paper_analysis.models.parsed_field import ParsedField
 from backend.app.paper_analysis.models.profiles import VenueProfile
@@ -17,10 +18,17 @@ from backend.app.paper_analysis.reference_checker.reference_checker import Refer
 def make_venue(
     ordering: CitationOrdering = CitationOrdering.NONE,
     verify_via_crossref: bool = False,
+    min_abstract_words: int | None = None,
+    max_abstract_words: int | None = None,
 ) -> VenueProfile:
     return VenueProfile(
         id="test",
-        format_spec=FormatSpec(id="f", style_id="generic"),
+        format_spec=FormatSpec(
+            id="f",
+            style_id="generic",
+            min_abstract_words=min_abstract_words,
+            max_abstract_words=max_abstract_words,
+        ),
         reference_spec=ReferenceSpec(
             id="r",
             citation_ordering=ordering,
@@ -33,8 +41,18 @@ def make_paper(
     citation_keys: list[str] | None = None,
     reference_keys: list[str] | None = None,
     has_citation_style: bool = True,
+    abstract_word_count: int | None = 200,
 ) -> Paper:
-    paper = Paper(id="p1", source_project_name="test")
+    paper = Paper(
+        id="p1",
+        source_project_name="test",
+        metadata=PaperMetadata(
+            abstract_word_count=ParsedField(
+                value=abstract_word_count,
+                confidence=1.0 if abstract_word_count is not None else 0.0,
+            )
+        ),
+    )
     if reference_keys is not None:
         paper.references = ParsedField(
             value=[Reference(citation_key=k) for k in reference_keys],
@@ -70,13 +88,12 @@ def test_compliant_report_when_everything_matches(checker) -> None:
 
 def test_short_circuits_after_detection_rule_fails(checker) -> None:
     venue = make_venue()
-    # No references and no citation style → ReferenceDetectionRule fails → stop
+    # AbstractLengthRule runs first, then ReferenceDetectionRule fails and stops the rest.
     paper = make_paper(citation_keys=[], reference_keys=[], has_citation_style=False)
     report = checker.run_check(paper, venue)
 
     assert not report.is_compliant
-    # Only ReferenceDetectionRule should have run
-    assert report.total_rules_checked == 1
+    assert report.total_rules_checked == 2
 
 
 def test_all_four_rules_run_when_detection_passes(checker) -> None:
@@ -84,7 +101,7 @@ def test_all_four_rules_run_when_detection_passes(checker) -> None:
     paper = make_paper(["smith2020"], ["smith2020"])
     report = checker.run_check(paper, venue)
 
-    assert report.total_rules_checked == 4
+    assert report.total_rules_checked == 5
 
 
 def test_five_rules_run_when_crossref_enabled(checker) -> None:
@@ -92,7 +109,26 @@ def test_five_rules_run_when_crossref_enabled(checker) -> None:
     paper = make_paper(["smith2020"], ["smith2020"])
     report = checker.run_check(paper, venue)
 
-    assert report.total_rules_checked == 5
+    assert report.total_rules_checked == 6
+
+
+def test_abstract_rule_is_checked_by_reference_checker(checker) -> None:
+    venue = make_venue(min_abstract_words=250)
+    paper = make_paper(["smith2020"], ["smith2020"], abstract_word_count=120)
+    report = checker.run_check(paper, venue)
+
+    assert not report.is_compliant
+    assert any(v.rule_id == "AbstractLengthRule" for v in report.violations)
+
+
+def test_detection_failure_still_reports_abstract_violation(checker) -> None:
+    venue = make_venue(max_abstract_words=100)
+    paper = make_paper(citation_keys=[], reference_keys=[], has_citation_style=False, abstract_word_count=180)
+    report = checker.run_check(paper, venue)
+
+    assert not report.is_compliant
+    assert report.total_rules_checked == 2
+    assert any(v.rule_id == "AbstractLengthRule" for v in report.violations)
 
 
 def test_non_compliant_when_missing_citation_key(checker) -> None:

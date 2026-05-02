@@ -2,7 +2,7 @@ from dotenv import load_dotenv
 import os
 import time
 import httpx
-from supabase import create_client
+from supabase import create_client, ClientOptions
 
 load_dotenv()
 
@@ -10,7 +10,11 @@ SUPABASE_URL = os.getenv("SUPABASE_URL")
 SUPABASE_KEY = os.getenv("SUPABASE_KEY")
 
 
-supabase = create_client(SUPABASE_URL, SUPABASE_KEY)
+supabase = create_client(
+    SUPABASE_URL,
+    SUPABASE_KEY,
+    options=ClientOptions(storage_client_timeout=300),
+)
 
 
 # supabase-py keeps a long-lived HTTP/2 connection pool. Supabase/Cloudflare

@@ -97,4 +97,4 @@ def is_admin(user_id: str) -> bool:
 
 def promote_to_admin(user_id: str) -> None:
     """Grant admin access to an existing user. Idempotent — safe to call twice."""
-    db_call(lambda: supabase.table(ADMINS_TABLE).upsert({"user_id": user_id}).execute())
+    db_call(lambda: supabase.table(ADMINS_TABLE).upsert({"user_id": user_id}).execute())

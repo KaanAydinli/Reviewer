@@ -15,6 +15,8 @@ class FormatSpec:
     max_pages: int | None = None
     min_words: int | None = 0
     max_words: int | None = None
+    min_abstract_words: int | None = None
+    max_abstract_words: int | None = None
     word_count_target: WordCountTarget = WordCountTarget.BODY
     include_references_in_word_count: bool = False
     include_appendices_in_word_count: bool = False

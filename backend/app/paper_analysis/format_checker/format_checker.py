@@ -12,6 +12,7 @@ from .rules.document_class_rule import DocumentClassRule
 from .rules.layout_rule import LayoutRule
 from .rules.override_rule import OverrideRule
 from .rules.package_rule import PackageRule
+from .rules.abstract_length_rule import AbstractLengthRule
 from .rules.paper_length_rule import PaperLengthRule
 from .rules.section_rule import SectionRule
 
@@ -48,6 +49,7 @@ class FormatChecker:
             LayoutRule(),
             OverrideRule(),
             PaperLengthRule(),
+            AbstractLengthRule(),
             SectionRule(),
             CitationStyleRule(),
         ]

@@ -5,7 +5,6 @@ from collections import Counter
 
 from ..git_loader.git_project_loader import GitProjectLoader
 from ..llm_client import LLMClient, make_llm_client
-from ..models.enums import ProjectFileType
 from ..models.project import OverleafProject
 from ..models.specs import FormatSpec
 from ..parser.template_spec_extractor import TemplateSpecExtractor
@@ -17,7 +16,6 @@ from .constants import (
     MULTI_CANDIDATE_SELECT,
     PROSE_ONLY_FIELDS,
     STRUCTURAL_FIELDS,
-    STYLE_FILE_CHAR_LIMIT,
 )
 from .enhancer_prompts import build_enhancement_prompt
 from .models import SpecDraft
@@ -120,14 +118,12 @@ class LLMTemplateEnhancer:
         """
 
 
-        parts: list[str] = []
-
-        parts.append(self._file_block(project.main_tex_file.name, project.main_tex_file.content))
+        parts: list[str] = [
+            self._file_block(project.main_tex_file.name, project.main_tex_file.content)
+        ]
 
         for f in project.project_files:
-            if f.type == ProjectFileType.STYLE:
-                parts.append(self._file_block(f.name, f.content[:STYLE_FILE_CHAR_LIMIT]))
-            elif f.name.lower() in {"readme.md", "readme"}:
+            if f.name.lower() in {"readme.md", "readme"}:
                 parts.append(self._file_block(f.name, f.content))
 
         return "\n\n".join(parts)
@@ -270,7 +266,16 @@ class LLMTemplateEnhancer:
         last_error: Exception | None = None
 
         for _ in range(ENHANCEMENT_MAX_ATTEMPTS):
-            raw = self._client.complete(prompt, max_tokens=max_tokens)
+            try:
+                raw = self._client.complete(prompt, max_tokens=max_tokens)
+            except Exception as exc:
+                last_error = exc
+                continue
+
+            if not raw or not raw.strip():
+                last_error = ValueError("LLM returned empty response")
+                continue
+
             try:
                 cleaned = raw.strip()
                 if cleaned.startswith("```"):
@@ -278,6 +283,8 @@ class LLMTemplateEnhancer:
                     if cleaned.startswith("json"):
                         cleaned = cleaned[4:]
                     cleaned = cleaned.strip()
+                if not cleaned:
+                    raise ValueError("LLM response was empty after stripping markdown fences")
                 parsed = json.loads(cleaned)
                 if not isinstance(parsed, dict):
                     raise ValueError(f"Response must be a JSON object, got {type(parsed).__name__}")

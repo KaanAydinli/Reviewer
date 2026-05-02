@@ -6,6 +6,8 @@ import { LabHeader } from './LabHeader';
 import { TabNavigation } from './TabNavigation';
 import LabActivity from './score/LabActivity';
 import { PapersTab } from '@/components/papers/PapersTab';
+import { LabCalendar } from './calendar/LabCalendar';
+import { VenuesSection } from '@/components/venues/VenuesSection';
 import { getCurrentUser } from '@/lib/api';
 import type { Paper } from '@/lib/papers';
 
@@ -34,6 +36,7 @@ export default function MemberLabContent({
   const { resolvedTheme } = useTheme();
   const [mounted, setMounted] = useState(false);
   const [activeTab, setActiveTab] = useState('papers');
+  const [calendarFocusVersion, setCalendarFocusVersion] = useState(0);
   const [leaving, setLeaving] = useState(false);
   const [currentUserId, setCurrentUserId] = useState<string | null>(null);
   const [refreshKeys, setRefreshKeys] = useState<Record<string, number>>({});
@@ -73,8 +76,7 @@ export default function MemberLabContent({
     danger: '#ef4444',
   };
 
-  const fallbackMembers: MemberItem[] = [];
-  const members = membersProp && membersProp.length > 0 ? membersProp : fallbackMembers;
+  const members = membersProp && membersProp.length > 0 ? membersProp : [];
 
   if (!mounted) return null;
 
@@ -105,9 +107,12 @@ export default function MemberLabContent({
           <div className="relative z-10 w-full">
             <TabNavigation
               activeTab={activeTab}
-              setActiveTab={setActiveTab}
+              setActiveTab={(tab) => {
+                if (tab === 'calendar') setCalendarFocusVersion((v) => v + 1);
+                setActiveTab(tab);
+              }}
               theme={theme}
-              tabs={['papers', 'members', 'activity']}
+              tabs={['papers', 'members', 'calendar', 'activity', 'settings']}
               onRefresh={refreshTab}
             />
 
@@ -160,6 +165,17 @@ export default function MemberLabContent({
                 </div>
               )}
 
+              {activeTab === 'calendar' && (
+                <LabCalendar
+                  focusVersion={calendarFocusVersion}
+                  role="reviewer"
+                  labId={labId}
+                  reviewerId={currentUserId ?? undefined}
+                  theme={theme}
+                  darkMode={darkMode}
+                />
+              )}
+
               {activeTab === 'activity' && (
                 <LabActivity
                   key={`activity-${refreshKeys.activity ?? 0}`}
@@ -167,6 +183,29 @@ export default function MemberLabContent({
                   mode="attendee"
                   currentUserId={currentUserId ?? undefined}
                 />
+              )}
+
+              {activeTab === 'settings' && (
+                <div className="space-y-8 max-w-xl">
+                  <div className="space-y-3">
+                    <h3 className="text-base font-semibold" style={{ color: theme.text }}>
+                      Lab Description
+                    </h3>
+                    <p
+                      className="text-sm rounded-xl border px-3 py-3"
+                      style={{ borderColor: theme.border, backgroundColor: theme.surfaceMuted, color: theme.muted }}
+                    >
+                      {labDefinition || <span className="italic">No description set.</span>}
+                    </p>
+                  </div>
+
+                  <div>
+                    <h3 className="text-base font-semibold mb-4" style={{ color: theme.text }}>
+                      Venues
+                    </h3>
+                    <VenuesSection theme={theme} labId={labId} />
+                  </div>
+                </div>
               )}
             </div>
 

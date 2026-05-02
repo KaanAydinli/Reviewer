@@ -54,6 +54,14 @@ class CitationOrdering(str, Enum):
     AUTHOR_YEAR = "AUTHOR_YEAR"  # reference list alphabetical by author surname (APA, ACM)
 
 
+class PaperType(str, Enum):
+    ACADEMIC_RESEARCH = "ACADEMIC_RESEARCH"
+    SURVEY            = "SURVEY"
+    CONFERENCE        = "CONFERENCE"
+    WORKSHOP          = "WORKSHOP"
+    THESIS            = "THESIS"
+
+
 class CommandType(str, Enum):
     STRUCTURAL = "STRUCTURAL"   # \section, \subsection, \begin, \end
     METADATA = "METADATA"       # \title, \author, \maketitle, \documentclass
