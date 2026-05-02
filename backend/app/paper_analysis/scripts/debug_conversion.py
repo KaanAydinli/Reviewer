@@ -25,7 +25,7 @@ from dotenv import load_dotenv
 load_dotenv()
 
 from app.paper_analysis.database.base import get_session_factory
-from app.paper_analysis.database.models import Paper, Template
+from app.paper_analysis.database.models import ReviewPaper, Template
 from app.paper_analysis.git_loader.git_project_loader import GitProjectLoader
 from app.paper_analysis.llm_client import make_llm_client
 from app.paper_analysis.models.enums import ProjectFileType, Severity
@@ -94,7 +94,7 @@ def run_debug(
     factory = get_session_factory()
     db = factory()
     try:
-        paper = db.get(Paper, paper_id)
+        paper = db.get(ReviewPaper, paper_id)
         if not paper:
             print(f"[ERROR] No paper found with id={paper_id}")
             sys.exit(1)

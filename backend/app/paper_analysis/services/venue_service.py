@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session, joinedload
 from ..database.models import (
     CitationStyle,
     FormatSpec,
-    Paper,
+    ReviewPaper,
     ReferenceSpec,
     ReferenceSpecAcceptedStyle,
     Venue,
@@ -202,7 +202,7 @@ def delete(db: Session, venue_id: int) -> None:
     if not venue:
         raise HTTPException(status_code=404, detail="Venue not found")
 
-    linked_papers = db.query(Paper).filter_by(venue_id=venue_id).all()
+    linked_papers = db.query(ReviewPaper).filter_by(venue_id=venue_id).all()
     if linked_papers:
         titles = ", ".join(p.title or f"Paper #{p.id}" for p in linked_papers)
         raise HTTPException(

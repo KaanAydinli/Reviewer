@@ -14,7 +14,7 @@ from dotenv import load_dotenv
 load_dotenv()
 
 from app.paper_analysis.database.base import get_session_factory
-from app.paper_analysis.database.models import Paper
+from app.paper_analysis.database.models import ReviewPaper
 
 
 def _ts() -> float:
@@ -33,7 +33,7 @@ def run(paper_id: uuid.UUID | None, overleaf_url_arg: str | None) -> None:
         factory = get_session_factory()
         db = factory()
         try:
-            paper = db.get(Paper, paper_id)
+            paper = db.get(ReviewPaper, paper_id)
             if not paper:
                 print(f"    ERROR: no paper found with id={paper_id}")
                 return

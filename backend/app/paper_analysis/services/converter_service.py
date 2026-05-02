@@ -13,7 +13,7 @@ from pathlib import Path
 from fastapi import HTTPException
 from sqlalchemy.orm import Session
 
-from ..database.models import ConversionJob, Paper, Template, Venue
+from ..database.models import ConversionJob, ReviewPaper, Template, Venue
 from ..git_loader.git_project_loader import GitProjectLoader
 from ..models.enums import ProjectFileType
 from ..paper_converter.paper_converter import PaperConverter
@@ -288,8 +288,8 @@ def get_download_bundle(db: Session, job_id: int) -> tuple[str, bytes]:
 
 # ---------- Helpers ----------
 
-def _require_paper(db: Session, paper_id: uuid.UUID) -> Paper:
-    paper = db.get(Paper, paper_id)
+def _require_paper(db: Session, paper_id: uuid.UUID) -> ReviewPaper:
+    paper = db.get(ReviewPaper, paper_id)
     if not paper:
         raise HTTPException(status_code=404, detail="Paper not found")
     return paper

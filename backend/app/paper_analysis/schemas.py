@@ -141,15 +141,11 @@ class PostedCommentsOut(BaseModel):
 class AnalysisPaperCreateRequest(BaseModel):
     title: str
     lab_id: uuid.UUID
-    venue_id: int
+    venue_id: Optional[int] = None
     overleaf_url: str
     overleaf_invite_url: str
     main_tex_path: Optional[str] = None
-    word_count: Optional[int] = None
-    page_count: Optional[int] = None
-    citation_style: Optional[str] = None
-    status: str = "pending"
-    main_paper_id: Optional[uuid.UUID] = None
+    status: str = "WAITING_FOR_REVIEW"
 
 
 class AnalysisPaperMainFileCandidatesRequest(BaseModel):
@@ -163,28 +159,17 @@ class AnalysisPaperUpdateRequest(BaseModel):
     overleaf_url: Optional[str] = None
     overleaf_invite_url: Optional[str] = None
     main_tex_path: Optional[str] = None
-    word_count: Optional[int] = None
-    page_count: Optional[int] = None
-    citation_style: Optional[str] = None
-    is_converted: Optional[bool] = None
-    deadline: Optional[datetime] = None
     status: Optional[str] = None
 
 
 class AnalysisPaperOut(BaseModel):
     id: uuid.UUID
-    main_paper_id: uuid.UUID
-    venue_id: int
     lab_id: uuid.UUID
     overleaf_url: str
     overleaf_invite_url: str
+    venue_id: Optional[int] = None
     main_tex_path: Optional[str] = None
-    title: Optional[str] = None
-    word_count: Optional[int] = None
-    page_count: Optional[int] = None
-    citation_style: Optional[str] = None
-    is_converted: bool
-    deadline: Optional[datetime] = None
+    title: str
     status: str
     created_at: datetime
 

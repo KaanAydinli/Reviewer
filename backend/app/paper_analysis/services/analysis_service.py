@@ -9,7 +9,7 @@ from fastapi import HTTPException
 import httpx
 from sqlalchemy.orm import Session
 
-from ..database.models import AnalysisRun, Paper, Venue
+from ..database.models import AnalysisRun, ReviewPaper, Venue
 from ..format_checker.format_checker import FormatChecker
 from ..git_loader.git_project_loader import GitProjectLoader
 from ..models.enums import CitationOrdering, WordCountTarget
@@ -147,7 +147,7 @@ def _set_run_stage(db: Session, run: AnalysisRun, stage: str) -> None:
 
 def _execute_run(
     db: Session,
-    paper: Paper,
+    paper: ReviewPaper,
     venue: Venue,
     run_format: bool,
     run_reference: bool,
@@ -267,9 +267,9 @@ def post_format_comments(db: Session, run_id: int) -> dict:
 
 
 def _post_report_comments(db: Session, run: AnalysisRun, report: dict, prefix: str) -> dict:
-    paper = db.get(Paper, run.paper_id)
+    paper = db.get(ReviewPaper, run.paper_id)
     if not paper:
-        raise HTTPException(status_code=404, detail="Paper not found for this analysis run")
+        raise HTTPException(status_code=404, detail="ReviewPaper not found for this analysis run")
 
     _accept_invite_via_ai(paper.overleaf_invite_url)
 
@@ -384,18 +384,18 @@ def get_reference_report(db: Session, run_id: int) -> ReferenceReportSchema:
 
 # ---------- Helpers ----------
 
-def _load_paper_and_venue(db: Session, paper_id: uuid.UUID, venue_id: int) -> tuple[Paper, Venue]:
-    paper = db.get(Paper, paper_id)
+def _load_paper_and_venue(db: Session, paper_id: uuid.UUID, venue_id: int) -> tuple[ReviewPaper, Venue]:
+    paper = db.get(ReviewPaper, paper_id)
     if not paper:
-        raise HTTPException(status_code=404, detail="Paper not found")
+        raise HTTPException(status_code=404, detail="ReviewPaper not found")
     venue = db.get(Venue, venue_id)
     if not venue:
         raise HTTPException(status_code=404, detail="Venue not found")
     return paper, venue
 
 
-def _require_paper(db: Session, paper_id: uuid.UUID) -> Paper:
-    paper = db.get(Paper, paper_id)
+def _require_paper(db: Session, paper_id: uuid.UUID) -> ReviewPaper:
+    paper = db.get(ReviewPaper, paper_id)
     if not paper:
-        raise HTTPException(status_code=404, detail="Paper not found")
+        raise HTTPException(status_code=404, detail="ReviewPaper not found")
     return paper
