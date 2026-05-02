@@ -6,6 +6,7 @@ import LabHeatmap from "./LabHeatmap";
 import AttendeeStats from "./AttendeeStats";
 import ReviewerPerformanceSummary from "./ReviewerPerformanceSummary";
 import { LabAnalyticsSkeleton } from "@/components/ui/skeleton";
+import { formatIstanbulDateTime } from "../../../lib/time";
 import {
   getReviewerDetail,
   getReviewerLeaderboard,
@@ -20,7 +21,7 @@ import {
 
 function formatDate(iso: string) {
   try {
-    return new Date(iso).toLocaleString();
+    return formatIstanbulDateTime(iso);
   } catch {
     return iso;
   }

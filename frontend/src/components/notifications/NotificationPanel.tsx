@@ -2,6 +2,7 @@
 
 import { useMemo } from "react"
 import { Star, Trash2 } from "lucide-react"
+import { formatIstanbulTime } from "../../lib/time"
 
 type Notification = {
   id: string
@@ -110,7 +111,7 @@ export default function NotificationPanel({
                 </p>
 
                 <span className="text-xs text-neutral-400">
-                  {new Date(n.created_at).toLocaleTimeString()}
+                  {formatIstanbulTime(n.created_at)}
                 </span>
 
               </div>
