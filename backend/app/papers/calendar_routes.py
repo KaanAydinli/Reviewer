@@ -7,7 +7,7 @@ from app.auth.auth_model import User
 from app.auth.dependencies import get_current_user
 from app.db.db import supabase
 from app.papers import calendar_service
-from app.papers.repository import LABS, _exec
+from app.db.paper_repository import LABS, _exec
 
 router = APIRouter(prefix="/calendar", tags=["calendar"])
 
