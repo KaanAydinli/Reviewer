@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { X, Send } from 'lucide-react';
+import { formatIstanbulTime } from '../../lib/time';
 
 type Message = {
   id: number;
@@ -27,7 +28,7 @@ export default function ChatPanel({ onClose }: { onClose: () => void }) {
         sender: 'Azra',
         recipients: selectedRecipients,
         text: input,
-        timestamp: new Date().toLocaleTimeString(),
+          timestamp: formatIstanbulTime(new Date().toISOString()),
       },
     ]);
     setInput('');

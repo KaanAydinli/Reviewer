@@ -8,6 +8,7 @@ import {
   type PaperActivity,
 } from '@/lib/papers';
 import { ActivityFeedSkeleton } from '@/components/ui/skeleton';
+import { formatIstanbulDateTime } from '../../lib/time';
 
 type Props = {
   scope: { paperId: string } | { labId: string };
@@ -84,7 +85,7 @@ function ActivityItem({ activity: a }: { activity: PaperActivity }) {
           )}
         </div>
         <p className="mt-0.5 text-xs text-neutral-500">
-          {new Date(a.created_at).toLocaleString()}
+          {formatIstanbulDateTime(a.created_at)}
         </p>
         {showDebug && hasPayload && (
           <pre className="mt-2 overflow-x-auto rounded-md bg-neutral-100 dark:bg-neutral-900 p-2 text-[10px] text-neutral-600 dark:text-neutral-400">
