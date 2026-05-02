@@ -59,14 +59,13 @@ class VenueDescriptionGenerator:
 def _build_prompt(context: str) -> str:
     return f"""\
 You are reading the official LaTeX template for an academic conference or journal venue.
-Write 2–3 concise sentences that describe this venue for a researcher deciding whether to submit.
+Write 2–3 concise sentences that describe what this venue is — its name, type
+(conference / journal / workshop), and research field — so a researcher can quickly understand
+whether it is relevant to their work.
 
-Cover: what the venue is (conference / journal / workshop and its field), its formatting style
-(document class, column layout, typical page limit if stated), and any notable submission
-constraints mentioned in the files.
-
+Do not mention formatting rules, layout, packages, margins, or submission constraints.
 Write in plain prose — no lists, no headings, no markdown. Do not invent facts not present in
-the template.  If the venue name or identity is not clear, describe the template style instead.
+the template. If the venue name or identity is not clear from the files, say so briefly.
 
 --- TEMPLATE FILES ---
 {context}
