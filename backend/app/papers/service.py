@@ -14,13 +14,9 @@ from fastapi import HTTPException, status
 from app.auth.auth_model import User
 
 from app.db import paper_repository as repository
-from app.db.auth_repository import get_user_by_id
-from app.score import service as score_service
-
-from app.empirical_standards import service as quality_service
 
 from . import activity, ai_client, author_matcher, notifications, scraper
-from .author_matcher import CandidateUser, match_authors
+from .author_matcher import CandidateUser
 from .enums import (
     ActorRole,
     PaperStatus,
@@ -34,18 +30,19 @@ from .models import (
     ConflictError,
     PaperMetaOut,
     PaperOut,
+    PreviousRoundReviewerOut,
     RatingItem,
     ReviewerDetailOut,
     ReviewerLeaderboardItem,
     ReviewerOut,
+    ReviewerRatingDetail,
     ReviewerRequestOut,
     ReviewHeatmapItem,
     ReviewerScoreTimeseriesItem,
     ScrapeError,
+    UpdateMetaRequest,
     UserBrief,
 )
-from .state_machine import assert_transition
-
 log = logging.getLogger(__name__)
 
 
@@ -167,6 +164,18 @@ def _build_request(row: dict[str, Any]) -> ReviewerRequestOut:
     )
 
 
+def _build_previous_round_reviewer(row: dict[str, Any]) -> PreviousRoundReviewerOut:
+    user_row = row.get("users") or {}
+    return PreviousRoundReviewerOut(
+        paper_id=row["paper_id"],
+        round=int(row["round"]),
+        reviewer=_user_brief(user_row),
+        status=ReviewerStatus(row["status"]),
+        assigned_at=_parse_dt(row["assigned_at"]),
+        completed_at=_parse_dt(row.get("completed_at")),
+    )
+
+
 def _parse_date(value: Any) -> date | None:
     if not value:
         return None
@@ -194,9 +203,37 @@ def _parse_dt(value: Any) -> datetime | None:
             return None
 
 
+_V1_STATUS_MAP: dict[str, PaperStatus] = {
+    # v1 lowercase statuses → nearest v2 equivalent
+    "pending":              PaperStatus.WAITING_FOR_REVIEW,
+    "reviewer_assignment":  PaperStatus.WAITING_FOR_REVIEW,
+    "venue_decision":       PaperStatus.WAITING_FOR_REVIEW,
+    "in_review":            PaperStatus.REVIEW_IN_PROGRESS,
+    "reviewing":            PaperStatus.REVIEW_IN_PROGRESS,
+    "review_done":          PaperStatus.REVIEW_DONE,
+    "accepted":             PaperStatus.READY_TO_SUBMIT,
+    "rejected":             PaperStatus.REVIEW_DONE,
+    "change_required":      PaperStatus.REVIEW_DONE,
+    "paper_submitted":      PaperStatus.REVIEW_DONE,
+    "published":            PaperStatus.READY_TO_SUBMIT,
+}
+
+
+def _parse_status(raw: Any) -> PaperStatus:
+    if isinstance(raw, PaperStatus):
+        return raw
+    s = str(raw) if raw is not None else ""
+    if s in _V1_STATUS_MAP:
+        return _V1_STATUS_MAP[s]
+    try:
+        return PaperStatus(s)
+    except ValueError:
+        return PaperStatus.WAITING_FOR_REVIEW
+
+
 def _build_paper(paper_row: dict[str, Any]) -> PaperOut:
     paper_id = paper_row["id"]
-    round_ = int(paper_row["round"])
+    round_ = int(paper_row.get("round") or 1)
 
     author_rows = repository.list_paper_authors(paper_id)
     authors = [
@@ -209,16 +246,30 @@ def _build_paper(paper_row: dict[str, Any]) -> PaperOut:
     pending_by_reviewer = {r["reviewer_id"]: r for r in pending_requests}
 
     reviewers = [_build_reviewer(r, pending_by_reviewer.get(r["id"])) for r in reviewer_rows]
+    previous_round_reviewers = [
+        _build_previous_round_reviewer(row)
+        for row in repository.list_previous_round_reviewers(
+            paper_row["lab_id"],
+            paper_row.get("overleaf_url") or "",
+            paper_id,
+        )
+    ]
 
     meta = repository.get_meta(paper_id)
+    checklist_state = meta.get("checklist_state") or {}
     meta_out = PaperMetaOut(
+        paper_deadline=_parse_date(meta.get("paper_deadline")),
         global_deadline=_parse_date(meta.get("global_deadline")),
+        response_deadline=_parse_date(meta.get("response_deadline")),
         venue=meta.get("venue"),
+        tag=paper_row.get("tag"),
+        paper_type=paper_row.get("paper_type"),
         citation_checked=bool(meta.get("citation_checked")),
+        format_checked=bool(meta.get("format_checked") or checklist_state.get("format_checked")),
         ai_review_started_at=_parse_dt(meta.get("ai_review_started_at")),
         ai_review_done_at=_parse_dt(meta.get("ai_review_done_at")),
         ai_review_error=meta.get("ai_review_error"),
-        checklist_state=meta.get("checklist_state") or {},
+        checklist_state=checklist_state,
     )
 
     return PaperOut(
@@ -226,12 +277,15 @@ def _build_paper(paper_row: dict[str, Any]) -> PaperOut:
         lab_id=paper_row["lab_id"],
         overleaf_url=paper_row["overleaf_url"],
         title=paper_row.get("title") or "",
-        status=PaperStatus(paper_row["status"]),
+        status=_parse_status(paper_row["status"]),
         round=round_,
         authors=authors,
         reviewers=reviewers,
+        previous_round_reviewers=previous_round_reviewers,
         meta=meta_out,
-        created_by=paper_row["created_by"],
+        ai_suggestions=paper_row.get("ai_suggestions"),
+        venue_id=paper_row.get("venue_id"),
+        created_by=paper_row.get("created_by"),
         created_at=_parse_dt(paper_row["created_at"]),
         updated_at=_parse_dt(paper_row["updated_at"]),
         pending_request_count=len(pending_requests),
@@ -244,15 +298,21 @@ def _build_paper(paper_row: dict[str, Any]) -> PaperOut:
 
 
 async def create_paper(
-    actor: User, *, overleaf_url: str, lab_id: str
+    actor: User, *, overleaf_url: str, overleaf_invite_url: str = "", main_tex_path: str | None = None, lab_id: str
 ) -> PaperOut:
     _require_lab_member(lab_id, actor)
+
+    previous_paper = repository.find_latest_deleted_paper_by_url(lab_id, overleaf_url)
+    round_ = int(previous_paper["round"]) + 1 if previous_paper else 1
 
     try:
         paper_row = repository.insert_paper(
             lab_id=lab_id,
             overleaf_url=overleaf_url,
+            overleaf_invite_url=overleaf_invite_url,
+            main_tex_path=main_tex_path,
             created_by=str(actor.id),
+            round_=round_,
         )
     except ConflictError as exc:
         raise HTTPException(status.HTTP_409_CONFLICT, str(exc))
@@ -300,41 +360,6 @@ async def create_paper(
         },
     )
 
-    # Notify host of new paper submission with details
-    try:
-        lab = repository.get_lab(lab_id)
-        if lab and lab.get("host_id"):
-            host_id = lab["host_id"]
-            author_names = ", ".join(scraped_authors) if scraped_authors else actor.display_name or actor.email
-            notification_message = (
-                f"New paper submitted:\n'{title}'\n\n"
-                f"Authors: {author_names}\n\n"
-                f"Overleaf: {overleaf_url}"
-            )
-            
-            # Get host email for notification
-            host_email = None
-            try:
-                host_user = get_user_by_id(host_id)
-                if host_user:
-                    host_email = str(host_user.email) if hasattr(host_user, "email") else None
-            except Exception as e:
-                log.warning(f"Failed to get host email for notification: {e}")
-            
-            # Send both in-app and email notification
-            notifications.notify(
-                user_id=host_id,
-                type_="paper",
-                message=notification_message,
-                send_mail=True,
-                subject=f"New Paper Submitted: {title}",
-                user_email=host_email,
-            )
-    except Exception as e:
-        # Best-effort: don't break paper creation if notification fails
-        log.warning(f"Failed to notify host of paper creation: {e}")
-        pass
-
     return _build_paper(repository.get_paper(paper_id) or paper_row)
 
 
@@ -342,6 +367,31 @@ def get_paper(paper_id: str, actor: User) -> PaperOut:
     paper = _load_paper_or_404(paper_id)
     _resolve_role(paper, actor)  # 403 if not a member
     return _build_paper(paper)
+
+
+def update_meta(paper_id: str, body: UpdateMetaRequest, actor: User) -> PaperOut:
+    paper = _load_paper_or_404(paper_id)
+    _resolve_role(paper, actor)
+    # Use exclude_unset so explicit null values (e.g. tag=null to clear) are included
+    all_fields = body.model_dump(exclude_unset=True)
+
+    # tag and paper_type live on the papers table; venue lives in paper_reviews_meta
+    paper_fields = {k: all_fields.pop(k) for k in ("tag", "paper_type") if k in all_fields}
+    if paper_fields:
+        repository.update_paper_fields(paper_id, **paper_fields)
+    if all_fields:
+        meta_fields = {k: v for k, v in all_fields.items() if v is not None}
+        if meta_fields:
+            repository.update_meta(paper_id, **meta_fields)
+
+    return _build_paper(_load_paper_or_404(paper_id))
+
+
+def set_venue(paper_id: str, venue_id: int, actor: User) -> PaperOut:
+    paper = _load_paper_or_404(paper_id)
+    _resolve_role(paper, actor)
+    repository.update_paper_fields(paper_id, venue_id=venue_id)
+    return _build_paper(_load_paper_or_404(paper_id))
 
 
 def list_papers(actor: User, *, lab_id: str) -> list[PaperOut]:
@@ -365,164 +415,19 @@ def list_reviewer_candidates(paper_id: str, actor: User) -> list[CandidateOut]:
     # Exclude already-active reviewers (current round) — declined are eligible
     current_round = int(paper["round"])
     for r in repository.list_paper_reviewers(paper_id, round_=current_round):
-        if r["status"] in (
-            ReviewerStatus.PENDING.value,
-            ReviewerStatus.RESCHEDULED.value,
-            ReviewerStatus.COMPLETED.value,
-        ):
+        if r["status"] in (ReviewerStatus.PENDING.value, ReviewerStatus.COMPLETED.value):
             excluded.add(r["user_id"])
-
-    # Collect previous-round reviewer history.
-    # Covers both: (a) earlier rounds of the same paper_id, and (b) archived
-    # versions of the same Overleaf URL that carried their own reviewer rows.
-    previous_rounds_map: dict[str, set[int]] = {}
-    def _absorb_reviewers(pid: str, cap_round: int | None = None) -> None:
-        for r in repository.list_paper_reviewers(pid):
-            r_round = int(r.get("round") or 1)
-            if cap_round is not None and r_round >= cap_round:
-                continue
-            uid = r["user_id"]
-            previous_rounds_map.setdefault(uid, set()).add(r_round)
-
-    if current_round > 1:
-        _absorb_reviewers(paper_id, cap_round=current_round)
-
-    # Also pull reviewer history from archived predecessor papers (same URL)
-    overleaf_url = paper.get("overleaf_url", "")
-    if overleaf_url:
-        for archived_id in repository.list_archived_paper_ids_for_url(lab_id, overleaf_url):
-            _absorb_reviewers(archived_id)
 
     eligible_ids = [uid for uid in repository.list_lab_user_ids(lab_id) if uid not in excluded]
     user_rows = repository.list_users(eligible_ids)
     workload = repository.list_active_workload(eligible_ids)
 
     candidates = [
-        CandidateOut(
-            user=_user_brief(row),
-            active_count=workload.get(row["id"], 0),
-            previous_rounds=sorted(previous_rounds_map.get(row["id"], set())),
-        )
+        CandidateOut(user=_user_brief(row), active_count=workload.get(row["id"], 0))
         for row in user_rows
     ]
-    # New candidates first (sorted by workload), previous-round reviewers last
-    candidates.sort(key=lambda c: (
-        1 if c.previous_rounds else 0,
-        c.active_count,
-        c.user.display_name.lower(),
-    ))
+    candidates.sort(key=lambda c: (c.active_count, c.user.display_name.lower()))
     return candidates
-
-
-def list_author_candidates(paper_id: str, actor: User) -> list[UserBrief]:
-    """Lab members eligible to be added as authors after paper creation.
-
-    Excludes the host (cannot self-author), existing authors, and any
-    user who is actively reviewing this paper in the current round
-    (PENDING or RESCHEDULED). Reviewers who have COMPLETED or DECLINED
-    are eligible — they are no longer actively reviewing.
-    """
-    paper = _load_paper_or_404(paper_id)
-    role = _resolve_role(paper, actor)
-    _require(role, {ActorRole.HOST})
-
-    lab = repository.get_lab(paper["lab_id"])
-    if not lab:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Lab not found")
-
-    excluded = {lab["host_id"]}
-    excluded.update(repository.list_paper_author_ids(paper_id))
-    current_round = int(paper["round"])
-    for r in repository.list_paper_reviewers(paper_id, round_=current_round):
-        if r["status"] in (
-            ReviewerStatus.PENDING.value,
-            ReviewerStatus.RESCHEDULED.value,
-        ):
-            excluded.add(r["user_id"])
-
-    eligible_ids = [
-        uid for uid in repository.list_lab_user_ids(paper["lab_id"]) if uid not in excluded
-    ]
-    user_rows = repository.list_users(eligible_ids)
-    briefs = [_user_brief(row) for row in user_rows]
-    briefs.sort(key=lambda u: u.display_name.lower())
-    return briefs
-
-
-def add_authors(
-    paper_id: str, actor: User, *, user_ids: list[str]
-) -> PaperOut:
-    """Host adds additional authors to a paper after creation.
-
-    Allowed at any paper status. Users actively reviewing the paper in
-    the current round (PENDING / RESCHEDULED) cannot become authors —
-    they are filtered out server-side.
-    """
-    paper = _load_paper_or_404(paper_id)
-    role = _resolve_role(paper, actor)
-    _require(role, {ActorRole.HOST})
-
-    lab = repository.get_lab(paper["lab_id"])
-    if not lab:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Lab not found")
-
-    requested = {str(u) for u in user_ids}
-    lab_user_ids = set(repository.list_lab_user_ids(paper["lab_id"]))
-    existing_authors = repository.list_paper_author_ids(paper_id)
-
-    active_reviewer_ids: set[str] = set()
-    current_round = int(paper["round"])
-    for r in repository.list_paper_reviewers(paper_id, round_=current_round):
-        if r["status"] in (
-            ReviewerStatus.PENDING.value,
-            ReviewerStatus.RESCHEDULED.value,
-        ):
-            active_reviewer_ids.add(r["user_id"])
-
-    blocked_active_reviewers = requested & active_reviewer_ids
-    if blocked_active_reviewers:
-        raise HTTPException(
-            status.HTTP_409_CONFLICT,
-            "Cannot add a user who is actively reviewing this paper as an author",
-        )
-
-    eligible = [
-        uid
-        for uid in requested
-        if uid in lab_user_ids
-        and uid != lab["host_id"]
-        and uid not in existing_authors
-    ]
-
-    if not eligible:
-        raise HTTPException(
-            status.HTTP_400_BAD_REQUEST,
-            "No eligible users to add (must be lab members, not the host, and not already authors)",
-        )
-
-    repository.insert_paper_authors(paper_id, eligible)
-
-    title = paper.get("title") or paper_id
-    notifications.notify_many(
-        eligible,
-        type_="author_added",
-        subject=f"You have been added as an author of '{title}'",
-        message=(
-            f"The host added you as an author of '{title}'. You now have "
-            f"author-level access to the paper."
-        ),
-        send_mail=True,
-    )
-
-    activity.log(
-        paper_id=paper_id,
-        lab_id=paper["lab_id"],
-        actor_id=str(actor.id),
-        event_type=activity.EVT_AUTHORS_ADDED,
-        payload={"user_ids": eligible},
-    )
-
-    return _build_paper(repository.get_paper(paper_id) or paper)
 
 
 def assign_reviewers(
@@ -531,26 +436,18 @@ def assign_reviewers(
     *,
     user_ids: list[str],
     deadline: date,
+    response_deadline: date | None = None,
+    paper_deadline: date | None = None,
 ) -> PaperOut:
     paper = _load_paper_or_404(paper_id)
     role = _resolve_role(paper, actor)
     _require(role, {ActorRole.HOST})
 
-    current_status = PaperStatus(paper["status"])
-    if current_status not in (
-        PaperStatus.WAITING_FOR_REVIEW,
-        PaperStatus.REVIEW_IN_PROGRESS,
-    ):
+    current_status = _parse_status(paper["status"])
+    if current_status not in (PaperStatus.WAITING_FOR_REVIEW, PaperStatus.REVIEW_IN_PROGRESS):
         raise HTTPException(
             status.HTTP_409_CONFLICT,
-            "Reviewers can only be assigned before reviews are fully completed",
-        )
-
-    today = date.today()
-    if deadline < today:
-        raise HTTPException(
-            status.HTTP_400_BAD_REQUEST,
-            "Deadline cannot be in the past",
+            "Reviewers can only be assigned while the paper is waiting for review or in review",
         )
 
     lab = repository.get_lab(paper["lab_id"])
@@ -568,51 +465,33 @@ def assign_reviewers(
         )
 
     repository.insert_paper_reviewers(
-        paper_id, filtered, deadline=deadline, round_=int(paper["round"])
+        paper_id, filtered, deadline=deadline, round_=int(paper.get("round") or 1)
     )
-    repository.update_meta(paper_id, global_deadline=deadline.isoformat())
 
-    # First assignment starts the round; later assignments keep the
-    # paper in REVIEW_IN_PROGRESS so the host can continue adding reviewers.
-    if current_status == PaperStatus.WAITING_FOR_REVIEW:
-        assert_transition(PaperStatus.WAITING_FOR_REVIEW, PaperStatus.REVIEW_IN_PROGRESS)
-        try:
-            repository.transition_paper_status(
-                paper_id, PaperStatus.WAITING_FOR_REVIEW, PaperStatus.REVIEW_IN_PROGRESS
+    # Check existing paper_deadline if not provided in this call
+    if paper_deadline is None:
+        existing_meta = repository.get_meta(paper_id)
+        _existing_pd = _parse_date(existing_meta.get("paper_deadline"))
+        if _existing_pd and deadline > _existing_pd:
+            raise HTTPException(
+                status.HTTP_400_BAD_REQUEST,
+                f"Review deadline ({deadline}) cannot be later than the paper deadline ({_existing_pd})",
             )
-        except ConflictError as exc:
-            raise HTTPException(status.HTTP_409_CONFLICT, str(exc))
 
-    # MESAJ İÇERİĞİNİ GELİŞTİREN YER İŞTE HOSTTUR DEADLİNE LİNK FALAN BURA VENUE KISMI GELCEK
-    try:
-        from app.db.auth_repository import get_user_by_id
+    meta_fields: dict[str, Any] = {"global_deadline": deadline.isoformat()}
+    if response_deadline:
+        meta_fields["response_deadline"] = response_deadline.isoformat()
+    if paper_deadline:
+        meta_fields["paper_deadline"] = paper_deadline.isoformat()
+    repository.update_meta(paper_id, **meta_fields)
 
-        host_user = get_user_by_id(lab["host_id"]) if lab and lab.get("host_id") else None
-        host_name = (getattr(host_user, "display_name", None) or getattr(host_user, "email", None)) if host_user else "Host"
-    except Exception:
-        host_name = "Host"
-
-    overleaf_link = paper.get("overleaf_url") or paper.get("overleaf") or ""
-    deadline_str = deadline.isoformat() if deadline else "TBD"
-
-    assignment_notification_message = (
-        f"You have been assigned as a reviewer for the paper:\n'{paper.get('title') or paper_id}'\n"
-        f"Hosted by: {host_name}\n\n"
-        f"Deadline: {deadline_str}"
-    )
-    assignment_email_message = (
-        f"You have been assigned as a reviewer for the paper:\n'{paper.get('title') or paper_id}'\n"
-        f"Hosted by: {host_name}\n\n"
-        f"Overleaf: {overleaf_link}\n\n"
-        f"Deadline: {deadline_str}"
-    )
+    # Note: review is NOT auto-started here. Host/author must call start_review.
 
     notifications.notify_many(
         filtered,
         type_="reviewer_assigned",
         subject="You have been assigned to review a paper",
-        message=assignment_notification_message,
-        email_message=assignment_email_message,
+        message=f"You have been assigned as a reviewer for '{paper.get('title') or paper_id}'.",
         send_mail=True,
     )
 
@@ -621,8 +500,53 @@ def assign_reviewers(
         lab_id=paper["lab_id"],
         actor_id=str(actor.id),
         event_type=activity.EVT_REVIEWERS_ASSIGNED,
-        payload={"reviewer_ids": filtered, "deadline": deadline.isoformat()},
+        payload={
+            "reviewer_ids": filtered,
+            "deadline": deadline.isoformat(),
+            **({"response_deadline": response_deadline.isoformat()} if response_deadline else {}),
+        },
     )
+
+    return _build_paper(repository.get_paper(paper_id) or paper)
+
+
+def start_review(paper_id: str, actor: User) -> PaperOut:
+    """Explicitly start the review phase.
+
+    Requires at least one active (PENDING/RESCHEDULED) reviewer.
+    Only host or authors can trigger this.
+    """
+    paper = _load_paper_or_404(paper_id)
+    role = _resolve_role(paper, actor)
+    _require(role, {ActorRole.HOST, ActorRole.AUTHOR})
+
+    if _parse_status(paper["status"]) != PaperStatus.WAITING_FOR_REVIEW:
+        raise HTTPException(status.HTTP_409_CONFLICT, "Paper is not waiting for review")
+
+    round_ = int(paper.get("round") or 1)
+    reviewers = repository.list_paper_reviewers(paper_id, round_=round_)
+    active = [r for r in reviewers if r.get("status") in ("PENDING", "RESCHEDULED")]
+    if not active:
+        raise HTTPException(
+            status.HTTP_400_BAD_REQUEST,
+            "Assign at least one reviewer before starting the review",
+        )
+
+    try:
+        repository.transition_paper_status(
+            paper_id, PaperStatus.WAITING_FOR_REVIEW, PaperStatus.CITATION_CHECK
+        )
+    except ConflictError as exc:
+        raise HTTPException(status.HTTP_409_CONFLICT, str(exc))
+
+    activity.log(
+        paper_id=paper_id,
+        lab_id=paper["lab_id"],
+        actor_id=str(actor.id),
+        event_type="review_started",
+        payload={"actor_role": role.value},
+    )
+    _spawn_async(lambda: _run_citation_then_review(paper_id))
 
     return _build_paper(repository.get_paper(paper_id) or paper)
 
@@ -679,13 +603,6 @@ def set_deadline(
     role = _resolve_role(paper, actor)
     _require(role, {ActorRole.HOST})
 
-    today = date.today()
-    if deadline < today:
-        raise HTTPException(
-            status.HTTP_400_BAD_REQUEST,
-            "Deadline cannot be in the past",
-        )
-
     if reviewer_id:
         repository.update_reviewer_deadline(reviewer_id, deadline)
     else:
@@ -701,6 +618,57 @@ def set_deadline(
     return _build_paper(repository.get_paper(paper_id) or paper)
 
 
+def _reviewer_counts_are_complete(paper_id: str, round_: int) -> tuple[bool, bool]:
+    counts = repository.count_reviewers_by_status(paper_id, round_)
+    pending = counts.get(ReviewerStatus.PENDING.value, 0) + counts.get(
+        ReviewerStatus.RESCHEDULED.value, 0
+    )
+    completed = counts.get(ReviewerStatus.COMPLETED.value, 0)
+    declined = counts.get(ReviewerStatus.DECLINED.value, 0)
+    no_active_reviewers = completed == 0 and pending == 0
+    all_reviewers_completed = completed > 0 and pending == 0 and declined == 0
+    return all_reviewers_completed, no_active_reviewers
+
+
+def _advance_to_ai_review_if_ready(
+    paper_id: str,
+    lab_id: str,
+    round_: int,
+    current_status: str,
+) -> bool:
+    if _parse_status(current_status) != PaperStatus.REVIEW_IN_PROGRESS:
+        return False
+    reviewers_done, no_active_reviewers = _reviewer_counts_are_complete(paper_id, round_)
+    if no_active_reviewers or not reviewers_done:
+        return False
+
+    try:
+        repository.transition_paper_status(
+            paper_id, PaperStatus.REVIEW_IN_PROGRESS, PaperStatus.AI_REVIEW
+        )
+        activity.log(
+            paper_id=paper_id,
+            lab_id=lab_id,
+            actor_id=None,
+            event_type=activity.EVT_STATUS_CHANGED,
+            payload={"to": PaperStatus.AI_REVIEW.value},
+        )
+        author_ids = list(repository.list_paper_author_ids(paper_id))
+        paper_now = repository.get_paper(paper_id) or {}
+        title = paper_now.get("title") or paper_id
+        notifications.notify_many(
+            author_ids,
+            type_="ai_review_started",
+            subject="AI review started",
+            message=f"Reviewer reviews are complete for '{title}'. AI review is now running.",
+            send_mail=True,
+        )
+        _spawn_async(lambda: _run_ai_review_now(paper_id))
+        return True
+    except ConflictError:
+        return False
+
+
 def _settle_review_phase(paper_id: str, lab_id: str, round_: int, current_status: str) -> None:
     """After a reviewer mutation, decide whether the paper advances,
     reverts, or stays put.
@@ -714,12 +682,11 @@ def _settle_review_phase(paper_id: str, lab_id: str, round_: int, current_status
       - If any PENDING or RESCHEDULED remain → stay (still in progress).
       - If at least one DECLINED remains → stay (host must unassign it
         or add a replacement before the paper can advance).
-      - If everyone has COMPLETED (≥1 reviewer, no others) → advance to
-        REVIEW_DONE.
+      - If everyone has COMPLETED (≥1 reviewer, no others) → advance to AI_REVIEW.
       - If no PENDING / COMPLETED (only declined or empty) → revert to
         WAITING_FOR_REVIEW so the host can reassign.
     """
-    if current_status != PaperStatus.REVIEW_IN_PROGRESS.value:
+    if _parse_status(current_status) != PaperStatus.REVIEW_IN_PROGRESS:
         return
     counts = repository.count_reviewers_by_status(paper_id, round_)
     pending = counts.get(ReviewerStatus.PENDING.value, 0) + counts.get(
@@ -770,30 +737,8 @@ def _settle_review_phase(paper_id: str, lab_id: str, round_: int, current_status
     if declined > 0:
         return  # await host action: unassign declined or add replacement
 
-    # Every reviewer in the round is COMPLETED → advance.
-    try:
-        repository.transition_paper_status(
-            paper_id, PaperStatus.REVIEW_IN_PROGRESS, PaperStatus.REVIEW_DONE
-        )
-        activity.log(
-            paper_id=paper_id,
-            lab_id=lab_id,
-            actor_id=None,
-            event_type=activity.EVT_STATUS_CHANGED,
-            payload={"to": PaperStatus.REVIEW_DONE.value},
-        )
-        author_ids = list(repository.list_paper_author_ids(paper_id))
-        paper_now = repository.get_paper(paper_id) or {}
-        title = paper_now.get("title") or paper_id
-        notifications.notify_many(
-            author_ids,
-            type_="review_done",
-            subject="All reviews are complete — please rate reviewers",
-            message=f"All reviewers have completed '{title}'. Time to rate them.",
-            send_mail=True,
-        )
-    except ConflictError:
-        pass
+    # Every reviewer in the round is COMPLETED.
+    _advance_to_ai_review_if_ready(paper_id, lab_id, round_, current_status)
 
 
 def complete_review(reviewer_id: str, actor: User) -> PaperOut:
@@ -808,8 +753,6 @@ def complete_review(reviewer_id: str, actor: User) -> PaperOut:
 
     paper = reviewer["papers"]
     paper_id = paper["id"]
-    reviewer_user = reviewer.get("users") or {}
-    reviewer_name = reviewer_user.get("display_name") or reviewer_user.get("email") or "Reviewer"
 
     try:
         repository.update_reviewer_status_conditional(
@@ -831,61 +774,6 @@ def complete_review(reviewer_id: str, actor: User) -> PaperOut:
         payload={"reviewer_id": reviewer_id},
     )
 
-    # Notify authors and host of review completion
-    try:
-        paper_title = paper.get("title") or paper_id
-        overleaf_url = paper.get("overleaf_url") or ""
-        lab = repository.get_lab(paper["lab_id"])
-        
-        # Build completion notification message
-        completion_message = (
-            f"Review completed for paper:\n'{paper_title}'\n\n"
-            f"Reviewer: {reviewer_name}\n\n"
-            f"Overleaf: {overleaf_url}"
-        )
-
-        # Notify all authors
-        author_rows = repository.list_paper_authors(paper_id)
-        for author_row in author_rows:
-            author_user_id = author_row.get("user_id")
-            if author_user_id:
-                try:
-                    author_user = get_user_by_id(author_user_id)
-                    author_email = str(author_user.email) if author_user and hasattr(author_user, "email") else None
-                except Exception as e:
-                    log.warning(f"Failed to get author email: {e}")
-                    author_email = None
-
-                notifications.notify(
-                    user_id=author_user_id,
-                    type_="review",
-                    message=completion_message,
-                    send_mail=True,
-                    subject=f"Review Completed: {paper_title}",
-                    user_email=author_email,
-                )
-
-        # Notify host
-        if lab and lab.get("host_id"):
-            host_id = lab["host_id"]
-            try:
-                host_user = get_user_by_id(host_id)
-                host_email = str(host_user.email) if host_user and hasattr(host_user, "email") else None
-            except Exception as e:
-                log.warning(f"Failed to get host email: {e}")
-                host_email = None
-
-            notifications.notify(
-                user_id=host_id,
-                type_="review",
-                message=completion_message,
-                send_mail=True,
-                subject=f"Review Completed: {paper_title}",
-                user_email=host_email,
-            )
-    except Exception as e:
-        log.warning(f"Failed to notify about review completion: {e}")
-
     _settle_review_phase(
         paper_id=paper_id,
         lab_id=paper["lab_id"],
@@ -905,13 +793,6 @@ def submit_decline(reviewer_id: str, actor: User, *, reason: str) -> PaperOut:
 def submit_reschedule(
     reviewer_id: str, actor: User, *, reason: str, requested_date: date
 ) -> PaperOut:
-    today = date.today()
-    if requested_date < today:
-        raise HTTPException(
-            status.HTTP_400_BAD_REQUEST,
-            "Requested deadline cannot be in the past",
-        )
-
     return _submit_request(
         reviewer_id,
         actor,
@@ -941,19 +822,6 @@ def _submit_request(
             status.HTTP_409_CONFLICT,
             "Cannot submit a request — review is already completed or declined",
         )
-
-    if type_ == ReviewerRequestType.RESCHEDULE and requested_date is not None:
-        paper_for_request = reviewer.get("papers") or {}
-        paper_id = paper_for_request.get("id")
-        if paper_id:
-            meta = repository.get_meta(paper_id)
-            global_deadline = _parse_date(meta.get("global_deadline"))
-            if global_deadline and requested_date <= global_deadline:
-                raise HTTPException(
-                    status.HTTP_400_BAD_REQUEST,
-                    "Requested deadline must be later than the current global deadline",
-                )
-
     existing = repository.list_pending_request_for_reviewer(reviewer_id)
     if existing:
         raise HTTPException(
@@ -1058,22 +926,14 @@ def resolve_request(
                     status.HTTP_400_BAD_REQUEST,
                     "new_deadline is required when approving a reschedule",
                 )
-
-            today = date.today()
-            if chosen < today:
+            # Enforce: rescheduled date must not exceed paper deadline
+            _meta = repository.get_meta(paper_id)
+            _pd = _parse_date(_meta.get("paper_deadline"))
+            if _pd and chosen > _pd:
                 raise HTTPException(
                     status.HTTP_400_BAD_REQUEST,
-                    "Deadline cannot be in the past",
+                    f"Rescheduled deadline ({chosen}) cannot be later than the paper deadline ({_pd})",
                 )
-
-            meta = repository.get_meta(paper_id)
-            global_deadline = _parse_date(meta.get("global_deadline"))
-            if global_deadline and chosen <= global_deadline:
-                raise HTTPException(
-                    status.HTTP_400_BAD_REQUEST,
-                    "Approved deadline must be later than the current global deadline",
-                )
-
             repository.update_reviewer_deadline(reviewer_id, chosen)
 
     activity.log(
@@ -1115,18 +975,17 @@ def submit_ratings(
     role = _resolve_role(paper, actor)
     _require(role, {ActorRole.AUTHOR, ActorRole.HOST})
 
-    if PaperStatus(paper["status"]) != PaperStatus.REVIEW_DONE:
+    if _parse_status(paper["status"]) != PaperStatus.REVIEW_DONE:
         raise HTTPException(
             status.HTTP_409_CONFLICT,
             "Ratings can only be submitted while the paper is in REVIEW_DONE",
         )
 
-    completed_reviewers = {
-        r["id"]: r
+    valid_reviewer_ids = {
+        r["id"]
         for r in repository.list_paper_reviewers(paper_id, round_=int(paper["round"]))
         if r["status"] == ReviewerStatus.COMPLETED.value
     }
-    valid_reviewer_ids = set(completed_reviewers)
     for item in ratings:
         if str(item.reviewer_id) not in valid_reviewer_ids:
             raise HTTPException(
@@ -1139,23 +998,8 @@ def submit_ratings(
             paper_id=paper_id,
             reviewer_id=str(item.reviewer_id),
             rater_id=str(actor.id),
-            quality_score=item.quality_score,
-            quantity_score=item.quantity_score,
-            timeliness_score=item.timeliness_score,
+            rating=item.rating,
             reason_text=item.reason_text,
-            round_=int(paper["round"]),
-        )
-        reviewer_row = completed_reviewers[str(item.reviewer_id)]
-        score_service.sync_rating_to_score(
-            lab_id=paper["lab_id"],
-            paper_id=paper_id,
-            reviewer_id=str(item.reviewer_id),
-            reviewer_user_id=reviewer_row["user_id"],
-            rater_id=str(actor.id),
-            quality_score=item.quality_score,
-            quantity_score=item.quantity_score,
-            timeliness_score=item.timeliness_score,
-            reason=item.reason_text,
             round_=int(paper["round"]),
         )
 
@@ -1166,16 +1010,6 @@ def submit_ratings(
         event_type=activity.EVT_RATINGS_SUBMITTED,
         payload={"count": len(ratings)},
     )
-
-    # Auto-advance once every author has rated every completed reviewer
-    if _all_authors_have_rated(paper_id, int(paper["round"]), valid_reviewer_ids):
-        try:
-            repository.transition_paper_status(
-                paper_id, PaperStatus.REVIEW_DONE, PaperStatus.CITATION_CHECK
-            )
-            _spawn_async(lambda: _run_citation_then_ai(paper_id))
-        except ConflictError:
-            pass
 
     return _build_paper(repository.get_paper(paper_id))  # type: ignore[arg-type]
 
@@ -1203,19 +1037,75 @@ def _all_authors_have_rated(
     return True
 
 
-async def _run_citation_then_ai(paper_id: str) -> None:
-    """Skip citation check and jump straight to AI_REVIEW.
+def run_citation_check(paper_id: str, actor: User) -> PaperOut:
+    """Manually trigger citation check while the paper is in CITATION_CHECK."""
+    paper = _load_paper_or_404(paper_id)
+    role = _resolve_role(paper, actor)
+    _require(role, {ActorRole.HOST, ActorRole.AUTHOR})
+
+    if _parse_status(paper["status"]) != PaperStatus.CITATION_CHECK:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            "Citation check can only be triggered while status is CITATION_CHECK",
+        )
+
+    repository.update_meta(paper_id, citation_checked=True)
+    activity.log(
+        paper_id=paper_id,
+        lab_id=paper["lab_id"],
+        actor_id=str(actor.id),
+        event_type=activity.EVT_CITATION_CHECK_DONE,
+        payload={"detail": "manual check"},
+    )
+    return _build_paper(repository.get_paper(paper_id))  # type: ignore[arg-type]
+
+
+def run_format_check(paper_id: str, actor: User) -> PaperOut:
+    """Manually mark format check complete while the paper is in CITATION_CHECK."""
+    paper = _load_paper_or_404(paper_id)
+    role = _resolve_role(paper, actor)
+    _require(role, {ActorRole.HOST, ActorRole.AUTHOR})
+
+    if _parse_status(paper["status"]) != PaperStatus.CITATION_CHECK:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            "Format check can only be triggered while status is CITATION_CHECK",
+        )
+
+    meta = repository.get_meta(paper_id)
+    checklist_state = dict(meta.get("checklist_state") or {})
+    checklist_state["format_checked"] = True
+    repository.update_meta(paper_id, checklist_state=checklist_state)
+    activity.log(
+        paper_id=paper_id,
+        lab_id=paper["lab_id"],
+        actor_id=str(actor.id),
+        event_type="format_check.done",
+        payload={"detail": "manual check"},
+    )
+    return _build_paper(repository.get_paper(paper_id))  # type: ignore[arg-type]
+
+
+async def _run_citation_then_review(paper_id: str) -> None:
+    """Run the automatic format/citation gate before human review.
 
     The citation validator is a v1 stub and currently disabled per
     product decision — we still pass through the CITATION_CHECK state
-    so the UI step bar advances, but no actual check runs.
+    so the UI step bar advances, then enter REVIEW_IN_PROGRESS.
     """
     paper = repository.get_paper(paper_id)
     if not paper:
         return
     lab_id = paper["lab_id"]
 
-    repository.update_meta(paper_id, citation_checked=True)
+    meta = repository.get_meta(paper_id)
+    checklist_state = dict(meta.get("checklist_state") or {})
+    checklist_state["format_checked"] = True
+    repository.update_meta(
+        paper_id,
+        citation_checked=True,
+        checklist_state=checklist_state,
+    )
     activity.log(
         paper_id=paper_id,
         lab_id=lab_id,
@@ -1223,15 +1113,20 @@ async def _run_citation_then_ai(paper_id: str) -> None:
         event_type=activity.EVT_CITATION_CHECK_DONE,
         payload={"detail": "skipped (v1 stub disabled)"},
     )
+    activity.log(
+        paper_id=paper_id,
+        lab_id=lab_id,
+        actor_id=None,
+        event_type="format_check.done",
+        payload={"detail": "automatic check"},
+    )
 
     try:
         repository.transition_paper_status(
-            paper_id, PaperStatus.CITATION_CHECK, PaperStatus.AI_REVIEW
+            paper_id, PaperStatus.CITATION_CHECK, PaperStatus.REVIEW_IN_PROGRESS
         )
     except ConflictError:
         return
-
-    await _run_ai_review_now(paper_id)
 
 
 async def _run_ai_review_now(paper_id: str) -> None:
@@ -1243,6 +1138,7 @@ async def _run_ai_review_now(paper_id: str) -> None:
     repository.update_meta(
         paper_id,
         ai_review_started_at=datetime.utcnow().isoformat(),
+        ai_review_done_at=None,
         ai_review_error=None,
     )
     activity.log(
@@ -1254,8 +1150,19 @@ async def _run_ai_review_now(paper_id: str) -> None:
     )
 
     try:
-        ai_result = await ai_client.run_ai_review(paper["overleaf_url"])
+        await ai_client.run_ai_review(paper["overleaf_url"])
     except ai_client.AIServiceError as exc:
+        repository.update_meta(paper_id, ai_review_error=str(exc))
+        activity.log(
+            paper_id=paper_id,
+            lab_id=lab_id,
+            actor_id=None,
+            event_type=activity.EVT_AI_REVIEW_FAILED,
+            payload={"error": str(exc)},
+        )
+        return
+    except Exception as exc:
+        log.exception("Unexpected AI review failure for paper %s", paper_id)
         repository.update_meta(paper_id, ai_review_error=str(exc))
         activity.log(
             paper_id=paper_id,
@@ -1277,19 +1184,12 @@ async def _run_ai_review_now(paper_id: str) -> None:
         payload={},
     )
 
-    _persist_ai_reviewer_scores(paper_id, lab_id, ai_result)
-
     try:
         repository.transition_paper_status(
             paper_id, PaperStatus.AI_REVIEW, PaperStatus.AI_CHECKLIST
         )
     except ConflictError:
         return
-
-    # Paper just entered AI_CHECKLIST — kick off the empirical-standards
-    # quality check so AI-suggested answers are ready when authors open it.
-    quality_service.schedule_ai_fill(paper_id)
-
     author_ids = list(repository.list_paper_author_ids(paper_id))
     notifications.notify_many(
         author_ids,
@@ -1300,172 +1200,13 @@ async def _run_ai_review_now(paper_id: str) -> None:
     )
 
 
-AI_REVIEWER_USER_ID = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"
-
-
-def _timeliness_from_dates(deadline: Any, completed_at: Any) -> int | None:
-    """Map deadline vs. completion delta to a 1-5 timeliness score.
-
-    Returns None when either side is missing so the caller can fall
-    back to the AI's quality score for that reviewer."""
-    d = _parse_date(deadline)
-    c = _parse_dt(completed_at)
-    if not d or not c:
-        return None
-    days_late = (c.date() - d).days
-    if days_late <= 0:
-        return 5
-    if days_late <= 1:
-        return 4
-    if days_late <= 3:
-        return 3
-    if days_late <= 7:
-        return 2
-    return 1
-
-
-def _persist_ai_reviewer_scores(
-    paper_id: str,
-    lab_id: str,
-    ai_result: Any,
-) -> None:
-    """Translate the AI service's per-reviewer 0-10 scores into rows in
-    the ``scores`` table (source='ai'), authored by the synthetic AI
-    Reviewer user, plus a paper_activity event so the lab feed can
-    surface AI-issued scores alongside human ones.
-
-    The AI returns one 0-10 score per reviewer; we map it to quality and
-    quantity (1-5) and compute timeliness from the reviewer's deadline
-    vs. completed_at."""
-    if not isinstance(ai_result, dict):
-        return
-    agent_result = ai_result.get("agentResult") or {}
-    raw_scores = agent_result.get("reviewerScores") or []
-    if not raw_scores:
-        return
-
-    paper = repository.get_paper(paper_id)
-    round_ = int(paper["round"]) if paper else 1
-    reviewer_rows = repository.list_paper_reviewers(paper_id, round_=round_)
-
-    # Restrict AI scoring to reviewers actually assigned to this paper.
-    # The AI may return slightly different name formatting ("Dr. Carlos
-    # García" vs "carlos garcia") or, occasionally, a reviewer who isn't
-    # on the paper at all — we fuzzy-match the former and drop the latter.
-    candidates: list[CandidateUser] = []
-    exact_lookup: dict[str, str] = {}
-    reviewer_row_by_user_id: dict[str, dict[str, Any]] = {}
-    for row in reviewer_rows:
-        user = row.get("users") or {}
-        user_id = row.get("user_id")
-        if not user_id:
-            continue
-        display_name = str(user.get("display_name") or "").strip()
-        email = user.get("email")
-        candidates.append(
-            CandidateUser(user_id=user_id, display_name=display_name, email=email)
-        )
-        for key in (display_name, email):
-            if key:
-                exact_lookup[str(key).strip().lower()] = user_id
-        reviewer_row_by_user_id[user_id] = row
-
-    persisted: list[dict[str, Any]] = []
-    for entry in raw_scores:
-        author = str(entry.get("author") or "").strip()
-        if not author:
-            continue
-        try:
-            raw_score = float(entry.get("score"))
-        except (TypeError, ValueError):
-            continue
-        rationale = str(entry.get("rationale") or "").strip()
-        # AI scores arrive 0-10; scores.{quality,quantity,timeliness} are 1-5.
-        ai_score_5 = round(max(0.0, min(10.0, raw_score)) / 2)
-        ai_score_5 = max(1, min(5, ai_score_5))
-
-        user_id = exact_lookup.get(author.lower())
-        if not user_id and candidates:
-            matches = match_authors([author], candidates)
-            user_id = matches[0] if matches else None
-
-        if not user_id:
-            # AI returned a reviewer that isn't on this paper — skip
-            # rather than create a phantom rating row.
-            log.info(
-                "AI score for %r ignored: no fuzzy match against paper %s reviewers",
-                author,
-                paper_id,
-            )
-            continue
-
-        reviewer_row = reviewer_row_by_user_id.get(user_id)
-        if not reviewer_row:
-            log.warning(
-                "AI score for %r matched user %s but no paper_reviewers row found",
-                author,
-                user_id,
-            )
-            continue
-
-        quality_score = ai_score_5
-        quantity_score = ai_score_5
-        timeliness_score = _timeliness_from_dates(
-            reviewer_row.get("deadline"), reviewer_row.get("completed_at")
-        )
-        if timeliness_score is None:
-            timeliness_score = ai_score_5
-
-        try:
-            score_service.sync_rating_to_score(
-                lab_id=lab_id,
-                paper_id=paper_id,
-                reviewer_id=reviewer_row["id"],
-                reviewer_user_id=user_id,
-                rater_id=AI_REVIEWER_USER_ID,
-                quality_score=quality_score,
-                quantity_score=quantity_score,
-                timeliness_score=timeliness_score,
-                reason=f"[AI] {rationale}" if rationale else "[AI] review score",
-                round_=round_,
-                source="ai",
-            )
-        except Exception as exc:  # noqa: BLE001 — never block AI flow on score insert
-            log.warning("Failed to persist AI score for %s: %s", author, exc)
-
-        average_score = round(
-            (quality_score + quantity_score + timeliness_score) / 3, 2
-        )
-        persisted.append(
-            {
-                "author": author,
-                "user_id": user_id,
-                "score": average_score,
-                "score_out_of": 5,
-                "quality_score": quality_score,
-                "quantity_score": quantity_score,
-                "timeliness_score": timeliness_score,
-                "raw_score": raw_score,
-                "raw_out_of": 10,
-                "rationale": rationale,
-            }
-        )
-
-    activity.log(
-        paper_id=paper_id,
-        lab_id=lab_id,
-        actor_id=None,
-        event_type=activity.EVT_AI_REVIEW_SCORED,
-        payload={"source": "ai", "scale": 5, "scores": persisted},
-    )
-
-
 def retry_ai_review(paper_id: str, actor: User) -> PaperOut:
     paper = _load_paper_or_404(paper_id)
     role = _resolve_role(paper, actor)
     _require(role, {ActorRole.HOST})
 
-    if PaperStatus(paper["status"]) != PaperStatus.AI_REVIEW:
+    current_status = _parse_status(paper["status"])
+    if current_status != PaperStatus.AI_REVIEW:
         raise HTTPException(
             status.HTTP_409_CONFLICT,
             "AI review can only be retried while status is AI_REVIEW",
@@ -1486,7 +1227,7 @@ def update_checklist(
     role = _resolve_role(paper, actor)
     _require(role, {ActorRole.AUTHOR, ActorRole.HOST})
 
-    if PaperStatus(paper["status"]) != PaperStatus.AI_CHECKLIST:
+    if _parse_status(paper["status"]) != PaperStatus.AI_CHECKLIST:
         raise HTTPException(
             status.HTTP_409_CONFLICT,
             "Checklist edits are only allowed while status is AI_CHECKLIST",
@@ -1497,7 +1238,7 @@ def update_checklist(
     if complete:
         try:
             repository.transition_paper_status(
-                paper_id, PaperStatus.AI_CHECKLIST, PaperStatus.READY_TO_SUBMIT
+                paper_id, PaperStatus.AI_CHECKLIST, PaperStatus.REVIEW_DONE
             )
         except ConflictError as exc:
             raise HTTPException(status.HTTP_409_CONFLICT, str(exc))
@@ -1549,40 +1290,30 @@ def notify_reviewers(
 
     current_round = int(paper["round"])
     all_reviewer_rows = repository.list_paper_reviewers(paper_id, round_=current_round)
-    eligible_reviewer_user_ids = {
-        r["user_id"]
-        for r in all_reviewer_rows
-        if r["status"] != ReviewerStatus.DECLINED.value
-    }
+    all_reviewer_user_ids = {r["user_id"] for r in all_reviewer_rows}
 
     if user_ids:
-        target_ids = [uid for uid in user_ids if uid in eligible_reviewer_user_ids]
+        target_ids = [uid for uid in user_ids if uid in all_reviewer_user_ids]
     else:
-        target_ids = list(eligible_reviewer_user_ids)
+        target_ids = list(all_reviewer_user_ids)
 
     if not target_ids:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "No matching reviewers to notify")
 
     title = paper.get("title") or paper_id
-    actor_name = getattr(actor, "display_name", None) or getattr(actor, "email", None) or "An author"
-    overleaf_url = paper.get("overleaf_url") or ""
-    body_parts = [
-        (
-            f"{actor_name} asked you to check the Overleaf discussion for '{title}'. "
-            f"There may be a new author follow-up or question on your review comments."
+    body = (
+        message.strip()
+        if message and message.strip()
+        else (
+            f"The authors of '{title}' have a message for you. "
+            f"Please check your Overleaf comments or reach out if you have any questions."
         )
-    ]
-    if overleaf_url:
-        body_parts.append(f"Overleaf: {overleaf_url}")
-    if message and message.strip():
-        body_parts.append(f"Author note:\n{message.strip()}")
-
-    body = "\n\n".join(body_parts)
+    )
 
     notifications.notify_many(
         target_ids,
         type_="author_message",
-        subject=f"Please check Overleaf for updates on '{title}'",
+        subject=f"Message from the authors of '{title}'",
         message=body,
         send_mail=True,
     )
@@ -1596,22 +1327,25 @@ def notify_reviewers(
     )
 
 
-def archive_paper(paper_id: str, actor: User) -> None:
-    """Host-only soft delete. The row stays in the DB (so historical
-    references like ratings, completed reviews, etc. remain intact) but
-    is filtered out of lab list views."""
+def delete_paper(paper_id: str, actor: User) -> None:
+    """Host-only delete action. The row is archived to preserve round history."""
     paper = _load_paper_or_404(paper_id)
     role = _resolve_role(paper, actor)
     _require(role, {ActorRole.HOST})
 
     lab_id = paper["lab_id"]
     title = paper.get("title") or paper_id
-    lab = repository.get_lab(lab_id)
-    lab_name = (lab or {}).get("name") or "your lab"
-    host_name = (lab or {}).get("host_display_name") or actor.display_name or actor.email or "the host"
     author_ids = list(repository.list_paper_author_ids(paper_id))
 
-    repository.archive_paper(paper_id, deleted_by=str(actor.id))
+    repository.delete_paper(paper_id, str(actor.id))
+
+    notifications.notify_many(
+        author_ids,
+        type_="paper_deleted",
+        subject="A paper has been deleted",
+        message=f"The host removed '{title}' from your lab.",
+        send_mail=True,
+    )
 
     activity.log(
         paper_id=paper_id,
@@ -1620,68 +1354,6 @@ def archive_paper(paper_id: str, actor: User) -> None:
         event_type="paper.archived",
         payload={"title": title},
     )
-
-    notification_message = (
-        f"Your paper '{title}' was archived in '{lab_name}' by {host_name}.\n\n"
-        f"Lab: {lab_name}\n"
-        f"Host: {host_name}\n"
-        f"Paper: {title}"
-    )
-    notifications.notify_many(
-        author_ids,
-        type_="paper_archived",
-        subject=f"Paper archived in {lab_name}",
-        message=notification_message,
-        send_mail=False,
-    )
-
-
-def delete_paper(paper_id: str, actor: User) -> None:
-    """Host-only hard delete. Logs an activity row scoped to the lab so
-    the deletion remains visible in the lab feed even after cascades
-    wipe the paper-scoped activity."""
-    paper = _load_paper_or_404(paper_id)
-    role = _resolve_role(paper, actor)
-    _require(role, {ActorRole.HOST})
-
-    lab_id = paper["lab_id"]
-    title = paper.get("title") or paper_id
-    lab = repository.get_lab(lab_id)
-    lab_name = (lab or {}).get("name") or "your lab"
-    host_name = (lab or {}).get("host_display_name") or actor.display_name or actor.email or "the host"
-    author_ids = list(repository.list_paper_author_ids(paper_id))
-
-    repository.delete_paper(paper_id)
-
-    # Hard delete also wipes all archived predecessors with the same URL so
-    # re-adding the URL truly starts fresh from round 1.
-    overleaf_url = paper.get("overleaf_url", "")
-    if overleaf_url:
-        for archived_id in repository.list_archived_paper_ids_for_url(lab_id, overleaf_url):
-            repository.delete_paper(archived_id)
-
-    notification_message = (
-        f"Your paper '{title}' was removed from '{lab_name}' by {host_name}.\n\n"
-        f"Lab: {lab_name}\n"
-        f"Host: {host_name}\n"
-        f"Paper: {title}"
-    )
-
-    notifications.notify_many(
-        author_ids,
-        type_="paper_deleted",
-        subject=f"Paper removed from {lab_name}",
-        message=notification_message,
-        send_mail=True,
-    )
-
-    # paper_activity rows for this paper are gone after cascade — record
-    # the deletion as a fresh row tied to a placeholder paper id so the
-    # lab feed still surfaces it. We use the deleted paper's id intentionally,
-    # but with FK cascade the row would also be removed. Instead log to a
-    # synthetic row with payload containing paper_id + title.
-    # (We can't use insert_activity directly because of the FK; emit only
-    # an in-app notification to the host so the deletion isn't silent.)
 
 
 def restart_round(paper_id: str, actor: User) -> PaperOut:
@@ -1731,36 +1403,201 @@ def list_activity(paper_id: str, actor: User) -> list[ActivityOut]:
     ]
 
 
+def _date_str(value: Any) -> str:
+    dt = _parse_dt(value)
+    return dt.date().isoformat() if dt else ""
+
+
 def get_review_heatmap(lab_id: str, actor: User) -> list[ReviewHeatmapItem]:
+    """Daily count of completed reviews in the lab — fuels the
+    contribution-style heatmap."""
+    _require_lab_member(lab_id, actor)
+    rows = repository.list_completed_reviews_for_lab(lab_id)
+
+    by_day: dict[str, int] = {}
+    for row in rows:
+        day = _date_str(row.get("completed_at"))
+        if not day:
+            continue
+        by_day[day] = by_day.get(day, 0) + 1
+
     return [
-        ReviewHeatmapItem(**item.model_dump())
-        for item in score_service.get_review_heatmap(lab_id, actor)
+        ReviewHeatmapItem(date=day, count=count)
+        for day, count in sorted(by_day.items())
     ]
+
+
+def _user_brief_from_paper_reviewer(row: dict[str, Any]) -> UserBrief:
+    paper_reviewer = row.get("paper_reviewers") or {}
+    user_row = paper_reviewer.get("users") or {}
+    return _user_brief(user_row | {"id": paper_reviewer.get("user_id") or user_row.get("id")})
+
 
 def get_reviewer_leaderboard(
     lab_id: str, actor: User
 ) -> list[ReviewerLeaderboardItem]:
-    return [
-        ReviewerLeaderboardItem(**item.model_dump())
-        for item in score_service.get_reviewer_leaderboard(lab_id, actor)
-    ]
+    """Reviewers ranked by average author rating (descending). Tie
+    breaker is total ratings, then total completed reviews."""
+    _require_lab_member(lab_id, actor)
+
+    rating_rows = repository.list_ratings_for_lab(lab_id)
+    completed_rows = repository.list_completed_reviews_for_lab(lab_id)
+
+    # Aggregate ratings per reviewer user
+    by_user_rating: dict[str, list[int]] = {}
+    user_info: dict[str, dict[str, Any]] = {}
+    for row in rating_rows:
+        paper_reviewer = row.get("paper_reviewers") or {}
+        user_id = paper_reviewer.get("user_id")
+        if not user_id:
+            continue
+        by_user_rating.setdefault(user_id, []).append(int(row.get("rating") or 0))
+        users = paper_reviewer.get("users") or {}
+        if user_id not in user_info:
+            user_info[user_id] = users | {"id": user_id}
+
+    # Count completed reviews per reviewer (also surfaces reviewers with
+    # 0 ratings so they still appear in the list).
+    completed_counts: dict[str, int] = {}
+    for row in completed_rows:
+        user_id = row.get("user_id")
+        if not user_id:
+            continue
+        completed_counts[user_id] = completed_counts.get(user_id, 0) + 1
+        if user_id not in user_info:
+            user_info[user_id] = (row.get("users") or {}) | {"id": user_id}
+
+    items: list[ReviewerLeaderboardItem] = []
+    for user_id, info in user_info.items():
+        ratings = by_user_rating.get(user_id, [])
+        avg = (sum(ratings) / len(ratings)) if ratings else 0.0
+        items.append(
+            ReviewerLeaderboardItem(
+                user=_user_brief(info),
+                average_rating=round(avg, 2),
+                rating_count=len(ratings),
+                completed_review_count=completed_counts.get(user_id, 0),
+            )
+        )
+
+    items.sort(
+        key=lambda i: (
+            -i.average_rating,
+            -i.rating_count,
+            -i.completed_review_count,
+            i.user.display_name.lower(),
+        )
+    )
+    return items
 
 
 def get_reviewer_review_detail(
     lab_id: str, user_id: str, actor: User
 ) -> ReviewerDetailOut:
+    """All ratings for one reviewer in a lab, with rater info and
+    comment text."""
+    _require_lab_member(lab_id, actor)
+
+    rating_rows = repository.list_ratings_for_lab(lab_id)
+    completed_rows = repository.list_completed_reviews_for_lab(lab_id)
+
+    rater_ids: set[str] = set()
+    own_ratings: list[dict[str, Any]] = []
+    user_info: dict[str, Any] | None = None
+
+    for row in rating_rows:
+        paper_reviewer = row.get("paper_reviewers") or {}
+        if paper_reviewer.get("user_id") != user_id:
+            continue
+        own_ratings.append(row)
+        if not user_info:
+            user_info = (paper_reviewer.get("users") or {}) | {"id": user_id}
+        if row.get("rater_id"):
+            rater_ids.add(row["rater_id"])
+
+    completed_count = 0
+    for row in completed_rows:
+        if row.get("user_id") == user_id:
+            completed_count += 1
+            if not user_info:
+                user_info = (row.get("users") or {}) | {"id": user_id}
+
+    if not user_info:
+        # Reviewer is not present in this lab's review data
+        user_row = repository.get_user(user_id)
+        if not user_row:
+            raise HTTPException(status.HTTP_404_NOT_FOUND, "Reviewer not found")
+        user_info = user_row
+
+    raters_lookup: dict[str, dict[str, Any]] = {
+        u["id"]: u for u in repository.list_users(rater_ids)
+    }
+
+    details: list[ReviewerRatingDetail] = []
+    for row in own_ratings:
+        rater_id = row.get("rater_id")
+        rater_brief: UserBrief | None = None
+        if rater_id and rater_id in raters_lookup:
+            rater_brief = _user_brief(raters_lookup[rater_id])
+        elif rater_id:
+            rater_brief = UserBrief(id=rater_id, display_name="Unknown")
+
+        details.append(
+            ReviewerRatingDetail(
+                rating_id=row["id"],
+                paper_id=row["paper_id"],
+                paper_title=row.get("paper_title") or "",
+                rating=int(row["rating"]),
+                reason_text=row.get("reason_text"),
+                rater=rater_brief,
+                round=int(row.get("round") or 0),
+                created_at=_parse_dt(row["created_at"]) or datetime.utcnow(),
+            )
+        )
+
+    details.sort(key=lambda d: d.created_at, reverse=True)
+
+    rating_values = [d.rating for d in details]
+    avg = (sum(rating_values) / len(rating_values)) if rating_values else 0.0
+
     return ReviewerDetailOut(
-        **score_service.get_reviewer_review_detail(lab_id, user_id, actor).model_dump()
+        user=_user_brief(user_info),
+        average_rating=round(avg, 2),
+        rating_count=len(rating_values),
+        completed_review_count=completed_count,
+        ratings=details,
     )
 
 
 def get_reviewer_score_timeseries(
     lab_id: str, user_id: str, actor: User
 ) -> list[ReviewerScoreTimeseriesItem]:
-    return [
-        ReviewerScoreTimeseriesItem(**item.model_dump())
-        for item in score_service.get_reviewer_score_timeseries(lab_id, user_id, actor)
-    ]
+    """Per-day average rating for a reviewer — fuels the activity chart."""
+    _require_lab_member(lab_id, actor)
+
+    rating_rows = repository.list_ratings_for_lab(lab_id)
+    by_day: dict[str, list[int]] = {}
+    for row in rating_rows:
+        paper_reviewer = row.get("paper_reviewers") or {}
+        if paper_reviewer.get("user_id") != user_id:
+            continue
+        day = _date_str(row.get("created_at"))
+        if not day:
+            continue
+        by_day.setdefault(day, []).append(int(row.get("rating") or 0))
+
+    out: list[ReviewerScoreTimeseriesItem] = []
+    for day in sorted(by_day):
+        ratings = by_day[day]
+        avg = sum(ratings) / len(ratings)
+        out.append(
+            ReviewerScoreTimeseriesItem(
+                date=day,
+                average_rating=round(avg, 2),
+                rating_count=len(ratings),
+            )
+        )
+    return out
 
 
 def list_lab_activity(lab_id: str, actor: User) -> list[ActivityOut]:

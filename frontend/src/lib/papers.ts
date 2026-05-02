@@ -57,10 +57,24 @@ export type Reviewer = {
   pending_request?: ReviewerRequest | null;
 };
 
+export type PreviousRoundReviewer = {
+  paper_id: string;
+  round: number;
+  reviewer: UserBrief;
+  status: ReviewerStatus;
+  assigned_at: string;
+  completed_at?: string | null;
+};
+
 export type PaperMeta = {
+  paper_deadline?: string | null;
   global_deadline?: string | null;
+  response_deadline?: string | null;
   venue?: string | null;
+  tag?: string | null;
+  paper_type?: string | null;
   citation_checked: boolean;
+  format_checked: boolean;
   ai_review_started_at?: string | null;
   ai_review_done_at?: string | null;
   ai_review_error?: string | null;
@@ -76,7 +90,10 @@ export type Paper = {
   round: number;
   authors: UserBrief[];
   reviewers: Reviewer[];
+  previous_round_reviewers: PreviousRoundReviewer[];
   meta: PaperMeta;
+  ai_suggestions?: Record<string, unknown> | null;
+  venue_id?: number | null;
   created_by: string;
   created_at: string;
   updated_at: string;
@@ -86,7 +103,6 @@ export type Paper = {
 export type Candidate = {
   user: UserBrief;
   active_count: number;
-  previous_rounds?: number[];
 };
 
 export type PaperActivity = {
@@ -99,30 +115,9 @@ export type PaperActivity = {
   created_at: string;
 };
 
-export type AiReviewerScoreEntry = {
-  author: string;
-  user_id?: string | null;
-  score: number; // average of quality/quantity/timeliness, out of `score_out_of` (defaults to 5)
-  score_out_of: number;
-  quality_score?: number;
-  quantity_score?: number;
-  timeliness_score?: number;
-  raw_score?: number;
-  raw_out_of?: number;
-  rationale?: string;
-};
-
-export type AiReviewerScorePayload = {
-  source: 'ai';
-  scale: number;
-  scores: AiReviewerScoreEntry[];
-};
-
 export type RatingItem = {
   reviewer_id: string;
-  quality_score: number;
-  quantity_score: number;
-  timeliness_score: number;
+  rating: number;
   reason_text?: string | null;
 };
 
@@ -165,21 +160,10 @@ export const deletePaper = async (paperId: string): Promise<void> => {
   }
 };
 
-export const archivePaper = async (paperId: string): Promise<void> => {
-  const res = await fetch(`${BASE_URL}/papers/${paperId}/archive`, {
-    method: 'POST',
-    credentials: 'include',
-  });
-  if (!res.ok && res.status !== 204) {
-    const body = await res.json().catch(() => ({}));
-    throw new Error(typeof body?.detail === 'string' ? body.detail : `Archive failed (${res.status})`);
-  }
-};
-
-export const createPaper = (overleafUrl: string, labId: string): Promise<Paper> =>
+export const createPaper = (overleafUrl: string, inviteUrl: string, labId: string, mainTexPath?: string | null): Promise<Paper> =>
   call<Paper>('/papers', {
     method: 'POST',
-    body: JSON.stringify({ overleaf_url: overleafUrl, lab_id: labId }),
+    body: JSON.stringify({ overleaf_url: overleafUrl, overleaf_invite_url: inviteUrl, lab_id: labId, main_tex_path: mainTexPath ?? null }),
   });
 
 // ---- Reviewers (host) ----
@@ -196,6 +180,9 @@ export const assignReviewers = (
     method: 'POST',
     body: JSON.stringify({ user_ids: userIds, deadline }),
   });
+
+export const startReview = (paperId: string): Promise<Paper> =>
+  call<Paper>(`/papers/${paperId}/start-review`, { method: 'POST' });
 
 export const removeReviewer = (
   paperId: string,
@@ -224,17 +211,6 @@ export const resolveReviewerRequest = (
   call<Paper>(`/papers/${paperId}/requests/${requestId}/resolve`, {
     method: 'POST',
     body: JSON.stringify({ decision, new_deadline: newDeadline ?? null }),
-  });
-
-// ---- Authors (host) ----
-
-export const listAuthorCandidates = (paperId: string): Promise<UserBrief[]> =>
-  call<UserBrief[]>(`/papers/${paperId}/author-candidates`);
-
-export const addAuthors = (paperId: string, userIds: string[]): Promise<Paper> =>
-  call<Paper>(`/papers/${paperId}/authors`, {
-    method: 'POST',
-    body: JSON.stringify({ user_ids: userIds }),
   });
 
 // ---- Reviewer actions (self) ----
@@ -276,71 +252,6 @@ export const updateChecklist = (
     body: JSON.stringify({ checklist_state: checklistState, complete }),
   });
 
-// ---- Quality checklist (SIGSOFT empirical standards) ----
-
-export type EmpiricalStandard = {
-  id: string;
-  slug: string;
-  name: string;
-  description: string;
-  source_url?: string | null;
-  question_count: number;
-};
-
-export type ChecklistQuestion = {
-  id: string;
-  standard_id: string;
-  standard_name: string;
-  standard_slug: string;
-  category: string;
-  prompt: string;
-  order_index: number;
-};
-
-export type ChecklistAnswer = {
-  question_id: string;
-  answer: boolean;
-  edited_by_author: boolean;
-};
-
-export type QualityChecklist = {
-  paper_id: string;
-  standard_ids: string[];
-  ai_filled_at?: string | null;
-  ai_error?: string | null;
-  questions: ChecklistQuestion[];
-  answers: ChecklistAnswer[];
-};
-
-export const listEmpiricalStandards = (): Promise<EmpiricalStandard[]> =>
-  call<EmpiricalStandard[]>('/empirical-standards');
-
-export const getQualityChecklist = (paperId: string): Promise<QualityChecklist> =>
-  call<QualityChecklist>(`/papers/${paperId}/quality-checklist`);
-
-export const selectQualityStandards = (
-  paperId: string,
-  standardIds: string[],
-): Promise<QualityChecklist> =>
-  call<QualityChecklist>(`/papers/${paperId}/quality-checklist/select`, {
-    method: 'POST',
-    body: JSON.stringify({ standard_ids: standardIds }),
-  });
-
-export const updateQualityAnswers = (
-  paperId: string,
-  answers: ChecklistAnswer[],
-): Promise<QualityChecklist> =>
-  call<QualityChecklist>(`/papers/${paperId}/quality-checklist/answers`, {
-    method: 'POST',
-    body: JSON.stringify({ answers }),
-  });
-
-export const triggerQualityAiFill = (paperId: string): Promise<QualityChecklist> =>
-  call<QualityChecklist>(`/papers/${paperId}/quality-checklist/ai-fill`, {
-    method: 'POST',
-  });
-
 // ---- Round + AI ----
 
 export const notifyReviewers = async (
@@ -367,8 +278,26 @@ export const notifyReviewers = async (
 export const restartRound = (paperId: string): Promise<Paper> =>
   call<Paper>(`/papers/${paperId}/restart`, { method: 'POST' });
 
+export const updatePaperMeta = (
+  paperId: string,
+  fields: { venue?: string | null; tag?: string | null; paper_type?: string | null },
+): Promise<Paper> =>
+  call<Paper>(`/papers/${paperId}/meta`, {
+    method: 'PATCH',
+    body: JSON.stringify(fields),
+  });
+
 export const retryAiReview = (paperId: string): Promise<Paper> =>
   call<Paper>(`/papers/${paperId}/ai-review/retry`, { method: 'POST' });
+
+export const runCitationCheck = (paperId: string): Promise<Paper> =>
+  call<Paper>(`/papers/${paperId}/run-citation-check`, { method: 'POST' });
+
+export const runFormatCheck = (paperId: string): Promise<Paper> =>
+  call<Paper>(`/papers/${paperId}/run-format-check`, { method: 'POST' });
+
+export const runAiReview = (paperId: string): Promise<Paper> =>
+  call<Paper>(`/papers/${paperId}/run-ai-review`, { method: 'POST' });
 
 // ---- Activity ----
 
@@ -396,10 +325,7 @@ export type ReviewerRatingDetail = {
   rating_id: string;
   paper_id: string;
   paper_title: string;
-  quality_score: number;
-  quantity_score: number;
-  timeliness_score: number;
-  average_score: number;
+  rating: number;
   reason_text?: string | null;
   rater?: UserBrief | null;
   round: number;
@@ -490,21 +416,20 @@ export const getReviewerPerformanceStats = (
 
 export const STATUS_ORDER: PaperStatus[] = [
   'WAITING_FOR_REVIEW',
-  'REVIEW_IN_PROGRESS',
-  'REVIEW_DONE',
   'CITATION_CHECK',
+  'REVIEW_IN_PROGRESS',
   'AI_REVIEW',
   'AI_CHECKLIST',
-  'READY_TO_SUBMIT',
+  'REVIEW_DONE',
 ];
 
 export const STATUS_LABEL: Record<PaperStatus, string> = {
   WAITING_FOR_REVIEW: 'Awaiting Reviewers',
   REVIEW_IN_PROGRESS: 'In Review',
   REVIEW_DONE: 'Review Done',
-  CITATION_CHECK: 'Citation Check',
+  CITATION_CHECK: 'Format & Citation Check',
   AI_REVIEW: 'AI Review',
-  AI_CHECKLIST: 'Checklist',
+  AI_CHECKLIST: 'Quality Checklist',
   READY_TO_SUBMIT: 'Ready to Submit',
 };
 
@@ -519,7 +444,8 @@ export const STATUS_TONE: Record<PaperStatus, string> = {
 };
 
 export function statusIndex(status: PaperStatus): number {
-  return STATUS_ORDER.indexOf(status);
+  const index = STATUS_ORDER.indexOf(status);
+  return index === -1 ? STATUS_ORDER.length : index;
 }
 
 export const REVIEWER_STATUS_LABEL: Record<ReviewerStatus, string> = {
@@ -540,14 +466,12 @@ export const ACTIVITY_LABEL: Record<string, string> = {
   'reviewer.rescheduled': 'Reschedule requested',
   'reviewer.request_resolved': 'Request resolved',
   'ratings.submitted': 'Ratings submitted',
-  'citation.checked': 'Citation check passed',
+  'citation.checked': 'Format & citation check passed',
   'ai_review.started': 'AI review started',
   'ai_review.done': 'AI review completed',
   'ai_review.failed': 'AI review failed',
-  'ai_review.scored': 'AI scored reviewers',
   'checklist.completed': 'Checklist completed',
   'paper.ready_to_submit': 'Ready to submit',
   'paper.status_changed': 'Status changed',
   'author.notified_reviewers': 'Authors notified reviewers',
-  'authors.added': 'Authors added',
 };

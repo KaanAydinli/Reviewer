@@ -44,6 +44,15 @@ class ReviewerOut(BaseModel):
     pending_request: ReviewerRequestOut | None = None
 
 
+class PreviousRoundReviewerOut(BaseModel):
+    paper_id: UUID
+    round: int
+    reviewer: UserBrief
+    status: ReviewerStatus
+    assigned_at: datetime
+    completed_at: datetime | None = None
+
+
 class PaperMetaOut(BaseModel):
     global_deadline: date | None = None
     venue: str | None = None
@@ -63,6 +72,7 @@ class PaperOut(BaseModel):
     round: int
     authors: list[UserBrief]
     reviewers: list[ReviewerOut]
+    previous_round_reviewers: list[PreviousRoundReviewerOut] = Field(default_factory=list)
     meta: PaperMetaOut
     created_by: UUID
     created_at: datetime
