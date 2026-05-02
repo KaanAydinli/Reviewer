@@ -5,6 +5,7 @@ from ..models.paper import Paper
 from ..models.profiles import VenueProfile
 from ..models.reports import ReferenceReport, RuleResult, Violation
 from ..models.rules import CheckContext
+from ..format_checker.rules.abstract_length_rule import AbstractLengthRule
 from .rules.citation_existence_rule import CitationExistenceRule
 from .rules.citation_order_rule import CitationOrderRule
 from .rules.crossref_validation_rule import CrossRefValidationRule
@@ -18,6 +19,7 @@ class ReferenceChecker:
         context = CheckContext(paper=paper, venue_profile=venue_profile)
 
         rules = [
+            AbstractLengthRule(),
             ReferenceDetectionRule(),
             CitationExistenceRule(),
             CitationOrderRule(),

@@ -35,14 +35,64 @@ def load_fixture(name: str) -> OverleafProject:
     return OverleafProject(main_tex_file=main_file, project_files=project_files)
 
 
-def run(fixture: str, ordering: CitationOrdering = CitationOrdering.NONE) -> tuple:
+def build_project(main_tex: str, bib_tex: str | None = None) -> OverleafProject:
+    main_file = ProjectFile(
+        name="main.tex",
+        path="main.tex",
+        content=main_tex,
+        type=ProjectFileType.MAIN_TEX,
+    )
+    project_files: list[ProjectFile] = []
+    if bib_tex is not None:
+        project_files.append(ProjectFile(
+            name="references.bib",
+            path="references.bib",
+            content=bib_tex,
+            type=ProjectFileType.BIB,
+        ))
+    return OverleafProject(main_tex_file=main_file, project_files=project_files)
+
+
+def run(
+    fixture: str,
+    ordering: CitationOrdering = CitationOrdering.NONE,
+    min_abstract_words: int | None = None,
+    max_abstract_words: int | None = None,
+) -> tuple:
     """Parse fixture and run reference checker. Returns (paper, report)."""
     venue = VenueProfile(
         id="test",
-        format_spec=FormatSpec(id="f", style_id="generic"),
+        format_spec=FormatSpec(
+            id="f",
+            style_id="generic",
+            min_abstract_words=min_abstract_words,
+            max_abstract_words=max_abstract_words,
+        ),
         reference_spec=ReferenceSpec(id="r", citation_ordering=ordering),
     )
     project = load_fixture(fixture)
+    parse_result = PaperParser().parse("test-id", project, venue)
+    assert parse_result.paper is not None
+    report = ReferenceChecker().run_check(parse_result.paper, venue)
+    return parse_result.paper, report
+
+
+def run_project(
+    project: OverleafProject,
+    ordering: CitationOrdering = CitationOrdering.NONE,
+    min_abstract_words: int | None = None,
+    max_abstract_words: int | None = None,
+) -> tuple:
+    venue = VenueProfile(
+        id="test",
+        format_spec=FormatSpec(
+            id="f",
+            style_id="generic",
+            min_abstract_words=min_abstract_words,
+            max_abstract_words=max_abstract_words,
+        ),
+        reference_spec=ReferenceSpec(id="r", citation_ordering=ordering),
+    )
     parse_result = PaperParser().parse("test-id", project, venue)
     assert parse_result.paper is not None
     report = ReferenceChecker().run_check(parse_result.paper, venue)
@@ -83,6 +133,90 @@ def test_bib_single_ref_is_compliant() -> None:
     _, report = run("rc_bib_single_ref", CitationOrdering.NUMBERED)
     assert report.is_compliant
     assert report.total_references_checked == 1
+
+
+def test_reference_checker_accepts_compliant_abstract_length() -> None:
+    project = build_project(
+        r"""
+\documentclass{article}
+\bibliographystyle{plain}
+
+\begin{document}
+\title{Abstract Test}
+\author{Test Author}
+\maketitle
+
+\begin{abstract}
+This abstract has enough words to satisfy the configured limit while remaining short.
+\end{abstract}
+
+\section{Introduction}
+We build on prior work by Smith \cite{smith2020}.
+
+\bibliography{references}
+\end{document}
+""",
+        """
+@article{smith2020,
+  title={Test Reference},
+  author={Smith, Jane},
+  journal={Test Journal},
+  year={2020}
+}
+""",
+    )
+    paper, report = run_project(
+        project,
+        CitationOrdering.NUMBERED,
+        min_abstract_words=5,
+        max_abstract_words=100,
+    )
+    assert paper.abstract_word_count.value is not None
+    assert report.is_compliant
+    assert not any(v.rule_id == "AbstractLengthRule" for v in report.violations)
+
+
+def test_reference_checker_reports_abstract_length_violation() -> None:
+    project = build_project(
+        r"""
+\documentclass{article}
+\bibliographystyle{plain}
+
+\begin{document}
+\title{Abstract Test}
+\author{Test Author}
+\maketitle
+
+\begin{abstract}
+This abstract intentionally contains several words so the reference checker can flag it when the allowed maximum is tiny.
+\end{abstract}
+
+\section{Introduction}
+We build on prior work by Smith \cite{smith2020}.
+
+\bibliography{references}
+\end{document}
+""",
+        """
+@article{smith2020,
+  title={Test Reference},
+  author={Smith, Jane},
+  journal={Test Journal},
+  year={2020}
+}
+""",
+    )
+    paper, report = run_project(
+        project,
+        CitationOrdering.NUMBERED,
+        max_abstract_words=3,
+    )
+    assert paper.abstract_word_count.value is not None
+    assert not report.is_compliant
+    errors = [v for v in report.violations if v.rule_id == "AbstractLengthRule"]
+    assert len(errors) == 1
+    assert errors[0].severity == Severity.ERROR
+    assert "exceeds the maximum" in errors[0].message.lower()
 
 
 # ================================================================== Group 2: Existence problems
@@ -179,8 +313,8 @@ def test_bib_citation_order_ignored_for_author_year() -> None:
 def test_no_bibliography_short_circuits() -> None:
     _, report = run("rc_no_bibliography")
     assert not report.is_compliant
-    # Only ReferenceDetectionRule ran
-    assert report.total_rules_checked == 1
+    # AbstractLengthRule runs first, then ReferenceDetectionRule fails and stops the rest.
+    assert report.total_rules_checked == 2
 
 
 def test_no_citation_style_produces_warning() -> None:
@@ -195,7 +329,7 @@ def test_no_citation_style_produces_warning() -> None:
 def test_empty_bibliography_short_circuits() -> None:
     _, report = run("rc_empty_bibliography")
     assert not report.is_compliant
-    assert report.total_rules_checked == 1
+    assert report.total_rules_checked == 2
 
 
 # ================================================================== Group 5: Edge cases
