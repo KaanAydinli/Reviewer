@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import { Plus, ExternalLink, Trash2 } from 'lucide-react';
+import { Plus, ExternalLink, Loader2, Trash2 } from 'lucide-react';
 import { listTemplates, deleteTemplate } from '@/lib/api';
 import type { TemplateOut, TemplateExtractOut } from '@/lib/api';
 import { CreateTemplateModal } from './CreateTemplateModal';
@@ -86,7 +86,7 @@ export function TemplatesTab({ theme, labId }: Props) {
 
       {loading ? (
         <div className="flex items-center justify-center py-16" style={{ color: theme.muted }}>
-          <div className="w-5 h-5 border-2 border-current border-t-transparent rounded-full animate-spin mr-3" />
+          <Loader2 className="w-5 h-5 animate-spin mr-3" />
           <span className="text-sm">Loading…</span>
         </div>
       ) : templates.length === 0 ? (
@@ -150,7 +150,7 @@ export function TemplatesTab({ theme, labId }: Props) {
                   title="Delete template"
                 >
                   {deletingId === t.id
-                    ? <div className="w-3.5 h-3.5 border-2 border-current border-t-transparent rounded-full animate-spin" />
+                    ? <Loader2 size={14} className="animate-spin" />
                     : <Trash2 size={14} />
                   }
                 </button>
