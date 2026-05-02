@@ -225,6 +225,7 @@ class ReviewPaper(Base):
     overleaf_url: Mapped[str] = mapped_column(Text, nullable=False)
     overleaf_invite_url: Mapped[str] = mapped_column(Text, nullable=False, default="")
     main_tex_path: Mapped[str | None] = mapped_column(Text, nullable=True)
+    local_path: Mapped[str | None] = mapped_column(Text, nullable=True)
     venue_id: Mapped[int | None] = mapped_column(BigInteger, ForeignKey("venues.id"), nullable=True)
     title: Mapped[str] = mapped_column(Text, nullable=False, default="")
     status: Mapped[str] = mapped_column(String(50), nullable=False)

@@ -9,7 +9,10 @@ from fastapi import HTTPException
 import httpx
 from sqlalchemy.orm import Session
 
+from pathlib import Path
+
 from ..database.models import AnalysisRun, ReviewPaper, Venue
+from ..git_loader.constants import SNAPSHOTS_DIR
 from ..format_checker.format_checker import FormatChecker
 from ..git_loader.git_project_loader import GitProjectLoader
 from ..models.enums import CitationOrdering, WordCountTarget
@@ -177,13 +180,20 @@ def _execute_run(
         if not project_id:
             raise ValueError(f"Could not parse project ID from: {paper.overleaf_url}")
 
-        load_result = GitProjectLoader().load(
+        cached_path = Path(paper.local_path) if paper.local_path else SNAPSHOTS_DIR / "papers" / str(paper.id)
+        load_result = GitProjectLoader().load_or_pull(
             project_id,
+            cached_path=cached_path,
             main_file=paper.main_tex_path or None,
         )
         if not load_result.success:
             msgs = "; ".join(i.message for i in load_result.issues)
             raise RuntimeError(f"Failed to load project: {msgs}")
+
+        # Persist snapshot path so next run skips the clone entirely
+        if not paper.local_path:
+            paper.local_path = str(cached_path)
+            db.commit()
 
         _set_run_stage(db, run, "parsing")
         venue_profile = _build_venue_profile(venue)
