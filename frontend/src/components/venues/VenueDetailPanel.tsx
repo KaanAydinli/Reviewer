@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { X, FileText, BookOpen, Cpu, Shield, Copy, ChevronDown, ChevronUp, Pencil, Check, Trash2 } from 'lucide-react';
 import {
   getVenue, copyVenue, updateFormatSpec, updateReferenceSpec, listCitationStyles, deleteVenue,
+  generateVenueDescription,
   type VenueDetailOut, type FormatSpecOut, type ReferenceSpecOut, type CitationStyleOut,
 } from '@/lib/api';
 
@@ -189,6 +190,10 @@ export function VenueDetailPanel({ venueId, onClose, onCreated, onDeleted, theme
   const [copySlug, setCopySlug] = useState('');
   const [copying, setCopying] = useState(false);
   const [copyError, setCopyError] = useState('');
+
+  // description generation
+  const [generatingDesc, setGeneratingDesc] = useState(false);
+  const [generateDescError, setGenerateDescError] = useState('');
 
   // edit state
   const [editing, setEditing] = useState(false);
@@ -395,6 +400,19 @@ export function VenueDetailPanel({ venueId, onClose, onCreated, onDeleted, theme
     }
   };
 
+  const handleGenerateDescription = async () => {
+    if (!venue) return;
+    setGeneratingDesc(true); setGenerateDescError('');
+    try {
+      const updated = await generateVenueDescription(venue.id);
+      setVenue(updated);
+    } catch (err) {
+      setGenerateDescError(err instanceof Error ? err.message : 'Failed to generate description');
+    } finally {
+      setGeneratingDesc(false);
+    }
+  };
+
   const isOpen = Boolean(venueId);
 
   return (
@@ -489,9 +507,26 @@ export function VenueDetailPanel({ venueId, onClose, onCreated, onDeleted, theme
 
           {venue && !loading && !editing && (
             <>
-              {venue.description && (
-                <p className="text-sm mb-4 leading-relaxed" style={{ color: theme.muted }}>{venue.description}</p>
-              )}
+              <div className="mb-4">
+                {venue.description
+                  ? <p className="text-sm leading-relaxed" style={{ color: theme.muted }}>{venue.description}</p>
+                  : <p className="text-sm italic" style={{ color: theme.muted, opacity: 0.5 }}>No description yet.</p>
+                }
+                {venue.template_id && (
+                  <button
+                    onClick={handleGenerateDescription}
+                    disabled={generatingDesc}
+                    className="mt-2 flex items-center gap-1.5 text-xs font-medium transition-all hover:opacity-70 disabled:opacity-40"
+                    style={{ color: theme.primary }}
+                  >
+                    {generatingDesc
+                      ? <><span className="w-3 h-3 border border-current border-t-transparent rounded-full animate-spin" /> Generating…</>
+                      : <><Cpu size={11} /> {venue.description ? 'Regenerate description' : 'Generate description'}</>
+                    }
+                  </button>
+                )}
+                {generateDescError && <p className="text-xs mt-1" style={{ color: theme.danger ?? '#ef4444' }}>{generateDescError}</p>}
+              </div>
               {venue.format_spec
                 ? <FormatSpecView spec={venue.format_spec} theme={theme} />
                 : <div className="mt-4 p-4 rounded-xl text-sm text-center" style={{ backgroundColor: theme.innerBg, color: theme.muted }}>No format spec attached</div>
