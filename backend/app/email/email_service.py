@@ -18,6 +18,16 @@ SMTP_TIMEOUT_SECONDS = 10
 MAX_ATTEMPTS = 3
 RETRY_BACKOFF_SECONDS = 2
 
+# Diagnostic logging
+if not EMAIL_USER or not EMAIL_PASS:
+    print(
+        f"WARNING: Email credentials not fully configured. "
+        f"EMAIL_USER={'SET' if EMAIL_USER else 'MISSING'}, "
+        f"EMAIL_PASS={'SET' if EMAIL_PASS else 'MISSING'}",
+        file=sys.stderr,
+        flush=True,
+    )
+
 
 class _IPv4SMTPSSL(smtplib.SMTP_SSL):
     """SMTP_SSL that connects over IPv4 only.
@@ -39,6 +49,22 @@ def _send_once(to: str, subject: str, msg_str: str) -> None:
 
 
 def send_email(to: str, subject: str, message: str):
+    # Sanity check: if credentials are missing, fail fast
+    if not EMAIL_USER or not EMAIL_PASS:
+        error_msg = f"Email credentials missing: USER={'OK' if EMAIL_USER else 'MISSING'}, PASS={'OK' if EMAIL_PASS else 'MISSING'}"
+        print(f"Email send failed (no credentials): {error_msg}", file=sys.stderr, flush=True)
+        try:
+            insert_email(
+                to_email=to,
+                subject=subject,
+                message=message,
+                status="failed",
+                error=error_msg,
+            )
+        except Exception as e:
+            print("Email log insert failed:", e, file=sys.stderr, flush=True)
+        return "failed"
+    
     msg = MIMEText(message)
     msg["Subject"] = subject
     msg["From"] = EMAIL_USER
