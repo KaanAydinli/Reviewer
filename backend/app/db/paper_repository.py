@@ -457,8 +457,6 @@ def get_meta(paper_id: str) -> dict[str, Any]:
     rows = res.data or []
     if rows:
         return rows[0]
-    # Defensive: ensure a row exists
-    _exec(lambda: supabase.table(PAPER_REVIEWS_META).insert({"paper_id": paper_id}))
     return {
         "paper_id": paper_id,
         "global_deadline": None,
@@ -472,11 +470,11 @@ def get_meta(paper_id: str) -> dict[str, Any]:
 
 
 def update_meta(paper_id: str, **fields: Any) -> dict[str, Any]:
+    fields["paper_id"] = paper_id
     fields["updated_at"] = datetime.utcnow().isoformat()
     res = _exec(
         lambda: supabase.table(PAPER_REVIEWS_META)
-        .update(fields)
-        .eq("paper_id", paper_id)
+        .upsert(fields, on_conflict="paper_id")
     )
     rows = res.data or []
     return rows[0] if rows else get_meta(paper_id)
