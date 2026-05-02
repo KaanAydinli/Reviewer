@@ -41,18 +41,12 @@ export type CalendarEvent = {
 
 export type AnalysisPaperOut = {
   id: string;
-  main_paper_id: string;
-  venue_id: number;
   lab_id: string;
+  venue_id?: number | null;
   overleaf_url: string;
   overleaf_invite_url: string;
   main_tex_path?: string | null;
-  title?: string | null;
-  word_count?: number | null;
-  page_count?: number | null;
-  citation_style?: string | null;
-  is_converted: boolean;
-  deadline?: string | null;
+  title: string;
   status: string;
   created_at: string;
 };
@@ -60,7 +54,7 @@ export type AnalysisPaperOut = {
 export type CreateAnalysisPaperRequest = {
   title: string;
   lab_id: string;
-  venue_id: number;
+  venue_id?: number;
   overleaf_url: string;
   overleaf_invite_url: string;
   main_tex_path?: string;
@@ -72,6 +66,7 @@ export type UpdateAnalysisPaperRequest = {
   overleaf_url?: string;
   overleaf_invite_url?: string;
   main_tex_path?: string;
+  status?: string;
 };
 
 export type AnalysisViolation = {
