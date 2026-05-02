@@ -1,5 +1,6 @@
 'use client';
 
+import { Loader2 } from 'lucide-react';
 import type { TemplateOut } from '@/lib/api';
 
 type Props = {
@@ -47,9 +48,7 @@ export function TemplateCard({ template, onExtract, extracting = false, theme }:
           className="flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-xl transition-all hover:opacity-80 active:scale-95 disabled:opacity-60"
           style={{ backgroundColor: theme.chipBgHost, color: theme.primary }}
         >
-          {extracting && (
-            <span className="w-3 h-3 border-2 border-current border-t-transparent rounded-full animate-spin" />
-          )}
+          {extracting && <Loader2 size={12} className="animate-spin" />}
           {extracting ? 'Extracting…' : 'Extract spec →'}
         </button>
       </div>

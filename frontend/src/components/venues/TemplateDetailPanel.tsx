@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { X, ExternalLink, FileText, RefreshCw, Pencil, Check, ChevronDown, ChevronUp, Copy } from 'lucide-react';
+import { X, ExternalLink, FileText, Loader2, RefreshCw, Pencil, Check, ChevronDown, ChevronUp, Copy } from 'lucide-react';
 import { retryTemplate, updateTemplateSpec, updateTemplateBibStyles, copyTemplate, getTemplateMainFileCandidates } from '@/lib/api';
 import type { TemplateOut, VenueSpecIn } from '@/lib/api';
 
@@ -380,7 +380,7 @@ export function TemplateDetailPanel({ template, onClose, onStatusChange, onCreat
               </div>
               {loadingCandidates && (
                 <div className="flex items-center gap-2 text-xs" style={{ color: theme.muted }}>
-                  <div className="w-3.5 h-3.5 border-2 border-current border-t-transparent rounded-full animate-spin" />
+                  <Loader2 size={14} className="animate-spin" />
                   <span>Detecting main `.tex` candidates…</span>
                 </div>
               )}
@@ -503,7 +503,7 @@ export function TemplateDetailPanel({ template, onClose, onStatusChange, onCreat
           {/* Loading */}
           {template.status === 'ready' && loading && !spec && (
             <div className="flex items-center gap-2 mt-6" style={{ color: theme.muted }}>
-              <div className="w-4 h-4 border-2 border-current border-t-transparent rounded-full animate-spin" />
+              <Loader2 size={16} className="animate-spin" />
               <span className="text-sm">Loading spec…</span>
             </div>
           )}

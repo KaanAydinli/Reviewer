@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { Loader2 } from 'lucide-react';
 import { extractTemplate, registerTemplate } from '@/lib/api';
 import type { TemplateExtractOut } from '@/lib/api';
 
@@ -34,6 +35,8 @@ export function CreateTemplateModal({ open, theme, labId, onClose, onCreated, on
   const [isSystem, setIsSystem] = useState(false);
   const [templateId, setTemplateId] = useState<number | null>(null);
   const [candidates, setCandidates] = useState<string[]>([]);
+  const [selectedCandidate, setSelectedCandidate] = useState<string | null>(null);
+  const [hoveredCandidate, setHoveredCandidate] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
@@ -44,6 +47,7 @@ export function CreateTemplateModal({ open, theme, labId, onClose, onCreated, on
     setIsSystem(false);
     setTemplateId(null);
     setCandidates([]);
+    setSelectedCandidate(null);
     setError('');
   };
 
@@ -59,6 +63,7 @@ export function CreateTemplateModal({ open, theme, labId, onClose, onCreated, on
       return;
     }
 
+    setSelectedCandidate(mainFile);
     setLoading(true);
     setError('');
     try {
@@ -68,6 +73,7 @@ export function CreateTemplateModal({ open, theme, labId, onClose, onCreated, on
       onClose();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to extract template');
+      setSelectedCandidate(null);
       onFailed?.();
     } finally {
       setLoading(false);
@@ -154,18 +160,32 @@ export function CreateTemplateModal({ open, theme, labId, onClose, onCreated, on
               </p>
             </div>
             <div className="space-y-2">
-              {candidates.map((candidate) => (
-                <button
-                  key={candidate}
-                  type="button"
-                  onClick={() => handleExtract(candidate)}
-                  disabled={loading}
-                  className="w-full rounded-xl border px-3 py-2 text-left text-sm font-mono transition-colors hover:bg-black/5 disabled:opacity-50 dark:hover:bg-white/5"
-                  style={{ borderColor: theme.border, backgroundColor: theme.innerBg, color: theme.text }}
-                >
-                  {candidate}
-                </button>
-              ))}
+              {candidates.map((candidate) => {
+                const isSelected = selectedCandidate === candidate;
+                return (
+                  <button
+                    key={candidate}
+                    type="button"
+                    onClick={() => handleExtract(candidate)}
+                    onMouseEnter={() => setHoveredCandidate(candidate)}
+                    onMouseLeave={() => setHoveredCandidate(null)}
+                    disabled={loading}
+                    className="w-full rounded-xl border px-3 py-2 text-left text-sm font-mono transition-colors disabled:opacity-50 flex items-center justify-between"
+                    style={{
+                      borderColor: isSelected ? theme.accent : theme.border,
+                      backgroundColor: isSelected
+                        ? `${theme.accent}15`
+                        : hoveredCandidate === candidate
+                          ? `${theme.accent}08`
+                          : theme.innerBg,
+                      color: theme.text,
+                    }}
+                  >
+                    <span>{candidate}</span>
+                    {isSelected && <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0 ml-2" style={{ color: theme.accent }} />}
+                  </button>
+                );
+              })}
             </div>
           </div>
         ) : (

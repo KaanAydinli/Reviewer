@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useEffect, useMemo } from 'react';
-import { Plus, Search } from 'lucide-react';
+import { Loader2, Plus, Search } from 'lucide-react';
 import { listVenues } from '@/lib/api';
 import type { VenueOut } from '@/lib/api';
 import { VenueCard } from './VenueCard';
@@ -93,7 +93,7 @@ export function VenuesSection({ theme, labId }: Props) {
 
           {loading ? (
             <div className="flex items-center justify-center py-16" style={{ color: theme.muted }}>
-              <div className="w-5 h-5 border-2 border-current border-t-transparent rounded-full animate-spin mr-3" />
+              <Loader2 className="w-5 h-5 animate-spin mr-3" />
               <span className="text-sm">Loading…</span>
             </div>
           ) : filtered.length === 0 ? (

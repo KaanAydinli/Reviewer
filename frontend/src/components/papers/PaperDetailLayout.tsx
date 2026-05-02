@@ -210,11 +210,9 @@ export function PaperDetailLayout({ paper: initial, currentUserId, isHost, onPap
           {paper.status === 'CITATION_CHECK' && <Spinner label="Running citation check…" />}
 
           {paper.status === 'AI_REVIEW' && (
-            <PrimarySection title="AI review running">
-              <Spinner label="The AI reviewer is leaving comments on your Overleaf project." />
-              {paper.meta.ai_review_error && (
-                <div className="mt-3 rounded-lg bg-red-500/10 px-3 py-2 text-xs text-red-600 dark:text-red-300">
-                  <p className="font-medium">AI review failed</p>
+            <PrimarySection title={paper.meta.ai_review_error ? 'AI review failed' : 'AI review running'}>
+              {paper.meta.ai_review_error ? (
+                <div className="rounded-lg bg-red-500/10 px-3 py-2 text-xs text-red-600 dark:text-red-300">
                   <p>{paper.meta.ai_review_error}</p>
                   {role === 'host' && (
                     <button
@@ -229,12 +227,14 @@ export function PaperDetailLayout({ paper: initial, currentUserId, isHost, onPap
                           setRetrying(false);
                         }
                       }}
-                      className="mt-2 rounded-md bg-primary px-2.5 py-1 text-xs font-medium text-white"
+                      className="mt-2 rounded-md bg-primary px-2.5 py-1 text-xs font-medium text-white disabled:opacity-50"
                     >
                       {retrying ? 'Retrying…' : 'Retry AI review'}
                     </button>
                   )}
                 </div>
+              ) : (
+                <Spinner label="The AI reviewer is leaving comments on your Overleaf project." />
               )}
             </PrimarySection>
           )}
