@@ -506,6 +506,13 @@ def assign_reviewers(
             "Reviewers can only be assigned while the paper is waiting for review",
         )
 
+    today = date.today()
+    if deadline < today:
+        raise HTTPException(
+            status.HTTP_400_BAD_REQUEST,
+            "Deadline cannot be in the past",
+        )
+
     lab = repository.get_lab(paper["lab_id"])
     if not lab:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Lab not found")
@@ -623,6 +630,13 @@ def set_deadline(
     paper = _load_paper_or_404(paper_id)
     role = _resolve_role(paper, actor)
     _require(role, {ActorRole.HOST})
+
+    today = date.today()
+    if deadline < today:
+        raise HTTPException(
+            status.HTTP_400_BAD_REQUEST,
+            "Deadline cannot be in the past",
+        )
 
     if reviewer_id:
         repository.update_reviewer_deadline(reviewer_id, deadline)
@@ -843,6 +857,13 @@ def submit_decline(reviewer_id: str, actor: User, *, reason: str) -> PaperOut:
 def submit_reschedule(
     reviewer_id: str, actor: User, *, reason: str, requested_date: date
 ) -> PaperOut:
+    today = date.today()
+    if requested_date < today:
+        raise HTTPException(
+            status.HTTP_400_BAD_REQUEST,
+            "Requested deadline cannot be in the past",
+        )
+
     return _submit_request(
         reviewer_id,
         actor,
@@ -872,6 +893,19 @@ def _submit_request(
             status.HTTP_409_CONFLICT,
             "Cannot submit a request — review is already completed or declined",
         )
+
+    if type_ == ReviewerRequestType.RESCHEDULE and requested_date is not None:
+        paper_for_request = reviewer.get("papers") or {}
+        paper_id = paper_for_request.get("id")
+        if paper_id:
+            meta = repository.get_meta(paper_id)
+            global_deadline = _parse_date(meta.get("global_deadline"))
+            if global_deadline and requested_date <= global_deadline:
+                raise HTTPException(
+                    status.HTTP_400_BAD_REQUEST,
+                    "Requested deadline must be later than the current global deadline",
+                )
+
     existing = repository.list_pending_request_for_reviewer(reviewer_id)
     if existing:
         raise HTTPException(
@@ -976,6 +1010,22 @@ def resolve_request(
                     status.HTTP_400_BAD_REQUEST,
                     "new_deadline is required when approving a reschedule",
                 )
+
+            today = date.today()
+            if chosen < today:
+                raise HTTPException(
+                    status.HTTP_400_BAD_REQUEST,
+                    "Deadline cannot be in the past",
+                )
+
+            meta = repository.get_meta(paper_id)
+            global_deadline = _parse_date(meta.get("global_deadline"))
+            if global_deadline and chosen <= global_deadline:
+                raise HTTPException(
+                    status.HTTP_400_BAD_REQUEST,
+                    "Approved deadline must be later than the current global deadline",
+                )
+
             repository.update_reviewer_deadline(reviewer_id, chosen)
 
     activity.log(

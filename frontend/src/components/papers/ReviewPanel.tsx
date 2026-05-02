@@ -18,11 +18,22 @@ type Props = {
 type Mode = 'idle' | 'decline' | 'reschedule';
 
 export function ReviewPanel({ paper: _paper, reviewer, onUpdated }: Props) {
+  const paper = _paper;
   const [mode, setMode] = useState<Mode>('idle');
   const [reason, setReason] = useState('');
   const [requestedDate, setRequestedDate] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  const today = new Date().toISOString().slice(0, 10);
+  const globalDeadline = paper.meta.global_deadline ?? null;
+  const rescheduleMinDate = (() => {
+    if (!globalDeadline) return today;
+    const d = new Date(`${globalDeadline}T00:00:00`);
+    d.setDate(d.getDate() + 1);
+    const afterGlobal = d.toISOString().slice(0, 10);
+    return afterGlobal > today ? afterGlobal : today;
+  })();
 
   const finish = async () => {
     setError(null);
@@ -64,6 +75,10 @@ export function ReviewPanel({ paper: _paper, reviewer, onUpdated }: Props) {
     }
     if (!requestedDate) {
       setError('Pick a requested deadline');
+      return;
+    }
+    if (requestedDate < rescheduleMinDate) {
+      setError('Requested deadline must be after the current global deadline and not in the past');
       return;
     }
     setBusy(true);
@@ -148,6 +163,7 @@ export function ReviewPanel({ paper: _paper, reviewer, onUpdated }: Props) {
                 type="date"
                 value={requestedDate}
                 onChange={(e) => setRequestedDate(e.target.value)}
+                min={rescheduleMinDate}
                 className="mt-1 rounded-md border border-neutral-200 dark:border-neutral-700 bg-transparent px-2 py-1 text-sm"
               />
             </label>

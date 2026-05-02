@@ -21,6 +21,7 @@ export function ReviewerAssignPanel({ paper, onAssigned }: Props) {
   const [deadline, setDeadline] = useState<string>('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const today = new Date().toISOString().slice(0, 10);
 
   useEffect(() => {
     let cancelled = false;
@@ -85,6 +86,7 @@ export function ReviewerAssignPanel({ paper, onAssigned }: Props) {
             type="date"
             value={deadline}
             onChange={(e) => setDeadline(e.target.value)}
+            min={today}
             className="mt-1 rounded-md border border-neutral-200 dark:border-neutral-700 bg-transparent px-2 py-1 text-sm"
           />
         </label>

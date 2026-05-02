@@ -29,6 +29,16 @@ export function ReviewerStatusList({ paper, isHost, onChange }: Props) {
   const [confirmRemove, setConfirmRemove] = useState<string | null>(null);
   const [removing, setRemoving] = useState<string | null>(null);
 
+  const today = new Date().toISOString().slice(0, 10);
+  const globalDeadline = paper.meta.global_deadline ?? null;
+  const overrideMinDate = (() => {
+    if (!globalDeadline) return today;
+    const d = new Date(`${globalDeadline}T00:00:00`);
+    d.setDate(d.getDate() + 1);
+    const afterGlobal = d.toISOString().slice(0, 10);
+    return afterGlobal > today ? afterGlobal : today;
+  })();
+
   const unassign = async (reviewerId: string) => {
     setError(null);
     setRemoving(reviewerId);
@@ -108,6 +118,7 @@ export function ReviewerStatusList({ paper, isHost, onChange }: Props) {
               customDate,
             )
           }
+          minOverrideDate={overrideMinDate}
           confirmRemove={confirmRemove === r.id}
           removing={removing === r.id}
           onAskRemove={() => setConfirmRemove(r.id)}
@@ -126,6 +137,7 @@ function ReviewerRow({
   rescheduleDate,
   onChangeRescheduleDate,
   onResolve,
+  minOverrideDate,
   confirmRemove,
   removing,
   onAskRemove,
@@ -138,6 +150,7 @@ function ReviewerRow({
   rescheduleDate?: string;
   onChangeRescheduleDate: (d: string) => void;
   onResolve: (decision: 'APPROVE' | 'REJECT', customDate?: string) => void;
+  minOverrideDate: string;
   confirmRemove: boolean;
   removing: boolean;
   onAskRemove: () => void;
@@ -219,6 +232,7 @@ function ReviewerRow({
                     type="date"
                     value={rescheduleDate ?? ''}
                     onChange={(e) => onChangeRescheduleDate(e.target.value)}
+                    min={minOverrideDate}
                     className="mt-0.5 rounded-md border border-neutral-300 dark:border-neutral-700 bg-transparent px-2 py-1 text-xs"
                   />
                 </label>
