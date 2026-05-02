@@ -209,6 +209,23 @@ export default function Navigation() {
     });
   };
 
+  const handleMarkAllRead = () => {
+    const unreadIds = notifications
+      .filter((n) => !n.is_read)
+      .map((n) => n.id);
+
+    if (unreadIds.length === 0) return;
+
+    const previous = notifications;
+    setNotifications((prev) => prev.map((n) => ({ ...n, is_read: true })));
+
+    // Mark all unread as read
+    Promise.all(unreadIds.map((id) => markNotificationRead(id))).catch((err) => {
+      console.error('Mark all as read failed:', err);
+      setNotifications(previous);
+    });
+  };
+
   return (
     <>
       <nav className="h-16 bg-white/60 dark:bg-black/40 backdrop-blur-xl border-b border-neutral-200 dark:border-neutral-800/50 px-8 flex items-center justify-between transition sticky top-0 z-50">
@@ -349,6 +366,7 @@ export default function Navigation() {
           onMarkRead={handleMarkRead}
           onDelete={handleDeleteNotification}
           onToggleImportant={handleToggleImportant}
+          onMarkAllRead={handleMarkAllRead}
         />
       )}
       {showMail && <MailPanel onClose={() => setShowMail(false)} />}
