@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import logging
 import threading
+import uuid
 from datetime import datetime
 from typing import Any
 
@@ -52,16 +53,58 @@ def _is_paper_host(paper: dict[str, Any], actor: User) -> bool:
 
 def _build_paper_context(paper: dict[str, Any]) -> str:
     title = paper.get("title") or ""
-    overleaf_url = paper.get("overleaf_url") or ""
-    parts = []
+    parts: list[str] = []
     if title:
         parts.append(f"Title: {title}")
-    if overleaf_url:
-        parts.append(f"Overleaf URL: {overleaf_url}")
+
+    parsed = _fetch_parsed_content(str(paper["id"]))
+    if parsed is not None:
+        if parsed.title and not title:
+            parts.append(f"Title: {parsed.title}")
+        if parsed.abstract:
+            parts.append(f"Abstract:\n{parsed.abstract}")
+        if parsed.section_names:
+            parts.append("Sections: " + ", ".join(parsed.section_names))
+        if parsed.content_snippet:
+            parts.append(f"Content:\n{parsed.content_snippet}")
+    else:
+        overleaf_url = paper.get("overleaf_url") or ""
+        if overleaf_url:
+            parts.append(f"Overleaf URL: {overleaf_url}")
+
     author_ids = paper_repo.list_paper_author_ids(paper["id"])
     if author_ids:
         parts.append(f"Author count: {len(author_ids)}")
     return "\n".join(parts)
+
+
+def _fetch_parsed_content(paper_id: str):
+    """Pull title/abstract/snippet/sections from the cached Overleaf clone.
+
+    The paper_analysis layer already clones every paper for citation/format
+    checks, so this normally hits a warm clone. Returns None on any failure
+    so the caller can fall back to a minimal context.
+    """
+    try:
+        from app.paper_analysis.database.base import get_session_factory
+        from app.paper_analysis.services import parse_service
+    except Exception as exc:  # pragma: no cover — defensive import guard
+        log.warning("paper_analysis import failed: %s", exc)
+        return None
+
+    try:
+        pid = uuid.UUID(paper_id)
+    except (TypeError, ValueError):
+        return None
+
+    db = get_session_factory()()
+    try:
+        return parse_service.parse_paper(db, pid)
+    except Exception as exc:
+        log.warning("parse_paper failed for %s: %s", paper_id, exc)
+        return None
+    finally:
+        db.close()
 
 
 # ---- Public API -----------------------------------------------------------
