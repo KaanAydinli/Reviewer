@@ -163,8 +163,15 @@ export function PaperDetailLayout({ paper: initial, currentUserId, isHost, onPap
         <PaperPreview paper={paper} />
 
         <div className="space-y-5">
-          {paper.status === 'WAITING_FOR_REVIEW' && role === 'host' && (
-            <PrimarySection title="Assign reviewers" subtitle="Pick reviewers for this round and set the deadline.">
+          {(paper.status === 'WAITING_FOR_REVIEW' || paper.status === 'REVIEW_IN_PROGRESS') && role === 'host' && (
+            <PrimarySection
+              title="Assign reviewers"
+              subtitle={
+                paper.status === 'WAITING_FOR_REVIEW'
+                  ? 'Pick reviewers for this round and set the deadline.'
+                  : 'Review has started. You can keep adding reviewers to this round.'
+              }
+            >
               <ReviewerAssignPanel paper={paper} onAssigned={update} />
             </PrimarySection>
           )}

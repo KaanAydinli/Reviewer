@@ -26,6 +26,7 @@ export function ReviewerAssignPanel({ paper, onAssigned }: Props) {
   useEffect(() => {
     let cancelled = false;
     const load = async () => {
+      setError(null);
       try {
         const data = await listReviewerCandidates(paper.id);
         if (!cancelled) setCandidates(data);
@@ -37,7 +38,7 @@ export function ReviewerAssignPanel({ paper, onAssigned }: Props) {
     return () => {
       cancelled = true;
     };
-  }, [paper.id]);
+  }, [paper.id, paper.updated_at]);
 
   const toggle = (userId: string) => {
     setSelected((prev) => {
@@ -61,6 +62,7 @@ export function ReviewerAssignPanel({ paper, onAssigned }: Props) {
     setBusy(true);
     try {
       const updated = await assignReviewers(paper.id, [...selected], deadline);
+      setSelected(new Set());
       onAssigned(updated);
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Failed to assign reviewers');

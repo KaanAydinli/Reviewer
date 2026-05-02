@@ -363,7 +363,11 @@ def list_reviewer_candidates(paper_id: str, actor: User) -> list[CandidateOut]:
     # Exclude already-active reviewers (current round) — declined are eligible
     current_round = int(paper["round"])
     for r in repository.list_paper_reviewers(paper_id, round_=current_round):
-        if r["status"] in (ReviewerStatus.PENDING.value, ReviewerStatus.COMPLETED.value):
+        if r["status"] in (
+            ReviewerStatus.PENDING.value,
+            ReviewerStatus.RESCHEDULED.value,
+            ReviewerStatus.COMPLETED.value,
+        ):
             excluded.add(r["user_id"])
 
     eligible_ids = [uid for uid in repository.list_lab_user_ids(lab_id) if uid not in excluded]
@@ -500,10 +504,14 @@ def assign_reviewers(
     role = _resolve_role(paper, actor)
     _require(role, {ActorRole.HOST})
 
-    if PaperStatus(paper["status"]) != PaperStatus.WAITING_FOR_REVIEW:
+    current_status = PaperStatus(paper["status"])
+    if current_status not in (
+        PaperStatus.WAITING_FOR_REVIEW,
+        PaperStatus.REVIEW_IN_PROGRESS,
+    ):
         raise HTTPException(
             status.HTTP_409_CONFLICT,
-            "Reviewers can only be assigned while the paper is waiting for review",
+            "Reviewers can only be assigned before reviews are fully completed",
         )
 
     today = date.today()
@@ -532,14 +540,16 @@ def assign_reviewers(
     )
     repository.update_meta(paper_id, global_deadline=deadline.isoformat())
 
-    # Conditional transition WAITING_FOR_REVIEW → REVIEW_IN_PROGRESS
-    assert_transition(PaperStatus.WAITING_FOR_REVIEW, PaperStatus.REVIEW_IN_PROGRESS)
-    try:
-        repository.transition_paper_status(
-            paper_id, PaperStatus.WAITING_FOR_REVIEW, PaperStatus.REVIEW_IN_PROGRESS
-        )
-    except ConflictError as exc:
-        raise HTTPException(status.HTTP_409_CONFLICT, str(exc))
+    # First assignment starts the round; later assignments keep the
+    # paper in REVIEW_IN_PROGRESS so the host can continue adding reviewers.
+    if current_status == PaperStatus.WAITING_FOR_REVIEW:
+        assert_transition(PaperStatus.WAITING_FOR_REVIEW, PaperStatus.REVIEW_IN_PROGRESS)
+        try:
+            repository.transition_paper_status(
+                paper_id, PaperStatus.WAITING_FOR_REVIEW, PaperStatus.REVIEW_IN_PROGRESS
+            )
+        except ConflictError as exc:
+            raise HTTPException(status.HTTP_409_CONFLICT, str(exc))
 
     # MESAJ İÇERİĞİNİ GELİŞTİREN YER İŞTE HOSTTUR DEADLİNE LİNK FALAN BURA VENUE KISMI GELCEK
     try:
