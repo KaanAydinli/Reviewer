@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import LabActivityChart from "./LabActivityChart";
 import LabHeatmap from "./LabHeatmap";
 import AttendeeStats from "./AttendeeStats";
+import ReviewerPerformanceSummary from "./ReviewerPerformanceSummary";
 import { LabAnalyticsSkeleton } from "@/components/ui/skeleton";
 import {
   getReviewerDetail,
@@ -135,6 +136,8 @@ function ReviewerDetailPanel({
         </div>
       )}
 
+      <ReviewerPerformanceSummary labId={labId} userId={userId} />
+
       {detail && (
         <>
           <div className="grid grid-cols-3 gap-4 text-sm">
@@ -175,7 +178,13 @@ function ReviewerDetailPanel({
                     <div className="font-medium truncate">
                       {r.paper_title || "Untitled paper"}
                     </div>
-                    <StarRow rating={r.rating} />
+                    <StarRow rating={Math.round(r.average_score)} />
+                  </div>
+                  <div className="mt-1 flex flex-wrap gap-2 text-[11px] uppercase tracking-wide opacity-70">
+                    <span>Quality {r.quality_score}</span>
+                    <span>Quantity {r.quantity_score}</span>
+                    <span>Timeliness {r.timeliness_score}</span>
+                    <span>Avg {r.average_score.toFixed(2)}</span>
                   </div>
                   <div className="mt-1 text-xs opacity-60 flex justify-between gap-3">
                     <span>

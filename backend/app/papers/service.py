@@ -14,6 +14,7 @@ from fastapi import HTTPException, status
 from app.auth.auth_model import User
 
 from app.db import paper_repository as repository
+from app.db.auth_repository import get_user_by_id
 
 from . import activity, ai_client, author_matcher, citation_service, notifications, scraper
 from .author_matcher import CandidateUser
@@ -297,6 +298,41 @@ async def create_paper(
         },
     )
 
+    # Notify host of new paper submission with details
+    try:
+        lab = repository.get_lab(lab_id)
+        if lab and lab.get("host_id"):
+            host_id = lab["host_id"]
+            author_names = ", ".join(scraped_authors) if scraped_authors else actor.display_name or actor.email
+            notification_message = (
+                f"New paper submitted:\n'{title}'\n\n"
+                f"Authors: {author_names}\n\n"
+                f"Overleaf: {overleaf_url}"
+            )
+            
+            # Get host email for notification
+            host_email = None
+            try:
+                host_user = get_user_by_id(host_id)
+                if host_user:
+                    host_email = str(host_user.email) if hasattr(host_user, "email") else None
+            except Exception as e:
+                log.warning(f"Failed to get host email for notification: {e}")
+            
+            # Send both in-app and email notification
+            notifications.notify(
+                user_id=host_id,
+                type_="paper",
+                message=notification_message,
+                send_mail=True,
+                subject=f"New Paper Submitted: {title}",
+                user_email=host_email,
+            )
+    except Exception as e:
+        # Best-effort: don't break paper creation if notification fails
+        log.warning(f"Failed to notify host of paper creation: {e}")
+        pass
+
     return _build_paper(repository.get_paper(paper_id) or paper_row)
 
 
@@ -498,11 +534,30 @@ def assign_reviewers(
     except ConflictError as exc:
         raise HTTPException(status.HTTP_409_CONFLICT, str(exc))
 
+    # MESAJ İÇERİĞİNİ GELİŞTİREN YER İŞTE HOSTTUR DEADLİNE LİNK FALAN BURA VENUE KISMI GELCEK
+    try:
+        from app.db.auth_repository import get_user_by_id
+
+        host_user = get_user_by_id(lab["host_id"]) if lab and lab.get("host_id") else None
+        host_name = (getattr(host_user, "display_name", None) or getattr(host_user, "email", None)) if host_user else "Host"
+    except Exception:
+        host_name = "Host"
+
+    overleaf_link = paper.get("overleaf_url") or paper.get("overleaf") or ""
+    deadline_str = deadline.isoformat() if deadline else "TBD"
+
+    assignment_message = (
+        f"You have been assigned as a reviewer for the paper:\n'{paper.get('title') or paper_id}'\n"
+        f"Hosted by: {host_name}\n\n"
+        f"Overleaf: {overleaf_link}\n\n"
+        f"Deadline: {deadline_str}"
+    )
+
     notifications.notify_many(
         filtered,
         type_="reviewer_assigned",
         subject="You have been assigned to review a paper",
-        message=f"You have been assigned as a reviewer for '{paper.get('title') or paper_id}'.",
+        message=assignment_message,
         send_mail=True,
     )
 
@@ -691,6 +746,8 @@ def complete_review(reviewer_id: str, actor: User) -> PaperOut:
 
     paper = reviewer["papers"]
     paper_id = paper["id"]
+    reviewer_user = reviewer.get("users") or {}
+    reviewer_name = reviewer_user.get("display_name") or reviewer_user.get("email") or "Reviewer"
 
     try:
         repository.update_reviewer_status_conditional(
@@ -711,6 +768,61 @@ def complete_review(reviewer_id: str, actor: User) -> PaperOut:
         event_type=activity.EVT_REVIEWER_COMPLETED,
         payload={"reviewer_id": reviewer_id},
     )
+
+    # Notify authors and host of review completion
+    try:
+        paper_title = paper.get("title") or paper_id
+        overleaf_url = paper.get("overleaf_url") or ""
+        lab = repository.get_lab(paper["lab_id"])
+        
+        # Build completion notification message
+        completion_message = (
+            f"Review completed for paper:\n'{paper_title}'\n\n"
+            f"Reviewer: {reviewer_name}\n\n"
+            f"Overleaf: {overleaf_url}"
+        )
+
+        # Notify all authors
+        author_rows = repository.list_paper_authors(paper_id)
+        for author_row in author_rows:
+            author_user_id = author_row.get("user_id")
+            if author_user_id:
+                try:
+                    author_user = get_user_by_id(author_user_id)
+                    author_email = str(author_user.email) if author_user and hasattr(author_user, "email") else None
+                except Exception as e:
+                    log.warning(f"Failed to get author email: {e}")
+                    author_email = None
+
+                notifications.notify(
+                    user_id=author_user_id,
+                    type_="review",
+                    message=completion_message,
+                    send_mail=True,
+                    subject=f"Review Completed: {paper_title}",
+                    user_email=author_email,
+                )
+
+        # Notify host
+        if lab and lab.get("host_id"):
+            host_id = lab["host_id"]
+            try:
+                host_user = get_user_by_id(host_id)
+                host_email = str(host_user.email) if host_user and hasattr(host_user, "email") else None
+            except Exception as e:
+                log.warning(f"Failed to get host email: {e}")
+                host_email = None
+
+            notifications.notify(
+                user_id=host_id,
+                type_="review",
+                message=completion_message,
+                send_mail=True,
+                subject=f"Review Completed: {paper_title}",
+                user_email=host_email,
+            )
+    except Exception as e:
+        log.warning(f"Failed to notify about review completion: {e}")
 
     _settle_review_phase(
         paper_id=paper_id,
@@ -928,7 +1040,9 @@ def submit_ratings(
             paper_id=paper_id,
             reviewer_id=str(item.reviewer_id),
             rater_id=str(actor.id),
-            rating=item.rating,
+            quality_score=item.quality_score,
+            quantity_score=item.quantity_score,
+            timeliness_score=item.timeliness_score,
             reason_text=item.reason_text,
             round_=int(paper["round"]),
         )
@@ -1277,6 +1391,19 @@ def _date_str(value: Any) -> str:
     return dt.date().isoformat() if dt else ""
 
 
+def _rating_average(row: dict[str, Any]) -> float:
+    scores = [
+        row.get("quality_score"),
+        row.get("quantity_score"),
+        row.get("timeliness_score"),
+    ]
+    present_scores = [float(score) for score in scores if score is not None]
+    if present_scores:
+        return sum(present_scores) / len(present_scores)
+    rating = row.get("rating")
+    return float(rating) if rating is not None else 0.0
+
+
 def get_review_heatmap(lab_id: str, actor: User) -> list[ReviewHeatmapItem]:
     """Daily count of completed reviews in the lab — fuels the
     contribution-style heatmap."""
@@ -1312,15 +1439,16 @@ def get_reviewer_leaderboard(
     rating_rows = repository.list_ratings_for_lab(lab_id)
     completed_rows = repository.list_completed_reviews_for_lab(lab_id)
 
-    # Aggregate ratings per reviewer user
-    by_user_rating: dict[str, list[int]] = {}
+    # Aggregate ratings per reviewer user using the mean of quality,
+    # quantity, and timeliness for each review.
+    by_user_rating: dict[str, list[float]] = {}
     user_info: dict[str, dict[str, Any]] = {}
     for row in rating_rows:
         paper_reviewer = row.get("paper_reviewers") or {}
         user_id = paper_reviewer.get("user_id")
         if not user_id:
             continue
-        by_user_rating.setdefault(user_id, []).append(int(row.get("rating") or 0))
+        by_user_rating.setdefault(user_id, []).append(_rating_average(row))
         users = paper_reviewer.get("users") or {}
         if user_id not in user_info:
             user_info[user_id] = users | {"id": user_id}
@@ -1411,12 +1539,18 @@ def get_reviewer_review_detail(
         elif rater_id:
             rater_brief = UserBrief(id=rater_id, display_name="Unknown")
 
+        average_score = _rating_average(row)
+        fallback_rating = int(row.get("rating") or round(average_score) or 0)
+
         details.append(
             ReviewerRatingDetail(
                 rating_id=row["id"],
                 paper_id=row["paper_id"],
                 paper_title=row.get("paper_title") or "",
-                rating=int(row["rating"]),
+                quality_score=int(row.get("quality_score") or fallback_rating),
+                quantity_score=int(row.get("quantity_score") or fallback_rating),
+                timeliness_score=int(row.get("timeliness_score") or fallback_rating),
+                average_score=round(average_score, 2),
                 reason_text=row.get("reason_text"),
                 rater=rater_brief,
                 round=int(row.get("round") or 0),
@@ -1426,7 +1560,7 @@ def get_reviewer_review_detail(
 
     details.sort(key=lambda d: d.created_at, reverse=True)
 
-    rating_values = [d.rating for d in details]
+    rating_values = [d.average_score for d in details]
     avg = (sum(rating_values) / len(rating_values)) if rating_values else 0.0
 
     return ReviewerDetailOut(
@@ -1445,7 +1579,7 @@ def get_reviewer_score_timeseries(
     _require_lab_member(lab_id, actor)
 
     rating_rows = repository.list_ratings_for_lab(lab_id)
-    by_day: dict[str, list[int]] = {}
+    by_day: dict[str, list[float]] = {}
     for row in rating_rows:
         paper_reviewer = row.get("paper_reviewers") or {}
         if paper_reviewer.get("user_id") != user_id:
@@ -1453,7 +1587,7 @@ def get_reviewer_score_timeseries(
         day = _date_str(row.get("created_at"))
         if not day:
             continue
-        by_day.setdefault(day, []).append(int(row.get("rating") or 0))
+        by_day.setdefault(day, []).append(_rating_average(row))
 
     out: list[ReviewerScoreTimeseriesItem] = []
     for day in sorted(by_day):

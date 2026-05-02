@@ -273,7 +273,7 @@ def list_paper_reviewers(
 def get_reviewer_row(reviewer_id: str) -> dict[str, Any] | None:
     res = _exec(
         lambda: supabase.table(PAPER_REVIEWERS)
-        .select("*, papers!inner(id, lab_id, status, round, title), users!inner(id, email, display_name, photo_url)")
+        .select("*, papers!inner(id, lab_id, status, round, title, overleaf_url), users!inner(id, email, display_name, photo_url)")
         .eq("id", reviewer_id)
         .limit(1)
     )
@@ -490,23 +490,51 @@ def upsert_rating(
     paper_id: str,
     reviewer_id: str,
     rater_id: str,
-    rating: int,
+    quality_score: int,
+    quantity_score: int,
+    timeliness_score: int,
     reason_text: str | None,
     round_: int,
 ) -> dict[str, Any]:
-    res = _exec(
-        lambda: supabase.table(REVIEW_RATINGS).upsert(
-            {
-                "paper_id": paper_id,
-                "reviewer_id": reviewer_id,
-                "rater_id": rater_id,
-                "rating": rating,
-                "reason_text": reason_text,
-                "round": round_,
-            },
-            on_conflict="reviewer_id,rater_id,round",
+    legacy_rating = int(round((quality_score + quantity_score + timeliness_score) / 3))
+    payload = {
+        "paper_id": paper_id,
+        "reviewer_id": reviewer_id,
+        "rater_id": rater_id,
+        "rating": legacy_rating,
+        "quality_score": quality_score,
+        "quantity_score": quantity_score,
+        "timeliness_score": timeliness_score,
+        "reason_text": reason_text,
+        "round": round_,
+    }
+    try:
+        res = _exec(
+            lambda: supabase.table(REVIEW_RATINGS).upsert(
+                payload,
+                on_conflict="reviewer_id,rater_id,round",
+            )
         )
-    )
+    except APIError as exc:
+        msg = str(exc)
+        if "quality_score" not in msg and "quantity_score" not in msg and "timeliness_score" not in msg:
+            raise
+        # Backward-compatible fallback for deployments where the migration
+        # has not been applied yet.
+        legacy_payload = {
+            "paper_id": paper_id,
+            "reviewer_id": reviewer_id,
+            "rater_id": rater_id,
+            "rating": legacy_rating,
+            "reason_text": reason_text,
+            "round": round_,
+        }
+        res = _exec(
+            lambda: supabase.table(REVIEW_RATINGS).upsert(
+                legacy_payload,
+                on_conflict="reviewer_id,rater_id,round",
+            )
+        )
     rows = res.data or []
     return rows[0] if rows else {}
 
@@ -552,16 +580,31 @@ def list_ratings_for_lab(lab_id: str) -> list[dict[str, Any]]:
     paper_ids = [p["id"] for p in paper_rows]
     title_by_paper = {p["id"]: p.get("title") or "" for p in paper_rows}
 
-    res = _exec(
-        lambda: supabase.table(REVIEW_RATINGS)
-        .select(
-            "id, paper_id, reviewer_id, rater_id, rating, reason_text, round, created_at, "
-            "paper_reviewers!inner(user_id, "
-            "users!inner(id, email, display_name, photo_url))"
+    try:
+        res = _exec(
+            lambda: supabase.table(REVIEW_RATINGS)
+            .select(
+                "id, paper_id, reviewer_id, rater_id, rating, quality_score, quantity_score, timeliness_score, reason_text, round, created_at, "
+                "paper_reviewers!inner(user_id, "
+                "users!inner(id, email, display_name, photo_url))"
+            )
+            .in_("paper_id", paper_ids)
+            .order("created_at", desc=True)
         )
-        .in_("paper_id", paper_ids)
-        .order("created_at", desc=True)
-    )
+    except APIError as exc:
+        msg = str(exc)
+        if "quality_score" not in msg and "quantity_score" not in msg and "timeliness_score" not in msg:
+            raise
+        res = _exec(
+            lambda: supabase.table(REVIEW_RATINGS)
+            .select(
+                "id, paper_id, reviewer_id, rater_id, rating, reason_text, round, created_at, "
+                "paper_reviewers!inner(user_id, "
+                "users!inner(id, email, display_name, photo_url))"
+            )
+            .in_("paper_id", paper_ids)
+            .order("created_at", desc=True)
+        )
     rows = res.data or []
     for row in rows:
         row["paper_title"] = title_by_paper.get(row["paper_id"], "")

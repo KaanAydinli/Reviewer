@@ -2,7 +2,7 @@
 
 from fastapi import APIRouter
 
-from .service import add_score, get_user_score, get_lab_leaderboard,get_lab_activity,get_lab_activity_timeseries,get_user_role_timeseries,get_lab_heatmap,get_reviewer_stats
+from .service import add_score, get_user_score, get_lab_leaderboard,get_lab_activity,get_lab_activity_timeseries,get_user_role_timeseries,get_lab_heatmap,get_reviewer_stats,get_reviewer_performance_stats
 
 
 
@@ -27,6 +27,10 @@ def activity_timeseries(lab_id: str):
 @router.get("/lab/{lab_id}/reviewer/{user_id}/stats")
 def reviewer_stats(lab_id: str, user_id: str):
     return get_reviewer_stats(lab_id, user_id)
+
+@router.get("/lab/{lab_id}/reviewer/{user_id}/performance")
+def reviewer_performance(lab_id: str, user_id: str):
+    return get_reviewer_performance_stats(lab_id, user_id)
 
 @router.post("/")
 def create_score(lab_id: str, user_id: str, points: int, reason: str):
