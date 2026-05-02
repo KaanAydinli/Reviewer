@@ -9,9 +9,12 @@ from sqlalchemy import (
     Date,
     DateTime,
     ForeignKey,
+    Index,
     Integer,
     String,
     Text,
+    UniqueConstraint,
+    text,
 )
 from sqlalchemy.dialects.postgresql import ARRAY, JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
@@ -67,10 +70,16 @@ class Template(Base):
 
 class Venue(Base):
     __tablename__ = "venues"
+    __table_args__ = (
+        # system venues (lab_id IS NULL): globally unique slug
+        Index("venues_slug_system_uidx", "slug", unique=True, postgresql_where=text("lab_id IS NULL")),
+        # lab venues: unique slug per lab
+        UniqueConstraint("slug", "lab_id", name="venues_slug_lab_uidx"),
+    )
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
     name: Mapped[str] = mapped_column(String(255), nullable=False)
-    slug: Mapped[str] = mapped_column(String(100), unique=True, nullable=False)
+    slug: Mapped[str] = mapped_column(String(100), nullable=False)
     description: Mapped[str | None] = mapped_column(Text, nullable=True)
     template_id: Mapped[int | None] = mapped_column(BigInteger, ForeignKey("templates.id"), nullable=True)
     format_spec_id: Mapped[int | None] = mapped_column(BigInteger, ForeignKey("format_specs.id"), nullable=True)
