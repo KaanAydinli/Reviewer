@@ -15,7 +15,6 @@ from fastapi import HTTPException
 
 from app.db.db import supabase
 from app.db.paper_repository import (
-    LABS,
     PAPER_AUTHORS,
     PAPER_REVIEWERS,
     PAPER_REVIEWS_META,
@@ -78,42 +77,7 @@ def get_calendar_events(
     if papers:
         paper_ids = list(papers.keys())
 
-        # --- paper_deadline (submission) and review deadline events ---
-        for meta in (_exec(
-            lambda: supabase.table(PAPER_REVIEWS_META)
-            .select("paper_id,paper_deadline,global_deadline")
-            .in_("paper_id", paper_ids)
-        ).data or []):
-            pid = meta["paper_id"]
-            if allowed is not None and pid not in allowed:
-                continue
-            paper = papers.get(pid, {})
-            # Submission deadline (paper_deadline)
-            if meta.get("paper_deadline"):
-                events.append(_fmt({
-                    "id": f"paper_deadline_{pid}",
-                    "title": f"Submit: {paper.get('title') or 'Paper'}",
-                    "date": meta["paper_deadline"],
-                    "type": "paper_deadline",
-                    "color": "#ef4444",
-                    "paper_id": pid,
-                    "description": f"Conference submission deadline for '{paper.get('title') or 'this paper'}'.",
-                    "range_start": _ds(paper.get("created_at")),
-                }))
-            # Review deadline (global_deadline) — shown as a separate event
-            elif meta.get("global_deadline"):
-                events.append(_fmt({
-                    "id": f"paper_deadline_{pid}",
-                    "title": f"Review due: {paper.get('title') or 'Paper'}",
-                    "date": meta["global_deadline"],
-                    "type": "paper_deadline",
-                    "color": "#f97316",
-                    "paper_id": pid,
-                    "description": f"Review deadline for '{paper.get('title') or 'this paper'}'.",
-                    "range_start": _ds(paper.get("created_at")),
-                }))
-
-        # --- review_deadline events ---
+        # --- review_deadline events only ---
         active_statuses = ("PENDING", "RESCHEDULED")
         for rev in (_exec(
             lambda: supabase.table(PAPER_REVIEWERS)
@@ -128,9 +92,8 @@ def get_calendar_events(
                 continue
             if rev.get("status") not in active_statuses:
                 continue
-            if allowed is not None and pid not in allowed:
-                continue
-            if role == "attendee" and user_id and rev["user_id"] != user_id:
+            # Attendee: only show their own review deadlines (no allowed-set check needed)
+            if role == "attendee" and user_id and str(rev["user_id"]) != str(user_id):
                 continue
             u = rev.get("users") or {}
             rname = u.get("display_name") or (u.get("email") or "").split("@")[0] or "Reviewer"
@@ -147,12 +110,17 @@ def get_calendar_events(
             }))
 
     # --- custom events ---
-    for ev in (_exec(
-        lambda: supabase.table(LAB_CALENDAR_EVENTS).select("*").eq("lab_id", lab_id)
-    ).data or []):
-        if allowed is not None and ev.get("paper_id") and ev["paper_id"] not in allowed:
-            continue
-        events.append(_fmt(ev))
+    try:
+        for ev in (_exec(
+            lambda: supabase.table(LAB_CALENDAR_EVENTS).select("*").eq("lab_id", lab_id)
+        ).data or []):
+            if user_id and str(ev.get("created_by")) != str(user_id):
+                continue
+            if allowed is not None and ev.get("paper_id") and ev["paper_id"] not in allowed:
+                continue
+            events.append(_fmt(ev))
+    except Exception:
+        pass
 
     return events
 
@@ -190,9 +158,12 @@ def create_calendar_event(
     if range_start:
         row["range_start"] = range_start
 
-    res = _exec(lambda: supabase.table(LAB_CALENDAR_EVENTS).insert(row).select("*"))
-    ev = res.data[0]
-    return _fmt(ev)
+    try:
+        res = _exec(lambda: supabase.table(LAB_CALENDAR_EVENTS).insert(row))
+        ev = res.data[0]
+        return _fmt(ev)
+    except Exception as e:
+        raise HTTPException(status_code=503, detail=f"Failed to create calendar event: {e}")
 
 
 # ---------------------------------------------------------------------------
@@ -236,13 +207,18 @@ def update_calendar_event_date(event_id: str, new_date: str) -> dict:
         })
 
     # Custom event
-    rows = (_exec(
-        lambda: supabase.table(LAB_CALENDAR_EVENTS)
-        .update({"date": new_date}).eq("id", event_id).select("*")
-    ).data or [])
-    if not rows:
-        raise HTTPException(404, "Calendar event not found")
-    return _fmt(rows[0])
+    try:
+        rows = (_exec(
+            lambda: supabase.table(LAB_CALENDAR_EVENTS)
+            .update({"date": new_date}).eq("id", event_id)
+        ).data or [])
+        if not rows:
+            raise HTTPException(404, "Calendar event not found")
+        return _fmt(rows[0])
+    except HTTPException:
+        raise
+    except Exception:
+        raise HTTPException(status_code=503, detail="Custom calendar events table not available.")
 
 
 # ---------------------------------------------------------------------------
@@ -262,4 +238,7 @@ def delete_calendar_event(event_id: str) -> None:
               .update({"deadline": None}).eq("id", rev_id))
         return
 
-    _exec(lambda: supabase.table(LAB_CALENDAR_EVENTS).delete().eq("id", event_id))
+    try:
+        _exec(lambda: supabase.table(LAB_CALENDAR_EVENTS).delete().eq("id", event_id))
+    except Exception:
+        pass

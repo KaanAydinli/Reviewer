@@ -1,13 +1,15 @@
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
 
 from app.auth.auth_model import User
 from app.auth.dependencies import get_current_user
 from app.db.db import supabase
 from app.papers import calendar_service
-from app.db.paper_repository import LABS, _exec
+from app.db.paper_repository import LABS, PAPERS, _exec
+
+LAB_CALENDAR_EVENTS = "lab_calendar_events"
 
 router = APIRouter(prefix="/calendar", tags=["calendar"])
 
@@ -35,6 +37,33 @@ def _is_host(lab_id: str, user_id: str) -> bool:
     return bool(rows and rows[0]["host_id"] == user_id)
 
 
+def _authorize_event(event_id: str, uid: str) -> None:
+    """Raise 403 if uid is not allowed to mutate this event."""
+    if event_id.startswith("review_deadline_"):
+        raise HTTPException(403, "Review deadlines can only be changed from the paper panel.")
+
+    if event_id.startswith("paper_deadline_"):
+        pid = event_id[len("paper_deadline_"):]
+        rows = (_exec(lambda: supabase.table(PAPERS).select("lab_id").eq("id", pid)).data or [])
+        if not rows or not _is_host(rows[0]["lab_id"], uid):
+            raise HTTPException(403, "Only the lab host can modify paper deadlines.")
+        return
+
+    # Custom events are personal calendar entries.
+    try:
+        rows = (_exec(
+            lambda: supabase.table(LAB_CALENDAR_EVENTS)
+            .select("lab_id,created_by").eq("id", event_id)
+        ).data or [])
+    except Exception:
+        rows = []
+    if not rows:
+        raise HTTPException(404, "Event not found.")
+    ev = rows[0]
+    if str(ev["created_by"]) != uid:
+        raise HTTPException(403, "Not authorized to modify this event.")
+
+
 @router.get("")
 def get_calendar(
     lab_id: str = Query(...),
@@ -46,7 +75,7 @@ def get_calendar(
     role = "host" if _is_host(lab_id, uid) else "attendee"
     return calendar_service.get_calendar_events(
         lab_id=lab_id,
-        user_id=None if role == "host" else uid,
+        user_id=uid,
         role=role,
     )
 
@@ -76,6 +105,7 @@ def update_event_date(
     body: UpdateDateBody,
     current_user: User = Depends(get_current_user),
 ):
+    _authorize_event(event_id, str(current_user.id))
     return calendar_service.update_calendar_event_date(event_id, body.date)
 
 
@@ -84,5 +114,6 @@ def delete_event(
     event_id: str,
     current_user: User = Depends(get_current_user),
 ):
+    _authorize_event(event_id, str(current_user.id))
     calendar_service.delete_calendar_event(event_id)
     return {"status": "deleted"}
