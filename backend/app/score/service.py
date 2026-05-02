@@ -1,5 +1,5 @@
 from .model import Score
-from datetime import datetime, date
+from datetime import datetime, date, timezone
 
 from app.db.score_repository import (
     insert_score,
@@ -17,6 +17,97 @@ def _date_str(value):
     if isinstance(value, str):
         return value[:10]
     return ""
+
+
+def _parse_dt(value):
+    if isinstance(value, datetime):
+        return value
+    if isinstance(value, date):
+        return datetime(value.year, value.month, value.day, tzinfo=timezone.utc)
+    if isinstance(value, str) and value:
+        try:
+            return datetime.fromisoformat(value.replace("Z", "+00:00"))
+        except ValueError:
+            try:
+                return datetime.fromisoformat(value[:19])
+            except ValueError:
+                return None
+    return None
+
+
+def _period_start(period: str):
+    now = datetime.now(timezone.utc)
+    if period == "monthly":
+        return datetime(now.year, now.month, 1, tzinfo=timezone.utc)
+    if period == "yearly":
+        return datetime(now.year, 1, 1, tzinfo=timezone.utc)
+    return None
+
+
+def _in_period(value, period: str) -> bool:
+    start = _period_start(period)
+    if start is None:
+        return True
+    dt = _parse_dt(value)
+    return bool(dt and dt >= start)
+
+
+def _assignment_period_summary(assignments, ratings, user_id: str, period: str):
+    scoped_assignments = [a for a in assignments if _in_period(a.get("assigned_at"), period)]
+    scoped_completed = [a for a in scoped_assignments if a.get("status") == "COMPLETED"]
+    scoped_declined = [a for a in scoped_assignments if a.get("status") == "DECLINED"]
+    scoped_pending = [a for a in scoped_assignments if a.get("status") == "PENDING"]
+
+    on_time = 0
+    delayed = 0
+    for assignment in scoped_completed:
+        completed_at = _parse_dt(assignment.get("completed_at"))
+        deadline = _parse_dt(assignment.get("deadline"))
+        if completed_at and deadline:
+            if completed_at.date() <= deadline.date():
+                on_time += 1
+            else:
+                delayed += 1
+
+    scoped_ratings = []
+    for row in ratings:
+        paper_reviewer = row.get("paper_reviewers") or {}
+        if paper_reviewer.get("user_id") == user_id and _in_period(row.get("created_at"), period):
+            scoped_ratings.append(row)
+
+    average_score = 0.0
+    if scoped_ratings:
+        score_values = []
+        for row in scoped_ratings:
+            scores = [row.get("quality_score"), row.get("quantity_score"), row.get("timeliness_score")]
+            values = [float(score) for score in scores if score is not None]
+            if values:
+                score_values.append(sum(values) / len(values))
+            elif row.get("rating") is not None:
+                score_values.append(float(row.get("rating")))
+        if score_values:
+            average_score = sum(score_values) / len(score_values)
+
+    total_review_decisions = len(scoped_completed) + len(scoped_declined)
+    acceptance_rate = round((len(scoped_completed) / total_review_decisions) * 100, 2) if total_review_decisions else 0.0
+    rejection_rate = round((len(scoped_declined) / total_review_decisions) * 100, 2) if total_review_decisions else 0.0
+    on_time_rate = round((on_time / len(scoped_completed)) * 100, 2) if scoped_completed else 0.0
+    delayed_rate = round((delayed / len(scoped_completed)) * 100, 2) if scoped_completed else 0.0
+
+    return {
+        "assigned_count": len(scoped_assignments),
+        "completed_count": len(scoped_completed),
+        "accepted_count": len(scoped_completed),
+        "rejected_count": len(scoped_declined),
+        "pending_count": len(scoped_pending),
+        "acceptance_rate": acceptance_rate,
+        "rejection_rate": rejection_rate,
+        "on_time_count": on_time,
+        "delayed_count": delayed,
+        "on_time_rate": on_time_rate,
+        "delayed_rate": delayed_rate,
+        "average_score": round(average_score, 2),
+    }
 
 def seed_mock_data():
     # Supabase-backed flow does not require local seeding on startup.
@@ -157,4 +248,20 @@ def get_reviewer_stats(lab_id: str, user_id: str):
         "on_time": on_time,
         "missed": missed,
         "pending": pending,
+    }
+
+
+def get_reviewer_performance_stats(lab_id: str, user_id: str):
+    assignments_result = get_reviewer_assignments(lab_id, user_id)
+    assignments = assignments_result.data or []
+
+    from app.db.paper_repository import list_ratings_for_lab
+
+    ratings_result = list_ratings_for_lab(lab_id)
+    ratings = ratings_result or []
+
+    return {
+        "overall": _assignment_period_summary(assignments, ratings, user_id, "overall"),
+        "monthly": _assignment_period_summary(assignments, ratings, user_id, "monthly"),
+        "yearly": _assignment_period_summary(assignments, ratings, user_id, "yearly"),
     }

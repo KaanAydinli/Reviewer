@@ -10,7 +10,9 @@ type Props = {
 };
 
 type Draft = {
-  rating: number;
+  qualityScore: number;
+  quantityScore: number;
+  timelinessScore: number;
   reason: string;
 };
 
@@ -23,7 +25,12 @@ export function RatingPanel({ paper, onSubmitted }: Props) {
   const [drafts, setDrafts] = useState<Record<string, Draft>>(() => {
     const init: Record<string, Draft> = {};
     completed.forEach((r) => {
-      init[r.id] = { rating: 5, reason: '' };
+      init[r.id] = {
+        qualityScore: 5,
+        quantityScore: 5,
+        timelinessScore: 5,
+        reason: '',
+      };
     });
     return init;
   });
@@ -38,8 +45,8 @@ export function RatingPanel({ paper, onSubmitted }: Props) {
     );
   }
 
-  const setRating = (id: string, rating: number) =>
-    setDrafts((m) => ({ ...m, [id]: { ...m[id], rating } }));
+  const setScore = (id: string, key: keyof Pick<Draft, 'qualityScore' | 'quantityScore' | 'timelinessScore'>, value: number) =>
+    setDrafts((m) => ({ ...m, [id]: { ...m[id], [key]: value } }));
   const setReason = (id: string, reason: string) =>
     setDrafts((m) => ({ ...m, [id]: { ...m[id], reason } }));
 
@@ -55,7 +62,9 @@ export function RatingPanel({ paper, onSubmitted }: Props) {
       }
       items.push({
         reviewer_id: r.id,
-        rating: d.rating,
+        quality_score: d.qualityScore,
+        quantity_score: d.quantityScore,
+        timeliness_score: d.timelinessScore,
         reason_text: d.reason.trim(),
       });
     }
@@ -73,10 +82,12 @@ export function RatingPanel({ paper, onSubmitted }: Props) {
   return (
     <div className="space-y-3">
       <p className="text-sm text-neutral-600 dark:text-neutral-300">
-        Rate each reviewer 1–5. A written reason is required for every rating.
+        Rate each reviewer on three dimensions from 1–5. A written reason is required for every rating.
       </p>
       {completed.map((r) => {
-        const d = drafts[r.id] ?? { rating: 5, reason: '' };
+        const d =
+          drafts[r.id] ??
+          { qualityScore: 5, quantityScore: 5, timelinessScore: 5, reason: '' };
         return (
           <div
             key={r.id}
@@ -94,8 +105,26 @@ export function RatingPanel({ paper, onSubmitted }: Props) {
                   )}
                 </div>
               </div>
-              <Stars value={d.rating} onChange={(v) => setRating(r.id, v)} />
             </div>
+
+            <div className="mt-4 grid gap-3 md:grid-cols-3">
+              <ScoreField
+                label="Quality"
+                value={d.qualityScore}
+                onChange={(v) => setScore(r.id, 'qualityScore', v)}
+              />
+              <ScoreField
+                label="Quantity"
+                value={d.quantityScore}
+                onChange={(v) => setScore(r.id, 'quantityScore', v)}
+              />
+              <ScoreField
+                label="Timeliness"
+                value={d.timelinessScore}
+                onChange={(v) => setScore(r.id, 'timelinessScore', v)}
+              />
+            </div>
+
             <textarea
               value={d.reason}
               onChange={(e) => setReason(r.id, e.target.value)}
@@ -131,28 +160,35 @@ export function RatingPanel({ paper, onSubmitted }: Props) {
   );
 }
 
-function Stars({
+function ScoreField({
+  label,
   value,
   onChange,
 }: {
+  label: string;
   value: number;
   onChange: (v: number) => void;
 }) {
   return (
-    <div className="flex items-center gap-1">
-      {[1, 2, 3, 4, 5].map((n) => (
-        <button
-          key={n}
-          type="button"
-          onClick={() => onChange(n)}
-          aria-label={`${n} stars`}
-          className={`text-xl leading-none transition ${
-            n <= value ? 'text-amber-400' : 'text-neutral-300 dark:text-neutral-600'
-          }`}
-        >
-          ★
-        </button>
-      ))}
+    <div>
+      <div className="mb-1 text-xs font-medium uppercase tracking-wide text-neutral-500">
+        {label}
+      </div>
+      <div className="flex items-center gap-1">
+        {[1, 2, 3, 4, 5].map((n) => (
+          <button
+            key={n}
+            type="button"
+            onClick={() => onChange(n)}
+            aria-label={`${label} ${n} stars`}
+            className={`text-xl leading-none transition ${
+              n <= value ? 'text-amber-400' : 'text-neutral-300 dark:text-neutral-600'
+            }`}
+          >
+            ★
+          </button>
+        ))}
+      </div>
     </div>
   );
 }

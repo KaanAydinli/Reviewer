@@ -129,7 +129,9 @@ class ResolveRequestRequest(BaseModel):
 
 class RatingItem(BaseModel):
     reviewer_id: UUID  # paper_reviewers.id
-    rating: int = Field(ge=1, le=5)
+    quality_score: int = Field(ge=1, le=5)  # Quality of comments
+    quantity_score: int = Field(ge=1, le=5)  # Quantity of feedbacks
+    timeliness_score: int = Field(ge=1, le=5)  # Timeliness of review
     reason_text: str | None = None
 
     @model_validator(mode="after")
@@ -197,7 +199,10 @@ class ReviewerRatingDetail(BaseModel):
     rating_id: UUID
     paper_id: UUID
     paper_title: str
-    rating: int
+    quality_score: int
+    quantity_score: int
+    timeliness_score: int
+    average_score: float  # Average of the three scores
     reason_text: str | None = None
     rater: UserBrief | None = None
     round: int

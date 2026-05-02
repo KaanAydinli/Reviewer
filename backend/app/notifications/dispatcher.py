@@ -36,20 +36,36 @@ def dispatch_event(event_type: str, user_id: str, user_email: str, data: dict):
             reviewer_name = data.get("reviewer_name", "Researcher")
             deadline = data.get("deadline", "TBD")
             paper_title = data.get("paper_title", "the paper")
-            
+            host_name = data.get("host_name", "Host")
+            overleaf_link = data.get("overleaf_link") or data.get("overleaf_url") or ""
+
             print(f"[email-fanout] event=task_assigned user_id={user_id} recipient={user_email}", file=sys.stderr, flush=True)
+            # Compose a clearer assignment email: include host, title, Overleaf link, and deadline
+            body_lines = [
+                f"Hello {reviewer_name},",
+                "",
+                f"You have been assigned as a reviewer for the paper:\n'{paper_title}'",
+                f"Hosted by: {host_name}",
+                "",
+            ]
+
+            if overleaf_link:
+                body_lines.append(f"Overleaf: {overleaf_link}")
+
+            body_lines.extend([
+                f"Deadline: {deadline}",
+                "",
+                "Please log in to your dashboard to accept or decline this assignment:",
+                dashboard_url,
+                "",
+                "Best regards,",
+                "Lab Management System",
+            ])
+
             send_email(
                 to=user_email,
                 subject=f"Review Assignment: {paper_title}",
-                message=(
-                    f"Hello {reviewer_name},\n\n"
-                    f"You have been assigned as a reviewer for the paper: '{paper_title}'.\n\n"
-                    f"Deadline: {deadline}\n\n"
-                    f"Please log in to your dashboard to accept or decline this assignment:\n"
-                    f"{dashboard_url}\n\n"
-                    f"Best regards,\n"
-                    f"Lab Management System"
-                ),
+                message="\n".join(body_lines),
             )
 
     elif event_type == "reviewer_declined":

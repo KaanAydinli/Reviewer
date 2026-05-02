@@ -100,7 +100,9 @@ export type PaperActivity = {
 
 export type RatingItem = {
   reviewer_id: string;
-  rating: number;
+  quality_score: number;
+  quantity_score: number;
+  timeliness_score: number;
   reason_text?: string | null;
 };
 
@@ -298,7 +300,10 @@ export type ReviewerRatingDetail = {
   rating_id: string;
   paper_id: string;
   paper_title: string;
-  rating: number;
+  quality_score: number;
+  quantity_score: number;
+  timeliness_score: number;
+  average_score: number;
   reason_text?: string | null;
   rater?: UserBrief | null;
   round: number;
@@ -347,11 +352,40 @@ export type ReviewerStats = {
   pending: number;
 };
 
+export type ReviewerPerformancePeriodStats = {
+  assigned_count: number;
+  completed_count: number;
+  accepted_count: number;
+  rejected_count: number;
+  pending_count: number;
+  acceptance_rate: number;
+  rejection_rate: number;
+  on_time_count: number;
+  delayed_count: number;
+  on_time_rate: number;
+  delayed_rate: number;
+  average_score: number;
+};
+
+export type ReviewerPerformanceStats = {
+  overall: ReviewerPerformancePeriodStats;
+  monthly: ReviewerPerformancePeriodStats;
+  yearly: ReviewerPerformancePeriodStats;
+};
+
 export const getReviewerStats = (
   labId: string,
   userId: string,
 ): Promise<ReviewerStats> =>
   call<ReviewerStats>(`/score/lab/${labId}/reviewer/${userId}/stats`);
+
+export const getReviewerPerformanceStats = (
+  labId: string,
+  userId: string,
+): Promise<ReviewerPerformanceStats> =>
+  call<ReviewerPerformanceStats>(
+    `/score/lab/${labId}/reviewer/${userId}/performance`,
+  );
 
 // ---- UI helpers ----
 
