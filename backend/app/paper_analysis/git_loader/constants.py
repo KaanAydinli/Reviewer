@@ -9,3 +9,6 @@ BUNDLE_CLONE_TIMEOUT_SECONDS = 300    # full clones (figures, bib, binaries)
 SNAPSHOTS_DIR = Path(
     os.getenv("OVERLEAF_SNAPSHOTS_DIR", Path(__file__).resolve().parents[3] / "overleaf_snapshots")
 )
+
+# Word limit for the content snippet when no abstract is present
+PARSE_SNIPPET_WORD_LIMIT = 500

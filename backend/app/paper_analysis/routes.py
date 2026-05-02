@@ -18,6 +18,7 @@ from .schemas import (
     AnonymizeRequest, CitationStyleCreateRequest, CitationStyleOut,
     ConvertRequest, ConversionJobOut,
     FormatReportSchema, FormatSpecIn, FormatSpecOut,
+    PaperParseOut,
     PaperTagAssignRequest, PaperTagCreateRequest, PaperTagOut,
     PostedCommentsOut,
     ReferenceReportSchema, ReferenceSpecIn, ReferenceSpecOut,
@@ -25,7 +26,7 @@ from .schemas import (
     TemplateBibStylesRequest, TemplateCreateRequest, TemplateCopyRequest, TemplateExtractOut, TemplateOut, TemplateRegisterRequest, TemplateRetryRequest,
     VenueCopyRequest, VenueCustomRequest, VenueDetailOut, VenueFromTemplateConfirmRequest, VenueOut,
 )
-from .services import analysis_service, citation_style_service, converter_service, format_spec_service, paper_service, reference_spec_service, tag_service, template_service, venue_service
+from .services import analysis_service, citation_style_service, converter_service, format_spec_service, paper_service, parse_service, reference_spec_service, tag_service, template_service, venue_service
 
 router = APIRouter(prefix="/paper-analysis", tags=["paper-analysis"])
 
@@ -306,6 +307,15 @@ def get_paper_project_tex_files(
     _: User = Depends(get_current_user),
 ):
     return paper_service.get_project_tex_files(db, paper_id)
+
+
+@router.post("/papers/{paper_id}/parse", response_model=PaperParseOut)
+def parse_paper(
+    paper_id: uuid.UUID,
+    db: Session = Depends(get_db),
+    _: User = Depends(get_current_user),
+):
+    return parse_service.parse_paper(db, paper_id)
 
 
 @router.patch("/papers/{paper_id}", response_model=AnalysisPaperOut)

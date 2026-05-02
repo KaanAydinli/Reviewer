@@ -177,6 +177,19 @@ class AnalysisPaperOut(BaseModel):
     tag: Optional[PaperTagOut] = None
 
 
+# ---------- Paper parse ----------
+
+class PaperParseOut(BaseModel):
+    title: Optional[str] = None
+    abstract: Optional[str] = None
+    content_snippet: str
+    section_names: list[str] = []
+    page_count: Optional[int] = None
+    word_count: Optional[int] = None
+    abstract_word_count: Optional[int] = None
+    issues: list[str] = []
+
+
 # ---------- Spec input shapes ----------
 
 class FormatSpecIn(BaseModel):
