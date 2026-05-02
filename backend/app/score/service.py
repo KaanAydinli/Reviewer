@@ -1,5 +1,5 @@
 from .model import Score
-from datetime import datetime
+from datetime import datetime, date
 
 from app.db.score_repository import (
     insert_score,
@@ -7,6 +7,7 @@ from app.db.score_repository import (
     list_scores_by_lab,
     list_scores_by_lab_user,
     list_scores_by_user,
+    get_reviewer_assignments,
 )
 
 
@@ -117,3 +118,43 @@ def get_lab_activity(lab_id: str):
         }
         for row in rows
     ]
+
+
+def get_reviewer_stats(lab_id: str, user_id: str):
+    """Get reviewer's deadline compliance stats: on-time, missed, pending"""
+    result = get_reviewer_assignments(lab_id, user_id)
+    assignments = result.data or []
+    
+    on_time = 0
+    missed = 0
+    pending = 0
+    
+    for a in assignments:
+        if a.get("status") == "COMPLETED":
+            completed_at = a.get("completed_at")
+            deadline = a.get("deadline")
+            
+            if completed_at and deadline:
+                # Parse dates
+                if isinstance(completed_at, str):
+                    completed_date = datetime.fromisoformat(completed_at.replace('Z', '+00:00')).date()
+                else:
+                    completed_date = completed_at if isinstance(completed_at, date) else completed_at.date()
+                
+                if isinstance(deadline, str):
+                    deadline_date = datetime.fromisoformat(deadline).date()
+                else:
+                    deadline_date = deadline if isinstance(deadline, date) else deadline.date()
+                
+                if completed_date <= deadline_date:
+                    on_time += 1
+                else:
+                    missed += 1
+        elif a.get("status") == "PENDING":
+            pending += 1
+    
+    return {
+        "on_time": on_time,
+        "missed": missed,
+        "pending": pending,
+    }
