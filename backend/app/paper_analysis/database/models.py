@@ -115,6 +115,8 @@ class FormatSpec(Base):
     max_pages: Mapped[int | None] = mapped_column(Integer, nullable=True)
     min_words: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     max_words: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    min_abstract_words: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    max_abstract_words: Mapped[int | None] = mapped_column(Integer, nullable=True)
     word_count_target: Mapped[str] = mapped_column(String(20), nullable=False, default="BODY")
     include_references_in_word_count: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     include_appendices_in_word_count: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)

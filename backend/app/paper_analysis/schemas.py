@@ -190,6 +190,8 @@ class FormatSpecIn(BaseModel):
     max_pages: Optional[int] = None
     min_words: int = 0
     max_words: Optional[int] = None
+    min_abstract_words: Optional[int] = None
+    max_abstract_words: Optional[int] = None
     word_count_target: WordCountTarget = WordCountTarget.BODY
     include_references_in_word_count: bool = False
     include_appendices_in_word_count: bool = False

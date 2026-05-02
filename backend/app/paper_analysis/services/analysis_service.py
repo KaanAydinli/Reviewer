@@ -53,6 +53,8 @@ def _build_domain_format_spec(venue: Venue) -> DomainFormatSpec:
         max_pages=fs.max_pages,
         min_words=fs.min_words,
         max_words=fs.max_words,
+        min_abstract_words=fs.min_abstract_words,
+        max_abstract_words=fs.max_abstract_words,
         word_count_target=WordCountTarget(fs.word_count_target),
         include_references_in_word_count=fs.include_references_in_word_count,
         include_appendices_in_word_count=fs.include_appendices_in_word_count,
