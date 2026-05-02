@@ -313,7 +313,7 @@ def _load_template_tex(template_git_url: str) -> str:
     project_id = GitProjectLoader.extract_project_id(template_git_url)
     if not project_id:
         raise HTTPException(status_code=422, detail="Could not parse project ID from template git_url")
-    load_result = GitProjectLoader().load(project_id)
+    load_result = GitProjectLoader().load(project_id, tex_only=True)
     if not load_result.success:
         msgs = "; ".join(i.message for i in load_result.issues)
         raise HTTPException(status_code=422, detail=f"Could not load template: {msgs}")
@@ -329,7 +329,7 @@ def _parse_paper(paper: PaperSource, venue_profile):
     project_id = GitProjectLoader.extract_project_id(paper.overleaf_url)
     if not project_id:
         raise ValueError(f"Could not parse project ID from: {paper.overleaf_url}")
-    load_result = GitProjectLoader().load(project_id, main_file=paper.main_tex_path or None)
+    load_result = GitProjectLoader().load(project_id, main_file=paper.main_tex_path or None, tex_only=True)
     if not load_result.success:
         msgs = "; ".join(i.message for i in load_result.issues)
         raise RuntimeError(f"Failed to load paper project: {msgs}")
@@ -421,6 +421,7 @@ def _clone_project_tree_for_bundle(bundle_source: BundleSource) -> Path:
         project_id,
         main_file=bundle_source.main_tex_path or None,
         persist_to=project_dir,
+        tex_only=False,  # full clone — figures, bib, and all assets needed for the bundle
     )
     if not project_dir.exists():
         msgs = "; ".join(i.message for i in load_result.issues)
