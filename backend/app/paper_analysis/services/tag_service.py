@@ -34,6 +34,16 @@ def create_tag(db: Session, body: PaperTagCreateRequest) -> PaperTagOut:
     return _to_out(tag)
 
 
+def delete_tag(db: Session, tag_id: int) -> None:
+    tag = db.get(PaperTag, tag_id)
+    if not tag:
+        raise HTTPException(status_code=404, detail="Tag not found")
+    if tag.is_system:
+        raise HTTPException(status_code=409, detail="System tags cannot be deleted")
+    db.delete(tag)
+    db.commit()
+
+
 def set_paper_tags(db: Session, paper_id: uuid.UUID, body: PaperTagAssignRequest) -> list[PaperTagOut]:
     paper = db.get(ReviewPaper, paper_id)
     if not paper:

@@ -459,3 +459,12 @@ def set_paper_tags(
     _: User = Depends(get_current_user),
 ):
     return tag_service.set_paper_tags(db, paper_id, body)
+
+
+@router.delete("/tags/{tag_id}", status_code=204)
+def delete_paper_tag(
+    tag_id: int,
+    db: Session = Depends(get_db),
+    _: User = Depends(get_current_user),
+):
+    tag_service.delete_tag(db, tag_id)
