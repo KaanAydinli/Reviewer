@@ -201,6 +201,7 @@ class VenueRecommendationItem(BaseModel):
     description: Optional[str] = None
     reason: str
     has_template: bool
+    venue_url: Optional[str] = None
     template_url: Optional[str] = None
 
 

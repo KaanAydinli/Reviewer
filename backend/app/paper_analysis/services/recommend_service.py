@@ -91,24 +91,27 @@ def recommend(
                         description=r.description,
                         reason=r.reason,
                         has_template=r.has_template,
+                        venue_url=None,
                         template_url=None,
                     )
                     for r in (result or [])
                 ]
 
-    # Fire template URL lookup in parallel for external venues (no DB entry)
+    # Fire link lookup in parallel for external venues (no DB entry)
     external_indices = [i for i, v in enumerate(venue_results) if v.venue_id is None]
     if external_indices:
         url_recommender = TemplateUrlRecommender()
         with ThreadPoolExecutor(max_workers=len(external_indices)) as pool:
             url_futures = {
-                pool.submit(url_recommender.suggest_url, venue_results[i].name): i
+                pool.submit(url_recommender.suggest_links, venue_results[i].name): i
                 for i in external_indices
             }
             for future in as_completed(url_futures):
                 idx = url_futures[future]
                 try:
-                    venue_results[idx].template_url = future.result()
+                    links = future.result()
+                    venue_results[idx].venue_url = links.venue_url
+                    venue_results[idx].template_url = links.template_url
                 except Exception:
                     pass
 
