@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { ChevronDown, ChevronUp } from 'lucide-react';
 import { createPaper, type Paper } from '@/lib/papers';
 
 type Props = {
@@ -13,8 +14,10 @@ type Props = {
 
 export function NewPaperDialog({ open, labId, onClose, onCreated, onFailed }: Props) {
   const [url, setUrl] = useState('');
+  const [inviteUrl, setInviteUrl] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [showHelp, setShowHelp] = useState(false);
 
   if (!open) return null;
 
@@ -26,9 +29,11 @@ export function NewPaperDialog({ open, labId, onClose, onCreated, onFailed }: Pr
     }
     setSubmitting(true);
     try {
-      const paper = await createPaper(url.trim(), labId);
+      const paper = await createPaper(url.trim(), inviteUrl.trim(), labId);
       onCreated(paper);
       setUrl('');
+      setInviteUrl('');
+      setShowHelp(false);
       onClose();
     } catch (e) {
       const message = e instanceof Error ? e.message : 'Failed to create paper';
@@ -48,7 +53,7 @@ export function NewPaperDialog({ open, labId, onClose, onCreated, onFailed }: Pr
               New paper
             </h2>
             <p className="mt-1 text-sm text-neutral-500 dark:text-neutral-400">
-              Paste an Overleaf project URL. We&apos;ll scrape the title and match authors against your lab.
+              Paste your Overleaf project URL and a collaborator invite link for the AI reviewer.
             </p>
           </div>
           <button
@@ -62,7 +67,7 @@ export function NewPaperDialog({ open, labId, onClose, onCreated, onFailed }: Pr
         </div>
 
         <label className="mt-5 block text-xs font-medium uppercase tracking-wide text-neutral-500 dark:text-neutral-400">
-          Overleaf URL
+          Overleaf project URL
         </label>
         <input
           type="url"
@@ -72,6 +77,41 @@ export function NewPaperDialog({ open, labId, onClose, onCreated, onFailed }: Pr
           autoFocus
           className="mt-1.5 w-full rounded-xl border border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-neutral-950 px-3 py-2 text-sm focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
         />
+
+        <label className="mt-4 block text-xs font-medium uppercase tracking-wide text-neutral-500 dark:text-neutral-400">
+          Collaborator invite URL
+        </label>
+        <input
+          type="url"
+          value={inviteUrl}
+          onChange={(e) => setInviteUrl(e.target.value)}
+          placeholder="https://www.overleaf.com/project/.../invite/token/..."
+          className="mt-1.5 w-full rounded-xl border border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-neutral-950 px-3 py-2 text-sm focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
+        />
+
+        {/* Collapsible help */}
+        <button
+          type="button"
+          onClick={() => setShowHelp((v) => !v)}
+          className="mt-2 flex items-center gap-1 text-xs text-neutral-400 hover:text-neutral-600 dark:hover:text-neutral-300 transition-colors"
+        >
+          {showHelp ? <ChevronUp size={12} /> : <ChevronDown size={12} />}
+          How do I get these URLs?
+        </button>
+        {showHelp && (
+          <div className="mt-2 rounded-xl border border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-neutral-900/60 px-4 py-3 text-xs text-neutral-600 dark:text-neutral-400 space-y-2">
+            <p>
+              <span className="font-semibold text-neutral-800 dark:text-neutral-200">Project URL</span>
+              {' '}— copy it from your browser&apos;s address bar while the project is open.
+              It looks like <span className="font-mono">overleaf.com/project/&lt;id&gt;</span>.
+            </p>
+            <p>
+              <span className="font-semibold text-neutral-800 dark:text-neutral-200">Collaborator invite URL</span>
+              {' '}— in Overleaf, go to <span className="font-semibold">Share → Invite by link</span>,
+              copy the invite link, and paste it here. The AI reviewer needs editor access to leave comments.
+            </p>
+          </div>
+        )}
 
         {error && (
           <p className="mt-3 rounded-lg bg-red-500/10 px-3 py-2 text-xs text-red-600 dark:text-red-300">
