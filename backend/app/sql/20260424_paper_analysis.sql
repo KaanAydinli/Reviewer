@@ -12,12 +12,7 @@ CREATE TABLE IF NOT EXISTS citation_styles (
     UNIQUE (slug)
 );
 
-CREATE TABLE IF NOT EXISTS labs (
-    id BIGSERIAL NOT NULL,
-    name VARCHAR(255) NOT NULL,
-    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    PRIMARY KEY (id)
-);
+-- labs table is lab_management_labs (owned by the lab management service)
 
 CREATE TABLE IF NOT EXISTS users (
     id UUID NOT NULL DEFAULT gen_random_uuid(),
@@ -49,7 +44,7 @@ CREATE TABLE IF NOT EXISTS templates (
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     PRIMARY KEY (id),
     UNIQUE (slug),
-    FOREIGN KEY(created_by) REFERENCES labs (id)
+    FOREIGN KEY(created_by) REFERENCES lab_management_labs (id)
 );
 
 CREATE TABLE IF NOT EXISTS format_specs (
@@ -111,7 +106,7 @@ CREATE TABLE IF NOT EXISTS venues (
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     PRIMARY KEY (id),
     UNIQUE (slug),
-    FOREIGN KEY(created_by) REFERENCES labs (id),
+    FOREIGN KEY(created_by) REFERENCES lab_management_labs (id),
     FOREIGN KEY(template_id) REFERENCES templates (id),
     FOREIGN KEY(format_spec_id) REFERENCES format_specs (id),
     FOREIGN KEY(reference_spec_id) REFERENCES reference_specs (id)
@@ -133,7 +128,7 @@ CREATE TABLE IF NOT EXISTS main_papers (
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     PRIMARY KEY (id),
     FOREIGN KEY(created_by) REFERENCES users (id),
-    FOREIGN KEY(lab_id) REFERENCES labs (id)
+    FOREIGN KEY(lab_id) REFERENCES lab_management_labs (id)
 );
 
 CREATE TABLE IF NOT EXISTS main_paper_authors (
@@ -145,11 +140,13 @@ CREATE TABLE IF NOT EXISTS main_paper_authors (
 );
 
 CREATE TABLE IF NOT EXISTS papers (
-    id BIGSERIAL NOT NULL,
+    id UUID NOT NULL DEFAULT gen_random_uuid(),
     main_paper_id UUID NOT NULL,
     venue_id BIGINT NOT NULL,
     lab_id BIGINT NOT NULL,
     overleaf_url TEXT NOT NULL,
+    overleaf_invite_url TEXT NOT NULL,
+    main_tex_path TEXT,
     title VARCHAR(255),
     abstract TEXT,
     word_count INTEGER,
@@ -160,14 +157,14 @@ CREATE TABLE IF NOT EXISTS papers (
     status VARCHAR(50) NOT NULL DEFAULT 'pending',
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     PRIMARY KEY (id),
-    FOREIGN KEY(lab_id) REFERENCES labs (id),
+    FOREIGN KEY(lab_id) REFERENCES lab_management_labs (id),
     FOREIGN KEY(main_paper_id) REFERENCES main_papers (id),
     FOREIGN KEY(venue_id) REFERENCES venues (id)
 );
 
 CREATE TABLE IF NOT EXISTS analysis_runs (
     id BIGSERIAL NOT NULL,
-    paper_id BIGINT NOT NULL,
+    paper_id UUID NOT NULL,
     triggered_by UUID NOT NULL,
     triggered_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     completed_at TIMESTAMPTZ,
@@ -182,13 +179,15 @@ CREATE TABLE IF NOT EXISTS analysis_runs (
 
 CREATE TABLE IF NOT EXISTS conversion_jobs (
     id BIGSERIAL NOT NULL,
-    paper_id BIGINT NOT NULL,
-    output_paper_id BIGINT,
+    paper_id UUID NOT NULL,
+    output_paper_id UUID,
     triggered_by UUID NOT NULL,
     triggered_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     completed_at TIMESTAMPTZ,
     status VARCHAR(50) NOT NULL DEFAULT 'pending',
     output_mode VARCHAR(20),
+    output_main_tex_path TEXT,
+    output_bundle_path TEXT,
     output_url TEXT,
     output_tex TEXT,
     result_json JSONB,
@@ -241,7 +240,7 @@ CREATE TABLE IF NOT EXISTS user_notifications (
     id UUID NOT NULL DEFAULT gen_random_uuid(),
     user_id UUID NOT NULL,
     message TEXT NOT NULL,
-    paper_id BIGINT,
+    paper_id UUID,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     read BOOLEAN NOT NULL DEFAULT FALSE,
     PRIMARY KEY (id),

@@ -81,13 +81,16 @@ class ClaudeClient(LLMClient):
         self._model = model
 
     def complete(self, prompt: str, max_tokens: int, system: str = "") -> str:
-        response = self._client.messages.create(
+        text = ""
+        with self._client.beta.messages.stream(
             model=self._model,
             max_tokens=max_tokens,
             system=system,
             messages=[{"role": "user", "content": prompt}],
-        )
-        text = response.content[0].text
+            betas=["output-128k-2025-02-19"],
+        ) as stream:
+            for chunk in stream.text_stream:
+                text += chunk
         if not text:
             raise RuntimeError(f"Claude returned an empty response for model {self._model}.")
         return text

@@ -30,6 +30,7 @@ class ConversionResult:
     success          — False if checks never passed after all retry attempts
     attempts         — number of LLM calls made
     errors           — error strings from each failed attempt
+    warnings         — non-fatal issues for the final successful output
     """
 
     review_tex: str
@@ -37,6 +38,7 @@ class ConversionResult:
     success: bool
     attempts: int
     errors: list[str] = field(default_factory=list)
+    warnings: list[str] = field(default_factory=list)
 
     @staticmethod
     def failed(errors: list[str], attempts: int) -> ConversionResult:
@@ -47,4 +49,5 @@ class ConversionResult:
             success=False,
             attempts=attempts,
             errors=errors,
+            warnings=[],
         )

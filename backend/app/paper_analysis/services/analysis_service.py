@@ -1,10 +1,12 @@
 from __future__ import annotations
 
 import dataclasses
+import os
 import uuid
 from datetime import datetime, timezone
 
 from fastapi import HTTPException
+import httpx
 from sqlalchemy.orm import Session
 
 from ..database.models import AnalysisRun, Paper, Venue
@@ -25,6 +27,7 @@ from ..schemas import (
     RunAnalysisRequest,
     RunCheckRequest,
 )
+from .template_service import _accept_invite_via_ai
 
 
 # ---------- Domain model builders ----------
@@ -113,6 +116,7 @@ def _run_to_summary(run: AnalysisRun) -> AnalysisRunSummary:
         triggered_at=run.triggered_at,
         completed_at=run.completed_at,
         status=run.status,
+        stage=run.stage,
         check_type=run.check_type,
         violation_count=violation_count,
     )
@@ -126,6 +130,7 @@ def _run_to_out(run: AnalysisRun) -> AnalysisRunOut:
         triggered_at=run.triggered_at,
         completed_at=run.completed_at,
         status=run.status,
+        stage=run.stage,
         check_type=run.check_type,
         format_report=FormatReportSchema.model_validate(run.format_report) if run.format_report else None,
         reference_report=ReferenceReportSchema.model_validate(run.reference_report) if run.reference_report else None,
@@ -133,6 +138,12 @@ def _run_to_out(run: AnalysisRun) -> AnalysisRunOut:
 
 
 # ---------- Core analysis runner ----------
+
+def _set_run_stage(db: Session, run: AnalysisRun, stage: str) -> None:
+    run.stage = stage
+    db.commit()
+    db.refresh(run)
+
 
 def _execute_run(
     db: Session,
@@ -152,17 +163,27 @@ def _execute_run(
     )
     db.add(run)
     db.flush()
+    db.commit()
+    db.refresh(run)
 
     try:
+        _set_run_stage(db, run, "accepting_invite")
+        _accept_invite_via_ai(paper.overleaf_invite_url)
+
+        _set_run_stage(db, run, "cloning_project")
         project_id = GitProjectLoader.extract_project_id(paper.overleaf_url)
         if not project_id:
             raise ValueError(f"Could not parse project ID from: {paper.overleaf_url}")
 
-        load_result = GitProjectLoader().load(project_id)
+        load_result = GitProjectLoader().load(
+            project_id,
+            main_file=paper.main_tex_path or None,
+        )
         if not load_result.success:
             msgs = "; ".join(i.message for i in load_result.issues)
             raise RuntimeError(f"Failed to load project: {msgs}")
 
+        _set_run_stage(db, run, "parsing")
         venue_profile = _build_venue_profile(venue)
         parse_result = PaperParser().parse(
             paper_id=str(paper.id),
@@ -175,16 +196,19 @@ def _execute_run(
         reference_report_dict = None
 
         if run_format:
+            _set_run_stage(db, run, "running_format_check")
             fmt_report = FormatChecker().run_check(paper_obj, venue_profile, load_result.project)
             format_report_dict = dataclasses.asdict(fmt_report)
 
         if run_reference:
+            _set_run_stage(db, run, "running_reference_check")
             ref_report = ReferenceChecker().run_check(paper_obj, venue_profile)
             reference_report_dict = dataclasses.asdict(ref_report)
 
         run.format_report = format_report_dict
         run.reference_report = reference_report_dict
         run.status = "completed"
+        run.stage = "completed"
         run.completed_at = datetime.now(timezone.utc)
 
     except Exception as exc:
@@ -200,40 +224,131 @@ def _execute_run(
 
 # ---------- Service functions ----------
 
-def run_analysis(db: Session, paper_id: int, body: RunAnalysisRequest, triggered_by: uuid.UUID) -> AnalysisRunOut:
+def run_analysis(db: Session, paper_id: uuid.UUID, body: RunAnalysisRequest, triggered_by: uuid.UUID) -> AnalysisRunOut:
     paper, venue = _load_paper_and_venue(db, paper_id, body.venue_id)
     run = _execute_run(db, paper, venue, body.run_format_check, body.run_reference_check, triggered_by)
     return _run_to_out(run)
 
 
-def run_format_check(db: Session, paper_id: int, body: RunCheckRequest, triggered_by: uuid.UUID) -> AnalysisRunOut:
+def run_format_check(db: Session, paper_id: uuid.UUID, body: RunCheckRequest, triggered_by: uuid.UUID) -> AnalysisRunOut:
     paper, venue = _load_paper_and_venue(db, paper_id, body.venue_id)
     run = _execute_run(db, paper, venue, run_format=True, run_reference=False, triggered_by=triggered_by)
     return _run_to_out(run)
 
 
-def run_reference_check(db: Session, paper_id: int, body: RunCheckRequest, triggered_by: uuid.UUID) -> AnalysisRunOut:
+def run_reference_check(db: Session, paper_id: uuid.UUID, body: RunCheckRequest, triggered_by: uuid.UUID) -> AnalysisRunOut:
     paper, venue = _load_paper_and_venue(db, paper_id, body.venue_id)
     run = _execute_run(db, paper, venue, run_format=False, run_reference=True, triggered_by=triggered_by)
     return _run_to_out(run)
 
 
-def get_all_for_paper(db: Session, paper_id: int) -> list[AnalysisRunSummary]:
-    _require_paper(db, paper_id)
+def post_reference_comments(db: Session, run_id: int) -> dict:
+    run = db.get(AnalysisRun, run_id)
+    if not run:
+        raise HTTPException(status_code=404, detail="Analysis run not found")
+    if run.check_type not in ("reference", "both"):
+        raise HTTPException(status_code=409, detail="This analysis run does not contain a reference report")
+    if not run.reference_report:
+        raise HTTPException(status_code=409, detail="Reference report is missing for this analysis run")
+
+    return _post_report_comments(db, run, run.reference_report, "reference-check")
+
+
+def post_format_comments(db: Session, run_id: int) -> dict:
+    run = db.get(AnalysisRun, run_id)
+    if not run:
+        raise HTTPException(status_code=404, detail="Analysis run not found")
+    if run.check_type not in ("format", "both"):
+        raise HTTPException(status_code=409, detail="This analysis run does not contain a format report")
+    if not run.format_report:
+        raise HTTPException(status_code=409, detail="Format report is missing for this analysis run")
+
+    return _post_report_comments(db, run, run.format_report, "format-check")
+
+
+def _post_report_comments(db: Session, run: AnalysisRun, report: dict, prefix: str) -> dict:
+    paper = db.get(Paper, run.paper_id)
+    if not paper:
+        raise HTTPException(status_code=404, detail="Paper not found for this analysis run")
+
+    _accept_invite_via_ai(paper.overleaf_invite_url)
+
+    ai_url = os.getenv("AI_SERVICE_URL", "http://localhost:2500")
+    secret = os.getenv("PLAYWRIGHT_HANDSHAKE_SECRET", "").strip()
+    header_name = os.getenv("PLAYWRIGHT_HANDSHAKE_HEADER", "x-playwright-handshake")
+
+    if not secret:
+        raise HTTPException(
+            status_code=503,
+            detail="PLAYWRIGHT_HANDSHAKE_SECRET is not configured — cannot post Overleaf comments.",
+        )
+
+    violations = report.get("violations", [])
+    posted_count = 0
+
+    for violation in violations:
+        start_line = violation.get("start_line") or 1
+        end_line = violation.get("end_line") or start_line
+        if end_line < start_line:
+            end_line = start_line
+
+        message = str(violation.get("message") or "").strip()
+        suggestion = str(violation.get("suggestion") or "").strip()
+        rule_id = str(violation.get("rule_id") or prefix).strip()
+
+        comment_parts = [f"[{prefix}:{rule_id}] {message}"]
+        if suggestion:
+            comment_parts.append(f"Suggestion: {suggestion}")
+        comment_text = "\n\n".join(comment_parts)
+
+        try:
+            resp = httpx.post(
+                f"{ai_url}/api/comments/post-range",
+                json={
+                    "projectNameOrLink": paper.overleaf_url,
+                    "startLine": start_line,
+                    "endLine": end_line,
+                    "commentText": comment_text,
+                },
+                headers={header_name: secret},
+                timeout=60.0,
+            )
+        except httpx.RequestError:
+            raise HTTPException(status_code=502, detail="Could not reach the automation service to post Overleaf comments.")
+
+        if resp.status_code != 200:
+            report_label = prefix.replace("-", " ")
+            response_detail = resp.text.strip()
+            raise HTTPException(
+                status_code=502,
+                detail=(
+                    f"Could not post one or more Overleaf comments for this {report_label} run. "
+                    f"Automation service returned {resp.status_code}"
+                    f"{f': {response_detail}' if response_detail else '.'}"
+                ),
+            )
+
+        posted_count += 1
+
+    return {"run_id": run.id, "posted_count": posted_count}
+
+
+def get_all_for_paper(db: Session, paper_id: uuid.UUID) -> list[AnalysisRunSummary]:
+    paper = _require_paper(db, paper_id)
     runs = (
         db.query(AnalysisRun)
-        .filter_by(paper_id=paper_id)
+        .filter_by(paper_id=paper.id)
         .order_by(AnalysisRun.triggered_at.desc())
         .all()
     )
     return [_run_to_summary(r) for r in runs]
 
 
-def get_latest_for_paper(db: Session, paper_id: int) -> AnalysisRunOut:
-    _require_paper(db, paper_id)
+def get_latest_for_paper(db: Session, paper_id: uuid.UUID) -> AnalysisRunOut:
+    paper = _require_paper(db, paper_id)
     run = (
         db.query(AnalysisRun)
-        .filter_by(paper_id=paper_id)
+        .filter_by(paper_id=paper.id)
         .order_by(AnalysisRun.triggered_at.desc())
         .first()
     )
@@ -269,7 +384,7 @@ def get_reference_report(db: Session, run_id: int) -> ReferenceReportSchema:
 
 # ---------- Helpers ----------
 
-def _load_paper_and_venue(db: Session, paper_id: int, venue_id: int) -> tuple[Paper, Venue]:
+def _load_paper_and_venue(db: Session, paper_id: uuid.UUID, venue_id: int) -> tuple[Paper, Venue]:
     paper = db.get(Paper, paper_id)
     if not paper:
         raise HTTPException(status_code=404, detail="Paper not found")
@@ -279,6 +394,8 @@ def _load_paper_and_venue(db: Session, paper_id: int, venue_id: int) -> tuple[Pa
     return paper, venue
 
 
-def _require_paper(db: Session, paper_id: int) -> None:
-    if not db.get(Paper, paper_id):
+def _require_paper(db: Session, paper_id: uuid.UUID) -> Paper:
+    paper = db.get(Paper, paper_id)
+    if not paper:
         raise HTTPException(status_code=404, detail="Paper not found")
+    return paper
