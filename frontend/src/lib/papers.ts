@@ -146,10 +146,10 @@ export const deletePaper = async (paperId: string): Promise<void> => {
   }
 };
 
-export const createPaper = (overleafUrl: string, labId: string): Promise<Paper> =>
+export const createPaper = (overleafUrl: string, inviteUrl: string, labId: string): Promise<Paper> =>
   call<Paper>('/papers', {
     method: 'POST',
-    body: JSON.stringify({ overleaf_url: overleafUrl, lab_id: labId }),
+    body: JSON.stringify({ overleaf_url: overleafUrl, overleaf_invite_url: inviteUrl, lab_id: labId }),
   });
 
 // ---- Reviewers (host) ----
@@ -351,6 +351,18 @@ export const getReviewerScoreTimeseries = (
   call<ReviewerScoreTimeseriesItem[]>(
     `/labs/${labId}/reviewers/${userId}/score-timeseries`,
   );
+
+export type ReviewerStats = {
+  on_time: number;
+  missed: number;
+  pending: number;
+};
+
+export const getReviewerStats = (
+  labId: string,
+  userId: string,
+): Promise<ReviewerStats> =>
+  call<ReviewerStats>(`/score/lab/${labId}/reviewer/${userId}/stats`);
 
 // ---- UI helpers ----
 

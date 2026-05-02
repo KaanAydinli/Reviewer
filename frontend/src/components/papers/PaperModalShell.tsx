@@ -7,6 +7,7 @@ import { PaperDetailLayout } from '@/components/papers/PaperDetailLayout';
 import { getPaper, type Paper } from '@/lib/papers';
 import { getCurrentUser } from '@/lib/api';
 import { useLab } from '@/context/LabContext';
+import { PaperDetailSkeleton } from '@/components/ui/skeleton';
 
 type Props = {
   paperId: string;
@@ -83,9 +84,7 @@ export function PaperModalShell({ paperId }: Props) {
             </p>
           )}
 
-          {!paper && !error && (
-            <p className="py-12 text-center text-sm text-neutral-500">Loading paper…</p>
-          )}
+          {!paper && !error && <PaperDetailSkeleton />}
 
           {paper && currentUserId && (
             <PaperDetailLayout

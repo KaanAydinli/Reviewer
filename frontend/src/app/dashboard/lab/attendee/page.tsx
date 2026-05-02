@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import MemberLabContent from '@/components/lab/MemberLabContent';
 import { useLab } from '@/context/LabContext';
 import { fetchCurrentLab, leaveLab, type CurrentLabResponse } from '@/hooks/useLabApi';
+import { LabContentSkeleton } from '@/components/ui/skeleton';
 
 export default function AttendeeLabPage() {
   const router = useRouter();
@@ -77,11 +78,7 @@ export default function AttendeeLabPage() {
   }
 
   if (!current) {
-    return (
-      <div className="flex h-full items-center justify-center">
-        <span className="text-sm text-neutral-400">Loading lab...</span>
-      </div>
-    );
+    return <LabContentSkeleton />;
   }
 
   const members = current.members.map((m) => ({

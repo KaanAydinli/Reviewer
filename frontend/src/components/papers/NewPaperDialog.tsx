@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { createPaper, type Paper } from '@/lib/papers';
+import { acceptOverleafInvite } from '@/lib/api';
 
 type Props = {
   open: boolean;
@@ -12,6 +13,7 @@ type Props = {
 
 export function NewPaperDialog({ open, labId, onClose, onCreated }: Props) {
   const [url, setUrl] = useState('');
+  const [inviteUrl, setInviteUrl] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -19,15 +21,27 @@ export function NewPaperDialog({ open, labId, onClose, onCreated }: Props) {
 
   const submit = async () => {
     setError(null);
-    if (!url.trim()) {
-      setError('Overleaf URL is required');
+    const trimmedUrl = url.trim();
+    const trimmedInvite = inviteUrl.trim();
+    if (!trimmedUrl) { setError('Overleaf URL is required'); return; }
+    if (!trimmedUrl.includes('overleaf.com/project/')) {
+      setError('Please enter a valid Overleaf project URL (overleaf.com/project/...)');
+      return;
+    }
+    if (!trimmedInvite) { setError('Invite URL is required'); return; }
+    if (!trimmedInvite.includes('overleaf.com')) {
+      setError('Please enter a valid Overleaf invite URL');
       return;
     }
     setSubmitting(true);
     try {
-      const paper = await createPaper(url.trim(), labId);
+      const [paper] = await Promise.all([
+        createPaper(trimmedUrl, trimmedInvite, labId),
+        acceptOverleafInvite(trimmedInvite).catch(() => null),
+      ]);
       onCreated(paper);
       setUrl('');
+      setInviteUrl('');
       onClose();
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Failed to create paper');
@@ -67,6 +81,17 @@ export function NewPaperDialog({ open, labId, onClose, onCreated }: Props) {
           onChange={(e) => setUrl(e.target.value)}
           placeholder="https://www.overleaf.com/project/..."
           autoFocus
+          className="mt-1.5 w-full rounded-xl border border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-neutral-950 px-3 py-2 text-sm focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
+        />
+
+        <label className="mt-4 block text-xs font-medium uppercase tracking-wide text-neutral-500 dark:text-neutral-400">
+          Invite URL
+        </label>
+        <input
+          type="url"
+          value={inviteUrl}
+          onChange={(e) => setInviteUrl(e.target.value)}
+          placeholder="https://www.overleaf.com/read/..."
           className="mt-1.5 w-full rounded-xl border border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-neutral-950 px-3 py-2 text-sm focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
         />
 

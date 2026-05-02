@@ -4,6 +4,7 @@ from datetime import datetime
 from typing import Literal, Optional
 
 from pydantic import BaseModel
+import uuid
 
 from .models.enums import CitationOrdering, Severity, WordCountTarget
 
@@ -94,11 +95,12 @@ class ReferenceReportSchema(BaseModel):
 
 class AnalysisRunSummary(BaseModel):
     id: int
-    paper_id: int
+    paper_id: uuid.UUID
     triggered_by: str
     triggered_at: datetime
     completed_at: Optional[datetime] = None
     status: str
+    stage: Optional[str] = None
     check_type: Literal["format", "reference", "both"]
     violation_count: int
 
@@ -118,14 +120,58 @@ class RunAnalysisRequest(RunCheckRequest):
 
 class AnalysisRunOut(BaseModel):
     id: int
-    paper_id: int
+    paper_id: uuid.UUID
     triggered_by: str
     triggered_at: datetime
     completed_at: Optional[datetime] = None
     status: str
+    stage: Optional[str] = None
     check_type: Literal["format", "reference", "both"]
     format_report: Optional[FormatReportSchema] = None
     reference_report: Optional[ReferenceReportSchema] = None
+
+
+class PostedCommentsOut(BaseModel):
+    run_id: int
+    posted_count: int
+
+
+# ---------- Paper schemas ----------
+
+class AnalysisPaperCreateRequest(BaseModel):
+    title: str
+    lab_id: uuid.UUID
+    venue_id: Optional[int] = None
+    overleaf_url: str
+    overleaf_invite_url: str
+    main_tex_path: Optional[str] = None
+    status: str = "WAITING_FOR_REVIEW"
+
+
+class AnalysisPaperMainFileCandidatesRequest(BaseModel):
+    overleaf_url: str
+    overleaf_invite_url: str
+
+
+class AnalysisPaperUpdateRequest(BaseModel):
+    title: Optional[str] = None
+    venue_id: Optional[int] = None
+    overleaf_url: Optional[str] = None
+    overleaf_invite_url: Optional[str] = None
+    main_tex_path: Optional[str] = None
+    status: Optional[str] = None
+
+
+class AnalysisPaperOut(BaseModel):
+    id: uuid.UUID
+    lab_id: uuid.UUID
+    overleaf_url: str
+    overleaf_invite_url: str
+    venue_id: Optional[int] = None
+    main_tex_path: Optional[str] = None
+    title: str
+    status: str
+    created_at: datetime
 
 
 # ---------- Spec input shapes ----------
@@ -185,10 +231,16 @@ class ReferenceSpecIn(BaseModel):
 
 # ---------- Venue schemas ----------
 
+class VenueCopyRequest(BaseModel):
+    name: str
+    slug: str
+
+
 class VenueCustomRequest(BaseModel):
     name: str
     slug: str
     description: Optional[str] = None
+    lab_id: Optional[str] = None
     format_spec: FormatSpecIn
     reference_spec: ReferenceSpecIn
 
@@ -214,8 +266,12 @@ class VenueOut(BaseModel):
     slug: str
     description: Optional[str] = None
     template_id: Optional[int] = None
+    template_name: Optional[str] = None
     format_spec_id: Optional[int] = None
     reference_spec_id: Optional[int] = None
+    document_class: Optional[str] = None
+    detected_bib_style: Optional[str] = None
+    paper_count: int = 0
     is_system: bool
     is_active: bool
     created_at: datetime
@@ -232,7 +288,17 @@ class TemplateCreateRequest(BaseModel):
     name: str
     slug: str
     git_url: str
+    invite_url: Optional[str] = None
     is_system: bool = False
+
+
+class TemplateRegisterRequest(BaseModel):
+    """One-shot: accept invite + clone + extract in a single call."""
+    name: str
+    overleaf_input: str  # accepts overleaf.com/project/... or git.overleaf.com/... or raw hex ID
+    invite_url: str
+    is_system: bool = False
+    lab_id: Optional[str] = None
 
 
 class TemplateOut(BaseModel):
@@ -240,10 +306,37 @@ class TemplateOut(BaseModel):
     name: str
     slug: str
     git_url: str
+    invite_url: Optional[str] = None
+    main_file: Optional[str] = None
+    spec_override: Optional[FormatSpecIn] = None
+    detected_bib_style: Optional[str] = None
+    detected_bib_style_confidence: Optional[float] = None
+    accepted_bib_styles: list[str] = []
+    unresolvable: list[str] = []
+    status: str = "pending"
     is_system: bool
-    created_by: Optional[int] = None
+    created_by: Optional[str] = None
     last_synced_at: Optional[datetime] = None
     created_at: datetime
+
+
+class TemplateRetryRequest(BaseModel):
+    main_file: Optional[str] = None
+
+
+class TemplateBibStylesRequest(BaseModel):
+    accepted_bib_styles: list[str]
+
+
+class TemplateCopyRequest(BaseModel):
+    name: str
+    main_file: Optional[str] = None
+    lab_id: Optional[str] = None
+
+
+class TemplateMultipleCandidatesError(BaseModel):
+    detail: str
+    candidates: list[str]
 
 
 class TemplateExtractOut(TemplateOut):
@@ -258,32 +351,46 @@ class VenueFromTemplateConfirmRequest(BaseModel):
     name: str
     slug: str
     description: Optional[str] = None
+    lab_id: Optional[str] = None
     format_spec: FormatSpecIn
     reference_spec: ReferenceSpecIn
 
 
 # ---------- Conversion schemas ----------
 
+class AcceptInviteRequest(BaseModel):
+    invite_url: str
+
+
 class ConvertRequest(BaseModel):
     source_venue_id: int
     target_venue_id: int
     target_template_id: int
+    output_mode: Literal["in_place", "new_project", "download_bundle"] = "download_bundle"
+    generated_main_tex_path: Optional[str] = None
 
 
 class AnonymizeRequest(BaseModel):
     venue_id: int
+    output_mode: Literal["in_place", "new_project", "download_bundle"] = "download_bundle"
+    generated_main_tex_path: Optional[str] = None
 
 
 class ConversionJobOut(BaseModel):
     id: int
-    paper_id: int
-    output_paper_id: Optional[int] = None
+    paper_id: uuid.UUID
+    output_paper_id: Optional[uuid.UUID] = None
     triggered_by: str
     triggered_at: datetime
     completed_at: Optional[datetime] = None
     status: str
+    stage: Optional[str] = None
     output_mode: Optional[str] = None
+    output_url: Optional[str] = None
+    output_main_tex_path: Optional[str] = None
+    output_bundle_path: Optional[str] = None
     output_tex: Optional[str] = None
     similarity_score: Optional[float] = None
     attempts: Optional[int] = None
     errors: list[str] = []
+    warnings: list[str] = []

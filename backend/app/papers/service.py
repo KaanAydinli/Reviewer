@@ -13,7 +13,9 @@ from fastapi import HTTPException, status
 
 from app.auth.auth_model import User
 
-from . import activity, ai_client, author_matcher, citation_service, notifications, repository, scraper
+from app.db import paper_repository as repository
+
+from . import activity, ai_client, author_matcher, citation_service, notifications, scraper
 from .author_matcher import CandidateUser
 from .enums import (
     ActorRole,
@@ -181,11 +183,12 @@ def _parse_dt(value: Any) -> datetime | None:
     try:
         return datetime.fromisoformat(s)
     except ValueError:
-        # Supabase sometimes returns 7-digit microseconds; truncate.
-        import re
-
-        s2 = re.sub(r"\.(\d{1,6})\d*", lambda m: "." + m.group(1), s)
-        return datetime.fromisoformat(s2)
+        # Fallback: use dateutil for robust ISO parsing (handles variable-length microseconds)
+        from dateutil import parser as dateutil_parser
+        try:
+            return dateutil_parser.isoparse(s)
+        except Exception:
+            return None
 
 
 _V1_STATUS_MAP: dict[str, PaperStatus] = {

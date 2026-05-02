@@ -1,0 +1,142 @@
+from __future__ import annotations
+
+import uuid
+
+from fastapi import HTTPException
+from sqlalchemy.orm import Session
+
+from ..database.models import AnalysisRun, ConversionJob, ReviewPaper, Venue
+from ..models.enums import ProjectFileType
+from ..git_loader.git_project_loader import GitProjectLoader
+from ..schemas import (
+    AnalysisPaperCreateRequest,
+    AnalysisPaperOut,
+    AnalysisPaperUpdateRequest,
+)
+from .template_service import _accept_invite_via_ai
+
+
+def _to_out(paper: ReviewPaper) -> AnalysisPaperOut:
+    return AnalysisPaperOut(
+        id=paper.id,
+        lab_id=paper.lab_id,
+        overleaf_url=paper.overleaf_url,
+        overleaf_invite_url=paper.overleaf_invite_url,
+        venue_id=paper.venue_id,
+        main_tex_path=paper.main_tex_path,
+        title=paper.title,
+        status=paper.status,
+        created_at=paper.created_at,
+    )
+
+
+def get_all(db: Session, lab_id: str | None = None, venue_id: int | None = None) -> list[AnalysisPaperOut]:
+    query = db.query(ReviewPaper)
+    if lab_id:
+        try:
+            query = query.filter_by(lab_id=uuid.UUID(lab_id))
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail="lab_id must be a valid UUID") from exc
+    if venue_id is not None:
+        query = query.filter_by(venue_id=venue_id)
+    return [_to_out(p) for p in query.order_by(ReviewPaper.created_at.desc()).all()]
+
+
+def get_by_id(db: Session, paper_id: uuid.UUID) -> AnalysisPaperOut:
+    return _to_out(_require_paper(db, paper_id))
+
+
+def get_main_file_candidates(overleaf_url: str, overleaf_invite_url: str) -> list[str]:
+    _accept_invite_via_ai(overleaf_invite_url)
+    project_id = GitProjectLoader.extract_project_id(overleaf_url)
+    if not project_id:
+        raise HTTPException(status_code=422, detail="Could not parse an Overleaf project ID from the URL you provided.")
+    result = GitProjectLoader().load(project_id)
+    if result.success and result.project:
+        return [result.project.main_tex_file.path]
+    if result.candidates:
+        return result.candidates
+    msgs = "; ".join(issue.message for issue in result.issues) or "Could not detect main tex candidates."
+    raise HTTPException(status_code=422, detail=msgs)
+
+
+def get_project_tex_files(db: Session, paper_id: uuid.UUID) -> list[str]:
+    paper = _require_paper(db, paper_id)
+    _accept_invite_via_ai(paper.overleaf_invite_url)
+    project_id = GitProjectLoader.extract_project_id(paper.overleaf_url)
+    if not project_id:
+        raise HTTPException(status_code=422, detail="Could not parse an Overleaf project ID from the paper's Overleaf URL.")
+    result = GitProjectLoader().load(project_id, main_file=paper.main_tex_path or None)
+    if not result.success or not result.project:
+        msgs = "; ".join(issue.message for issue in result.issues) or "Could not load project files."
+        raise HTTPException(status_code=422, detail=msgs)
+    tex_paths = [result.project.main_tex_file.path]
+    tex_paths.extend(
+        file.path
+        for file in result.project.project_files
+        if file.type in (ProjectFileType.TEX, ProjectFileType.MAIN_TEX)
+    )
+    return sorted(set(tex_paths))
+
+
+def create(db: Session, body: AnalysisPaperCreateRequest, created_by: uuid.UUID) -> AnalysisPaperOut:
+    if body.venue_id is not None:
+        venue = db.get(Venue, body.venue_id)
+        if not venue:
+            raise HTTPException(status_code=404, detail=f"Venue {body.venue_id} not found")
+
+    paper = ReviewPaper(
+        lab_id=body.lab_id,
+        overleaf_url=body.overleaf_url,
+        overleaf_invite_url=body.overleaf_invite_url,
+        main_tex_path=body.main_tex_path,
+        venue_id=body.venue_id,
+        title=body.title,
+        status=body.status,
+        created_by=created_by,
+    )
+    db.add(paper)
+    db.commit()
+    db.refresh(paper)
+    return _to_out(paper)
+
+
+def update(db: Session, paper_id: uuid.UUID, body: AnalysisPaperUpdateRequest) -> AnalysisPaperOut:
+    paper = _require_paper(db, paper_id)
+
+    if body.venue_id is not None:
+        venue = db.get(Venue, body.venue_id)
+        if not venue:
+            raise HTTPException(status_code=404, detail=f"Venue {body.venue_id} not found")
+        paper.venue_id = body.venue_id
+
+    for field in ("title", "overleaf_url", "overleaf_invite_url", "main_tex_path", "status"):
+        value = getattr(body, field)
+        if value is not None:
+            setattr(paper, field, value)
+
+    db.commit()
+    db.refresh(paper)
+    return _to_out(paper)
+
+
+def delete(db: Session, paper_id: uuid.UUID) -> None:
+    paper = _require_paper(db, paper_id)
+
+    has_runs = db.query(AnalysisRun.id).filter_by(paper_id=paper_id).first() is not None
+    has_jobs = db.query(ConversionJob.id).filter_by(paper_id=paper_id).first() is not None
+    if has_runs or has_jobs:
+        raise HTTPException(
+            status_code=409,
+            detail="Cannot delete paper with existing analysis runs or conversion jobs.",
+        )
+
+    db.delete(paper)
+    db.commit()
+
+
+def _require_paper(db: Session, paper_id: uuid.UUID) -> ReviewPaper:
+    paper = db.get(ReviewPaper, paper_id)
+    if not paper:
+        raise HTTPException(status_code=404, detail="Paper not found")
+    return paper

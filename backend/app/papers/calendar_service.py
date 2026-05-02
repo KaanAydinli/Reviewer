@@ -14,7 +14,7 @@ from typing import Any
 from fastapi import HTTPException
 
 from app.db.db import supabase
-from app.papers.repository import (
+from app.db.paper_repository import (
     LABS,
     PAPER_AUTHORS,
     PAPER_REVIEWERS,

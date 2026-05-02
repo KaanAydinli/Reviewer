@@ -7,6 +7,7 @@ from app.db.score_repository import (
     list_scores_by_lab,
     list_scores_by_lab_user,
     list_scores_by_user,
+    get_reviewer_assignments,
 )
 
 
@@ -103,6 +104,38 @@ def get_lab_activity_timeseries(lab_id: str):
         {"date": day, "points": points}
         for day, points in sorted(daily_points.items())
     ]
+
+def get_reviewer_stats(lab_id: str, user_id: str):
+    result = get_reviewer_assignments(lab_id, user_id)
+    rows = result.data or [] if hasattr(result, "data") else result.get("data") or []
+
+    on_time = 0
+    missed = 0
+    pending = 0
+
+    from datetime import date
+    today = date.today().isoformat()
+
+    for row in rows:
+        status = (row.get("status") or "").upper()
+        deadline = (row.get("deadline") or "")[:10]
+        completed_at = (row.get("completed_at") or "")[:10]
+
+        if status == "COMPLETED":
+            if deadline and completed_at and completed_at <= deadline:
+                on_time += 1
+            else:
+                missed += 1
+        elif status in ("DECLINED", "RESCHEDULED"):
+            missed += 1
+        else:
+            if deadline and today > deadline:
+                missed += 1
+            else:
+                pending += 1
+
+    return {"on_time": on_time, "missed": missed, "pending": pending}
+
 
 def get_lab_activity(lab_id: str):
     result = list_recent_scores_by_lab(lab_id)

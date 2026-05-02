@@ -3,14 +3,18 @@
 import { useEffect, useMemo, useState } from "react";
 import LabActivityChart from "./LabActivityChart";
 import LabHeatmap from "./LabHeatmap";
+import AttendeeStats from "./AttendeeStats";
+import { LabAnalyticsSkeleton } from "@/components/ui/skeleton";
 import {
   getReviewerDetail,
   getReviewerLeaderboard,
   listLabActivity,
+  getReviewerStats,
   ACTIVITY_LABEL,
   type PaperActivity,
   type ReviewerDetail,
   type ReviewerLeaderboardItem,
+  type ReviewerStats,
 } from "@/lib/papers";
 
 function formatDate(iso: string) {
@@ -52,19 +56,29 @@ function ReviewerDetailPanel({
   onClose: () => void;
 }) {
   const [detail, setDetail] = useState<ReviewerDetail | null>(null);
+  const [stats, setStats] = useState<ReviewerStats | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
     setDetail(null);
+    setStats(null);
     setError(null);
-    getReviewerDetail(labId, userId)
-      .then((d) => {
-        if (!cancelled) setDetail(d);
+    
+    Promise.all([
+      getReviewerDetail(labId, userId),
+      getReviewerStats(labId, userId),
+    ])
+      .then(([d, s]) => {
+        if (!cancelled) {
+          setDetail(d);
+          setStats(s);
+        }
       })
       .catch((e: Error) => {
         if (!cancelled) setError(e.message);
       });
+    
     return () => {
       cancelled = true;
     };
@@ -91,6 +105,35 @@ function ReviewerDetailPanel({
       </div>
 
       {error && <div className="text-sm text-red-500">{error}</div>}
+
+      {stats && (
+        <div className="grid grid-cols-3 gap-4 text-sm">
+          <div>
+            <div className="opacity-60 text-xs uppercase tracking-wide">
+              On Time
+            </div>
+            <div className="text-xl font-semibold text-green-600">
+              {stats.on_time}
+            </div>
+          </div>
+          <div>
+            <div className="opacity-60 text-xs uppercase tracking-wide">
+              Missed
+            </div>
+            <div className="text-xl font-semibold text-red-600">
+              {stats.missed}
+            </div>
+          </div>
+          <div>
+            <div className="opacity-60 text-xs uppercase tracking-wide">
+              Pending
+            </div>
+            <div className="text-xl font-semibold text-amber-600">
+              {stats.pending}
+            </div>
+          </div>
+        </div>
+      )}
 
       {detail && (
         <>
@@ -161,7 +204,22 @@ function ReviewerDetailPanel({
       )}
 
       {!detail && !error && (
-        <div className="text-sm opacity-60">Loading reviewer detail…</div>
+        <div className="space-y-3">
+          <div className="grid grid-cols-3 gap-4">
+            {Array.from({ length: 3 }).map((_, i) => (
+              <div key={i} className="space-y-1.5">
+                <div className="h-2.5 w-16 animate-pulse rounded bg-neutral-200/70 dark:bg-neutral-800/70" />
+                <div className="h-6 w-12 animate-pulse rounded bg-neutral-200/70 dark:bg-neutral-800/70" />
+              </div>
+            ))}
+          </div>
+          {Array.from({ length: 2 }).map((_, i) => (
+            <div
+              key={i}
+              className="h-16 animate-pulse rounded-xl bg-neutral-200/70 dark:bg-neutral-800/70"
+            />
+          ))}
+        </div>
       )}
     </div>
   );
@@ -215,7 +273,7 @@ export default function LabActivity({
   );
 
   if (loading) {
-    return <div className="text-sm opacity-60">Loading lab analytics...</div>;
+    return <LabAnalyticsSkeleton />;
   }
 
   const selectedReviewer =
@@ -243,6 +301,8 @@ export default function LabActivity({
               : "No reviews yet"}
           </p>
         </div>
+
+        {currentUserId && <AttendeeStats labId={labId} userId={currentUserId} />}
 
         <div className="rounded-2xl border border-neutral-200 dark:border-neutral-800 p-4 bg-white/60 dark:bg-white/5 backdrop-blur">
           <h3 className="mb-4 text-sm uppercase tracking-wide opacity-70">
