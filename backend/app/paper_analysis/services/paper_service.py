@@ -27,6 +27,7 @@ def _to_out(paper: ReviewPaper) -> AnalysisPaperOut:
         main_tex_path=paper.main_tex_path,
         title=paper.title,
         status=paper.status,
+        paper_type=paper.paper_type,
         created_at=paper.created_at,
         tag=_tag_to_out(paper.tag) if paper.tag else None,
     )
@@ -112,7 +113,13 @@ def update(db: Session, paper_id: uuid.UUID, body: AnalysisPaperUpdateRequest) -
             raise HTTPException(status_code=404, detail=f"Venue {body.venue_id} not found")
         paper.venue_id = body.venue_id
 
-    for field in ("title", "overleaf_url", "overleaf_invite_url", "main_tex_path", "status"):
+    if body.paper_type is not None:
+        from ..models.enums import PaperType
+        valid = {t.value for t in PaperType}
+        if body.paper_type not in valid:
+            raise HTTPException(status_code=422, detail=f"Invalid paper_type. Must be one of: {sorted(valid)}")
+
+    for field in ("title", "overleaf_url", "overleaf_invite_url", "main_tex_path", "status", "paper_type"):
         value = getattr(body, field)
         if value is not None:
             setattr(paper, field, value)

@@ -232,6 +232,7 @@ class ReviewPaper(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=_now)
 
     tag_id: Mapped[int | None] = mapped_column(BigInteger, ForeignKey("paper_tags.id", ondelete="SET NULL"), nullable=True)
+    paper_type: Mapped[str | None] = mapped_column(String(30), nullable=True)
 
     analysis_runs: Mapped[list[AnalysisRun]] = relationship("AnalysisRun", back_populates="paper")
     conversion_jobs: Mapped[list[ConversionJob]] = relationship("ConversionJob", back_populates="paper")

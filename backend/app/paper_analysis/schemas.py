@@ -160,6 +160,7 @@ class AnalysisPaperUpdateRequest(BaseModel):
     overleaf_invite_url: Optional[str] = None
     main_tex_path: Optional[str] = None
     status: Optional[str] = None
+    paper_type: Optional[str] = None
 
 
 class AnalysisPaperOut(BaseModel):
@@ -171,6 +172,7 @@ class AnalysisPaperOut(BaseModel):
     main_tex_path: Optional[str] = None
     title: str
     status: str
+    paper_type: Optional[str] = None
     created_at: datetime
     tag: Optional[PaperTagOut] = None
 
