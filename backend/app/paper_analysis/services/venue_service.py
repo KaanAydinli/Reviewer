@@ -222,8 +222,11 @@ def delete(db: Session, venue_id: int) -> None:
 
 
 def create_custom(db: Session, body: VenueCustomRequest, created_by: int | None = None) -> VenueDetailOut:
-    if db.query(Venue).filter_by(slug=body.slug).first():
-        raise HTTPException(status_code=409, detail="A venue with this name already exists")
+    lab_uuid = _to_uuid(body.lab_id)
+    q = db.query(Venue).filter_by(slug=body.slug)
+    q = q.filter_by(lab_id=lab_uuid) if lab_uuid else q.filter_by(is_system=True)
+    if q.first():
+        raise HTTPException(status_code=409, detail="A venue with this slug already exists in this lab")
 
     fs = _create_format_spec(db, body.format_spec)
     rs = _create_reference_spec(db, body.reference_spec)
@@ -244,8 +247,11 @@ def create_custom(db: Session, body: VenueCustomRequest, created_by: int | None 
 
 
 def create_from_template(db: Session, body: VenueFromTemplateConfirmRequest, created_by: int | None = None) -> VenueDetailOut:
-    if db.query(Venue).filter_by(slug=body.slug).first():
-        raise HTTPException(status_code=409, detail="A venue with this name already exists")
+    lab_uuid = _to_uuid(body.lab_id)
+    q = db.query(Venue).filter_by(slug=body.slug)
+    q = q.filter_by(lab_id=lab_uuid) if lab_uuid else q.filter_by(is_system=True)
+    if q.first():
+        raise HTTPException(status_code=409, detail="A venue with this slug already exists in this lab")
 
     fs = _create_format_spec(db, body.format_spec, source_template_id=body.template_id)
     rs = _create_reference_spec(db, body.reference_spec)
@@ -270,8 +276,8 @@ def copy(db: Session, venue_id: int, body: VenueCopyRequest) -> VenueDetailOut:
     source = db.get(Venue, venue_id)
     if not source:
         raise HTTPException(status_code=404, detail="Venue not found")
-    if db.query(Venue).filter_by(slug=body.slug).first():
-        raise HTTPException(status_code=409, detail="A venue with this name already exists")
+    if db.query(Venue).filter_by(slug=body.slug, lab_id=source.lab_id).first():
+        raise HTTPException(status_code=409, detail="A venue with this slug already exists in this lab")
 
     new_fs_id = None
     if source.format_spec:

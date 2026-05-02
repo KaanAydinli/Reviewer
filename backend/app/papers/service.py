@@ -302,6 +302,7 @@ async def create_paper(
         repository.update_paper_title(paper_id, title)
         paper_row["title"] = title
 
+    matched_ids: list[str] = []
     if scraped_authors:
         lab_user_ids = repository.list_lab_user_ids(lab_id)
         candidate_rows = repository.list_users(lab_user_ids)
@@ -314,8 +315,13 @@ async def create_paper(
             for row in candidate_rows
         ]
         matched_ids = author_matcher.match_authors(scraped_authors, candidates)
-        if matched_ids:
-            repository.insert_paper_authors(paper_id, matched_ids)
+
+    creator_id = str(actor.id)
+    if creator_id not in matched_ids:
+        matched_ids = [creator_id] + matched_ids
+
+    if matched_ids:
+        repository.insert_paper_authors(paper_id, matched_ids)
 
     activity.log(
         paper_id=paper_id,

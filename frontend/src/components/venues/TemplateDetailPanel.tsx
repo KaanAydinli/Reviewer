@@ -165,7 +165,13 @@ export function TemplateDetailPanel({ template, onClose, onStatusChange, onCreat
     try {
       const result = await retryTemplate(id, selectedMainFile || mainFile || undefined);
       setForm(specToForm(result.format_spec_draft));
-      onStatusChange({ ...template!, status: 'ready', spec_override: result.format_spec_draft });
+      if (result.main_file) setMainFile(result.main_file);
+      onStatusChange({
+        ...template!,
+        status: 'ready',
+        main_file: result.main_file ?? template!.main_file,
+        spec_override: result.format_spec_draft,
+      });
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Failed to load spec';
       try {
