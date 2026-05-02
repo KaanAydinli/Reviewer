@@ -20,3 +20,7 @@ VALID_PAPER_TYPES: list[str] = [t.value for t in PaperType]
 # Venue recommender settings
 VENUE_RECOMMENDER_MAX_OUTPUT_TOKENS = 512
 VENUE_RECOMMENDATION_COUNT = 3
+
+# Template URL recommender settings
+TEMPLATE_URL_MAX_OUTPUT_TOKENS = 128
+TEMPLATE_URL_VERIFY_TIMEOUT = 5.0  # seconds for HTTP reachability check
