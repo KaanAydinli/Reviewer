@@ -6,7 +6,13 @@ import AuthGuard from '@/components/AuthGuard';
 import { LabProvider } from '@/context/LabContext';
 import { DashboardBackground } from '@/components/dashboard/DashboardBackground';
 
-export default function DashboardLayout({ children }: { children: React.ReactNode }) {
+export default function DashboardLayout({
+  children,
+  modal,
+}: {
+  children: React.ReactNode;
+  modal: React.ReactNode;
+}) {
   const pathname = usePathname();
   // The admin section runs its own credential gate (admin email + password +
   // admin secret) and renders its own chrome, so we render it bare without
@@ -25,6 +31,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
             <Navigation />
             <div className="flex-1 flex flex-col">{children}</div>
           </div>
+          {modal}
         </div>
       </LabProvider>
     </AuthGuard>

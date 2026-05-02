@@ -118,6 +118,8 @@ export async function runReviewPipeline(
       agentResult,
     };
   } finally {
-    await cleanupBrowser(session);
+    void cleanupBrowser(session).catch((error) => {
+      console.warn(`[reviewPipeline] Browser cleanup failed after review response: ${String(error)}`);
+    });
   }
 }

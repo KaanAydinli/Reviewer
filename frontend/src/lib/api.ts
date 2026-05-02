@@ -4,46 +4,24 @@ export function apiUrl(path: string): string {
   return `${BASE_URL}${path}`;
 }
 
-// ---- Types ----
-
-export type ReviewerInfo = {
-  id: string;
-  name: string;
-  avatar: string;
-  email: string;
-  deadline?: string;
-  review_complete?: boolean;
-};
-
-export type ReviewerRequestOut = {
-  type: 'decline' | 'reschedule' | 'assignment';
-  reason: string;
-  requested_date?: string;
-  status: 'pending' | 'approved' | 'rejected' | 'accepted' | 'declined';
-  reviewer_info: ReviewerInfo;
-};
-
-export type AuthorSubmissionRequestOut = {
-  requested_by_user_id: string;
-  requested_by_name: string;
-  status: 'pending' | 'approved' | 'rejected';
-  requested_at: string;
-  resolved_at?: string;
-};
+// ---- Shared types ----
 
 export type UserNotification = {
   id: string;
-  reviewer_id: string;
+  user_id?: string;
+  reviewer_id?: string;
+  type?: string;
   message: string;
   paper_id?: string;
   created_at: string;
-  read: boolean;
+  is_read?: boolean;
+  is_important?: boolean;
 };
 
 export type CalendarEvent = {
   id: string;
   title: string;
-  date: string; // 'YYYY-MM-DD'
+  date: string;
   type:
     | 'paper_deadline'
     | 'review_deadline'
@@ -59,6 +37,27 @@ export type CalendarEvent = {
   reviewer_id?: string;
   description?: string;
   range_start?: string;
+};
+
+export type ReviewerInfo = {
+  id: string;
+  name: string;
+  email: string;
+  avatar: string;
+};
+
+export type ReviewerRequestOut = {
+  id: string;
+  type: 'decline' | 'reschedule';
+  reason: string;
+  requested_date?: string;
+  reviewer_info: ReviewerInfo;
+};
+
+export type AuthorSubmissionRequestOut = {
+  id: string;
+  status: 'pending' | 'accepted' | 'rejected';
+  created_at: string;
 };
 
 export type PaperStatus =
@@ -231,7 +230,6 @@ export type ConversionJobOut = {
   errors: string[];
   warnings: string[];
 };
-
 // ---- Helpers ----
 
 async function apiFetch<T>(path: string, options?: RequestInit): Promise<T> {
@@ -261,7 +259,10 @@ async function apiFetch<T>(path: string, options?: RequestInit): Promise<T> {
   return res.json() as Promise<T>;
 }
 
-// ---- Paper endpoints ----
+// ---- Notifications ----
+
+export const getUserNotifications = (userId: string): Promise<UserNotification[]> =>
+  apiFetch<UserNotification[]>(`/notifications/${userId}`);
 
 export const getAllPapers = (labId?: string): Promise<PaperOut[]> => {
   const params = new URLSearchParams();
@@ -432,36 +433,80 @@ export const dismissNotification = (reviewerId: string, notificationId: string):
 
 export const markNotificationRead = (
   notificationId: string,
-): Promise<{ id: string; is_read: boolean }> =>
-  apiFetch<{ id: string; is_read: boolean }>(`/notifications/${notificationId}/read`, {
+): Promise<UserNotification | null> =>
+  apiFetch<UserNotification | null>(`/notifications/${notificationId}/read`, {
     method: 'PATCH',
   });
 
 export const markNotificationImportant = (
   notificationId: string,
   isImportant: boolean,
-): Promise<{ id: string; is_important: boolean }> =>
-  apiFetch<{ id: string; is_important: boolean }>(`/notifications/${notificationId}/important`, {
+): Promise<UserNotification | null> =>
+  apiFetch<UserNotification | null>(`/notifications/${notificationId}/important`, {
     method: 'PATCH',
     body: JSON.stringify({ is_important: isImportant }),
   });
 
 export const deleteNotification = (notificationId: string): Promise<{ ok: boolean }> =>
-  apiFetch<{ ok: boolean }>(`/notifications/${notificationId}`, {
-    method: 'DELETE',
+  apiFetch<{ ok: boolean }>(`/notifications/${notificationId}`, { method: 'DELETE' });
+
+export const deleteAllNotificationsForUser = (
+  userId: string,
+): Promise<{ ok: boolean }> =>
+  apiFetch<{ ok: boolean }>(`/notifications/user/${userId}`, { method: 'DELETE' });
+
+// ---- Calendar ----
+
+export async function getCalendarEvents(
+  reviewerId?: string,
+  userName?: string,
+  labId?: string,
+): Promise<CalendarEvent[]> {
+  if (!labId) return [];
+  const query = new URLSearchParams({ lab_id: labId });
+  if (reviewerId) query.set('reviewer_id', reviewerId);
+  if (userName) query.set('user_name', userName);
+  return apiFetch<CalendarEvent[]>(`/calendar?${query.toString()}`);
+}
+
+export async function createCalendarEvent(body: {
+  lab_id: string;
+  title: string;
+  date: string;
+  type?: CalendarEvent['type'];
+  color?: string;
+  paper_id?: string;
+  reviewer_id?: string;
+  description?: string;
+  range_start?: string;
+}): Promise<CalendarEvent> {
+  return apiFetch<CalendarEvent>('/calendar', {
+    method: 'POST',
+    body: JSON.stringify(body),
   });
+}
 
-export const deleteAllNotificationsForUser = (userId: string): Promise<{ ok: boolean }> =>
-  apiFetch<{ ok: boolean }>(`/notifications/user/${userId}`, {
-    method: 'DELETE',
+export async function deleteCalendarEvent(eventId: string): Promise<void> {
+  await apiFetch<void>(`/calendar/${eventId}`, { method: 'DELETE' });
+}
+
+export async function updateCalendarEventDate(
+  eventId: string,
+  date: string,
+): Promise<CalendarEvent> {
+  return apiFetch<CalendarEvent>(`/calendar/${eventId}`, {
+    method: 'PATCH',
+    body: JSON.stringify({ date }),
   });
+}
 
-// ---- Auth endpoints ----
+// ---- Auth ----
 
-function parseErrorDetail(detail: any, defaultMsg: string): string {
+function parseErrorDetail(detail: unknown, defaultMsg: string): string {
   if (typeof detail === 'string') return detail;
   if (Array.isArray(detail)) {
-    const rawMsg = detail[0]?.msg || defaultMsg;
+    const first = detail[0] as { msg?: string } | undefined;
+    const rawMsg = first?.msg || defaultMsg;
     return rawMsg.charAt(0).toUpperCase() + rawMsg.slice(1);
   }
   return defaultMsg;
@@ -507,18 +552,13 @@ export async function getCurrentUser() {
 
 export async function logoutUser() {
   try {
-    await fetch(`${BASE_URL}/auth/logout`, {
-      method: 'POST',
-      credentials: 'include',
-    });
+    await fetch(`${BASE_URL}/auth/logout`, { method: 'POST', credentials: 'include' });
   } catch (error) {
     console.error('Logout failed:', error);
   } finally {
-    // SECURE LOGOUT: Clear all local storage to ensure no session remnants
     if (typeof window !== 'undefined') {
       localStorage.clear();
       sessionStorage.clear();
-      // If any other client-side cookies or tokens were set manually, clear them here.
     }
   }
 }
@@ -595,76 +635,6 @@ export async function resetPassword(token: string, newPassword: string) {
   const data = await res.json();
   if (!res.ok) throw new Error(parseErrorDetail(data.detail, 'Failed to reset password'));
   return data;
-}
-
-// ---- Calendar ----
-
-export async function getCalendarEvents(
-  reviewerId?: string,
-  userName?: string,
-  labId?: string,
-): Promise<CalendarEvent[]> {
-  const query = new URLSearchParams();
-  if (reviewerId) query.set('reviewer_id', reviewerId);
-  if (userName) query.set('user_name', userName);
-  if (labId) query.set('lab_id', labId);
-  const params = query.toString() ? `?${query.toString()}` : '';
-  const res = await fetch(`${BASE_URL}/calendar${params}`, {
-    credentials: 'include',
-  });
-  if (!res.ok) throw new Error('Failed to fetch calendar events');
-  return res.json();
-}
-
-export async function createCalendarEvent(body: {
-  title: string;
-  date: string;
-  type?:
-    | 'paper_deadline'
-    | 'review_deadline'
-    | 'response_deadline'
-    | 'review_start'
-    | 'conference'
-    | 'meeting'
-    | 'workshop'
-    | 'other'
-    | 'custom';
-  color?: string;
-  paper_id?: string;
-  reviewer_id?: string;
-  description?: string;
-  range_start?: string;
-}): Promise<CalendarEvent> {
-  const res = await fetch(`${BASE_URL}/calendar`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    credentials: 'include',
-    body: JSON.stringify(body),
-  });
-  if (!res.ok) throw new Error('Failed to create calendar event');
-  return res.json();
-}
-
-export async function deleteCalendarEvent(eventId: string): Promise<void> {
-  const res = await fetch(`${BASE_URL}/calendar/${eventId}`, {
-    method: 'DELETE',
-    credentials: 'include',
-  });
-  if (!res.ok) throw new Error('Failed to delete calendar event');
-}
-
-export async function updateCalendarEventDate(
-  eventId: string,
-  date: string,
-): Promise<CalendarEvent> {
-  const res = await fetch(`${BASE_URL}/calendar/${eventId}`, {
-    method: 'PATCH',
-    headers: { 'Content-Type': 'application/json' },
-    credentials: 'include',
-    body: JSON.stringify({ date }),
-  });
-  if (!res.ok) throw new Error('Failed to update calendar event date');
-  return res.json();
 }
 
 // ---- Paper Analysis ----
@@ -895,6 +865,14 @@ export type VenueOut = {
   created_at: string;
 };
 
+export type RegisterTemplateRequest = {
+  name: string;
+  overleaf_input: string;
+  invite_url: string;
+  is_system?: boolean;
+  lab_id?: string;
+};
+
 export type CreateTemplateRequest = {
   name: string;
   slug: string;
@@ -983,14 +961,6 @@ export type TemplateOut = {
   created_by?: string;
   last_synced_at?: string;
   created_at: string;
-};
-
-export type RegisterTemplateRequest = {
-  name: string;
-  overleaf_input: string;
-  invite_url: string;
-  is_system?: boolean;
-  lab_id?: string;
 };
 
 export type VenueDetailOut = VenueOut & {

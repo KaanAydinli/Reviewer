@@ -32,6 +32,7 @@ type TimelineRange = {
   start: string;
   end: string;
   paperId?: string;
+  kind: 'paper' | 'review';
 };
 
 type Props = {
@@ -364,6 +365,7 @@ export function LabCalendar({
     try {
       const occ = OCCASIONS.find(o => o.type === newType)!;
       const created = await createCalendarEvent({
+        lab_id: labId!,
         title: newTitle.trim(), date: newDate,
         type: newType,
         color: occ.color,
@@ -402,37 +404,45 @@ export function LabCalendar({
   const selectedDayEvents = selectedDay ? eventsOn(selectedDay) : [];
 
   const timelineRanges: TimelineRange[] = (() => {
-    if (role === 'host') {
-      return filteredEvents
-        .filter((ev) => (ev.type === 'paper_deadline' || ev.type === 'response_deadline') && !!ev.range_start)
-        .map((ev) => ({
+    const ranges: TimelineRange[] = [];
+
+    filteredEvents
+      .filter((ev) => ev.type === 'paper_deadline' && !!ev.range_start)
+      .forEach((ev) => {
+        ranges.push({
           id: ev.id,
           title: fullPaperNameForEvent(ev, events),
           color: rangeColorForPaperId(ev.paper_id, ev.title),
           start: ev.range_start as string,
           end: ev.date,
           paperId: ev.paper_id,
-        }));
+          kind: 'paper',
+        });
+      });
+
+    if (role === 'reviewer') {
+      const uniqueByPaper = new Map<string, TimelineRange>();
+      filteredEvents
+        .filter((ev) => ev.type === 'review_deadline' && !!ev.range_start)
+        .filter((ev) => ev.reviewer_id === reviewerId)
+        .forEach((ev) => {
+          const paperKey = ev.paper_id || ev.id;
+          if (!uniqueByPaper.has(paperKey)) {
+            uniqueByPaper.set(paperKey, {
+              id: ev.id,
+              title: fullPaperNameForEvent(ev, events),
+              color: rangeColorForPaperId(ev.paper_id, ev.title),
+              start: ev.range_start as string,
+              end: ev.date,
+              paperId: ev.paper_id,
+              kind: 'review',
+            });
+          }
+        });
+      ranges.push(...uniqueByPaper.values());
     }
 
-    const uniqueByPaper = new Map<string, TimelineRange>();
-    filteredEvents
-      .filter((ev) => ev.type === 'review_deadline' && !!ev.range_start)
-      .filter((ev) => ev.reviewer_id === reviewerId)
-      .forEach((ev) => {
-        const paperKey = ev.paper_id || ev.id;
-        if (!uniqueByPaper.has(paperKey)) {
-          uniqueByPaper.set(paperKey, {
-            id: ev.id,
-            title: fullPaperNameForEvent(ev, events),
-            color: rangeColorForPaperId(ev.paper_id, ev.title),
-            start: ev.range_start as string,
-            end: ev.date,
-            paperId: ev.paper_id,
-          });
-        }
-      });
-    return Array.from(uniqueByPaper.values());
+    return ranges;
   })();
 
   const rangesOn = (ds: string) => timelineRanges.filter((r) => isDateInRange(ds, r.start, r.end));
@@ -521,9 +531,15 @@ export function LabCalendar({
                 return (
                 <div
                   key={`range-${range.id}`}
-                  className="h-1.5 rounded-full relative group"
-                  style={{ backgroundColor: range.color+'99' }}
+                  className="relative group py-[2px]"
                 >
+                  <div
+                    className="w-full"
+                    style={{
+                      borderTop: `${range.kind === 'review' ? 1 : 2}px dashed ${range.color}`,
+                      opacity: range.kind === 'review' ? 0.7 : 0.85,
+                    }}
+                  />
                   <span
                     className={`absolute ${placeBelow ? 'top-full mt-1' : 'bottom-full mb-1'} ${tooltipAlignClass(colIndex)} w-max max-w-[320px] whitespace-normal break-words px-2 py-1 rounded-md text-[9px] border opacity-0 group-hover:opacity-100 pointer-events-none transition z-10`}
                     style={{
@@ -532,7 +548,7 @@ export function LabCalendar({
                       color: textColorForBg(range.color),
                     }}
                   >
-                    {range.title}
+                    {range.kind === 'review' ? `Review window: ${range.title}` : `Paper window: ${range.title}`}
                   </span>
                 </div>
                 );
@@ -594,9 +610,15 @@ export function LabCalendar({
                 {showTimelineRanges && rangesOn(ds).slice(0, 2).map(range => (
                   <div
                     key={`week-range-${range.id}`}
-                    className="h-1.5 rounded-full relative group"
-                    style={{ backgroundColor: range.color+'99' }}
+                    className="relative group py-[2px]"
                   >
+                    <div
+                      className="w-full"
+                      style={{
+                        borderTop: `${range.kind === 'review' ? 1 : 2}px dashed ${range.color}`,
+                        opacity: range.kind === 'review' ? 0.7 : 0.85,
+                      }}
+                    />
                     <span
                       className={`absolute bottom-full mb-1 ${tooltipAlignClass(i)} w-max max-w-[320px] whitespace-normal break-words px-2 py-1 rounded-md text-[9px] border opacity-0 group-hover:opacity-100 pointer-events-none transition z-10`}
                       style={{
@@ -605,7 +627,7 @@ export function LabCalendar({
                         color: textColorForBg(range.color),
                       }}
                     >
-                      {range.title}
+                      {range.kind === 'review' ? `Review window: ${range.title}` : `Paper window: ${range.title}`}
                     </span>
                   </div>
                 ))}
@@ -650,15 +672,23 @@ export function LabCalendar({
 
           {showTimelineRanges && dayRanges.length > 0 && (
             <div className="rounded-xl border p-3 flex flex-col gap-2" style={{ borderColor: theme.border, backgroundColor: theme.bg }}>
-              <p className="text-[11px] font-semibold" style={{ color: theme.text }}>Active Review Windows</p>
+              <p className="text-[11px] font-semibold" style={{ color: theme.text }}>Active Paper & Review Windows</p>
               {dayRanges.map(range => (
                 <div
                   key={`day-range-${range.id}`}
                   className="rounded-lg px-2 py-1.5"
-                  style={{ backgroundColor: range.color+'15' }}
+                  style={{ backgroundColor: range.color+'12' }}
                 >
-                  <div className="h-1.5 rounded-full mb-1" style={{ backgroundColor: range.color }} />
-                  <p className="text-[11px] font-medium truncate" style={{ color: range.color }}>{range.title}</p>
+                  <div
+                    className="w-full mb-1"
+                    style={{
+                      borderTop: `${range.kind === 'review' ? 1 : 2}px dashed ${range.color}`,
+                      opacity: range.kind === 'review' ? 0.7 : 0.85,
+                    }}
+                  />
+                  <p className="text-[11px] font-medium truncate" style={{ color: range.color }}>
+                    {range.kind === 'review' ? `Review window - ${range.title}` : `Paper window - ${range.title}`}
+                  </p>
                   <p className="text-[10px]" style={{ color: theme.muted }}>{range.start} - {range.end}</p>
                 </div>
               ))}
@@ -785,7 +815,7 @@ export function LabCalendar({
               className="h-5 w-5 rounded"
               style={{ accentColor: theme.primary }}
             />
-            Paper spans
+            Paper & review spans
           </label>
 
           {showParticipationFilters && (

@@ -1,5 +1,5 @@
 import { CheckCircle2, Circle, Trophy, XCircle, RefreshCw } from 'lucide-react';
-import type { PaperStatusType } from '../lab/paper/PaperDetailPanel';
+import type { PaperStatus as PaperStatusType } from '@/lib/api';
 
 type PaperStatusStepperProps = {
   status: PaperStatusType;

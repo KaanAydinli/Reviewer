@@ -1,42 +1,62 @@
 # Team13 AI Agent Guide
 
-Welcome to the Team13 workspace. This document serves as a guide for AI agents operating within this repository, providing detailed insights into the project stack and frontend architecture to ensure code consistency and adherence to established conventions.
+Welcome to the Team13 workspace. This document is the canonical guide for AI agents operating in this repository. It describes the project stack, service boundaries, and conventions to keep contributions consistent.
+
+> **Note:** `CLAUDE.MD` and `AGENTS.MD` are kept in sync — edit one, mirror to the other.
 
 ## 1. Project Overview & Structure
 
-Team13 is defined by a multi-service architecture comprising a Next.js (TypeScript) client, a Python backend core API, and a TypeScript AI service with an Overleaf mock API.
+Team13 is a paper-review and lab-collaboration platform. It is built as four cooperating services:
 
-The repository structure is organized as follows:
+- **`frontend/`** — Next.js 16 (App Router, React 19, TypeScript, Tailwind 4). Primary user surface. Default port `3000`.
+- **`backend/`** — FastAPI (Python) core API. Hosts auth, papers, paper analysis, labs, admin, notifications, scoring, email, and an Overleaf-AI bridge. Default port `8000`. Health at `/health`, docs at `/docs`.
+- **`ai/`** — TypeScript + Playwright + Anthropic SDK. Drives Overleaf via headless Chromium and exposes an HTTP review API. Default port `2500`. Health at `/health`.
+- **`monitor/`** — Node.js + better-sqlite3 standalone uptime monitor (`/health` probes for Console/API/AI). Default port `4000`.
 
-- `frontend/` - Next.js (TypeScript) application acting as the UI client (Default Port: 3000)
-- `backend/` - Core Python API server (Default Port: 8000)
-- `ai/` - TypeScript AI Service & Overleaf Mock API (Default Port: 2500)
-- `docs/` & `Deliverables/` - System documentation, diagrams, and course artifacts
+Supporting directories: `supabase/` (config + SQL migrations), `docs/`, `Deliverables/`, plus `start*.sh` convenience launchers and `docker-compose.yml`.
 
-The frontend is the primary entry point for user interactions. It communicates with the backend services to deliver a dynamic and data-driven user experience.
+The frontend is the primary entry point for users; it talks to the backend, which in turn delegates AI-driven review work to the `ai/` service.
 
 ## 2. Frontend Architecture & Routing
 
-The frontend relies on **Next.js with the App Router**, implementing a file-based routing architecture located under `frontend/src/app`.
+The frontend uses **Next.js with the App Router**, file-based under `frontend/src/app/`.
 
-- **App Router Paradigm**: Every directory mapped under `src/app/` corresponds to a standard URL route segment. The `page.tsx` file defines the actual rendered UI for that specific boundary.
-- **Dynamic & Nested Routes**: Directories named with square brackets (e.g., `[id]`) generate dynamic route parameters. Nested directories inherently form nested URL paths.
-- **Layouts**: `layout.tsx` files handle persistent structural UI (such as global headers or sidebars) that automatically wraps child route segments without unmounting during navigation.
-- **Global Stylings**: Broad styling resets and configuration variables are defined in `src/app/globals.css`.
+- **App Router paradigm:** every directory under `src/app/` corresponds to a URL segment. `page.tsx` defines the rendered UI for that boundary.
+- **Dynamic & nested routes:** bracketed directories (`[id]`) become dynamic params; nesting forms nested URLs.
+- **Layouts:** `layout.tsx` wraps child segments with persistent UI without unmounting on navigation.
+- **Parallel & intercepted routes:** `dashboard/@modal/` is a parallel slot used to render intercepted paper modals over the dashboard without losing context.
+- **Global styling:** resets and design tokens live in `src/app/globals.css`; component-specific tokens in `src/app/components.css`.
 
-## 3. UI Components, Hooks & Conventions
+Top-level routes today: `auth/`, `dashboard/` (with `admin/`, `lab/`, `papers/`, `settings/`, and `@modal` slot), `onboarding/`, `status/`, `docs/`.
 
-A clean, modular UI ecosystem drives the Next.js frontend, centered heavily around reusability.
+## 3. Source Layout & Conventions
 
-### Key Working Directories
+### Frontend working directories
 
-- **`components/`**: Houses all reusable, modular UI logic. General visual primitives go into a sub-folder (like `ui/`), while larger scoped elements sit at the surface (e.g., `Header.tsx`, `AuthCard.tsx`).
-- **`hooks/`**: Consolidates custom React hooks handling application state or lifecycle logic. If a functional block relies on React internal hooks (`useState`, `useEffect`), it belongs here. Examples: `useAuth`, `useDebounce`.
-- **`lib/`**: Contains raw, pure TypeScript logic completely decoupled from React render flows. Examples include API wrappers, formatter scripts (`utils.ts`), and standard types/interfaces.
+- **`components/`** — Reusable UI. Visual primitives sit under `components/ui/`. Larger feature-scoped components live at the surface (`Header.tsx`, `AuthCard.tsx`) or in topic folders (`papers/`, `lab/`, `dashboard/`, `chat/`, `mail/`, `notifications/`, `onboarding/`, `settings/`, `navigation/`).
+- **`hooks/`** — Custom React hooks (state, effects, lifecycle). E.g. `useLabApi`. Anything that depends on `useState`/`useEffect`/etc. belongs here, not in `lib/`.
+- **`lib/`** — Pure TypeScript decoupled from React rendering: API clients (`api.ts`, `papers.ts`), domain helpers (`onboarding.ts`), shared types.
+- **`context/`** — React context providers (auth, theme, etc.).
+- **`proxy.ts`** — Server-side proxy entry for backend traffic.
+
+### Backend working directories
+
+Each feature is a self-contained module under `backend/app/<feature>/` with `*_routes.py`, `*_service.py`, `*_schema.py`, and (where relevant) `*_model.py`. Routers are registered in `app/main.py`. Shared infra: `database.py`, `config.py`, `db/`, `sql/`.
+
+### AI service
+
+`ai/src/` contains the HTTP server (`server.ts`), Playwright/browser control (`browser.ts`, `context.ts`, `saveSession.ts`), Overleaf metadata extractors (`extractAuthors.ts`, `extractTitle.ts`), and the reviewer logic under `aireviewer/`.
 
 ### AI Agent Conventions & Directives
 
-- **Component Identity**: Use strict `PascalCase` matching between file names and component function names (e.g., `AuthCard.tsx` exports `AuthCard`).
-- **Export Standards**: Always utilize standard named exports for components, except inside route handler files (`page.tsx`, `layout.tsx`) which require `export default`.
-- **Logic Segregation**: Enforce Separation of Concerns. Keep logic non-polluted from UI definitions when possible by leveraging the `lib` and `hooks` directories appropriately.
-- **UI/UX Target**: Always prioritize a highly premium and interactive user feel. Adhere closely to existing design tokens, smooth dynamic micro-animations, and structured, polished responsive designs. Let the interfaces look alive and professional at first glance.
+- **Component identity:** strict `PascalCase`, file name matches exported component (e.g., `AuthCard.tsx` exports `AuthCard`).
+- **Export standards:** named exports for components, except route handlers (`page.tsx`, `layout.tsx`, `error.tsx`, etc.) which require `export default`.
+- **Logic segregation:** keep render-free logic in `lib/`, hook-bound logic in `hooks/`. Don't pollute components with API plumbing.
+- **Backend modularity:** add new endpoints by creating or extending a feature module under `backend/app/<feature>/` and registering its router in `main.py`. Keep schemas (Pydantic) in `*_schema.py` and DB/business logic in `*_service.py`.
+- **Migrations:** schema changes go through `supabase/migrations/` and the workspace `npm run db:migrate*` scripts — don't hand-edit production DB state.
+- **UI/UX target:** prioritize a premium, interactive feel. Honor existing design tokens, smooth micro-animations (framer-motion is available), and polished, responsive layouts.
+- **Quality gates:** before declaring frontend work done, run `npm run ci:check` in `frontend/`. For backend, run `pytest` and `ruff check .`. For AI, run `npm run typecheck`.
+
+## 4. Running the System
+
+Use the root scripts (`./start.sh`, `./start-frontend.sh`, `./start-backend.sh`, `./start-ai.sh`) or `docker-compose up --build`. See `README.md` for full setup, env-file requirements, and migration commands.

@@ -3,7 +3,7 @@
 import type { UserNotification } from '@/lib/api';
 import { X, Lock } from 'lucide-react';
 
-import { PaperStatusType } from './paper/PaperDetailPanel';
+import type { PaperStatus as PaperStatusType } from '@/lib/api';
 
 type PaperCardProps = {
   title: string;

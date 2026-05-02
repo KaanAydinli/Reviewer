@@ -1,5 +1,41 @@
 import type { Page } from "playwright";
 
+const COMMENT_TEXTAREA_SELECTOR = [
+  ".review-panel textarea",
+  ".review-panel-comment-input",
+  '[data-testid="review-panel"] textarea',
+  'textarea[placeholder*="Add comment"]',
+  'textarea[placeholder*="Leave a comment"]',
+  'textarea[placeholder*="Reply"]',
+].join(", ");
+
+async function getVisibleCommentBox(page: Page) {
+  const boxes = page.locator(COMMENT_TEXTAREA_SELECTOR);
+  const count = await boxes.count();
+  for (let i = count - 1; i >= 0; i--) {
+    const box = boxes.nth(i);
+    if (await box.isVisible().catch(() => false)) {
+      return box;
+    }
+  }
+  return null;
+}
+
+async function commentTextExists(page: Page, commentText: string): Promise<boolean> {
+  const expected = commentText.trim();
+  if (!expected) return false;
+  return await page.evaluate((text: string) => {
+    const normalize = (value: string) => value.replace(/\s+/g, " ").trim();
+    const wanted = normalize(text);
+    const nodes = Array.from(
+      document.querySelectorAll(
+        ".review-panel-comment-body, .review-panel-entry-comment, .review-panel-comment-wrapper",
+      ),
+    );
+    return nodes.some((node) => normalize(node.textContent || "").includes(wanted));
+  }, expected).catch(() => false);
+}
+
 export async function postCommentOnRange(
   page: Page,
   startLine: number,
@@ -20,6 +56,10 @@ export async function postCommentOnRange(
     const isMac = process.platform === "darwin";
     const editor = page.locator(".cm-content[contenteditable='true']");
     await editor.waitFor({ timeout: 5000 });
+
+    if (await commentTextExists(page, commentText)) {
+      return `Successfully posted comment on ${rangeLabel} earlier; duplicate post skipped.`;
+    }
 
     await editor.click({ force: true });
     await page.waitForTimeout(300);
@@ -69,56 +109,40 @@ export async function postCommentOnRange(
     );
 
     if (scrollResult !== "ok") return scrollResult;
-    await page.waitForTimeout(400);
+    await page.waitForTimeout(500);
 
-    // Click startLine to place cursor, then keyboard-select to endLine
-    const startLineEl = page.locator(".cm-line").nth(startLine - 1);
-    await startLineEl.waitFor({ timeout: 3000 });
-    await startLineEl.click({ position: { x: 5, y: 5 }, force: true });
-    await page.waitForTimeout(300);
+    // CM dispatch already placed the cursor at the start of startLine and
+    // scrolled it into view. Don't try to click .cm-line.nth(startLine - 1) —
+    // CodeMirror virtualizes lines, so DOM index does NOT match document line
+    // number once we've scrolled past the first viewport.
     await page.keyboard.press("Home");
-    await page.waitForTimeout(200);
+    await page.waitForTimeout(150);
 
     if (startLine === endLine) {
       await page.keyboard.press("Shift+End");
       await page.keyboard.press("Shift+End");
     } else {
-      await page.waitForTimeout(300);
-
-      // Try Shift+click on endLine if it's already in the DOM (short ranges)
-      const endLineEl = page.locator(".cm-line").nth(endLine - 1);
-      const endLineVisible = await endLineEl.count() > 0;
-
-      if (endLineVisible) {
-        const endBbox = await endLineEl.boundingBox();
-        if (!endBbox) return `Error: Could not get position of line ${endLine}.`;
-        // Click near the end of the line but well within the editor (not review panel)
-        const safeX = Math.min(endBbox.x + endBbox.width - 10, endBbox.x + 600);
-        await page.keyboard.down("Shift");
-        await page.mouse.click(safeX, endBbox.y + endBbox.height / 2);
-        await page.keyboard.up("Shift");
-        // Extend selection to logical end of endLine (handles soft-wrap)
-        await page.keyboard.press("Shift+End");
-        await page.keyboard.press("Shift+End");
-      } else {
-        // Fallback for large ranges: keyboard navigation with extra Shift+End presses
-        const lineDelta = endLine - startLine;
-        for (let i = 0; i < lineDelta; i++) {
-          await page.keyboard.press("Shift+ArrowDown");
-        }
-        await page.keyboard.press("Shift+End");
-        await page.keyboard.press("Shift+End");
+      const lineDelta = endLine - startLine;
+      for (let i = 0; i < lineDelta; i++) {
+        await page.keyboard.press("Shift+ArrowDown");
       }
+      await page.keyboard.press("Shift+End");
+      await page.keyboard.press("Shift+End");
     }
 
     await page.waitForTimeout(300);
     await page.keyboard.press(isMac ? "Meta+Shift+C" : "Control+Shift+C");
     await page.waitForTimeout(1000);
 
-    const commentBox = page
-      .locator('textarea[placeholder*="Add"], textarea[placeholder*="comment"], textarea[placeholder*="Leave"], textarea[placeholder*="Write"], .review-panel textarea')
-      .last();
-    await commentBox.waitFor({ timeout: 5000 });
+    const deadline = Date.now() + 5000;
+    let commentBox = await getVisibleCommentBox(page);
+    while (!commentBox && Date.now() < deadline) {
+      await page.waitForTimeout(200);
+      commentBox = await getVisibleCommentBox(page);
+    }
+    if (!commentBox) {
+      return "Error: Comment dialog did not expose a visible review-panel textarea. Aborting to avoid writing into the document text.";
+    }
 
     await commentBox.fill(commentText);
     await page.waitForTimeout(300);

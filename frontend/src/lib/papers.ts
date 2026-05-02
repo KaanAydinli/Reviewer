@@ -1,0 +1,414 @@
+/**
+ * Paper Review v2 — frontend API client.
+ *
+ * Mirrors the backend ``app.papers`` module. Status enum values are the
+ * uppercase strings emitted by the backend; UI helpers handle the
+ * humanised labels.
+ */
+
+const BASE_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:8000';
+
+// ---- Types ----
+
+export type PaperStatus =
+  | 'WAITING_FOR_REVIEW'
+  | 'REVIEW_IN_PROGRESS'
+  | 'REVIEW_DONE'
+  | 'CITATION_CHECK'
+  | 'AI_REVIEW'
+  | 'AI_CHECKLIST'
+  | 'READY_TO_SUBMIT';
+
+export type ReviewerStatus =
+  | 'PENDING'
+  | 'COMPLETED'
+  | 'DECLINED'
+  | 'RESCHEDULED';
+
+export type ReviewerRequestType = 'DECLINE' | 'RESCHEDULE';
+export type ReviewerRequestStatus = 'PENDING' | 'APPROVED' | 'REJECTED';
+
+export type UserBrief = {
+  id: string;
+  display_name: string;
+  email?: string | null;
+  photo_url?: string | null;
+};
+
+export type ReviewerRequest = {
+  id: string;
+  type: ReviewerRequestType;
+  reason: string;
+  requested_date?: string | null;
+  status: ReviewerRequestStatus;
+  created_at: string;
+  resolved_at?: string | null;
+};
+
+export type Reviewer = {
+  id: string;
+  user: UserBrief;
+  status: ReviewerStatus;
+  deadline?: string | null;
+  assigned_at: string;
+  completed_at?: string | null;
+  reason_text?: string | null;
+  round: number;
+  pending_request?: ReviewerRequest | null;
+};
+
+export type PaperMeta = {
+  paper_deadline?: string | null;
+  global_deadline?: string | null;
+  response_deadline?: string | null;
+  venue?: string | null;
+  citation_checked: boolean;
+  format_checked: boolean;
+  ai_review_started_at?: string | null;
+  ai_review_done_at?: string | null;
+  ai_review_error?: string | null;
+  checklist_state: Record<string, unknown>;
+};
+
+export type Paper = {
+  id: string;
+  lab_id: string;
+  overleaf_url: string;
+  title: string;
+  status: PaperStatus;
+  round: number;
+  authors: UserBrief[];
+  reviewers: Reviewer[];
+  meta: PaperMeta;
+  created_by: string;
+  created_at: string;
+  updated_at: string;
+  pending_request_count: number;
+};
+
+export type Candidate = {
+  user: UserBrief;
+  active_count: number;
+};
+
+export type PaperActivity = {
+  id: string;
+  paper_id: string;
+  lab_id: string;
+  actor_id?: string | null;
+  event_type: string;
+  payload: Record<string, unknown>;
+  created_at: string;
+};
+
+export type RatingItem = {
+  reviewer_id: string;
+  rating: number;
+  reason_text?: string | null;
+};
+
+// ---- Helpers ----
+
+async function call<T>(path: string, init?: RequestInit): Promise<T> {
+  const res = await fetch(`${BASE_URL}${path}`, {
+    headers: { 'Content-Type': 'application/json' },
+    credentials: 'include',
+    ...init,
+  });
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({}));
+    const detail = body?.detail;
+    let msg = `Request failed (${res.status})`;
+    if (typeof detail === 'string') msg = detail;
+    else if (Array.isArray(detail) && detail[0]?.msg) msg = detail[0].msg;
+    else if (detail) msg = JSON.stringify(detail);
+    throw new Error(msg);
+  }
+  return res.json() as Promise<T>;
+}
+
+// ---- Paper CRUD ----
+
+export const listPapers = (labId: string): Promise<Paper[]> =>
+  call<Paper[]>(`/papers?lab_id=${encodeURIComponent(labId)}`);
+
+export const getPaper = (paperId: string): Promise<Paper> =>
+  call<Paper>(`/papers/${paperId}`);
+
+export const deletePaper = async (paperId: string): Promise<void> => {
+  const res = await fetch(`${BASE_URL}/papers/${paperId}`, {
+    method: 'DELETE',
+    credentials: 'include',
+  });
+  if (!res.ok && res.status !== 204) {
+    const body = await res.json().catch(() => ({}));
+    throw new Error(typeof body?.detail === 'string' ? body.detail : `Delete failed (${res.status})`);
+  }
+};
+
+export const createPaper = (overleafUrl: string, labId: string): Promise<Paper> =>
+  call<Paper>('/papers', {
+    method: 'POST',
+    body: JSON.stringify({ overleaf_url: overleafUrl, lab_id: labId }),
+  });
+
+// ---- Reviewers (host) ----
+
+export const listReviewerCandidates = (paperId: string): Promise<Candidate[]> =>
+  call<Candidate[]>(`/papers/${paperId}/reviewer-candidates`);
+
+export const assignReviewers = (
+  paperId: string,
+  userIds: string[],
+  deadline: string,
+  responseDeadline?: string,
+  paperDeadline?: string,
+): Promise<Paper> =>
+  call<Paper>(`/papers/${paperId}/assign-reviewers`, {
+    method: 'POST',
+    body: JSON.stringify({
+      user_ids: userIds,
+      deadline,
+      response_deadline: responseDeadline ?? null,
+      paper_deadline: paperDeadline ?? null,
+    }),
+  });
+
+export const startReview = (paperId: string): Promise<Paper> =>
+  call<Paper>(`/papers/${paperId}/start-review`, { method: 'POST' });
+
+export const removeReviewer = (
+  paperId: string,
+  reviewerId: string,
+): Promise<Paper> =>
+  call<Paper>(`/papers/${paperId}/reviewers/${reviewerId}`, {
+    method: 'DELETE',
+  });
+
+export const setDeadline = (
+  paperId: string,
+  deadline: string,
+  reviewerId?: string,
+): Promise<Paper> =>
+  call<Paper>(`/papers/${paperId}/set-deadline`, {
+    method: 'POST',
+    body: JSON.stringify({ deadline, reviewer_id: reviewerId ?? null }),
+  });
+
+export const resolveReviewerRequest = (
+  paperId: string,
+  requestId: string,
+  decision: 'APPROVE' | 'REJECT',
+  newDeadline?: string,
+): Promise<Paper> =>
+  call<Paper>(`/papers/${paperId}/requests/${requestId}/resolve`, {
+    method: 'POST',
+    body: JSON.stringify({ decision, new_deadline: newDeadline ?? null }),
+  });
+
+// ---- Reviewer actions (self) ----
+
+export const completeReview = (reviewerId: string): Promise<Paper> =>
+  call<Paper>(`/reviews/${reviewerId}/complete`, { method: 'POST' });
+
+export const declineReview = (reviewerId: string, reason: string): Promise<Paper> =>
+  call<Paper>(`/reviews/${reviewerId}/decline`, {
+    method: 'POST',
+    body: JSON.stringify({ reason }),
+  });
+
+export const rescheduleReview = (
+  reviewerId: string,
+  reason: string,
+  requestedDate: string,
+): Promise<Paper> =>
+  call<Paper>(`/reviews/${reviewerId}/reschedule`, {
+    method: 'POST',
+    body: JSON.stringify({ reason, requested_date: requestedDate }),
+  });
+
+// ---- Author actions ----
+
+export const submitRatings = (paperId: string, ratings: RatingItem[]): Promise<Paper> =>
+  call<Paper>(`/papers/${paperId}/ratings`, {
+    method: 'POST',
+    body: JSON.stringify({ ratings }),
+  });
+
+export const updateChecklist = (
+  paperId: string,
+  checklistState: Record<string, unknown>,
+  complete: boolean,
+): Promise<Paper> =>
+  call<Paper>(`/papers/${paperId}/checklist`, {
+    method: 'POST',
+    body: JSON.stringify({ checklist_state: checklistState, complete }),
+  });
+
+// ---- Round + AI ----
+
+export const notifyReviewers = async (
+  paperId: string,
+  userIds: string[],
+  message?: string,
+): Promise<void> => {
+  const res = await fetch(`${BASE_URL}/papers/${paperId}/notify-reviewers`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    credentials: 'include',
+    body: JSON.stringify({ user_ids: userIds, message: message ?? null }),
+  });
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({}));
+    const detail = body?.detail;
+    let msg = `Request failed (${res.status})`;
+    if (typeof detail === 'string') msg = detail;
+    else if (Array.isArray(detail) && detail[0]?.msg) msg = detail[0].msg;
+    throw new Error(msg);
+  }
+};
+
+export const restartRound = (paperId: string): Promise<Paper> =>
+  call<Paper>(`/papers/${paperId}/restart`, { method: 'POST' });
+
+export const retryAiReview = (paperId: string): Promise<Paper> =>
+  call<Paper>(`/papers/${paperId}/ai-review/retry`, { method: 'POST' });
+
+export const runCitationCheck = (paperId: string): Promise<Paper> =>
+  call<Paper>(`/papers/${paperId}/run-citation-check`, { method: 'POST' });
+
+export const runFormatCheck = (paperId: string): Promise<Paper> =>
+  call<Paper>(`/papers/${paperId}/run-format-check`, { method: 'POST' });
+
+export const runAiReview = (paperId: string): Promise<Paper> =>
+  call<Paper>(`/papers/${paperId}/run-ai-review`, { method: 'POST' });
+
+// ---- Activity ----
+
+export const listPaperActivity = (paperId: string): Promise<PaperActivity[]> =>
+  call<PaperActivity[]>(`/papers/${paperId}/activity`);
+
+export const listLabActivity = (labId: string): Promise<PaperActivity[]> =>
+  call<PaperActivity[]>(`/labs/${labId}/paper-activity`);
+
+// ---- Lab review analytics ----
+
+export type ReviewHeatmapItem = {
+  date: string;
+  count: number;
+};
+
+export type ReviewerLeaderboardItem = {
+  user: UserBrief;
+  average_rating: number;
+  rating_count: number;
+  completed_review_count: number;
+};
+
+export type ReviewerRatingDetail = {
+  rating_id: string;
+  paper_id: string;
+  paper_title: string;
+  rating: number;
+  reason_text?: string | null;
+  rater?: UserBrief | null;
+  round: number;
+  created_at: string;
+};
+
+export type ReviewerDetail = {
+  user: UserBrief;
+  average_rating: number;
+  rating_count: number;
+  completed_review_count: number;
+  ratings: ReviewerRatingDetail[];
+};
+
+export type ReviewerScoreTimeseriesItem = {
+  date: string;
+  average_rating: number;
+  rating_count: number;
+};
+
+export const getReviewHeatmap = (labId: string): Promise<ReviewHeatmapItem[]> =>
+  call<ReviewHeatmapItem[]>(`/labs/${labId}/review-heatmap`);
+
+export const getReviewerLeaderboard = (
+  labId: string,
+): Promise<ReviewerLeaderboardItem[]> =>
+  call<ReviewerLeaderboardItem[]>(`/labs/${labId}/review-leaderboard`);
+
+export const getReviewerDetail = (
+  labId: string,
+  userId: string,
+): Promise<ReviewerDetail> =>
+  call<ReviewerDetail>(`/labs/${labId}/reviewers/${userId}/review-detail`);
+
+export const getReviewerScoreTimeseries = (
+  labId: string,
+  userId: string,
+): Promise<ReviewerScoreTimeseriesItem[]> =>
+  call<ReviewerScoreTimeseriesItem[]>(
+    `/labs/${labId}/reviewers/${userId}/score-timeseries`,
+  );
+
+// ---- UI helpers ----
+
+export const STATUS_ORDER: PaperStatus[] = [
+  'WAITING_FOR_REVIEW',
+  'REVIEW_IN_PROGRESS',
+  'REVIEW_DONE',
+  'AI_CHECKLIST',
+  'READY_TO_SUBMIT',
+];
+
+export const STATUS_LABEL: Record<PaperStatus, string> = {
+  WAITING_FOR_REVIEW: 'Awaiting Reviewers',
+  REVIEW_IN_PROGRESS: 'In Review',
+  REVIEW_DONE: 'Review Done',
+  CITATION_CHECK: 'Citation Check',
+  AI_REVIEW: 'AI Review',
+  AI_CHECKLIST: 'Checklist',
+  READY_TO_SUBMIT: 'Ready to Submit',
+};
+
+export const STATUS_TONE: Record<PaperStatus, string> = {
+  WAITING_FOR_REVIEW: 'amber',
+  REVIEW_IN_PROGRESS: 'blue',
+  REVIEW_DONE: 'violet',
+  CITATION_CHECK: 'cyan',
+  AI_REVIEW: 'indigo',
+  AI_CHECKLIST: 'fuchsia',
+  READY_TO_SUBMIT: 'emerald',
+};
+
+export function statusIndex(status: PaperStatus): number {
+  return STATUS_ORDER.indexOf(status);
+}
+
+export const REVIEWER_STATUS_LABEL: Record<ReviewerStatus, string> = {
+  PENDING: 'Pending',
+  COMPLETED: 'Completed',
+  DECLINED: 'Declined',
+  RESCHEDULED: 'Rescheduled',
+};
+
+export const ACTIVITY_LABEL: Record<string, string> = {
+  'paper.created': 'Paper created',
+  'paper.restarted': 'New round started',
+  'reviewers.assigned': 'Reviewers assigned',
+  'deadline.updated': 'Deadline updated',
+  'reviewer.completed': 'Reviewer completed',
+  'reviewer.declined': 'Reviewer declined',
+  'reviewer.rescheduled': 'Reschedule requested',
+  'reviewer.request_resolved': 'Request resolved',
+  'ratings.submitted': 'Ratings submitted',
+  'citation.checked': 'Citation check passed',
+  'ai_review.started': 'AI review started',
+  'ai_review.done': 'AI review completed',
+  'ai_review.failed': 'AI review failed',
+  'checklist.completed': 'Checklist completed',
+  'paper.ready_to_submit': 'Ready to submit',
+  'paper.status_changed': 'Status changed',
+  'author.notified_reviewers': 'Authors notified reviewers',
+};

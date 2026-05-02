@@ -7,7 +7,7 @@ import { postResponseComment } from "./postResponseComment.js";
 export const tools = toolDefinitions;
 
 interface PostCommentArgs {
-  lineNumber: number;
+  quoteText: string;
   commentText: string;
 }
 
@@ -39,7 +39,7 @@ function parseArgs(args: string | undefined): Record<string, unknown> {
 
 function toPostCommentArgs(parsed: Record<string, unknown>): PostCommentArgs {
   return {
-    lineNumber: Number(parsed.lineNumber),
+    quoteText: String(parsed.quoteText ?? ""),
     commentText: String(parsed.commentText ?? ""),
   };
 }
@@ -71,7 +71,7 @@ export const executeTool = async (
   switch (name) {
     case "post_comment": {
       const params = toPostCommentArgs(parsed);
-      return await postComment(page, params.lineNumber, params.commentText);
+      return await postComment(page, params.quoteText, params.commentText);
     }
     case "post_comment_on_range": {
       const params = toPostCommentOnRangeArgs(parsed);
