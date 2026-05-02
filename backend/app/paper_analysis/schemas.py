@@ -177,6 +177,39 @@ class AnalysisPaperOut(BaseModel):
     tag: Optional[PaperTagOut] = None
 
 
+# ---------- Recommendation ----------
+
+class RecommendRequest(BaseModel):
+    current_venue_id: Optional[int] = None
+
+
+class TagRecommendationOut(BaseModel):
+    tag_id: int
+    tag_slug: str
+    tag_name: str
+    reason: str
+
+
+class TypeRecommendationOut(BaseModel):
+    paper_type: str
+    reason: str
+
+
+class VenueRecommendationItem(BaseModel):
+    venue_id: Optional[int] = None
+    name: str
+    description: Optional[str] = None
+    reason: str
+    has_template: bool
+    template_url: Optional[str] = None
+
+
+class PaperRecommendationsOut(BaseModel):
+    tag: Optional[TagRecommendationOut] = None
+    paper_type: Optional[TypeRecommendationOut] = None
+    venues: list[VenueRecommendationItem] = []
+
+
 # ---------- Paper parse ----------
 
 class PaperParseOut(BaseModel):

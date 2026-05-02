@@ -16,3 +16,7 @@ PAPER_TYPE_DESCRIPTIONS: dict[PaperType, str] = {
 }
 
 VALID_PAPER_TYPES: list[str] = [t.value for t in PaperType]
+
+# Venue recommender settings
+VENUE_RECOMMENDER_MAX_OUTPUT_TOKENS = 512
+VENUE_RECOMMENDATION_COUNT = 3
