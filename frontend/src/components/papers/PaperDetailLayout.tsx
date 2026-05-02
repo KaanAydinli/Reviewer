@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { AlertTriangle, Bell, ChevronDown, ExternalLink, FileText, Send, Trash2, UserPlus } from 'lucide-react';
 import { addAuthors, deletePaper, getPaper, listAuthorCandidates, notifyReviewers, retryAiReview, type Paper, type UserBrief, REVIEWER_STATUS_LABEL } from '@/lib/papers';
@@ -32,6 +32,7 @@ function deriveRole(paper: Paper, currentUserId: string, isHost: boolean): Role 
 export function PaperDetailLayout({ paper: initial, currentUserId, isHost, onPaperChange }: Props) {
   const router = useRouter();
   const [paper, setPaper] = useState(initial);
+  const paperRef = useRef(paper);
   const role = deriveRole(paper, currentUserId, isHost);
   const myReviewer = paper.reviewers.find((r) => r.user.id === currentUserId);
   const [retrying, setRetrying] = useState(false);
@@ -39,29 +40,81 @@ export function PaperDetailLayout({ paper: initial, currentUserId, isHost, onPap
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
 
+  useEffect(() => {
+    paperRef.current = paper;
+  }, [paper]);
+
   // Forward updates to parent
   useEffect(() => {
     onPaperChange(paper);
   }, [paper, onPaperChange]);
 
-  // Poll while AI is running so the UI advances automatically
+  // Keep the open paper view fresh independently of the lab-wide list poll.
   useEffect(() => {
-    if (paper.status !== 'CITATION_CHECK' && paper.status !== 'AI_REVIEW') return;
     let cancelled = false;
+    let busy = false;
+
     const tick = async () => {
+      if (busy) return;
+      if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
+      busy = true;
       try {
         const fresh = await getPaper(paper.id);
-        if (!cancelled) setPaper(fresh);
+        if (cancelled) return;
+
+        const current = paperRef.current;
+        const changed =
+          current.updated_at !== fresh.updated_at ||
+          current.status !== fresh.status ||
+          current.round !== fresh.round ||
+          current.pending_request_count !== fresh.pending_request_count ||
+          current.authors.length !== fresh.authors.length ||
+          current.reviewers.length !== fresh.reviewers.length ||
+          current.meta.global_deadline !== fresh.meta.global_deadline ||
+          current.reviewers.some((reviewer, index) => {
+            const nextReviewer = fresh.reviewers[index];
+            return (
+              !nextReviewer ||
+              reviewer.id !== nextReviewer.id ||
+              reviewer.status !== nextReviewer.status ||
+              reviewer.deadline !== nextReviewer.deadline
+            );
+          }) ||
+          current.authors.some((author, index) => author.id !== fresh.authors[index]?.id);
+
+        if (!changed) return;
+
+        setPaper(fresh);
+        if (typeof window !== 'undefined') {
+          window.dispatchEvent(
+            new CustomEvent('papers:changed', {
+              detail: { paperId: fresh.id, reason: 'updated' },
+            }),
+          );
+        }
       } catch {
         /* ignore polling errors */
+      } finally {
+        busy = false;
       }
     };
+
+    void tick();
     const interval = setInterval(tick, 6000);
+    const onFocus = () => {
+      if (typeof document === 'undefined' || document.visibilityState === 'visible') {
+        void tick();
+      }
+    };
+    window.addEventListener('focus', onFocus);
+    document.addEventListener('visibilitychange', onFocus);
     return () => {
       cancelled = true;
       clearInterval(interval);
+      window.removeEventListener('focus', onFocus);
+      document.removeEventListener('visibilitychange', onFocus);
     };
-  }, [paper.id, paper.status]);
+  }, [paper.id]);
 
   const update = (next: Paper) => setPaper(next);
 
@@ -258,7 +311,22 @@ export function PaperDetailLayout({ paper: initial, currentUserId, isHost, onPap
             </PrimarySection>
           )}
 
-          {isHost && <AddAuthorsPanel paper={paper} onUpdated={update} />}
+          {isHost && (
+            <AddAuthorsPanel
+              key={[
+                paper.id,
+                paper.status,
+                paper.round,
+                paper.authors.map((author) => author.id).sort().join(','),
+                paper.reviewers
+                  .map((reviewer) => `${reviewer.user.id}:${reviewer.status}`)
+                  .sort()
+                  .join(','),
+              ].join('|')}
+              paper={paper}
+              onUpdated={update}
+            />
+          )}
 
           <CollapsibleActivity paperId={paper.id} />
         </div>

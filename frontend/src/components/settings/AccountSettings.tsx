@@ -43,7 +43,6 @@ type AccountSettingsPageProps = {
   attendeeLab?: AttendeeLabSettings;
   onGenerateInviteCode?: () => Promise<void>;
   onRemoveMember?: (attendeeUserId: string) => Promise<void>;
-  onLeaveLab?: () => Promise<void>;
   initialFullName?: string;
   initialEmail?: string;
   initialUniversity?: string;
@@ -137,7 +136,6 @@ export default function AccountSettingsPage({
   attendeeLab,
   onGenerateInviteCode,
   onRemoveMember,
-  onLeaveLab,
   initialFullName = "",
   initialEmail = "",
   initialUniversity = "",
@@ -169,9 +167,6 @@ export default function AccountSettingsPage({
   const [showDeleteLabModal, setShowDeleteLabModal] = useState(false);
   const [deleteLabStep, setDeleteLabStep] = useState(1); // 1: Are you sure, 2: Type name
   const [deleteLabNameInput, setDeleteLabNameInput] = useState("");
-
-  // Leave Lab State (Attendees only)
-  const [showLeaveLabModal, setShowLeaveLabModal] = useState(false);
 
   useEffect(() => {
     async function loadUser() {
@@ -271,20 +266,6 @@ export default function AccountSettingsPage({
       window.location.href = "/dashboard"; // Redirect to dashboard which will show onboarding
     } catch (err: any) {
       setErrorMsg(err.message || "Failed to delete lab.");
-      setIsLoading(false);
-    }
-  };
-
-  const handleLeaveLabAction = async () => {
-    if (!onLeaveLab) return;
-    setIsLoading(true);
-    setErrorMsg(null);
-    try {
-      await onLeaveLab();
-      setShowLeaveLabModal(false);
-      // Success will cause redirect/refresh in the parent component
-    } catch (err: any) {
-      setErrorMsg(err.message || "Failed to leave lab.");
       setIsLoading(false);
     }
   };
@@ -627,60 +608,16 @@ export default function AccountSettingsPage({
             errorMsg={errorMsg}
             successMsg={successMsg}
           >
-            <div className="flex items-center justify-between rounded-xl border border-neutral-200 dark:border-neutral-800 px-4 py-4">
+            <div className="rounded-xl border border-neutral-200 dark:border-neutral-800 px-4 py-4">
               <div>
                 <p className="text-sm font-medium">{attendeeLab?.name ?? "No joined lab selected"}</p>
                 <p className="text-xs text-neutral-500 dark:text-neutral-400">
-                  {attendeeLab ? "Active Member" : "Join a lab from your dashboard"}
+                  {attendeeLab
+                    ? "Active Member. To leave, use the lab Settings tab next to Activity."
+                    : "Join a lab from your dashboard"}
                 </p>
               </div>
-
-              <button
-                className="text-sm font-semibold text-red-600 disabled:cursor-not-allowed disabled:opacity-40 hover:underline"
-                disabled={!attendeeLab || !onLeaveLab}
-                onClick={() => setShowLeaveLabModal(true)}
-              >
-                Leave Lab
-              </button>
             </div>
-
-            {/* Leave Lab Confirmation Modal */}
-            <AnimatePresence>
-              {showLeaveLabModal && (
-                <div className="fixed inset-0 z-50 flex items-center justify-center p-6 bg-black/60 backdrop-blur-md">
-                  <motion.div
-                    initial={{ opacity: 0, scale: 0.95 }}
-                    animate={{ opacity: 1, scale: 1 }}
-                    exit={{ opacity: 0, scale: 0.95 }}
-                    className="w-full max-w-md bg-white dark:bg-neutral-900 rounded-2xl p-8 shadow-2xl border border-neutral-200 dark:border-neutral-800 text-center"
-                  >
-                    <div className="w-16 h-16 rounded-full bg-amber-500/10 flex items-center justify-center mx-auto mb-4">
-                      <AlertTriangle size={32} className="text-amber-500" />
-                    </div>
-                    <h3 className="text-xl font-bold mb-2">Leave this lab?</h3>
-                    <p className="text-sm text-neutral-600 dark:text-neutral-400 mb-8">
-                      You will lose access to all shared papers and discussion history in <b>{attendeeLab?.name}</b>.
-                    </p>
-                    <div className="flex gap-3">
-                      <button
-                        onClick={handleLeaveLabAction}
-                        disabled={isLoading}
-                        className="flex-1 bg-amber-500 text-white py-2.5 rounded-xl text-sm font-bold hover:bg-amber-600 transition disabled:opacity-50 flex items-center justify-center gap-2"
-                      >
-                        {isLoading && <Loader2 size={16} className="animate-spin" />}
-                        Yes, Leave Lab
-                      </button>
-                      <button
-                        onClick={() => setShowLeaveLabModal(false)}
-                        className="flex-1 bg-neutral-100 dark:bg-neutral-800 text-neutral-900 dark:text-white py-2.5 rounded-xl text-sm font-bold hover:bg-neutral-200 transition"
-                      >
-                        Cancel
-                      </button>
-                    </div>
-                  </motion.div>
-                </div>
-              )}
-            </AnimatePresence>
           </SectionContainer>
         );
 

@@ -6,7 +6,6 @@ import { useRouter } from 'next/navigation';
 import { useLab } from '@/context/LabContext';
 import {
   fetchCurrentLab,
-  leaveLab,
   regenerateInviteCode,
   removeMember,
   type CurrentLabResponse,
@@ -70,19 +69,6 @@ export default function Settings() {
     }
   };
 
-  const { refreshLabData } = useLab();
-  const router = useRouter();
-
-  const handleLeaveLab = async () => {
-    try {
-      await leaveLab();
-      await refreshLabData();
-      router.replace('/dashboard');
-    } catch {
-      // ignore
-    }
-  };
-
   if (!currentData) {
     return (
       <AccountSettingsPage 
@@ -90,7 +76,6 @@ export default function Settings() {
         initialEmail={initialProfile.email}
         initialUniversity={initialProfile.university}
         initialPhotoUrl={initialProfile.photoUrl}
-        onLeaveLab={handleLeaveLab} 
       />
     );
   }
@@ -117,7 +102,6 @@ export default function Settings() {
       initialPhotoUrl={initialProfile.photoUrl}
       onGenerateInviteCode={handleGenerateInviteCode}
       onRemoveMember={handleRemoveMember}
-      onLeaveLab={handleLeaveLab}
     />
   );
 }

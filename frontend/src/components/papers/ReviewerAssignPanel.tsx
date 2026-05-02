@@ -22,6 +22,15 @@ export function ReviewerAssignPanel({ paper, onAssigned }: Props) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const today = new Date().toISOString().slice(0, 10);
+  const candidateScopeKey = [
+    paper.status,
+    paper.round,
+    paper.authors.map((author) => author.id).sort().join(','),
+    paper.reviewers
+      .map((reviewer) => `${reviewer.user.id}:${reviewer.status}:${reviewer.deadline ?? ''}`)
+      .sort()
+      .join(','),
+  ].join('|');
 
   useEffect(() => {
     let cancelled = false;
@@ -38,7 +47,7 @@ export function ReviewerAssignPanel({ paper, onAssigned }: Props) {
     return () => {
       cancelled = true;
     };
-  }, [paper.id, paper.updated_at]);
+  }, [paper.id, candidateScopeKey]);
 
   const toggle = (userId: string) => {
     setSelected((prev) => {

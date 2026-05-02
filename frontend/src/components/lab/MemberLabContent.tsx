@@ -205,29 +205,46 @@ export default function MemberLabContent({
                     </h3>
                     <VenuesSection theme={theme} labId={labId} />
                   </div>
+
+                  <div className="space-y-3">
+                    <h3 className="text-base font-semibold" style={{ color: theme.text }}>
+                      Membership
+                    </h3>
+                    <div
+                      className="flex items-center justify-between rounded-xl border px-4 py-4"
+                      style={{ borderColor: theme.border, backgroundColor: theme.surfaceMuted }}
+                    >
+                      <div>
+                        <p className="text-sm font-medium" style={{ color: theme.text }}>
+                          Leave this lab
+                        </p>
+                        <p className="text-xs" style={{ color: theme.muted }}>
+                          Remove yourself from {labName ?? 'the current lab'}.
+                        </p>
+                      </div>
+                      {onLeaveLab && (
+                        <button
+                          type="button"
+                          disabled={leaving}
+                          onClick={async () => {
+                            setLeaving(true);
+                            try {
+                              await onLeaveLab();
+                            } finally {
+                              setLeaving(false);
+                            }
+                          }}
+                          className="rounded-lg border border-red-500/40 bg-red-500/10 px-3 py-1.5 text-xs font-medium text-red-600 dark:text-red-300 hover:bg-red-500/20 disabled:opacity-50"
+                        >
+                          {leaving ? 'Leaving…' : 'Leave lab'}
+                        </button>
+                      )}
+                    </div>
+                  </div>
                 </div>
               )}
             </div>
 
-            {onLeaveLab && (
-              <div className="px-8 pb-8">
-                <button
-                  type="button"
-                  disabled={leaving}
-                  onClick={async () => {
-                    setLeaving(true);
-                    try {
-                      await onLeaveLab();
-                    } finally {
-                      setLeaving(false);
-                    }
-                  }}
-                  className="rounded-lg border border-red-500/40 bg-red-500/10 px-3 py-1.5 text-xs font-medium text-red-600 dark:text-red-300 hover:bg-red-500/20 disabled:opacity-50"
-                >
-                  {leaving ? 'Leaving…' : 'Leave lab'}
-                </button>
-              </div>
-            )}
           </div>
         </div>
       </div>
