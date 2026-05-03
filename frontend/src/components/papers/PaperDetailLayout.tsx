@@ -1341,8 +1341,8 @@ function SuggestionsPanel({ paper, onUpdate }: { paper: Paper; onUpdate: (p: Pap
   }
 
   const headerActions = (
-    <button type="button" onClick={() => run(true)} disabled={state === 'loading'}
-      className="flex items-center gap-1 text-xs text-neutral-400 hover:text-primary transition disabled:opacity-40">
+    <button type="button" onClick={() => run(true)} disabled={state === 'loading' || !isEditable}
+      className="flex items-center gap-1 text-xs text-neutral-400 hover:text-primary transition disabled:opacity-40 disabled:cursor-not-allowed">
       <RefreshCw size={11} className={state === 'loading' ? 'animate-spin' : ''} />
       {state === 'loading' ? 'Analysing…' : 'Re-run'}
     </button>
@@ -1353,7 +1353,14 @@ function SuggestionsPanel({ paper, onUpdate }: { paper: Paper; onUpdate: (p: Pap
       {state === 'error' && (
         <p className="mb-3 text-xs text-red-500 dark:text-red-400">
           Could not analyse paper.{' '}
-          <button type="button" onClick={() => run(true)} className="underline">Retry</button>
+          <button
+            type="button"
+            onClick={() => run(true)}
+            disabled={!isEditable}
+            className="underline disabled:opacity-40 disabled:cursor-not-allowed"
+          >
+            Retry
+          </button>
         </p>
       )}
       <div className="space-y-4">
