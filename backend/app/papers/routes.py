@@ -49,7 +49,11 @@ async def create_paper(
     body: CreatePaperRequest, current_user: User = Depends(get_current_user)
 ) -> PaperOut:
     return await service.create_paper(
-        current_user, overleaf_url=body.overleaf_url, lab_id=str(body.lab_id)
+        current_user,
+        overleaf_url=body.overleaf_url,
+        overleaf_invite_url=body.overleaf_invite_url,
+        main_tex_path=body.main_tex_path,
+        lab_id=str(body.lab_id),
     )
 
 

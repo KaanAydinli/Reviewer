@@ -101,6 +101,8 @@ class CandidateOut(BaseModel):
 
 class CreatePaperRequest(BaseModel):
     overleaf_url: str = Field(min_length=10, max_length=2048)
+    overleaf_invite_url: str = Field(default="", max_length=2048)
+    main_tex_path: str | None = Field(default=None, max_length=1024)
     lab_id: UUID
 
     @field_validator("overleaf_url")

@@ -124,7 +124,7 @@ export function NewPaperDialog({ open, labId, onClose, onCreated }: Props) {
     const trimInvite = inviteUrl.trim();
     try {
       const [paper] = await Promise.all([
-        createPaper(trimUrl, trimInvite, labId),
+        createPaper(trimUrl, trimInvite, labId, selectedFile),
         acceptOverleafInvite(trimInvite).catch(() => null),
       ]);
       reset();
