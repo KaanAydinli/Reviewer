@@ -141,6 +141,9 @@ export type ConversionJobOut = {
   triggered_at: string;
   completed_at?: string | null;
   status: string;
+  job_type: 'convert' | 'anonymize';
+  source_venue_id?: number | null;
+  target_venue_id?: number | null;
   stage?: string | null;
   output_mode?: 'in_place' | 'new_project' | 'download_bundle' | null;
   output_url?: string | null;
@@ -549,6 +552,9 @@ export const getAnalysisRun = (runId: number): Promise<AnalysisRunOut> =>
 
 export const getConversionJob = (jobId: number): Promise<ConversionJobOut> =>
   apiFetch<ConversionJobOut>(`/paper-analysis/conversions/${jobId}`);
+
+export const listConversionJobsForPaper = (paperId: string): Promise<ConversionJobOut[]> =>
+  apiFetch<ConversionJobOut[]>(`/paper-analysis/papers/${paperId}/conversions`);
 
 export const getConversionDownloadUrl = (jobId: number): string =>
   apiUrl(`/paper-analysis/conversions/${jobId}/download`);

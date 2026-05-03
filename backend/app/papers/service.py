@@ -17,6 +17,7 @@ from app.db import paper_repository as repository
 
 from . import activity, ai_client, author_matcher, notifications, scraper
 from .author_matcher import CandidateUser
+from .email_content import build_message, paper_dashboard_url, paper_detail_lines, reviewer_dashboard_url
 from .enums import (
     ActorRole,
     PaperStatus,
@@ -44,6 +45,46 @@ from .models import (
     UserBrief,
 )
 log = logging.getLogger(__name__)
+
+
+def _notification_context(
+    paper: dict[str, Any],
+    *,
+    meta: dict[str, Any] | None = None,
+    lab: dict[str, Any] | None = None,
+    dashboard_url: str | None = None,
+    review_deadline: date | None = None,
+    response_deadline: date | None = None,
+    paper_deadline: date | None = None,
+) -> list[str]:
+    paper_id = str(paper["id"])
+    meta_row = meta if meta is not None else repository.get_meta(paper_id)
+    lab_row = lab if lab is not None else repository.get_lab(paper["lab_id"])
+    host_name = None
+    if lab_row:
+        host_name = (
+            lab_row.get("host_display_name")
+            or lab_row.get("host_name")
+            or lab_row.get("name")
+            or "Lab host"
+        )
+    venue = meta_row.get("venue")
+    if not venue and paper.get("venue_id"):
+        venue = f"Configured venue (ID {paper['venue_id']})"
+
+    return paper_detail_lines(
+        title=paper.get("title") or paper_id,
+        host_name=host_name,
+        venue=venue,
+        tag=paper.get("tag"),
+        paper_type=paper.get("paper_type") or meta_row.get("paper_type"),
+        round_=int(paper.get("round") or 1),
+        review_deadline=review_deadline.isoformat() if review_deadline else None,
+        response_deadline=response_deadline.isoformat() if response_deadline else None,
+        paper_deadline=paper_deadline.isoformat() if paper_deadline else None,
+        overleaf_url=paper.get("overleaf_url") or None,
+        dashboard_url=dashboard_url,
+    )
 
 
 def _spawn_async(coro_factory: Callable[[], Awaitable[Any]]) -> None:
@@ -558,6 +599,16 @@ def add_authors(paper_id: str, actor: User, *, user_ids: list[str]) -> PaperOut:
     repository.insert_paper_authors(paper_id, eligible)
 
     title = paper.get("title") or paper_id
+    email_message = build_message(
+        f"You have been added as an author for '{title}'.",
+        _notification_context(
+            paper,
+            dashboard_url=paper_dashboard_url(paper_id),
+        ),
+        extra_blocks=[
+            "You now have author access to this paper in Team13.",
+        ],
+    )
     notifications.notify_many(
         eligible,
         type_="author_added",
@@ -567,6 +618,7 @@ def add_authors(paper_id: str, actor: User, *, user_ids: list[str]) -> PaperOut:
             f"author-level access to the paper."
         ),
         send_mail=True,
+        email_message=email_message,
     )
 
     activity.log(
@@ -652,12 +704,28 @@ def assign_reviewers(
             except ConflictError:
                 pass
 
+    assignment_email = build_message(
+        f"You have been assigned to review '{paper.get('title') or paper_id}'.",
+        _notification_context(
+            paper,
+            meta=meta_fields,
+            lab=lab,
+            dashboard_url=reviewer_dashboard_url(),
+            review_deadline=deadline,
+            response_deadline=response_deadline,
+            paper_deadline=paper_deadline,
+        ),
+        extra_blocks=[
+            "Please review the paper in Overleaf and submit your feedback before the review deadline.",
+        ],
+    )
     notifications.notify_many(
         filtered,
         type_="reviewer_assigned",
-        subject="You have been assigned to review a paper",
+        subject=f"Review assignment: '{paper.get('title') or paper_id}'",
         message=f"You have been assigned as a reviewer for '{paper.get('title') or paper_id}'.",
         send_mail=True,
+        email_message=assignment_email,
     )
 
     activity.log(
@@ -745,6 +813,13 @@ def remove_reviewer(paper_id: str, reviewer_id: str, actor: User) -> PaperOut:
         subject="You were removed from a paper review",
         message=f"The host removed you from '{paper.get('title') or paper_id}'.",
         send_mail=True,
+        email_message=build_message(
+            f"Your reviewer assignment for '{paper.get('title') or paper_id}' was removed.",
+            _notification_context(
+                paper,
+                dashboard_url=reviewer_dashboard_url(),
+            ),
+        ),
     )
 
     _settle_review_phase(
@@ -781,6 +856,48 @@ def set_deadline(
         event_type=activity.EVT_DEADLINE_UPDATED,
         payload={"deadline": deadline.isoformat(), "reviewer_id": reviewer_id},
     )
+    title = paper.get("title") or paper_id
+    if reviewer_id:
+        reviewer = repository.get_reviewer_row(reviewer_id)
+        if reviewer:
+            notifications.notify(
+                reviewer["user_id"],
+                type_="deadline_updated",
+                subject=f"Review deadline updated: '{title}'",
+                message=f"The review deadline for '{title}' is now {deadline.isoformat()}.",
+                send_mail=True,
+                email_message=build_message(
+                    f"The review deadline for '{title}' has been updated.",
+                    _notification_context(
+                        paper,
+                        dashboard_url=reviewer_dashboard_url(),
+                        review_deadline=deadline,
+                    ),
+                ),
+            )
+    else:
+        reviewer_rows = repository.list_paper_reviewers(paper_id, round_=int(paper["round"]))
+        active_user_ids = [
+            row["user_id"]
+            for row in reviewer_rows
+            if row.get("status") in {ReviewerStatus.PENDING.value, ReviewerStatus.RESCHEDULED.value}
+        ]
+        if active_user_ids:
+            notifications.notify_many(
+                active_user_ids,
+                type_="deadline_updated",
+                subject=f"Review deadline updated: '{title}'",
+                message=f"The review deadline for '{title}' is now {deadline.isoformat()}.",
+                send_mail=True,
+                email_message=build_message(
+                    f"The review deadline for '{title}' has been updated.",
+                    _notification_context(
+                        paper,
+                        dashboard_url=reviewer_dashboard_url(),
+                        review_deadline=deadline,
+                    ),
+                ),
+            )
     return _build_paper(repository.get_paper(paper_id) or paper)
 
 
@@ -838,9 +955,16 @@ def _advance_to_ai_review_if_ready(
         notifications.notify_many(
             author_ids,
             type_="ai_review_started",
-            subject="AI review started",
+            subject=f"AI review started: '{title}'",
             message=f"Reviewer reviews are complete for '{title}'. AI review is now running.",
             send_mail=True,
+            email_message=build_message(
+                f"Reviewer reviews are complete for '{title}'. AI review is now running.",
+                _notification_context(
+                    paper_now,
+                    dashboard_url=paper_dashboard_url(paper_id),
+                ),
+            ),
         )
         _spawn_async(lambda: _run_ai_review_now(paper_id))
         return True
@@ -906,6 +1030,17 @@ def _settle_review_phase(paper_id: str, lab_id: str, round_: int, current_status
                         f"removed. Please assign new reviewers."
                     ),
                     send_mail=True,
+                    email_message=build_message(
+                        f"All reviewers for '{title}' have declined or been removed.",
+                        _notification_context(
+                            paper_now,
+                            lab=lab,
+                            dashboard_url=paper_dashboard_url(paper_id),
+                        ),
+                        extra_blocks=[
+                            "Please assign new reviewers before this paper can move forward.",
+                        ],
+                    ),
                 )
         except ConflictError:
             pass
@@ -1044,12 +1179,26 @@ def _submit_request(
             lines.append(f"Requested new deadline: {requested_date.isoformat()}")
         lines.extend(["", "Reason:", reason])
 
+        email_blocks = [
+            "\n".join(lines),
+            "\n".join(
+                _notification_context(
+                    paper,
+                    lab=lab,
+                    dashboard_url=paper_dashboard_url(str(paper['id'])),
+                    review_deadline=_parse_date(reviewer.get("deadline")),
+                    response_deadline=_parse_date((repository.get_meta(str(paper["id"])) or {}).get("response_deadline")),
+                    paper_deadline=_parse_date((repository.get_meta(str(paper["id"])) or {}).get("paper_deadline")),
+                )
+            ),
+        ]
         notifications.notify(
             lab["host_id"],
             type_="reviewer_request",
             subject=f"{kind.capitalize()} request from {reviewer_name} for '{paper_title}'",
             message="\n".join(lines),
             send_mail=True,
+            email_message="\n\n".join(block for block in email_blocks if block),
         )
 
     event = (
@@ -1162,6 +1311,14 @@ def resolve_request(
                 f"for '{paper.get('title') or paper_id}'."
             ),
             send_mail=True,
+            email_message=build_message(
+                f"Your {type_.value.lower()} request was {decision.lower()}d for '{paper.get('title') or paper_id}'.",
+                _notification_context(
+                    paper,
+                    dashboard_url=reviewer_dashboard_url(),
+                    review_deadline=_parse_date((reviewer or {}).get("deadline")),
+                ),
+            ),
         )
 
     return _build_paper(repository.get_paper(paper_id))  # type: ignore[arg-type]
@@ -1540,6 +1697,13 @@ async def _run_ai_review_now(paper_id: str) -> None:
         subject="AI review complete — checklist ready",
         message=f"The AI review finished for '{paper.get('title') or paper_id}'. Please complete the checklist.",
         send_mail=True,
+        email_message=build_message(
+            f"The AI review finished for '{paper.get('title') or paper_id}'. Please complete the checklist.",
+            _notification_context(
+                paper,
+                dashboard_url=paper_dashboard_url(paper_id),
+            ),
+        ),
     )
 
 
@@ -1629,6 +1793,13 @@ def update_checklist(
                 f"The paper is now ready to submit."
             ),
             send_mail=True,
+            email_message=build_message(
+                f"All review steps are complete for '{title}'. The paper is now ready to submit.",
+                _notification_context(
+                    paper,
+                    dashboard_url=paper_dashboard_url(paper_id),
+                ),
+            ),
         )
 
     return _build_paper(repository.get_paper(paper_id))  # type: ignore[arg-type]
@@ -1683,6 +1854,16 @@ def notify_reviewers(
         subject=f"Please check Overleaf for updates on '{title}'",
         message=body,
         send_mail=True,
+        email_message=build_message(
+            f"{actor_name} asked you to check the Overleaf discussion for '{title}'.",
+            _notification_context(
+                paper,
+                dashboard_url=reviewer_dashboard_url(),
+            ),
+            extra_blocks=[
+                f"Author note:\n{message.strip()}" if message and message.strip() else "",
+            ],
+        ),
     )
 
     activity.log(
@@ -1712,6 +1893,13 @@ def delete_paper(paper_id: str, actor: User) -> None:
         subject="A paper has been deleted",
         message=f"The host permanently deleted '{title}' from your lab.",
         send_mail=True,
+        email_message=build_message(
+            f"The host permanently deleted '{title}' from your lab.",
+            _notification_context(
+                paper,
+                dashboard_url=paper_dashboard_url(paper_id),
+            ),
+        ),
     )
 
 
@@ -1733,6 +1921,13 @@ def archive_paper(paper_id: str, actor: User) -> None:
         subject="A paper has been archived",
         message=f"The host archived '{title}' from your lab.",
         send_mail=True,
+        email_message=build_message(
+            f"The host archived '{title}' from your lab.",
+            _notification_context(
+                paper,
+                dashboard_url=paper_dashboard_url(paper_id),
+            ),
+        ),
     )
 
     activity.log(
