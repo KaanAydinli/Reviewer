@@ -13,6 +13,7 @@ from app.db import paper_repository as repository
 # Event type taxonomy — keep these stable, they show up in the UI feed
 EVT_PAPER_CREATED = "paper.created"
 EVT_PAPER_DELETED = "paper.deleted"
+EVT_PAPER_ARCHIVED = "paper.archived"
 EVT_PAPER_RESTARTED = "paper.restarted"
 EVT_REVIEWERS_ASSIGNED = "reviewers.assigned"
 EVT_AUTHORS_ADDED = "authors.added"

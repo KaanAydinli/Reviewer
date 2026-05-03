@@ -90,13 +90,35 @@ def get_paper(paper_id: str) -> dict[str, Any] | None:
 
 def list_papers(lab_id: str | None = None) -> list[dict[str, Any]]:
     def factory():
-        q = supabase.table(PAPERS).select("*").order("created_at", desc=True)
+        q = (
+            supabase.table(PAPERS)
+            .select("*")
+            .is_("deleted_at", "null")
+            .order("created_at", desc=True)
+        )
         if lab_id:
             q = q.eq("lab_id", lab_id)
         return q
 
     res = _exec(factory)
     return res.data or []
+
+
+def archive_paper(paper_id: str, deleted_by: str | None) -> None:
+    """Soft delete: stamp deleted_at + deleted_by. The row stays in the
+    table (so foreign-key references survive) but list_papers will hide
+    it from the lab."""
+    _exec(
+        lambda: supabase.table(PAPERS)
+        .update(
+            {
+                "deleted_at": datetime.utcnow().isoformat(),
+                "deleted_by": deleted_by,
+                "updated_at": datetime.utcnow().isoformat(),
+            }
+        )
+        .eq("id", paper_id)
+    )
 
 
 def delete_paper(paper_id: str) -> None:

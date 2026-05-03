@@ -1368,6 +1368,46 @@ def notify_reviewers(
     )
 
 
+def archive_paper(paper_id: str, actor: User) -> None:
+    """Host-only soft delete. The row stays in the DB (so historical
+    references like ratings, completed reviews, etc. remain intact) but
+    is filtered out of lab list views."""
+    paper = _load_paper_or_404(paper_id)
+    role = _resolve_role(paper, actor)
+    _require(role, {ActorRole.HOST})
+
+    lab_id = paper["lab_id"]
+    title = paper.get("title") or paper_id
+    lab = repository.get_lab(lab_id)
+    lab_name = (lab or {}).get("name") or "your lab"
+    host_name = (lab or {}).get("host_display_name") or actor.display_name or actor.email or "the host"
+    author_ids = list(repository.list_paper_author_ids(paper_id))
+
+    repository.archive_paper(paper_id, deleted_by=str(actor.id))
+
+    activity.log(
+        paper_id=paper_id,
+        lab_id=lab_id,
+        actor_id=str(actor.id),
+        event_type="paper.archived",
+        payload={"title": title},
+    )
+
+    notification_message = (
+        f"Your paper '{title}' was archived in '{lab_name}' by {host_name}.\n\n"
+        f"Lab: {lab_name}\n"
+        f"Host: {host_name}\n"
+        f"Paper: {title}"
+    )
+    notifications.notify_many(
+        author_ids,
+        type_="paper_archived",
+        subject=f"Paper archived in {lab_name}",
+        message=notification_message,
+        send_mail=False,
+    )
+
+
 def delete_paper(paper_id: str, actor: User) -> None:
     """Host-only hard delete. Logs an activity row scoped to the lab so
     the deletion remains visible in the lab feed even after cascades

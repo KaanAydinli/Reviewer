@@ -145,6 +145,17 @@ export const deletePaper = async (paperId: string): Promise<void> => {
   }
 };
 
+export const archivePaper = async (paperId: string): Promise<void> => {
+  const res = await fetch(`${BASE_URL}/papers/${paperId}/archive`, {
+    method: 'POST',
+    credentials: 'include',
+  });
+  if (!res.ok && res.status !== 204) {
+    const body = await res.json().catch(() => ({}));
+    throw new Error(typeof body?.detail === 'string' ? body.detail : `Archive failed (${res.status})`);
+  }
+};
+
 export const createPaper = (overleafUrl: string, labId: string): Promise<Paper> =>
   call<Paper>('/papers', {
     method: 'POST',
@@ -432,6 +443,7 @@ export const REVIEWER_STATUS_LABEL: Record<ReviewerStatus, string> = {
 
 export const ACTIVITY_LABEL: Record<string, string> = {
   'paper.created': 'Paper created',
+  'paper.archived': 'Paper archived',
   'paper.restarted': 'New round started',
   'reviewers.assigned': 'Reviewers assigned',
   'deadline.updated': 'Deadline updated',

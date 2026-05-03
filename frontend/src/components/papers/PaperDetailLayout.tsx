@@ -2,8 +2,8 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { AlertTriangle, Bell, ChevronDown, ExternalLink, FileText, Send, Trash2, UserPlus } from 'lucide-react';
-import { addAuthors, deletePaper, getPaper, listAuthorCandidates, notifyReviewers, retryAiReview, type Paper, type UserBrief, REVIEWER_STATUS_LABEL } from '@/lib/papers';
+import { Archive, AlertTriangle, Bell, ChevronDown, ExternalLink, FileText, Send, Trash2, UserPlus } from 'lucide-react';
+import { addAuthors, archivePaper, deletePaper, getPaper, listAuthorCandidates, notifyReviewers, retryAiReview, type Paper, type UserBrief, REVIEWER_STATUS_LABEL } from '@/lib/papers';
 import { StatusProgressBar } from './StatusProgressBar';
 import { ReviewerStatusList } from './ReviewerStatusList';
 import { ReviewerAssignPanel } from './ReviewerAssignPanel';
@@ -36,7 +36,7 @@ export function PaperDetailLayout({ paper: initial, currentUserId, isHost, onPap
   const role = deriveRole(paper, currentUserId, isHost);
   const myReviewer = paper.reviewers.find((r) => r.user.id === currentUserId);
   const [retrying, setRetrying] = useState(false);
-  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [confirmMode, setConfirmMode] = useState<null | 'archive' | 'delete'>(null);
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
 
@@ -149,10 +149,22 @@ export function PaperDetailLayout({ paper: initial, currentUserId, isHost, onPap
             <RestartRoundButton paper={paper} onRestarted={update} />
           )}
           {isHost && (
-            confirmDelete ? (
-              <div className="flex items-center gap-2 rounded-lg border border-rose-500/40 bg-rose-500/10 px-3 py-1.5 text-xs">
-                <span className="font-medium text-rose-700 dark:text-rose-300">
-                  Delete permanently?
+            confirmMode ? (
+              <div
+                className={`flex items-center gap-2 rounded-lg border px-3 py-1.5 text-xs ${
+                  confirmMode === 'delete'
+                    ? 'border-rose-500/40 bg-rose-500/10'
+                    : 'border-amber-500/40 bg-amber-500/10'
+                }`}
+              >
+                <span
+                  className={`font-medium ${
+                    confirmMode === 'delete'
+                      ? 'text-rose-700 dark:text-rose-300'
+                      : 'text-amber-700 dark:text-amber-300'
+                  }`}
+                >
+                  {confirmMode === 'delete' ? 'Delete permanently?' : 'Archive this paper?'}
                 </span>
                 <button
                   type="button"
@@ -161,7 +173,11 @@ export function PaperDetailLayout({ paper: initial, currentUserId, isHost, onPap
                     setDeleteError(null);
                     setDeleting(true);
                     try {
-                      await deletePaper(paper.id);
+                      if (confirmMode === 'delete') {
+                        await deletePaper(paper.id);
+                      } else {
+                        await archivePaper(paper.id);
+                      }
                       if (typeof window !== 'undefined') {
                         window.dispatchEvent(
                           new CustomEvent('papers:changed', {
@@ -172,31 +188,60 @@ export function PaperDetailLayout({ paper: initial, currentUserId, isHost, onPap
                       router.back();
                       router.refresh();
                     } catch (e) {
-                      setDeleteError(e instanceof Error ? e.message : 'Delete failed');
+                      setDeleteError(
+                        e instanceof Error
+                          ? e.message
+                          : confirmMode === 'delete'
+                            ? 'Delete failed'
+                            : 'Archive failed',
+                      );
                       setDeleting(false);
                     }
                   }}
-                  className="rounded-md bg-rose-600 px-2 py-1 font-semibold text-white hover:bg-rose-500 disabled:opacity-50"
+                  className={`rounded-md px-2 py-1 font-semibold text-white disabled:opacity-50 ${
+                    confirmMode === 'delete'
+                      ? 'bg-rose-600 hover:bg-rose-500'
+                      : 'bg-amber-600 hover:bg-amber-500'
+                  }`}
                 >
-                  {deleting ? 'Deleting…' : 'Confirm'}
+                  {deleting
+                    ? confirmMode === 'delete'
+                      ? 'Deleting…'
+                      : 'Archiving…'
+                    : 'Confirm'}
                 </button>
                 <button
                   type="button"
-                  onClick={() => { setConfirmDelete(false); setDeleteError(null); }}
+                  onClick={() => {
+                    setConfirmMode(null);
+                    setDeleteError(null);
+                  }}
                   className="rounded-md border border-neutral-300 dark:border-neutral-700 px-2 py-1 hover:bg-neutral-100 dark:hover:bg-neutral-800"
                 >
                   Cancel
                 </button>
               </div>
             ) : (
-              <button
-                type="button"
-                onClick={() => setConfirmDelete(true)}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-neutral-200 dark:border-neutral-800 px-2.5 py-2 text-xs text-neutral-500 hover:border-rose-500/40 hover:bg-rose-500/5 hover:text-rose-600 dark:hover:text-rose-300"
-                aria-label="Delete paper"
-              >
-                <Trash2 size={13} />
-              </button>
+              <>
+                <button
+                  type="button"
+                  onClick={() => setConfirmMode('archive')}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-neutral-200 dark:border-neutral-800 px-2.5 py-2 text-xs text-neutral-500 hover:border-amber-500/40 hover:bg-amber-500/5 hover:text-amber-600 dark:hover:text-amber-300"
+                  aria-label="Archive paper"
+                  title="Archive (hides from the list, keeps history)"
+                >
+                  <Archive size={13} />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setConfirmMode('delete')}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-neutral-200 dark:border-neutral-800 px-2.5 py-2 text-xs text-neutral-500 hover:border-rose-500/40 hover:bg-rose-500/5 hover:text-rose-600 dark:hover:text-rose-300"
+                  aria-label="Delete paper permanently"
+                  title="Delete permanently (removes the paper and its history)"
+                >
+                  <Trash2 size={13} />
+                </button>
+              </>
             )
           )}
         </div>

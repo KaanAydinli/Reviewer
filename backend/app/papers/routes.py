@@ -73,6 +73,13 @@ def delete_paper(
     service.delete_paper(str(paper_id), current_user)
 
 
+@router.post("/papers/{paper_id}/archive", status_code=204, response_model=None)
+def archive_paper(
+    paper_id: UUID, current_user: User = Depends(get_current_user)
+) -> None:
+    service.archive_paper(str(paper_id), current_user)
+
+
 @router.get(
     "/papers/{paper_id}/reviewer-candidates", response_model=list[CandidateOut]
 )
