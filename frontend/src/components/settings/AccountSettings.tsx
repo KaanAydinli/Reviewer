@@ -92,7 +92,7 @@ const SectionContainer = ({ title, description, errorMsg, successMsg, children }
           initial={{ opacity: 0, height: 0 }}
           animate={{ opacity: 1, height: "auto" }}
           exit={{ opacity: 0, height: 0 }}
-          className="mb-6 p-4 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-600 dark:text-emerald-400 text-sm flex items-center gap-3"
+          className="mb-6 p-4 rounded-xl bg-sky-500/10 border border-sky-500/20 text-sky-600 dark:text-sky-400 text-sm flex items-center gap-3"
         >
           <CheckCircle2 size={18} />
           {successMsg}
@@ -371,7 +371,7 @@ export default function AccountSettingsPage({
                   <Mail size={16} />
                   Connected Google Account
                 </div>
-                <span className="text-xs font-medium text-emerald-600 bg-emerald-500/10 px-2 py-1 rounded-full">Connected</span>
+                <span className="text-xs font-medium text-sky-600 bg-sky-500/10 px-2 py-1 rounded-full">Connected</span>
               </div>
             </div>
 
@@ -432,7 +432,7 @@ export default function AccountSettingsPage({
                             initial={{ opacity: 0, height: 0 }}
                             animate={{ opacity: 1, height: "auto" }}
                             exit={{ opacity: 0, height: 0 }}
-                            className="mb-6 p-4 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-600 dark:text-emerald-400 text-sm flex items-center gap-3"
+                            className="mb-6 p-4 rounded-xl bg-sky-500/10 border border-sky-500/20 text-sky-600 dark:text-sky-400 text-sm flex items-center gap-3"
                           >
                             <CheckCircle2 size={18} />
                             {successMsg}
@@ -547,7 +547,7 @@ export default function AccountSettingsPage({
                     <SlideToReveal 
                       text={hostLab?.inviteCode ?? "-"} 
                       theme={{ 
-                        primary: '#47a141', 
+                        primary: '#4178c0', 
                         border: 'rgba(42,49,66,0.15)',
                         innerBg: 'rgba(255,255,255,0.05)'
                       }} 

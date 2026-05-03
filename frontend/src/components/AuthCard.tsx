@@ -257,7 +257,7 @@ function AuthCardInner({ isGoogleConfigured }: { isGoogleConfigured: boolean }) 
                         animate={{ opacity: 1, y: 0 }}
                         className={`p-4 rounded-xl text-sm font-medium ${
                           errorMsg.startsWith("SUCCESS:") 
-                            ? "bg-emerald-500/10 border border-emerald-500/20 text-emerald-600 dark:text-emerald-400"
+                            ? "bg-sky-500/10 border border-sky-500/20 text-sky-600 dark:text-sky-400"
                             : "bg-destructive/10 border border-destructive/20 text-destructive"
                         }`}
                       >

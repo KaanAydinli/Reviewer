@@ -9,6 +9,7 @@ from fastapi import HTTPException
 
 CONVERSIONS_BUCKET = "paper-conversions"
 TEMPLATES_BUCKET = "paper-templates"
+GIT_PAPERS_BUCKET = "git-papers"
 
 
 def _conversions_client():
@@ -19,6 +20,11 @@ def _conversions_client():
 def _templates_client():
     from app.db.db import supabase
     return supabase.storage.from_(TEMPLATES_BUCKET)
+
+
+def _git_papers_client():
+    from app.db.db import supabase
+    return supabase.storage.from_(GIT_PAPERS_BUCKET)
 
 
 # ---------- Low-level ----------
@@ -105,3 +111,36 @@ def ensure_template_local(project_id: str, snapshot_dir: Path) -> bool:
         return True
     except RuntimeError:
         return False
+
+
+# ---------- Git papers ----------
+
+def paper_zip_path(paper_id: str) -> str:
+    return f"{paper_id}.zip"
+
+
+def upload_paper_directory(paper_id: str, local_dir: Path) -> str:
+    """Zip a cloned paper directory and upload to Supabase. Returns the storage path."""
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, mode="w", compression=zipfile.ZIP_DEFLATED) as zf:
+        for file_path in local_dir.rglob("*"):
+            if not file_path.is_file():
+                continue
+            if ".git" in file_path.parts:
+                continue
+            zf.write(file_path, file_path.relative_to(local_dir))
+    path = paper_zip_path(paper_id)
+    _upload(_git_papers_client(), path, buf.getvalue(), content_type="application/zip")
+    return path
+
+
+def download_paper_to_directory(paper_id: str, target_dir: Path) -> None:
+    """Download a paper ZIP from Supabase and extract it into target_dir."""
+    data = _download(_git_papers_client(), paper_zip_path(paper_id))
+    target_dir.mkdir(parents=True, exist_ok=True)
+    with zipfile.ZipFile(io.BytesIO(data)) as zf:
+        zf.extractall(target_dir)
+
+
+def delete_paper_zip(paper_id: str) -> None:
+    _delete(_git_papers_client(), paper_zip_path(paper_id))

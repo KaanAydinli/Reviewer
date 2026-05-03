@@ -26,10 +26,10 @@ function MetricCard({
 }) {
   const toneClass: Record<typeof tone, string> = {
     neutral: "text-neutral-900 dark:text-neutral-100",
-    green: "text-green-600 dark:text-green-400",
+    green: "text-sky-600 dark:text-sky-400",
     red: "text-red-600 dark:text-red-400",
     amber: "text-amber-600 dark:text-amber-400",
-    blue: "text-blue-600 dark:text-blue-400",
+    blue: "text-primary dark:text-primary",
   };
 
   return (

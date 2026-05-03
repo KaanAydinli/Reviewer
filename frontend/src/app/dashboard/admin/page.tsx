@@ -72,7 +72,7 @@ function FeedbackBanner({ msg }: { msg: { type: 'ok' | 'err'; text: string } | n
           exit={{ opacity: 0 }}
           className={`flex items-start gap-2 p-3 rounded-xl text-sm border ${
             isOk
-              ? 'bg-emerald-500/10 border-emerald-500/20 text-emerald-700 dark:text-emerald-300'
+              ? 'bg-sky-500/10 border-sky-500/20 text-sky-700 dark:text-sky-300'
               : 'bg-destructive/10 border-destructive/20 text-destructive'
           }`}
         >
@@ -582,7 +582,7 @@ export default function AdminDashboardPage() {
                             </div>
                             <span className={`shrink-0 text-xs px-2.5 py-1 rounded-full font-medium border ml-4 ${
                               hostLabs.length > 0
-                                ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-500/20'
+                                ? 'bg-sky-500/10 text-sky-700 dark:text-sky-400 border-sky-500/20'
                                 : 'bg-secondary text-muted-foreground border-border'
                             }`}>
                               {hostLabs.length > 0 ? `${hostLabs.length} lab` : 'No lab'}

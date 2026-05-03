@@ -453,6 +453,11 @@ def get_conversion_job(job_id: int, db: Session = Depends(get_db)):
     return converter_service.get_by_id(db, job_id)
 
 
+@router.delete("/conversions/{job_id}", status_code=204)
+def delete_conversion_job(job_id: int, db: Session = Depends(get_db), _: User = Depends(get_current_user)):
+    converter_service.delete_job(db, job_id)
+
+
 @router.get("/conversions/{job_id}/download")
 def download_conversion_job_bundle(
     job_id: int,

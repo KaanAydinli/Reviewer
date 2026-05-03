@@ -86,22 +86,22 @@ export default function MemberLabContent({
   const darkMode = mounted ? resolvedTheme === 'dark' : false;
 
   const theme = {
-    bg: darkMode ? '#0e1216' : '#f0f2f4',
-    surface: darkMode ? '#13181e' : '#ffffff',
-    surfaceMuted: darkMode ? 'rgba(17,23,20,0.92)' : 'rgba(255,255,255,0.92)',
-    text: darkMode ? '#f3f4f6' : '#111827',
-    muted: darkMode ? '#9ca3af' : '#6b7280',
-    border: darkMode ? 'rgba(42,47,44,0.9)' : 'rgba(229,231,235,0.9)',
-    primary: darkMode ? '#4ade80' : '#2f7d32',
-    secondary: '#059669',
-    tertiary: '#0f766e',
+    bg: darkMode ? '#0e1116' : '#fafbfc',
+    surface: darkMode ? '#131722' : '#ffffff',
+    surfaceMuted: darkMode ? 'rgba(24,29,42,0.92)' : 'rgba(248,250,251,0.92)',
+    text: darkMode ? '#f5f7fa' : '#2c3e50',
+    muted: darkMode ? '#a7b0c0' : '#7f8c8d',
+    border: darkMode ? 'rgba(42,49,66,0.9)' : 'rgba(221,228,234,0.9)',
+    primary: '#4178c0',
+    secondary: '#2980b9',
+    tertiary: '#3498db',
     innerBg: darkMode ? 'rgba(255,255,255,0.03)' : 'rgba(0,0,0,0.02)',
-    deepLeaf: '#1c451c',
-    chipBgHost: darkMode ? 'rgba(74,222,128,0.12)' : 'rgba(5,150,105,0.08)',
-    chipBgAttendee: darkMode ? 'rgba(15,118,110,0.18)' : 'rgba(15,118,110,0.08)',
-    hoverHost: darkMode ? 'rgba(74,222,128,0.08)' : 'rgba(47,125,50,0.05)',
-    hoverAttendee: darkMode ? 'rgba(15,118,110,0.12)' : 'rgba(15,118,110,0.05)',
-    danger: '#ef4444',
+    deepLeaf: '#1a3a5a',
+    chipBgHost: darkMode ? 'rgba(65,120,192,0.12)' : 'rgba(65,120,192,0.08)',
+    chipBgAttendee: darkMode ? 'rgba(41,128,185,0.18)' : 'rgba(41,128,185,0.08)',
+    hoverHost: darkMode ? 'rgba(65,120,192,0.08)' : 'rgba(65,120,192,0.05)',
+    hoverAttendee: darkMode ? 'rgba(41,128,185,0.12)' : 'rgba(41,128,185,0.05)',
+    danger: '#e74c3c',
   };
 
   const members = membersProp && membersProp.length > 0 ? membersProp : [];

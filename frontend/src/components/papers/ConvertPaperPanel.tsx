@@ -1,10 +1,11 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { ChevronDown, ChevronRight, Download, Info, Loader2, RefreshCw } from 'lucide-react';
+import { ChevronDown, ChevronRight, Download, Info, Loader2, RefreshCw, Trash2 } from 'lucide-react';
 import {
   anonymizeAnalysisPaper,
   convertAnalysisPaper,
+  deleteConversionJob,
   getConversionDownloadUrl,
   getConversionJob,
   listConversionJobsForPaper,
@@ -239,6 +240,11 @@ export function ConvertPaperPanel({ paper }: Props) {
                   key={row.venueId}
                   row={row}
                   onAnonymize={() => anonymize(row.venueId) as Promise<void>}
+                  onDelete={async () => {
+                    const ids = [row.latestConvertJob?.id, row.latestAnonJob?.id].filter(Boolean) as number[];
+                    await Promise.all(ids.map(deleteConversionJob));
+                    setJobs((prev) => prev.filter((j) => !ids.includes(j.id)));
+                  }}
                 />
               ))
             )}
@@ -314,15 +320,21 @@ function buildVersionRows(
 
 // ── VersionRow component ────────────────────────────────────────────────────
 
-function VersionRow({ row, onAnonymize }: { row: VersionRow; onAnonymize: () => Promise<void> }) {
+function VersionRow({ row, onAnonymize, onDelete }: { row: VersionRow; onAnonymize: () => Promise<void>; onDelete: () => Promise<void> }) {
   const { latestConvertJob: cvt, latestAnonJob: anon } = row;
   const [anonBusy, setAnonBusy] = useState(false);
+  const [deleteBusy, setDeleteBusy] = useState(false);
   const [showCvtDetails, setShowCvtDetails] = useState(false);
   const [showAnonDetails, setShowAnonDetails] = useState(false);
 
   const handleAnonymize = async () => {
     setAnonBusy(true);
     try { await onAnonymize(); } finally { setAnonBusy(false); }
+  };
+
+  const handleDelete = async () => {
+    setDeleteBusy(true);
+    try { await onDelete(); } finally { setDeleteBusy(false); }
   };
 
   return (
@@ -355,7 +367,7 @@ function VersionRow({ row, onAnonymize }: { row: VersionRow; onAnonymize: () => 
         />
       )}
 
-      {/* Downloads + anonymize button */}
+      {/* Downloads + anonymize + delete */}
       <div className="flex items-center gap-2 flex-wrap">
         {cvt?.output_url && (
           <a href={getConversionDownloadUrl(cvt.id)} download
@@ -384,6 +396,16 @@ function VersionRow({ row, onAnonymize }: { row: VersionRow; onAnonymize: () => 
             'Anonymize'
           )}
         </button>
+        {!row.isOriginal && (
+          <button
+            type="button"
+            disabled={deleteBusy || cvt?.status === 'running' || anon?.status === 'running'}
+            onClick={handleDelete}
+            className="inline-flex items-center gap-1 rounded-lg border border-rose-200 dark:border-rose-800 px-2 py-1 text-[11px] text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-900/20 disabled:opacity-50"
+          >
+            {deleteBusy ? <Loader2 size={10} className="animate-spin" /> : <Trash2 size={10} />}
+          </button>
+        )}
       </div>
     </div>
   );

@@ -26,7 +26,7 @@ const SERVICES_CONFIG = [
 const DAY_COUNTS = [30, 60, 90] as const;
 
 const statusDot: Record<Status, string> = {
-  operational: 'bg-emerald-400',
+  operational: 'bg-sky-400',
   degraded: 'bg-amber-400',
   down: 'bg-red-400',
   checking: 'bg-neutral-500 animate-pulse',
@@ -40,14 +40,14 @@ const statusLabel: Record<Status, string> = {
 };
 
 const statusColor: Record<Status, string> = {
-  operational: 'text-emerald-400',
+  operational: 'text-sky-400',
   degraded: 'text-amber-400',
   down: 'text-red-400',
   checking: 'text-neutral-400',
 };
 
 const barBg: Record<string, string> = {
-  up: 'bg-emerald-400',
+  up: 'bg-sky-400',
   degraded: 'bg-amber-400',
   down: 'bg-red-400',
 };
@@ -136,7 +136,7 @@ export default function StatusPage() {
         : 'degraded';
 
   const bannerStyles: Record<Status, { bg: string; text: string; label: string }> = {
-    operational: { bg: 'bg-emerald-500/10 border-emerald-500/20', text: 'text-emerald-400', label: 'All Systems Operational' },
+    operational: { bg: 'bg-sky-500/10 border-sky-500/20', text: 'text-sky-400', label: 'All Systems Operational' },
     degraded: { bg: 'bg-amber-500/10 border-amber-500/20', text: 'text-amber-400', label: 'Partial System Outage' },
     down: { bg: 'bg-red-500/10 border-red-500/20', text: 'text-red-400', label: 'Major System Outage' },
     checking: { bg: 'bg-neutral-500/10 border-neutral-500/20', text: 'text-neutral-400', label: 'Checking Systems...' },
@@ -150,7 +150,7 @@ export default function StatusPage() {
 
         {/* Header */}
         <Link href="/" className="inline-flex items-center gap-2.5 mb-10 group">
-          <Activity className="w-5 h-5 text-emerald-400 group-hover:text-emerald-300 transition-colors" />
+          <Activity className="w-5 h-5 text-sky-400 group-hover:text-sky-300 transition-colors" />
           <span className="text-[15px]">
             <span className="font-semibold text-white">Overleaf AI</span>
             <span className="text-neutral-500 ml-1.5">Status</span>

@@ -134,7 +134,7 @@ function ReviewerDetailPanel({
             <div className="opacity-60 text-xs uppercase tracking-wide">
               On Time
             </div>
-            <div className="text-xl font-semibold text-green-600">
+            <div className="text-xl font-semibold text-sky-600">
               {stats.on_time}
             </div>
           </div>
@@ -331,7 +331,7 @@ export default function LabActivity({
           <h3 className="mb-2 text-sm uppercase tracking-wide opacity-70">
             My Average Rating
           </h3>
-          <div className="text-3xl font-semibold text-green-600 dark:text-green-400">
+          <div className="text-3xl font-semibold text-sky-600 dark:text-sky-400">
             {me && me.rating_count > 0 ? me.average_rating.toFixed(2) : "—"}
           </div>
           <p className="text-xs opacity-60 mt-1">

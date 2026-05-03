@@ -20,7 +20,7 @@ export function TemplateCard({ template, onExtract, extracting = false, theme }:
       onMouseLeave={(e) => { e.currentTarget.style.transform = 'translateY(0)'; }}
     >
       <div className="flex justify-between items-start mb-4">
-        <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-green-100 text-green-700">
+        <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-sky-100 text-sky-700">
           Template
         </span>
         {template.is_system && (
