@@ -472,10 +472,14 @@ def assign_reviewers(
     _require(role, {ActorRole.HOST})
 
     current_status = _parse_status(paper["status"])
-    if current_status not in (PaperStatus.WAITING_FOR_REVIEW, PaperStatus.REVIEW_IN_PROGRESS):
+    if current_status not in (
+        PaperStatus.WAITING_FOR_REVIEW,
+        PaperStatus.CITATION_CHECK,
+        PaperStatus.REVIEW_IN_PROGRESS,
+    ):
         raise HTTPException(
             status.HTTP_409_CONFLICT,
-            "Reviewers can only be assigned while the paper is waiting for review or in review",
+            "Reviewers can only be assigned while the paper is waiting for review, in format check, or in review",
         )
 
     lab = repository.get_lab(paper["lab_id"])
@@ -513,7 +517,17 @@ def assign_reviewers(
         meta_fields["paper_deadline"] = paper_deadline.isoformat()
     repository.update_meta(paper_id, **meta_fields)
 
-    # Note: review is NOT auto-started here. Host/author must call start_review.
+    # If format check is already done and paper is still in CITATION_CHECK,
+    # advance to REVIEW_IN_PROGRESS now that reviewers have been assigned.
+    if current_status == PaperStatus.CITATION_CHECK:
+        meta = repository.get_meta(paper_id)
+        if meta.get("citation_checked"):
+            try:
+                repository.transition_paper_status(
+                    paper_id, PaperStatus.CITATION_CHECK, PaperStatus.REVIEW_IN_PROGRESS
+                )
+            except ConflictError:
+                pass
 
     notifications.notify_many(
         filtered,
@@ -539,9 +553,10 @@ def assign_reviewers(
 
 
 def start_review(paper_id: str, actor: User) -> PaperOut:
-    """Explicitly start the review phase.
+    """Mark the paper as ready — locks venue and kicks off format/reference check.
 
-    Requires at least one active (PENDING/RESCHEDULED) reviewer.
+    Requires paper_type to be set. Reviewer assignment can happen in parallel
+    while the format check runs in the background.
     Only host or authors can trigger this.
     """
     paper = _load_paper_or_404(paper_id)
@@ -551,13 +566,11 @@ def start_review(paper_id: str, actor: User) -> PaperOut:
     if _parse_status(paper["status"]) != PaperStatus.WAITING_FOR_REVIEW:
         raise HTTPException(status.HTTP_409_CONFLICT, "Paper is not waiting for review")
 
-    round_ = int(paper.get("round") or 1)
-    reviewers = repository.list_paper_reviewers(paper_id, round_=round_)
-    active = [r for r in reviewers if r.get("status") in ("PENDING", "RESCHEDULED")]
-    if not active:
+    meta = repository.get_meta(paper_id)
+    if not meta.get("paper_type") and not paper.get("paper_type"):
         raise HTTPException(
             status.HTTP_400_BAD_REQUEST,
-            "Assign at least one reviewer before starting the review",
+            "Set the paper type before marking the paper as ready",
         )
 
     try:
@@ -1149,6 +1162,15 @@ async def _run_citation_then_review(paper_id: str) -> None:
         payload={"detail": "automatic check"},
     )
 
+    # Only advance to REVIEW_IN_PROGRESS if at least one reviewer is already assigned.
+    # If not, the advance will happen when assign_reviewers is called later.
+    paper = repository.get_paper(paper_id)
+    round_ = int((paper or {}).get("round") or 1)
+    reviewers = repository.list_paper_reviewers(paper_id, round_=round_)
+    active = [r for r in reviewers if r.get("status") in ("PENDING", "RESCHEDULED")]
+    if not active:
+        return  # waiting for reviewer assignment; assign_reviewers will advance
+
     try:
         repository.transition_paper_status(
             paper_id, PaperStatus.CITATION_CHECK, PaperStatus.REVIEW_IN_PROGRESS
@@ -1267,6 +1289,9 @@ def update_checklist(
         try:
             repository.transition_paper_status(
                 paper_id, PaperStatus.AI_CHECKLIST, PaperStatus.REVIEW_DONE
+            )
+            repository.transition_paper_status(
+                paper_id, PaperStatus.REVIEW_DONE, PaperStatus.READY_TO_SUBMIT
             )
         except ConflictError as exc:
             raise HTTPException(status.HTTP_409_CONFLICT, str(exc))

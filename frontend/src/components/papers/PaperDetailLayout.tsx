@@ -42,8 +42,6 @@ export function PaperDetailLayout({ paper: initial, currentUserId, isHost, onPap
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
-  const [startingReview, setStartingReview] = useState(false);
-  const [startError, setStartError] = useState<string | null>(null);
   const [showAddReviewer, setShowAddReviewer] = useState(false);
   const cachedParse = paper.paper_parse_cache as PaperParseOut | null | undefined;
   const [paperParse, setPaperParse] = useState<PaperParseOut | null>(cachedParse ?? null);
@@ -105,23 +103,6 @@ export function PaperDetailLayout({ paper: initial, currentUserId, isHost, onPap
   const activeReviewers = paper.reviewers.filter(
     (r) => r.status === 'PENDING' || r.status === 'RESCHEDULED',
   );
-  const canStartReview =
-    paper.status === 'WAITING_FOR_REVIEW' &&
-    (role === 'host' || role === 'author') &&
-    activeReviewers.length > 0;
-
-  const handleStartReview = async () => {
-    setStartError(null);
-    setStartingReview(true);
-    try {
-      const updated = await startReview(paper.id);
-      update(updated);
-    } catch (e) {
-      setStartError(e instanceof Error ? e.message : 'Failed to start review');
-    } finally {
-      setStartingReview(false);
-    }
-  };
 
   return (
     <div className="space-y-6">
@@ -224,10 +205,6 @@ export function PaperDetailLayout({ paper: initial, currentUserId, isHost, onPap
             myReviewer={myReviewer}
             update={update}
             activeReviewers={activeReviewers}
-            canStartReview={canStartReview}
-            startingReview={startingReview}
-            startError={startError}
-            handleStartReview={handleStartReview}
             showAddReviewer={showAddReviewer}
             setShowAddReviewer={setShowAddReviewer}
             retrying={retrying}
@@ -272,10 +249,6 @@ type StagePanelProps = {
   myReviewer: ReturnType<Paper['reviewers']['find']>;
   update: (p: Paper) => void;
   activeReviewers: Paper['reviewers'];
-  canStartReview: boolean;
-  startingReview: boolean;
-  startError: string | null;
-  handleStartReview: () => void;
   showAddReviewer: boolean;
   setShowAddReviewer: (v: boolean) => void;
   retrying: boolean;
@@ -291,10 +264,6 @@ function StagePanel({
   myReviewer,
   update,
   activeReviewers,
-  canStartReview,
-  startingReview,
-  startError,
-  handleStartReview,
   showAddReviewer,
   setShowAddReviewer,
   retrying,
@@ -342,27 +311,6 @@ function StagePanel({
             >
               <ReviewerStatusList paper={paper} isHost={isHost} onChange={update} />
 
-              {/* Start Review button */}
-              {(role === 'host' || role === 'author') && (
-                <div className="mt-4 flex flex-col gap-2">
-                  {startError && (
-                    <p className="rounded-lg bg-red-500/10 px-3 py-2 text-xs text-red-600 dark:text-red-300">
-                      {startError}
-                    </p>
-                  )}
-                  <div className="flex justify-end">
-                    <button
-                      type="button"
-                      disabled={!canStartReview || startingReview}
-                      onClick={handleStartReview}
-                      title={activeReviewers.length === 0 ? 'Assign at least one reviewer first' : undefined}
-                      className="rounded-xl bg-primary px-5 py-2 text-sm font-semibold text-white shadow-sm transition hover:opacity-90 disabled:opacity-40 disabled:cursor-not-allowed"
-                    >
-                      {startingReview ? 'Starting…' : 'Start Review →'}
-                    </button>
-                  </div>
-                </div>
-              )}
             </PrimarySection>
           )}
 
@@ -389,8 +337,31 @@ function StagePanel({
             ? <PrimarySection title="Format & Reference Check">
                 <p className="text-sm text-emerald-600 dark:text-emerald-400">✓ Checks completed</p>
               </PrimarySection>
-            : <Idle text="Checks will run automatically once the review starts." />
+            : <Idle text="Checks will run automatically once the paper is marked ready." />
           }
+
+          {/* Reviewer assignment runs in parallel with the format check */}
+          {role === 'host' && paper.status === 'CITATION_CHECK' && (
+            <PrimarySection
+              title="Assign reviewers"
+              subtitle="Format check is running in the background — assign reviewers in the meantime."
+            >
+              <ReviewerAssignPanel paper={paper} onAssigned={update} />
+            </PrimarySection>
+          )}
+
+          {paper.reviewers.length > 0 && paper.status === 'CITATION_CHECK' && (
+            <PrimarySection
+              title="Reviewers"
+              subtitle={`${activeReviewers.length} pending · ${paper.reviewers.filter(r => r.status === 'COMPLETED').length} done`}
+            >
+              <ReviewerStatusList paper={paper} isHost={isHost} onChange={update} />
+            </PrimarySection>
+          )}
+
+          {paper.reviewers.length === 0 && role !== 'host' && paper.status === 'CITATION_CHECK' && (
+            <Idle text="Waiting for the host to assign reviewers." />
+          )}
         </>
       );
 
@@ -864,6 +835,23 @@ function SuggestionsPanel({ paper, onUpdate }: { paper: Paper; onUpdate: (p: Pap
   const [state, setState] = useState<SuggestionState>(cached ? 'done' : 'loading');
   const [suggestions, setSuggestions] = useState<PaperRecommendationsOut | null>(cached ?? null);
   const [configureVenueId, setConfigureVenueId] = useState<number | null>(null);
+  const [markingReady, setMarkingReady] = useState(false);
+  const [readyError, setReadyError] = useState<string | null>(null);
+
+  const canMarkReady = !!paper.meta.paper_type;
+
+  const handleReady = async () => {
+    setReadyError(null);
+    setMarkingReady(true);
+    try {
+      const updated = await startReview(paper.id);
+      onUpdate(updated);
+    } catch (e) {
+      setReadyError(e instanceof Error ? e.message : 'Failed to mark as ready');
+    } finally {
+      setMarkingReady(false);
+    }
+  };
 
   const run = async (force = false) => {
     setState('loading');
@@ -942,6 +930,27 @@ function SuggestionsPanel({ paper, onUpdate }: { paper: Paper; onUpdate: (p: Pap
           onConfigure={setConfigureVenueId}
         />
       </div>
+
+      {isEditable && (
+        <div className="mt-5 flex flex-col gap-2">
+          {readyError && (
+            <p className="rounded-lg bg-red-500/10 px-3 py-2 text-xs text-red-600 dark:text-red-300">{readyError}</p>
+          )}
+          {!canMarkReady && (
+            <p className="text-xs text-neutral-400 dark:text-neutral-500">Set a paper type to continue.</p>
+          )}
+          <div className="flex justify-end">
+            <button
+              type="button"
+              onClick={handleReady}
+              disabled={!canMarkReady || markingReady}
+              className="rounded-xl bg-primary px-5 py-2 text-sm font-semibold text-white shadow-sm transition hover:opacity-90 disabled:opacity-40 disabled:cursor-not-allowed"
+            >
+              {markingReady ? 'Starting…' : 'Ready →'}
+            </button>
+          </div>
+        </div>
+      )}
     </PrimarySection>
   );
 }
@@ -1512,7 +1521,6 @@ function VenuePickerField({ paper, venues, loading, onUpdate, onConfigure, edita
 // ── VenueConfigForm ───────────────────────────────────────────────────────────
 // Inline venue spec editor — rendered inside PrimarySection, no overlay.
 
-const toSlug = (v: string) => v.toLowerCase().replace(/\s+/g, '-').replace(/[^a-z0-9-]/g, '');
 const splitComma = (v: string) => v.split(',').map(s => s.trim()).filter(Boolean);
 
 function VenueConfigForm({ venueId }: { venueId: number }) {
