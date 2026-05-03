@@ -26,13 +26,12 @@ export function ReviewPanel({ paper: _paper, reviewer, onUpdated }: Props) {
   const [error, setError] = useState<string | null>(null);
 
   const today = new Date().toISOString().slice(0, 10);
-  const globalDeadline = paper.meta.global_deadline ?? null;
   const rescheduleMinDate = (() => {
-    if (!globalDeadline) return today;
-    const d = new Date(`${globalDeadline}T00:00:00`);
+    if (!reviewer.deadline) return today;
+    const d = new Date(`${reviewer.deadline}T00:00:00`);
     d.setDate(d.getDate() + 1);
-    const afterGlobal = d.toISOString().slice(0, 10);
-    return afterGlobal > today ? afterGlobal : today;
+    const afterOwn = d.toISOString().slice(0, 10);
+    return afterOwn > today ? afterOwn : today;
   })();
 
   const finish = async () => {
@@ -78,7 +77,11 @@ export function ReviewPanel({ paper: _paper, reviewer, onUpdated }: Props) {
       return;
     }
     if (requestedDate < rescheduleMinDate) {
-      setError('Requested deadline must be after the current global deadline and not in the past');
+      setError(
+        reviewer.deadline
+          ? `Requested deadline must be after your current deadline (${reviewer.deadline})`
+          : 'Requested deadline cannot be in the past'
+      );
       return;
     }
     setBusy(true);

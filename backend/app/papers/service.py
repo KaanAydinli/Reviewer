@@ -570,7 +570,7 @@ def assign_reviewers(
     repository.insert_paper_reviewers(
         paper_id, filtered, deadline=deadline, round_=int(paper["round"])
     )
-    repository.update_meta(paper_id, global_deadline=deadline.isoformat())
+    _recalculate_global_deadline(paper_id, int(paper["round"]))
 
     # First assignment starts the round; later assignments keep the
     # paper in REVIEW_IN_PROGRESS so the host can continue adding reviewers.
@@ -641,6 +641,7 @@ def remove_reviewer(paper_id: str, reviewer_id: str, actor: User) -> PaperOut:
 
     user_id = reviewer["user_id"]
     repository.delete_reviewer(reviewer_id)
+    _recalculate_global_deadline(paper_id, int(paper["round"]))
 
     activity.log(
         paper_id=paper_id,
@@ -688,6 +689,7 @@ def set_deadline(
 
     if reviewer_id:
         repository.update_reviewer_deadline(reviewer_id, deadline)
+        _recalculate_global_deadline(paper_id, int(paper["round"]))
     else:
         repository.update_meta(paper_id, global_deadline=deadline.isoformat())
 
@@ -699,6 +701,19 @@ def set_deadline(
         payload={"deadline": deadline.isoformat(), "reviewer_id": reviewer_id},
     )
     return _build_paper(repository.get_paper(paper_id) or paper)
+
+
+def _recalculate_global_deadline(paper_id: str, round_: int) -> None:
+    """Set global_deadline to the max deadline of active (PENDING/RESCHEDULED) reviewers."""
+    reviewers = repository.list_paper_reviewers(paper_id, round_=round_)
+    active_statuses = {ReviewerStatus.PENDING.value, ReviewerStatus.RESCHEDULED.value}
+    deadlines = [
+        r["deadline"]
+        for r in reviewers
+        if r.get("status") in active_statuses and r.get("deadline")
+    ]
+    if deadlines:
+        repository.update_meta(paper_id, global_deadline=max(deadlines))
 
 
 def _settle_review_phase(paper_id: str, lab_id: str, round_: int, current_status: str) -> None:
@@ -943,16 +958,12 @@ def _submit_request(
         )
 
     if type_ == ReviewerRequestType.RESCHEDULE and requested_date is not None:
-        paper_for_request = reviewer.get("papers") or {}
-        paper_id = paper_for_request.get("id")
-        if paper_id:
-            meta = repository.get_meta(paper_id)
-            global_deadline = _parse_date(meta.get("global_deadline"))
-            if global_deadline and requested_date <= global_deadline:
-                raise HTTPException(
-                    status.HTTP_400_BAD_REQUEST,
-                    "Requested deadline must be later than the current global deadline",
-                )
+        own_deadline = _parse_date(reviewer.get("deadline"))
+        if own_deadline and requested_date <= own_deadline:
+            raise HTTPException(
+                status.HTTP_400_BAD_REQUEST,
+                "Requested deadline must be later than your current deadline",
+            )
 
     existing = repository.list_pending_request_for_reviewer(reviewer_id)
     if existing:
@@ -1051,6 +1062,7 @@ def resolve_request(
                 )
             except ConflictError:
                 pass
+            _recalculate_global_deadline(paper_id, int(paper["round"]))
         elif type_ == ReviewerRequestType.RESCHEDULE:
             chosen = new_deadline or _parse_date(request_row.get("requested_date"))
             if not chosen:
@@ -1066,15 +1078,16 @@ def resolve_request(
                     "Deadline cannot be in the past",
                 )
 
-            meta = repository.get_meta(paper_id)
-            global_deadline = _parse_date(meta.get("global_deadline"))
-            if global_deadline and chosen <= global_deadline:
+            reviewer_row = repository.get_reviewer_row(reviewer_id)
+            own_deadline = _parse_date((reviewer_row or {}).get("deadline"))
+            if own_deadline and chosen <= own_deadline:
                 raise HTTPException(
                     status.HTTP_400_BAD_REQUEST,
-                    "Approved deadline must be later than the current global deadline",
+                    "Approved deadline must be later than the reviewer's current deadline",
                 )
 
             repository.update_reviewer_deadline(reviewer_id, chosen)
+            _recalculate_global_deadline(paper_id, int(paper["round"]))
 
     activity.log(
         paper_id=paper_id,

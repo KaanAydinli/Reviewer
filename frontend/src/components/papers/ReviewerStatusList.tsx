@@ -26,18 +26,11 @@ export function ReviewerStatusList({ paper, isHost, onChange }: Props) {
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [rescheduleDate, setRescheduleDate] = useState<Record<string, string>>({});
+  const [overrideRequestId, setOverrideRequestId] = useState<string | null>(null);
   const [confirmRemove, setConfirmRemove] = useState<string | null>(null);
   const [removing, setRemoving] = useState<string | null>(null);
 
   const today = new Date().toISOString().slice(0, 10);
-  const globalDeadline = paper.meta.global_deadline ?? null;
-  const overrideMinDate = (() => {
-    if (!globalDeadline) return today;
-    const d = new Date(`${globalDeadline}T00:00:00`);
-    d.setDate(d.getDate() + 1);
-    const afterGlobal = d.toISOString().slice(0, 10);
-    return afterGlobal > today ? afterGlobal : today;
-  })();
 
   const unassign = async (reviewerId: string) => {
     setError(null);
@@ -75,6 +68,7 @@ export function ReviewerStatusList({ paper, isHost, onChange }: Props) {
         newDeadline ?? undefined,
       );
       onChange(updated);
+      setOverrideRequestId(null);
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Failed to resolve request');
     } finally {
@@ -97,35 +91,49 @@ export function ReviewerStatusList({ paper, isHost, onChange }: Props) {
           {error}
         </p>
       )}
-      {paper.reviewers.map((r) => (
-        <ReviewerRow
-          key={r.id}
-          reviewer={r}
-          isHost={isHost}
-          busy={busy === (r.pending_request?.id ?? '')}
-          rescheduleDate={r.pending_request?.id ? rescheduleDate[r.pending_request.id] : undefined}
-          onChangeRescheduleDate={(d) => {
-            if (r.pending_request?.id) {
-              setRescheduleDate((m) => ({ ...m, [r.pending_request!.id]: d }));
+      {paper.reviewers.map((r) => {
+        const minOverrideDate = (() => {
+          if (!r.deadline) return today;
+          const d = new Date(`${r.deadline}T00:00:00`);
+          d.setDate(d.getDate() + 1);
+          const afterOwn = d.toISOString().slice(0, 10);
+          return afterOwn > today ? afterOwn : today;
+        })();
+        return (
+          <ReviewerRow
+            key={r.id}
+            reviewer={r}
+            isHost={isHost}
+            busy={busy === (r.pending_request?.id ?? '')}
+            rescheduleDate={
+              r.pending_request?.id ? rescheduleDate[r.pending_request.id] : undefined
             }
-          }}
-          onResolve={(decision, customDate) =>
-            r.pending_request &&
-            resolveRequest(
-              r.pending_request.id,
-              decision,
-              r.pending_request.requested_date,
-              customDate,
-            )
-          }
-          minOverrideDate={overrideMinDate}
-          confirmRemove={confirmRemove === r.id}
-          removing={removing === r.id}
-          onAskRemove={() => setConfirmRemove(r.id)}
-          onCancelRemove={() => setConfirmRemove(null)}
-          onConfirmRemove={() => unassign(r.id)}
-        />
-      ))}
+            showOverride={overrideRequestId === (r.pending_request?.id ?? '')}
+            onChangeRescheduleDate={(d) => {
+              if (r.pending_request?.id) {
+                setRescheduleDate((m) => ({ ...m, [r.pending_request!.id]: d }));
+              }
+            }}
+            onShowOverride={() => r.pending_request && setOverrideRequestId(r.pending_request.id)}
+            onCancelOverride={() => setOverrideRequestId(null)}
+            onResolve={(decision, customDate) =>
+              r.pending_request &&
+              resolveRequest(
+                r.pending_request.id,
+                decision,
+                r.pending_request.requested_date,
+                customDate,
+              )
+            }
+            minOverrideDate={minOverrideDate}
+            confirmRemove={confirmRemove === r.id}
+            removing={removing === r.id}
+            onAskRemove={() => setConfirmRemove(r.id)}
+            onCancelRemove={() => setConfirmRemove(null)}
+            onConfirmRemove={() => unassign(r.id)}
+          />
+        );
+      })}
     </div>
   );
 }
@@ -135,7 +143,10 @@ function ReviewerRow({
   isHost,
   busy,
   rescheduleDate,
+  showOverride,
   onChangeRescheduleDate,
+  onShowOverride,
+  onCancelOverride,
   onResolve,
   minOverrideDate,
   confirmRemove,
@@ -148,7 +159,10 @@ function ReviewerRow({
   isHost: boolean;
   busy: boolean;
   rescheduleDate?: string;
+  showOverride: boolean;
   onChangeRescheduleDate: (d: string) => void;
+  onShowOverride: () => void;
+  onCancelOverride: () => void;
   onResolve: (decision: 'APPROVE' | 'REJECT', customDate?: string) => void;
   minOverrideDate: string;
   confirmRemove: boolean;
@@ -210,7 +224,7 @@ function ReviewerRow({
         )}
       </div>
 
-      {r.pending_request && (
+      {isHost && r.pending_request && (
         <div className="mt-3 rounded-lg border border-amber-500/30 bg-amber-500/5 px-3 py-2 text-xs">
           <p className="font-medium text-amber-700 dark:text-amber-300">
             {r.pending_request.type === 'DECLINE' ? 'Decline' : 'Reschedule'} requested
@@ -223,42 +237,74 @@ function ReviewerRow({
               Requested date: <strong>{r.pending_request.requested_date}</strong>
             </p>
           )}
-          {isHost && (
-            <div className="mt-3 flex flex-wrap items-end gap-2">
-              {r.pending_request.type === 'RESCHEDULE' && (
-                <label className="flex flex-col text-[11px] text-neutral-500">
+          <div className="mt-3 flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => onResolve('APPROVE')}
+              className="rounded-md bg-emerald-600 px-2.5 py-1 text-[11px] font-medium text-white hover:bg-emerald-500 disabled:opacity-50"
+            >
+              Accept
+            </button>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={
+                r.pending_request.type === 'RESCHEDULE'
+                  ? onShowOverride
+                  : () => onResolve('REJECT')
+              }
+              className="rounded-md border border-neutral-300 px-2.5 py-1 text-[11px] hover:bg-neutral-100 disabled:opacity-50 dark:border-neutral-700 dark:hover:bg-neutral-800"
+            >
+              Decline
+            </button>
+          </div>
+
+          {r.pending_request.type === 'RESCHEDULE' && showOverride && (
+            <div className="mt-3 rounded-md border border-amber-500/20 bg-amber-500/10 p-2">
+              <div className="flex flex-wrap items-end gap-2">
+                <label className="flex flex-col text-[11px] font-medium text-amber-800 dark:text-amber-200">
                   Override date
                   <input
                     type="date"
                     value={rescheduleDate ?? ''}
                     onChange={(e) => onChangeRescheduleDate(e.target.value)}
                     min={minOverrideDate}
-                    className="mt-0.5 rounded-md border border-neutral-300 dark:border-neutral-700 bg-transparent px-2 py-1 text-xs"
+                    className="mt-0.5 rounded-md border border-amber-300/70 bg-amber-100/70 px-2 py-1 text-xs text-amber-950 shadow-sm outline-none hover:bg-amber-100 focus:border-amber-500 focus:ring-2 focus:ring-amber-500/20 dark:border-amber-500/30 dark:bg-neutral-800/80 dark:text-neutral-100 dark:hover:bg-neutral-800"
+                    style={{ colorScheme: 'auto' }}
                   />
                 </label>
-              )}
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => onResolve('APPROVE', rescheduleDate)}
-                className="rounded-md bg-emerald-600 px-2.5 py-1 text-[11px] font-medium text-white hover:bg-emerald-500 disabled:opacity-50"
-              >
-                Approve
-              </button>
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => onResolve('REJECT')}
-                className="rounded-md border border-neutral-300 dark:border-neutral-700 px-2.5 py-1 text-[11px] hover:bg-neutral-100 dark:hover:bg-neutral-800 disabled:opacity-50"
-              >
-                Reject
-              </button>
+                <button
+                  type="button"
+                  disabled={busy || !rescheduleDate}
+                  onClick={() => onResolve('APPROVE', rescheduleDate)}
+                  className="rounded-md bg-amber-600 px-2.5 py-1 text-[11px] font-medium text-white hover:bg-amber-500 disabled:opacity-50"
+                >
+                  Use override date
+                </button>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => onResolve('REJECT')}
+                  className="rounded-md border border-neutral-300 px-2.5 py-1 text-[11px] hover:bg-neutral-100 disabled:opacity-50 dark:border-neutral-700 dark:hover:bg-neutral-800"
+                >
+                  Keep current date
+                </button>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={onCancelOverride}
+                  className="rounded-md px-2.5 py-1 text-[11px] text-neutral-500 hover:text-neutral-800 disabled:opacity-50 dark:text-neutral-400 dark:hover:text-neutral-200"
+                >
+                  Cancel
+                </button>
+              </div>
             </div>
           )}
         </div>
       )}
 
-      {r.reason_text && r.status === 'DECLINED' && (
+      {isHost && r.reason_text && r.status === 'DECLINED' && (
         <p className="mt-3 rounded-lg bg-rose-500/5 px-3 py-2 text-xs text-rose-700 dark:text-rose-300">
           Declined: {r.reason_text}
         </p>

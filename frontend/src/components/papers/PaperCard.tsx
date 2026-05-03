@@ -5,6 +5,7 @@ import { STATUS_LABEL, STATUS_TONE, type Paper } from '@/lib/papers';
 type Props = {
   paper: Paper;
   onOpen: () => void;
+  myDeadline?: string | null;
 };
 
 const TONE_BG: Record<string, string> = {
@@ -17,7 +18,7 @@ const TONE_BG: Record<string, string> = {
   emerald: 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-300 border-emerald-500/30',
 };
 
-export function PaperCard({ paper, onOpen }: Props) {
+export function PaperCard({ paper, onOpen, myDeadline }: Props) {
   const tone = TONE_BG[STATUS_TONE[paper.status]] ?? TONE_BG.amber;
   const reviewerCount = paper.reviewers.filter((r) => r.status !== 'DECLINED').length;
 
@@ -43,8 +44,8 @@ export function PaperCard({ paper, onOpen }: Props) {
       <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-neutral-500 dark:text-neutral-400">
         <span>{paper.authors.length} author{paper.authors.length === 1 ? '' : 's'}</span>
         <span>{reviewerCount} reviewer{reviewerCount === 1 ? '' : 's'}</span>
-        {paper.meta.global_deadline && (
-          <span>Due {paper.meta.global_deadline}</span>
+        {(myDeadline ?? paper.meta.global_deadline) && (
+          <span>Due {myDeadline ?? paper.meta.global_deadline}</span>
         )}
       </div>
 

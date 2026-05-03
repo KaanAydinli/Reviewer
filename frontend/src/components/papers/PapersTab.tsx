@@ -275,9 +275,19 @@ export function PapersTab({
               <span className="text-xs text-neutral-500">Paste an Overleaf URL</span>
             </button>
           )}
-          {filtered.map((p) => (
-            <PaperCard key={p.id} paper={p} onOpen={() => handleOpen(p)} />
-          ))}
+          {filtered.map((p) => {
+            const myReviewer = isAttendee && currentUserId
+              ? p.reviewers.find((r) => r.user.id === currentUserId)
+              : undefined;
+            return (
+              <PaperCard
+                key={p.id}
+                paper={p}
+                onOpen={() => handleOpen(p)}
+                myDeadline={myReviewer?.deadline ?? null}
+              />
+            );
+          })}
         </div>
       )}
 
