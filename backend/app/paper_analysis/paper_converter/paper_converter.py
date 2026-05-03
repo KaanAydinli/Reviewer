@@ -95,7 +95,7 @@ class PaperConverter:
             error_str = self._build_error_string(
                 format_report, reference_report, similarity_score, similarity_threshold
             )
-            warnings = self._build_warning_messages(similarity_score, similarity_threshold)
+            warnings = self._build_warning_messages(format_report, reference_report, similarity_score, similarity_threshold)
 
             if not error_str:
                 review_tex = ReviewAnnotator().annotate(
@@ -174,7 +174,7 @@ class PaperConverter:
             error_str = self._build_error_string(
                 format_report, reference_report, similarity_score, similarity_threshold
             )
-            warnings = self._build_warning_messages(similarity_score, similarity_threshold)
+            warnings = self._build_warning_messages(format_report, reference_report, similarity_score, similarity_threshold)
 
             if not error_str:
                 review_tex = ReviewAnnotator().annotate(
@@ -226,12 +226,19 @@ class PaperConverter:
         similarity_threshold: float,
     ) -> str:
         """
-        Formats all ERROR/WARNING violations from format and reference checkers,
-        plus a similarity failure if below threshold, into a single string.
-
-        Returns an empty string when everything passed — used as the success signal.
+        Returns an empty string — format/reference violations are treated as
+        warnings only and never block success. Kept for structural compatibility.
         """
-        parts: list[str] = []
+        return ""
+
+    @staticmethod
+    def _build_warning_messages(
+        format_report,
+        reference_report,
+        similarity_score: float,
+        similarity_threshold: float,
+    ) -> list[str]:
+        warnings: list[str] = []
 
         format_violations = [
             f"  - {v.message}"
@@ -239,7 +246,7 @@ class PaperConverter:
             if v.severity == Severity.ERROR
         ]
         if format_violations:
-            parts.append("FORMAT VIOLATIONS:\n" + "\n".join(format_violations))
+            warnings.append("FORMAT VIOLATIONS:\n" + "\n".join(format_violations))
 
         ref_violations = [
             f"  - {v.message}"
@@ -247,20 +254,12 @@ class PaperConverter:
             if v.severity == Severity.ERROR
         ]
         if ref_violations:
-            parts.append("REFERENCE VIOLATIONS:\n" + "\n".join(ref_violations))
+            warnings.append("REFERENCE VIOLATIONS:\n" + "\n".join(ref_violations))
 
-        return "\n\n".join(parts)
-
-    @staticmethod
-    def _build_warning_messages(
-        similarity_score: float,
-        similarity_threshold: float,
-    ) -> list[str]:
         if similarity_score < similarity_threshold:
-            return [
-                (
-                    f"Similarity score {similarity_score:.2f} is below the warning threshold "
-                    f"of {similarity_threshold:.2f}. Content may have changed more than expected."
-                )
-            ]
-        return []
+            warnings.append(
+                f"Similarity score {similarity_score:.2f} is below the warning threshold "
+                f"of {similarity_threshold:.2f}. Content may have changed more than expected."
+            )
+
+        return warnings

@@ -23,7 +23,8 @@ from ..models.enums import ProjectFileType
 from ..paper_converter.paper_converter import PaperConverter
 from ..parser.paper_parser import PaperParser
 from ..schemas import AnonymizeRequest, ConversionJobOut, ConvertRequest
-from ..storage import upload_conversion_zip, download_conversion_zip, conversion_path
+from ..storage import upload_conversion_zip, download_conversion_zip, conversion_path, upload_paper_directory, download_paper_to_directory
+from ..parser.project_loader import OverleafProjectLoader
 from .analysis_service import _build_venue_profile
 from .template_service import _accept_invite_via_ai
 
@@ -178,7 +179,7 @@ def _run_convert_bg(job_id: int, paper_id: uuid.UUID, body: ConvertRequest) -> N
             _set_job_stage(db, job, "loading_target_template")
             target_template_tex = _load_template_tex(target_template_git_url, main_file=target_template_main_file)
             _set_job_stage(db, job, "loading_source_paper")
-            parse_result = _parse_paper(paper_source, source_profile)
+            parse_result = _parse_paper(paper_source, source_profile, db)
             _set_job_stage(db, job, "rewriting_and_validating")
             result = PaperConverter().convert(parse_result, source_profile, target_profile, target_template_tex)
 
@@ -256,7 +257,7 @@ def _run_anonymize_bg(job_id: int, paper_id: uuid.UUID, body: AnonymizeRequest) 
 
         try:
             _set_job_stage(db, job, "loading_source_paper")
-            parse_result = _parse_paper(paper_source, venue_profile)
+            parse_result = _parse_paper(paper_source, venue_profile, db)
             _set_job_stage(db, job, "rewriting_and_validating")
             result = PaperConverter().anonymize(parse_result, venue_profile)
 
@@ -413,16 +414,48 @@ def _load_template_tex(template_git_url: str, *, main_file: str | None = None) -
     return PaperParser()._inline_tex(tex_file.content, project)
 
 
-def _parse_paper(paper: PaperSource, venue_profile):
-    _accept_invite_via_ai(paper.overleaf_invite_url)
+def _parse_paper(paper: PaperSource, venue_profile, db: Session | None = None):
+    paper_id = str(paper.id)
     project_id = GitProjectLoader.extract_project_id(paper.overleaf_url)
     if not project_id:
         raise ValueError(f"Could not parse project ID from: {paper.overleaf_url}")
-    load_result = GitProjectLoader().load(project_id, main_file=paper.main_tex_path or None, tex_only=True)
-    if not load_result.success:
-        msgs = "; ".join(i.message for i in load_result.issues)
-        raise RuntimeError(f"Failed to load paper project: {msgs}")
-    return PaperParser().parse(str(paper.id), load_result.project, venue_profile)
+
+    # Try Supabase snapshot first
+    db_paper = db.get(ReviewPaper, paper.id) if db else None
+    if db_paper and db_paper.local_path:
+        with tempfile.TemporaryDirectory(prefix="paper_load_") as tmp:
+            try:
+                download_paper_to_directory(paper_id, Path(tmp))
+                load_result = OverleafProjectLoader().load(
+                    tmp, main_file=paper.main_tex_path or None, project_name=project_id
+                )
+                if load_result.success:
+                    return PaperParser().parse(paper_id, load_result.project, venue_profile)
+            except Exception:
+                pass  # fall through to re-clone
+
+    # Clone fresh, upload, save marker
+    _accept_invite_via_ai(paper.overleaf_invite_url)
+    with tempfile.TemporaryDirectory(prefix="paper_clone_") as tmp:
+        clone_dir = Path(tmp) / project_id
+        load_result = GitProjectLoader().load_or_pull(
+            project_id,
+            cached_path=clone_dir,
+            main_file=paper.main_tex_path or None,
+        )
+        if not load_result.success:
+            msgs = "; ".join(i.message for i in load_result.issues)
+            raise RuntimeError(f"Failed to load paper project: {msgs}")
+
+        if db_paper and clone_dir.exists():
+            try:
+                upload_paper_directory(paper_id, clone_dir)
+                db_paper.local_path = paper_id
+                db.commit()
+            except Exception:
+                pass
+
+        return PaperParser().parse(paper_id, load_result.project, venue_profile)
 
 
 def _resolve_generated_main_tex_path(
