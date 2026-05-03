@@ -13,6 +13,7 @@ import { ReviewerAssignPanel } from './ReviewerAssignPanel';
 import { ReviewPanel } from './ReviewPanel';
 import { RatingPanel } from './RatingPanel';
 import { ChecklistPanel } from './ChecklistPanel';
+import { ConvertPaperPanel } from './ConvertPaperPanel';
 import { ActivityFeed } from './ActivityFeed';
 import { RestartRoundButton } from './RestartRoundButton';
 import { useTheme } from 'next-themes';
@@ -603,9 +604,12 @@ function StagePanel({
     case 7:
       return (
         <PrimarySection title="Ready to submit">
-          <p className="text-sm text-neutral-700 dark:text-neutral-200">
-            All steps are complete. Submit the paper to your venue, or start a new round if revisions are needed.
-          </p>
+          <div className="space-y-4">
+            <p className="text-sm text-neutral-700 dark:text-neutral-200">
+              All steps are complete. Submit the paper to your venue, or start a new round if revisions are needed.
+            </p>
+            <ConvertPaperPanel paper={paper} />
+          </div>
         </PrimarySection>
       );
 
@@ -1279,7 +1283,7 @@ type SuggestionState = 'loading' | 'done' | 'error';
 
 function SuggestionsPanel({ paper, onUpdate }: { paper: Paper; onUpdate: (p: Paper) => void }) {
   const cached = paper.ai_suggestions as PaperRecommendationsOut | null | undefined;
-  const isEditable = paper.status === 'WAITING_FOR_REVIEW';
+  const isEditable = true;
 
   const [state, setState] = useState<SuggestionState>(cached ? 'done' : 'loading');
   const [suggestions, setSuggestions] = useState<PaperRecommendationsOut | null>(cached ?? null);

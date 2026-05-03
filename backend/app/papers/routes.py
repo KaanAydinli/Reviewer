@@ -102,6 +102,13 @@ def set_paper_venue(
     return service.set_venue(str(paper_id), body.venue_id, current_user)
 
 
+@router.patch("/papers/{paper_id}/meta", response_model=PaperOut)
+def update_meta(
+    paper_id: UUID, body: UpdateMetaRequest, current_user: User = Depends(get_current_user)
+) -> PaperOut:
+    return service.update_meta(str(paper_id), body, current_user)
+
+
 @router.get(
     "/papers/{paper_id}/reviewer-candidates", response_model=list[CandidateOut]
 )

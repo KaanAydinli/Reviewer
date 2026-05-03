@@ -1,9 +1,11 @@
 from __future__ import annotations
 
 import io
+import logging
 import re
 import shutil
 import tempfile
+import threading
 import uuid
 import zipfile
 from dataclasses import dataclass
@@ -14,6 +16,8 @@ from fastapi import HTTPException
 from sqlalchemy.orm import Session
 
 from ..database.models import ConversionJob, ReviewPaper, Template, Venue
+
+log = logging.getLogger(__name__)
 from ..git_loader.git_project_loader import GitProjectLoader
 from ..models.enums import ProjectFileType
 from ..paper_converter.paper_converter import PaperConverter
@@ -53,6 +57,9 @@ def _job_to_out(job: ConversionJob) -> ConversionJobOut:
         triggered_at=job.triggered_at,
         completed_at=job.completed_at,
         status=job.status,
+        job_type=job.job_type,
+        source_venue_id=job.source_venue_id,
+        target_venue_id=job.target_venue_id,
         stage=result.get("stage"),
         output_mode=job.output_mode,
         output_url=job.output_url,
@@ -75,96 +82,31 @@ def convert(
     triggered_by: uuid.UUID,
 ) -> ConversionJobOut:
     paper = _require_paper(db, paper_id)
-    source_venue = _require_venue(db, body.source_venue_id)
-    target_venue = _require_venue(db, body.target_venue_id)
-    target_template = _require_template(db, body.target_template_id)
-    paper_source = PaperSource(
-        id=paper.id,
-        overleaf_url=paper.overleaf_url,
-        overleaf_invite_url=paper.overleaf_invite_url,
-        main_tex_path=paper.main_tex_path,
-    )
-    target_template_git_url = target_template.git_url
-    target_venue_slug = target_venue.slug
-    bundle_source = BundleSource(
-        project_ref=target_template_git_url,
-        main_tex_path=None,
-        error_label="template",
-    )
-
-    source_profile = _build_venue_profile(source_venue)
-    target_profile = _build_venue_profile(target_venue)
+    _require_venue(db, body.source_venue_id)
+    _require_venue(db, body.target_venue_id)
+    _require_template(db, body.target_template_id)
 
     job = ConversionJob(
         paper_id=paper.id,
         triggered_by=triggered_by,
+        job_type="convert",
+        source_venue_id=body.source_venue_id,
+        target_venue_id=body.target_venue_id,
         status="running",
         output_mode=body.output_mode,
+        result_json={"stage": "queued", "errors": [], "warnings": []},
     )
     db.add(job)
-    db.flush()
     db.commit()
     db.refresh(job)
 
-    try:
-        _set_job_stage(db, job, "loading_target_template")
-        target_template_tex = _load_template_tex(target_template_git_url)
-        _set_job_stage(db, job, "loading_source_paper")
-        parse_result = _parse_paper(paper_source, source_profile)
-        _set_job_stage(db, job, "rewriting_and_validating")
-        result = PaperConverter().convert(
-            parse_result, source_profile, target_profile, target_template_tex
-        )
+    job_id = job.id
+    threading.Thread(
+        target=_run_convert_bg,
+        args=(job_id, paper_id, body),
+        daemon=True,
+    ).start()
 
-        generated_main_tex_path = _resolve_generated_main_tex_path(
-            main_tex_path=paper_source.main_tex_path,
-            requested_path=body.generated_main_tex_path,
-            suffix=target_venue_slug,
-        )
-        if result.success:
-            _set_job_stage(db, job, "building_output")
-            _deliver_output(
-                bundle_source=bundle_source,
-                paper_source=BundleSource(
-                    project_ref=paper_source.overleaf_url,
-                    main_tex_path=paper_source.main_tex_path,
-                    error_label="paper",
-                ),
-                job=job,
-                output_mode=body.output_mode,
-                generated_tex=result.review_tex,
-                generated_main_tex_path=generated_main_tex_path,
-            )
-        else:
-            _clear_output_fields(job)
-        job.result_json = {
-            "similarity_score": result.similarity_score,
-            "attempts": result.attempts,
-            "errors": result.errors,
-            "warnings": result.warnings,
-            "delivery_mode": body.output_mode,
-            "stage": "completed" if result.success else "rewriting_and_validating",
-        }
-        job.status = "completed" if result.success else "failed"
-        job.completed_at = datetime.now(timezone.utc)
-
-    except Exception as exc:
-        db.rollback()
-        _clear_output_fields(job)
-        current_stage = (job.result_json or {}).get("stage") or "unknown"
-        job.result_json = {
-            "errors": [str(exc)],
-            "warnings": [],
-            "delivery_mode": body.output_mode,
-            "stage": current_stage,
-        }
-        job.status = "failed"
-        job.completed_at = datetime.now(timezone.utc)
-        db.commit()
-        raise HTTPException(status_code=500, detail=str(exc)) from exc
-
-    db.commit()
-    db.refresh(job)
     return _job_to_out(job)
 
 
@@ -175,82 +117,182 @@ def anonymize(
     triggered_by: uuid.UUID,
 ) -> ConversionJobOut:
     paper = _require_paper(db, paper_id)
-    venue = _require_venue(db, body.venue_id)
-    paper_source = PaperSource(
-        id=paper.id,
-        overleaf_url=paper.overleaf_url,
-        overleaf_invite_url=paper.overleaf_invite_url,
-        main_tex_path=paper.main_tex_path,
-    )
-    bundle_source = BundleSource(
-        project_ref=paper.overleaf_url,
-        main_tex_path=paper.main_tex_path,
-        error_label="paper",
-    )
-    venue_profile = _build_venue_profile(venue)
+    _require_venue(db, body.venue_id)
 
     job = ConversionJob(
         paper_id=paper.id,
         triggered_by=triggered_by,
+        job_type="anonymize",
+        source_venue_id=body.venue_id,
+        target_venue_id=body.venue_id,
         status="running",
         output_mode=body.output_mode,
+        result_json={"stage": "queued", "errors": [], "warnings": []},
     )
     db.add(job)
-    db.flush()
     db.commit()
     db.refresh(job)
 
-    try:
-        _set_job_stage(db, job, "loading_source_paper")
-        parse_result = _parse_paper(paper_source, venue_profile)
-        _set_job_stage(db, job, "rewriting_and_validating")
-        result = PaperConverter().anonymize(parse_result, venue_profile)
+    job_id = job.id
+    threading.Thread(
+        target=_run_anonymize_bg,
+        args=(job_id, paper_id, body),
+        daemon=True,
+    ).start()
 
-        generated_main_tex_path = _resolve_generated_main_tex_path(
-            main_tex_path=paper_source.main_tex_path,
-            requested_path=body.generated_main_tex_path,
-            suffix="anonymized",
-        )
-        if result.success:
-            _set_job_stage(db, job, "building_output")
-            _deliver_output(
-                bundle_source=bundle_source,
-                job=job,
-                output_mode=body.output_mode,
-                generated_tex=result.review_tex,
-                generated_main_tex_path=generated_main_tex_path,
-            )
-        else:
-            _clear_output_fields(job)
-        job.result_json = {
-            "similarity_score": result.similarity_score,
-            "attempts": result.attempts,
-            "errors": result.errors,
-            "warnings": result.warnings,
-            "delivery_mode": body.output_mode,
-            "stage": "completed" if result.success else "rewriting_and_validating",
-        }
-        job.status = "completed" if result.success else "failed"
-        job.completed_at = datetime.now(timezone.utc)
-
-    except Exception as exc:
-        db.rollback()
-        _clear_output_fields(job)
-        current_stage = (job.result_json or {}).get("stage") or "unknown"
-        job.result_json = {
-            "errors": [str(exc)],
-            "warnings": [],
-            "delivery_mode": body.output_mode,
-            "stage": current_stage,
-        }
-        job.status = "failed"
-        job.completed_at = datetime.now(timezone.utc)
-        db.commit()
-        raise HTTPException(status_code=500, detail=str(exc)) from exc
-
-    db.commit()
-    db.refresh(job)
     return _job_to_out(job)
+
+
+# ---------- Background workers ----------
+
+def _run_convert_bg(job_id: int, paper_id: uuid.UUID, body: ConvertRequest) -> None:
+    from ..database.base import get_session_factory
+    session_factory = get_session_factory()
+    db: Session = session_factory()
+    try:
+        job = db.get(ConversionJob, job_id)
+        if not job:
+            return
+        paper = _require_paper(db, paper_id)
+        source_venue = _require_venue(db, body.source_venue_id)
+        target_venue = _require_venue(db, body.target_venue_id)
+        target_template = _require_template(db, body.target_template_id)
+
+        paper_source = PaperSource(
+            id=paper.id,
+            overleaf_url=paper.overleaf_url,
+            overleaf_invite_url=paper.overleaf_invite_url,
+            main_tex_path=paper.main_tex_path,
+        )
+        target_template_git_url = target_template.git_url
+        target_template_main_file = target_template.main_file
+        bundle_source = BundleSource(
+            project_ref=target_template_git_url,
+            main_tex_path=target_template_main_file,
+            error_label="template",
+        )
+        source_profile = _build_venue_profile(source_venue)
+        target_profile = _build_venue_profile(target_venue)
+
+        try:
+            _set_job_stage(db, job, "loading_target_template")
+            target_template_tex = _load_template_tex(target_template_git_url, main_file=target_template_main_file)
+            _set_job_stage(db, job, "loading_source_paper")
+            parse_result = _parse_paper(paper_source, source_profile)
+            _set_job_stage(db, job, "rewriting_and_validating")
+            result = PaperConverter().convert(parse_result, source_profile, target_profile, target_template_tex)
+
+            generated_main_tex_path = _resolve_generated_main_tex_path(
+                main_tex_path=paper_source.main_tex_path,
+                requested_path=body.generated_main_tex_path,
+                suffix=target_venue.slug,
+            )
+            if result.success:
+                _set_job_stage(db, job, "building_output")
+                _deliver_output(
+                    bundle_source=bundle_source,
+                    paper_source=BundleSource(
+                        project_ref=paper_source.overleaf_url,
+                        main_tex_path=paper_source.main_tex_path,
+                        error_label="paper",
+                    ),
+                    job=job,
+                    output_mode=body.output_mode,
+                    generated_tex=result.review_tex,
+                    generated_main_tex_path=generated_main_tex_path,
+                )
+            else:
+                _clear_output_fields(job)
+            job.result_json = {
+                "similarity_score": result.similarity_score,
+                "attempts": result.attempts,
+                "errors": result.errors,
+                "warnings": result.warnings,
+                "delivery_mode": body.output_mode,
+                "stage": "completed" if result.success else "rewriting_and_validating",
+            }
+            job.status = "completed" if result.success else "failed"
+            job.completed_at = datetime.now(timezone.utc)
+            db.commit()
+        except Exception as exc:
+            log.exception("Convert job %s failed", job_id)
+            db.rollback()
+            _clear_output_fields(job)
+            job.result_json = {"errors": [str(exc)], "warnings": [], "stage": "failed"}
+            job.status = "failed"
+            job.completed_at = datetime.now(timezone.utc)
+            db.commit()
+    finally:
+        db.close()
+
+
+def _run_anonymize_bg(job_id: int, paper_id: uuid.UUID, body: AnonymizeRequest) -> None:
+    from ..database.base import get_session_factory
+    session_factory = get_session_factory()
+    db: Session = session_factory()
+    try:
+        job = db.get(ConversionJob, job_id)
+        if not job:
+            return
+        paper = _require_paper(db, paper_id)
+        venue = _require_venue(db, body.venue_id)
+
+        paper_source = PaperSource(
+            id=paper.id,
+            overleaf_url=paper.overleaf_url,
+            overleaf_invite_url=paper.overleaf_invite_url,
+            main_tex_path=paper.main_tex_path,
+        )
+        bundle_source = BundleSource(
+            project_ref=paper.overleaf_url,
+            main_tex_path=paper.main_tex_path,
+            error_label="paper",
+        )
+        venue_profile = _build_venue_profile(venue)
+
+        try:
+            _set_job_stage(db, job, "loading_source_paper")
+            parse_result = _parse_paper(paper_source, venue_profile)
+            _set_job_stage(db, job, "rewriting_and_validating")
+            result = PaperConverter().anonymize(parse_result, venue_profile)
+
+            generated_main_tex_path = _resolve_generated_main_tex_path(
+                main_tex_path=paper_source.main_tex_path,
+                requested_path=body.generated_main_tex_path,
+                suffix="anonymized",
+            )
+            if result.success:
+                _set_job_stage(db, job, "building_output")
+                _deliver_output(
+                    bundle_source=bundle_source,
+                    job=job,
+                    output_mode=body.output_mode,
+                    generated_tex=result.review_tex,
+                    generated_main_tex_path=generated_main_tex_path,
+                )
+            else:
+                _clear_output_fields(job)
+            job.result_json = {
+                "similarity_score": result.similarity_score,
+                "attempts": result.attempts,
+                "errors": result.errors,
+                "warnings": result.warnings,
+                "delivery_mode": body.output_mode,
+                "stage": "completed" if result.success else "rewriting_and_validating",
+            }
+            job.status = "completed" if result.success else "failed"
+            job.completed_at = datetime.now(timezone.utc)
+            db.commit()
+        except Exception as exc:
+            log.exception("Anonymize job %s failed", job_id)
+            db.rollback()
+            _clear_output_fields(job)
+            job.result_json = {"errors": [str(exc)], "warnings": [], "stage": "failed"}
+            job.status = "failed"
+            job.completed_at = datetime.now(timezone.utc)
+            db.commit()
+    finally:
+        db.close()
 
 
 def get_all_for_paper(db: Session, paper_id: uuid.UUID) -> list[ConversionJobOut]:
@@ -309,19 +351,19 @@ def _require_template(db: Session, template_id: int) -> Template:
     return template
 
 
-def _load_template_tex(template_git_url: str) -> str:
+def _load_template_tex(template_git_url: str, *, main_file: str | None = None) -> str:
     project_id = GitProjectLoader.extract_project_id(template_git_url)
     if not project_id:
         raise HTTPException(status_code=422, detail="Could not parse project ID from template git_url")
-    load_result = GitProjectLoader().load(project_id, tex_only=True)
+    load_result = GitProjectLoader().load(project_id, main_file=main_file or None, tex_only=True)
     if not load_result.success:
         msgs = "; ".join(i.message for i in load_result.issues)
         raise HTTPException(status_code=422, detail=f"Could not load template: {msgs}")
     project = load_result.project
-    main_file = project.main_tex_file if project else None
-    if not main_file:
+    tex_file = project.main_tex_file if project else None
+    if not tex_file:
         raise HTTPException(status_code=422, detail="No main .tex file found in template")
-    return PaperParser()._inline_tex(main_file.content, project)
+    return PaperParser()._inline_tex(tex_file.content, project)
 
 
 def _parse_paper(paper: PaperSource, venue_profile):

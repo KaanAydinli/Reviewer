@@ -461,6 +461,9 @@ class ConversionJobOut(BaseModel):
     triggered_at: datetime
     completed_at: Optional[datetime] = None
     status: str
+    job_type: str = "convert"
+    source_venue_id: Optional[int] = None
+    target_venue_id: Optional[int] = None
     stage: Optional[str] = None
     output_mode: Optional[str] = None
     output_url: Optional[str] = None

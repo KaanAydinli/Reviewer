@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 # Maximum number of LLM rewrite attempts before giving up
-MAX_RETRIES = 3
+MAX_RETRIES = 1
 
 # Sections with word-overlap below this threshold are flagged in review_tex
 SIMILARITY_THRESHOLD = 0.6
