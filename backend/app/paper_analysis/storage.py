@@ -30,6 +30,7 @@ def _git_papers_client():
 # ---------- Low-level ----------
 
 def _upload(client, storage_path: str, data: bytes, content_type: str = "application/octet-stream") -> None:
+    """Upload bytes to a storage bucket, overwriting any existing object at the same path."""
     try:
         client.upload(storage_path, data, {"content-type": content_type, "upsert": "true"})
     except Exception as exc:
@@ -37,6 +38,7 @@ def _upload(client, storage_path: str, data: bytes, content_type: str = "applica
 
 
 def _download(client, storage_path: str) -> bytes:
+    """Download raw bytes from a storage bucket."""
     try:
         return bytes(client.download(storage_path))
     except Exception as exc:
@@ -44,6 +46,7 @@ def _download(client, storage_path: str) -> bytes:
 
 
 def _delete(client, storage_path: str) -> None:
+    """Delete one storage object, ignoring missing-object errors."""
     try:
         client.remove([storage_path])
     except Exception:

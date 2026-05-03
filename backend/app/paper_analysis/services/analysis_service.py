@@ -9,13 +9,11 @@ from fastapi import HTTPException
 import httpx
 from sqlalchemy.orm import Session
 
-from pathlib import Path
-
 import concurrent.futures
-import tempfile
 
 from ..database.models import AnalysisRun, ReviewPaper, Venue
 from ..format_checker.format_checker import FormatChecker
+from ..git_loader.constants import PAPER_SNAPSHOTS_DIR
 from ..git_loader.git_project_loader import GitProjectLoader
 from ..storage import download_paper_to_directory, upload_paper_directory
 from ..parser.project_loader import OverleafProjectLoader
@@ -41,6 +39,7 @@ from .template_service import _accept_invite_via_ai
 # ---------- Domain model builders ----------
 
 def _build_domain_format_spec(venue: Venue) -> DomainFormatSpec:
+    """Convert a venue's stored format spec into the domain model used by the checker."""
     fs = venue.format_spec
     if not fs:
         return DomainFormatSpec(id=str(venue.id), style_id=venue.slug)
@@ -80,6 +79,7 @@ def _build_domain_format_spec(venue: Venue) -> DomainFormatSpec:
 
 
 def _build_domain_reference_spec(venue: Venue) -> DomainReferenceSpec:
+    """Convert a venue's stored reference spec into the domain model used by the checker."""
     rs = venue.reference_spec
     if not rs:
         return DomainReferenceSpec(id=str(venue.id))
@@ -103,6 +103,7 @@ def _build_domain_reference_spec(venue: Venue) -> DomainReferenceSpec:
 
 
 def _build_venue_profile(venue: Venue) -> VenueProfile:
+    """Assemble the combined format/reference profile used during parsing and checks."""
     return VenueProfile(
         id=str(venue.id),
         format_spec=_build_domain_format_spec(venue),
@@ -113,6 +114,7 @@ def _build_venue_profile(venue: Venue) -> VenueProfile:
 # ---------- Output converters ----------
 
 def _run_to_summary(run: AnalysisRun) -> AnalysisRunSummary:
+    """Build the lightweight list-view shape for an analysis run."""
     violation_count = 0
     if run.format_report:
         violation_count += len(run.format_report.get("violations", []))
@@ -133,6 +135,7 @@ def _run_to_summary(run: AnalysisRun) -> AnalysisRunSummary:
 
 
 def _run_to_out(run: AnalysisRun) -> AnalysisRunOut:
+    """Build the full API response shape for an analysis run."""
     return AnalysisRunOut(
         id=run.id,
         paper_id=run.paper_id,
@@ -150,6 +153,7 @@ def _run_to_out(run: AnalysisRun) -> AnalysisRunOut:
 # ---------- Core analysis runner ----------
 
 def _run_with_timeout(fn, *, timeout: int, fallback):
+    """Run work in a background thread and return a fallback on timeout."""
     with concurrent.futures.ThreadPoolExecutor(max_workers=1) as executor:
         future = executor.submit(fn)
         try:
@@ -161,44 +165,55 @@ def _run_with_timeout(fn, *, timeout: int, fallback):
 def _load_paper_project(db: Session, paper: ReviewPaper, project_id: str):
     """Load paper from Supabase snapshot if available, otherwise clone and upload."""
     paper_id = str(paper.id)
+    snapshot_dir = PAPER_SNAPSHOTS_DIR / paper_id
 
-    # If we have a Supabase snapshot, download to a temp dir and load from there
-    if paper.local_path:
-        with tempfile.TemporaryDirectory(prefix="paper_load_") as tmp:
-            try:
-                download_paper_to_directory(paper_id, Path(tmp))
-                result = OverleafProjectLoader().load(
-                    tmp, main_file=paper.main_tex_path or None, project_name=project_id
-                )
-                if result.success:
-                    return result
-            except (RuntimeError, Exception):
-                pass  # fall through to re-clone
-
-    # Clone fresh, upload snapshot, save marker
-    with tempfile.TemporaryDirectory(prefix="paper_clone_") as tmp:
-        clone_dir = Path(tmp) / project_id
-        load_result = GitProjectLoader().load_or_pull(
-            project_id,
-            cached_path=clone_dir,
+    # Prefer the persistent local snapshot when it already exists.
+    if snapshot_dir.exists():
+        result = OverleafProjectLoader().load(
+            str(snapshot_dir),
             main_file=paper.main_tex_path or None,
+            project_name=project_id,
         )
-        if not load_result.success:
-            msgs = "; ".join(i.message for i in load_result.issues)
-            raise RuntimeError(f"Failed to load project: {msgs}")
+        if result.success:
+            return result
 
-        if clone_dir.exists():
-            try:
-                upload_paper_directory(paper_id, clone_dir)
-                paper.local_path = paper_id  # marker: Supabase key = {paper_id}.zip
-                db.commit()
-            except Exception:
-                pass  # non-fatal — result still returned
+    # If we have a Supabase snapshot, restore it into the local snapshot dir.
+    if paper.local_path:
+        try:
+            download_paper_to_directory(paper_id, snapshot_dir)
+            result = OverleafProjectLoader().load(
+                str(snapshot_dir),
+                main_file=paper.main_tex_path or None,
+                project_name=project_id,
+            )
+            if result.success:
+                return result
+        except (RuntimeError, Exception):
+            pass  # fall through to re-clone
 
-        return load_result
+    # Clone fresh into the persistent snapshot dir, then upload to Supabase.
+    load_result = GitProjectLoader().load_or_pull(
+        project_id,
+        cached_path=snapshot_dir,
+        main_file=paper.main_tex_path or None,
+    )
+    if not load_result.success:
+        msgs = "; ".join(i.message for i in load_result.issues)
+        raise RuntimeError(f"Failed to load project: {msgs}")
+
+    if snapshot_dir.exists():
+        try:
+            upload_paper_directory(paper_id, snapshot_dir)
+            paper.local_path = f"{paper_id}.zip"
+            db.commit()
+        except Exception:
+            pass  # non-fatal — result still returned
+
+    return load_result
 
 
 def _set_run_stage(db: Session, run: AnalysisRun, stage: str) -> None:
+    """Persist one coarse-grained stage marker on the analysis run."""
     run.stage = stage
     db.commit()
     db.refresh(run)
@@ -286,24 +301,28 @@ def _execute_run(
 # ---------- Service functions ----------
 
 def run_analysis(db: Session, paper_id: uuid.UUID, body: RunAnalysisRequest, triggered_by: uuid.UUID) -> AnalysisRunOut:
+    """Run the requested analysis checks for one paper."""
     paper, venue = _load_paper_and_venue(db, paper_id, body.venue_id)
     run = _execute_run(db, paper, venue, body.run_format_check, body.run_reference_check, triggered_by)
     return _run_to_out(run)
 
 
 def run_format_check(db: Session, paper_id: uuid.UUID, body: RunCheckRequest, triggered_by: uuid.UUID) -> AnalysisRunOut:
+    """Run only the format checker for one paper."""
     paper, venue = _load_paper_and_venue(db, paper_id, body.venue_id)
     run = _execute_run(db, paper, venue, run_format=True, run_reference=False, triggered_by=triggered_by)
     return _run_to_out(run)
 
 
 def run_reference_check(db: Session, paper_id: uuid.UUID, body: RunCheckRequest, triggered_by: uuid.UUID) -> AnalysisRunOut:
+    """Run only the reference checker for one paper."""
     paper, venue = _load_paper_and_venue(db, paper_id, body.venue_id)
     run = _execute_run(db, paper, venue, run_format=False, run_reference=True, triggered_by=triggered_by)
     return _run_to_out(run)
 
 
 def post_reference_comments(db: Session, run_id: int) -> dict:
+    """Post reference violations from an analysis run back into Overleaf."""
     run = db.get(AnalysisRun, run_id)
     if not run:
         raise HTTPException(status_code=404, detail="Analysis run not found")
@@ -316,6 +335,7 @@ def post_reference_comments(db: Session, run_id: int) -> dict:
 
 
 def post_format_comments(db: Session, run_id: int) -> dict:
+    """Post format violations from an analysis run back into Overleaf."""
     run = db.get(AnalysisRun, run_id)
     if not run:
         raise HTTPException(status_code=404, detail="Analysis run not found")
@@ -328,6 +348,7 @@ def post_format_comments(db: Session, run_id: int) -> dict:
 
 
 def _post_report_comments(db: Session, run: AnalysisRun, report: dict, prefix: str) -> dict:
+    """Send one report's violations to the automation service for Overleaf commenting."""
     paper = db.get(ReviewPaper, run.paper_id)
     if not paper:
         raise HTTPException(status_code=404, detail="ReviewPaper not found for this analysis run")
@@ -395,6 +416,7 @@ def _post_report_comments(db: Session, run: AnalysisRun, report: dict, prefix: s
 
 
 def get_all_for_paper(db: Session, paper_id: uuid.UUID) -> list[AnalysisRunSummary]:
+    """List all analysis runs for one paper, newest first."""
     paper = _require_paper(db, paper_id)
     runs = (
         db.query(AnalysisRun)
@@ -406,6 +428,7 @@ def get_all_for_paper(db: Session, paper_id: uuid.UUID) -> list[AnalysisRunSumma
 
 
 def get_latest_for_paper(db: Session, paper_id: uuid.UUID) -> AnalysisRunOut:
+    """Fetch the newest analysis run for one paper."""
     paper = _require_paper(db, paper_id)
     run = (
         db.query(AnalysisRun)
@@ -419,6 +442,7 @@ def get_latest_for_paper(db: Session, paper_id: uuid.UUID) -> AnalysisRunOut:
 
 
 def get_by_id(db: Session, run_id: int) -> AnalysisRunOut:
+    """Fetch one analysis run by id."""
     run = db.get(AnalysisRun, run_id)
     if not run:
         raise HTTPException(status_code=404, detail="Analysis run not found")
@@ -426,6 +450,7 @@ def get_by_id(db: Session, run_id: int) -> AnalysisRunOut:
 
 
 def get_format_report(db: Session, run_id: int) -> FormatReportSchema:
+    """Extract the format report payload for one analysis run."""
     run = db.get(AnalysisRun, run_id)
     if not run:
         raise HTTPException(status_code=404, detail="Analysis run not found")
@@ -435,6 +460,7 @@ def get_format_report(db: Session, run_id: int) -> FormatReportSchema:
 
 
 def get_reference_report(db: Session, run_id: int) -> ReferenceReportSchema:
+    """Extract the reference report payload for one analysis run."""
     run = db.get(AnalysisRun, run_id)
     if not run:
         raise HTTPException(status_code=404, detail="Analysis run not found")
@@ -446,6 +472,7 @@ def get_reference_report(db: Session, run_id: int) -> ReferenceReportSchema:
 # ---------- Helpers ----------
 
 def _load_paper_and_venue(db: Session, paper_id: uuid.UUID, venue_id: int) -> tuple[ReviewPaper, Venue]:
+    """Load the paper and venue pair needed for a check run."""
     paper = db.get(ReviewPaper, paper_id)
     if not paper:
         raise HTTPException(status_code=404, detail="ReviewPaper not found")
@@ -456,6 +483,7 @@ def _load_paper_and_venue(db: Session, paper_id: uuid.UUID, venue_id: int) -> tu
 
 
 def _require_paper(db: Session, paper_id: uuid.UUID) -> ReviewPaper:
+    """Load a paper or raise a 404."""
     paper = db.get(ReviewPaper, paper_id)
     if not paper:
         raise HTTPException(status_code=404, detail="ReviewPaper not found")

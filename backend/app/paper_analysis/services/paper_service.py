@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 
 from ..database.models import AnalysisRun, ConversionJob, ReviewPaper, Venue
 from ..models.enums import ProjectFileType
-from ..git_loader.constants import SNAPSHOTS_DIR
+from ..git_loader.constants import CANDIDATE_SNAPSHOTS_DIR, PAPER_SNAPSHOTS_DIR
 from ..git_loader.git_project_loader import GitProjectLoader
 from ..schemas import (
     AnalysisPaperCreateRequest,
@@ -17,7 +17,10 @@ from ..schemas import (
 from .template_service import _accept_invite_via_ai
 
 
+# ---------- Output converters ----------
+
 def _to_out(paper: ReviewPaper) -> AnalysisPaperOut:
+    """Convert a ReviewPaper row into the analysis-facing API response shape."""
     from .tag_service import _to_out as _tag_to_out
     return AnalysisPaperOut(
         id=paper.id,
@@ -34,7 +37,10 @@ def _to_out(paper: ReviewPaper) -> AnalysisPaperOut:
     )
 
 
+# ---------- Service functions ----------
+
 def get_all(db: Session, lab_id: str | None = None, venue_id: int | None = None) -> list[AnalysisPaperOut]:
+    """List analysis papers, optionally filtered by lab or venue."""
     query = db.query(ReviewPaper)
     if lab_id:
         try:
@@ -47,16 +53,18 @@ def get_all(db: Session, lab_id: str | None = None, venue_id: int | None = None)
 
 
 def get_by_id(db: Session, paper_id: uuid.UUID) -> AnalysisPaperOut:
+    """Fetch one analysis paper by id."""
     return _to_out(_require_paper(db, paper_id))
 
 
 def get_main_file_candidates(overleaf_url: str, overleaf_invite_url: str) -> list[str]:
+    """Load a project and return candidate main TeX files."""
     _accept_invite_via_ai(overleaf_invite_url)
     project_id = GitProjectLoader.extract_project_id(overleaf_url)
     if not project_id:
         raise HTTPException(status_code=422, detail="Could not parse an Overleaf project ID from the URL you provided.")
     # Persist the clone so parse_service can reuse it instead of cloning again
-    persist_path = SNAPSHOTS_DIR / "candidates" / project_id
+    persist_path = CANDIDATE_SNAPSHOTS_DIR / project_id
     result = GitProjectLoader().load(project_id, tex_only=True, persist_to=persist_path)
     if result.success and result.project:
         return [result.project.main_tex_file.path]
@@ -67,12 +75,17 @@ def get_main_file_candidates(overleaf_url: str, overleaf_invite_url: str) -> lis
 
 
 def get_project_tex_files(db: Session, paper_id: uuid.UUID) -> list[str]:
+    """Return the main TeX file plus all TeX files reachable in the project."""
     paper = _require_paper(db, paper_id)
     _accept_invite_via_ai(paper.overleaf_invite_url)
     project_id = GitProjectLoader.extract_project_id(paper.overleaf_url)
     if not project_id:
         raise HTTPException(status_code=422, detail="Could not parse an Overleaf project ID from the paper's Overleaf URL.")
-    result = GitProjectLoader().load(project_id, main_file=paper.main_tex_path or None)
+    result = GitProjectLoader().load_or_pull(
+        project_id,
+        cached_path=PAPER_SNAPSHOTS_DIR / str(paper.id),
+        main_file=paper.main_tex_path or None,
+    )
     if not result.success or not result.project:
         msgs = "; ".join(issue.message for issue in result.issues) or "Could not load project files."
         raise HTTPException(status_code=422, detail=msgs)
@@ -86,6 +99,7 @@ def get_project_tex_files(db: Session, paper_id: uuid.UUID) -> list[str]:
 
 
 def create(db: Session, body: AnalysisPaperCreateRequest, created_by: uuid.UUID) -> AnalysisPaperOut:
+    """Create a new analysis paper record."""
     if body.venue_id is not None:
         venue = db.get(Venue, body.venue_id)
         if not venue:
@@ -108,6 +122,7 @@ def create(db: Session, body: AnalysisPaperCreateRequest, created_by: uuid.UUID)
 
 
 def update(db: Session, paper_id: uuid.UUID, body: AnalysisPaperUpdateRequest) -> AnalysisPaperOut:
+    """Update editable analysis-paper fields."""
     paper = _require_paper(db, paper_id)
 
     if body.venue_id is not None:
@@ -133,6 +148,7 @@ def update(db: Session, paper_id: uuid.UUID, body: AnalysisPaperUpdateRequest) -
 
 
 def delete(db: Session, paper_id: uuid.UUID) -> None:
+    """Delete a paper only when it has no dependent runs or conversion jobs."""
     paper = _require_paper(db, paper_id)
 
     has_runs = db.query(AnalysisRun.id).filter_by(paper_id=paper_id).first() is not None
@@ -147,7 +163,10 @@ def delete(db: Session, paper_id: uuid.UUID) -> None:
     db.commit()
 
 
+# ---------- Helpers ----------
+
 def _require_paper(db: Session, paper_id: uuid.UUID) -> ReviewPaper:
+    """Load a paper or raise a 404."""
     paper = db.get(ReviewPaper, paper_id)
     if not paper:
         raise HTTPException(status_code=404, detail="Paper not found")

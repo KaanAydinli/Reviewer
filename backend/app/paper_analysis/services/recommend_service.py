@@ -21,12 +21,15 @@ from ..schemas import (
 from .parse_service import parse_paper
 
 
+# ---------- Service functions ----------
+
 def recommend(
     db: Session,
     paper_id: uuid.UUID,
     current_venue_id: int | None,
     force: bool = False,
 ) -> PaperRecommendationsOut:
+    """Build and cache AI suggestions for the paper's tag, type, and venue."""
     paper = db.get(ReviewPaper, paper_id)
     if not paper:
         raise HTTPException(status_code=404, detail="Paper not found")
@@ -68,6 +71,7 @@ def recommend(
     type_result = None
     venue_results: list[VenueRecommendationItem] = []
 
+    # Run the recommenders independently so one failure does not blank the whole response.
     with ThreadPoolExecutor(max_workers=3) as pool:
         futures = {
             pool.submit(TagRecommender().recommend, snippet, tag_options): "tag",

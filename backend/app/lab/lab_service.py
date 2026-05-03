@@ -42,7 +42,9 @@ from app.db.lab_repository import (
 
 from app.db.paper_repository import count_papers
 
-# ---------- ID & Code Generation ----------
+# ---------------------------------------------------------------------------
+# Internal helpers
+# ---------------------------------------------------------------------------
 
 
 def _new_lab_id() -> str:
@@ -156,7 +158,9 @@ def _get_or_update_user_name(user_id: str, requested_name: str | None = None) ->
     return final_name
 
 
-# ---------- Role Derivation ----------
+# ---------------------------------------------------------------------------
+# Role derivation — single source of truth
+# ---------------------------------------------------------------------------
 
 
 def get_user_role(user_id: str) -> UserRole:
@@ -170,7 +174,9 @@ def get_user_role(user_id: str) -> UserRole:
     return "attendee"
 
 
-# ---------- Read Queries ----------
+# ---------------------------------------------------------------------------
+# Read queries
+# ---------------------------------------------------------------------------
 
 
 def get_joined_labs(user_id: str) -> list[LabRecordPublic]:
@@ -221,7 +227,9 @@ def get_my_labs(user_id: str, selected_lab_id: str | None = None) -> MyLabsRespo
     )
 
 
-# ---------- Write Commands ----------
+# ---------------------------------------------------------------------------
+# Write commands
+# ---------------------------------------------------------------------------
 
 
 def create_lab(
@@ -482,7 +490,9 @@ def get_current_lab(user_id: str, selected_lab_id: str | None = None) -> Current
     )
 
 
-# ---------- Host Management ----------
+# ---------------------------------------------------------------------------
+# Host-only management
+# ---------------------------------------------------------------------------
 
 
 def _require_host(user_id: str, lab_id: str) -> LabRecord:

@@ -1,14 +1,12 @@
 from __future__ import annotations
 
-import tempfile
 import uuid
-from pathlib import Path
 
 from fastapi import HTTPException
 from sqlalchemy.orm import Session
 
 from ..database.models import ReviewPaper
-from ..git_loader.constants import PARSE_SNIPPET_WORD_LIMIT
+from ..git_loader.constants import PAPER_SNAPSHOTS_DIR, PARSE_SNIPPET_WORD_LIMIT
 from ..git_loader.git_project_loader import GitProjectLoader
 from ..models.enums import SectionType
 from ..models.latex_object import LatexEnvironment, LatexObject, LatexText
@@ -22,6 +20,8 @@ from ..storage import download_paper_to_directory, upload_paper_directory
 from .template_service import _accept_invite_via_ai
 from app.db import paper_repository
 
+# ---------- Parse-only venue profile ----------
+
 _BLANK_VENUE_PROFILE = VenueProfile(
     id="__parse_only__",
     format_spec=FormatSpec(id="__parse_only__", style_id="__parse_only__"),
@@ -29,7 +29,10 @@ _BLANK_VENUE_PROFILE = VenueProfile(
 )
 
 
+# ---------- Service functions ----------
+
 def parse_paper(db: Session, paper_id: uuid.UUID, force: bool = False) -> PaperParseOut:
+    """Parse a paper and cache a lightweight preview payload on the review record."""
     paper = db.get(ReviewPaper, paper_id)
     if not paper:
         raise HTTPException(status_code=404, detail="Paper not found")
@@ -45,48 +48,58 @@ def parse_paper(db: Session, paper_id: uuid.UUID, force: bool = False) -> PaperP
 
     paper_id = str(paper.id)
 
-    # Try Supabase snapshot first
-    if paper.local_path:
-        with tempfile.TemporaryDirectory(prefix="paper_load_") as tmp:
-            try:
-                download_paper_to_directory(paper_id, Path(tmp))
-                load_result = OverleafProjectLoader().load(
-                    tmp, main_file=paper.main_tex_path or None, project_name=project_id
-                )
-                if load_result.success:
-                    return _build_parse_out(paper_id, load_result)
-            except Exception:
-                pass  # fall through to re-clone
+    snapshot_dir = PAPER_SNAPSHOTS_DIR / paper_id
 
-    # Clone fresh, upload, save marker
-    _accept_invite_via_ai(paper.overleaf_invite_url)
-    with tempfile.TemporaryDirectory(prefix="paper_clone_") as tmp:
-        clone_dir = Path(tmp) / project_id
-        load_result = GitProjectLoader().load_or_pull(
-            project_id,
-            cached_path=clone_dir,
+    # Prefer the persistent local snapshot when it already exists.
+    if snapshot_dir.exists():
+        load_result = OverleafProjectLoader().load(
+            str(snapshot_dir),
             main_file=paper.main_tex_path or None,
+            project_name=project_id,
         )
-        if not load_result.success:
-            msgs = "; ".join(i.message for i in load_result.issues)
-            raise HTTPException(status_code=422, detail=f"Could not load project: {msgs}")
+        if load_result.success:
+            return _build_parse_out(paper_id, load_result)
 
-        if clone_dir.exists():
-            try:
-                upload_paper_directory(paper_id, clone_dir)
-                paper.local_path = paper_id
-                db.commit()
-            except Exception:
-                pass
+    # Try Supabase snapshot next and restore it into the snapshot dir.
+    if paper.local_path:
+        try:
+            download_paper_to_directory(paper_id, snapshot_dir)
+            load_result = OverleafProjectLoader().load(
+                str(snapshot_dir),
+                main_file=paper.main_tex_path or None,
+                project_name=project_id,
+            )
+            if load_result.success:
+                return _build_parse_out(paper_id, load_result)
+        except Exception:
+            pass  # fall through to re-clone
 
-        return _build_parse_out(paper_id, load_result)
+    # Clone fresh into the persistent snapshot dir, then upload to Supabase.
+    _accept_invite_via_ai(paper.overleaf_invite_url)
+    load_result = GitProjectLoader().load_or_pull(
+        project_id,
+        cached_path=snapshot_dir,
+        main_file=paper.main_tex_path or None,
+    )
+    if not load_result.success:
+        msgs = "; ".join(i.message for i in load_result.issues)
+        raise HTTPException(status_code=422, detail=f"Could not load project: {msgs}")
+
+    if snapshot_dir.exists():
+        try:
+            upload_paper_directory(paper_id, snapshot_dir)
+            paper.local_path = f"{paper_id}.zip"
+            db.commit()
+        except Exception:
+            pass
+
+    return _build_parse_out(paper_id, load_result)
 
 
-# ------------------------------------------------------------------
-# Helpers
-# ------------------------------------------------------------------
+# ---------- Helpers ----------
 
 def _build_parse_out(paper_id: str, load_result) -> PaperParseOut:
+    """Convert a loaded project into the cached parse-preview payload."""
     parse_result = PaperParser().parse(
         paper_id=paper_id,
         project=load_result.project,
@@ -123,6 +136,7 @@ def _build_parse_out(paper_id: str, load_result) -> PaperParseOut:
 
 
 def _extract_abstract_text(paper: Paper) -> str:
+    """Extract the abstract section as plain text."""
     abstract_section = paper.get_section_by_type(SectionType.ABSTRACT)
     if not abstract_section:
         return ""
@@ -130,6 +144,7 @@ def _extract_abstract_text(paper: Paper) -> str:
 
 
 def _first_n_words(paper: Paper, limit: int) -> str:
+    """Build a fallback snippet from the first visible words outside the abstract."""
     words: list[str] = []
     for section in (paper.sections.value or []):
         if section.type == SectionType.ABSTRACT:
@@ -142,6 +157,7 @@ def _first_n_words(paper: Paper, limit: int) -> str:
 
 
 def _nodes_to_plain_text(nodes: list[LatexObject]) -> str:
+    """Flatten text-bearing nodes into a single whitespace-normalized string."""
     parts: list[str] = []
     for node in nodes:
         if isinstance(node, LatexText):

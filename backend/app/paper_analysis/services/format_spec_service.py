@@ -7,7 +7,10 @@ from ..database.models import FormatSpec
 from ..schemas import FormatSpecOut
 
 
+# ---------- Service functions ----------
+
 def get_all(db: Session, lab_id: str | None = None) -> list[FormatSpecOut]:
+    """List format specs, optionally scoped to one lab."""
     q = db.query(FormatSpec)
     if lab_id is not None:
         q = q.filter_by(lab_id=lab_id)
@@ -15,13 +18,17 @@ def get_all(db: Session, lab_id: str | None = None) -> list[FormatSpecOut]:
 
 
 def get_by_id(db: Session, spec_id: int) -> FormatSpecOut:
+    """Fetch one format spec by id."""
     spec = db.query(FormatSpec).filter_by(id=spec_id).first()
     if not spec:
         raise HTTPException(status_code=404, detail="Format spec not found")
     return _to_out(spec)
 
 
+# ---------- Output converters ----------
+
 def _to_out(spec: FormatSpec) -> FormatSpecOut:
+    """Convert a FormatSpec row into the API response shape."""
     return FormatSpecOut(
         id=spec.id,
         source_template_id=spec.source_template_id,

@@ -16,6 +16,7 @@ from fastapi import HTTPException
 from sqlalchemy.orm import Session
 
 from ..database.models import ConversionJob, ReviewPaper, Template, Venue
+from ..git_loader.constants import PAPER_SNAPSHOTS_DIR, TEMPLATE_SNAPSHOTS_DIR
 
 log = logging.getLogger(__name__)
 from ..git_loader.git_project_loader import GitProjectLoader
@@ -403,7 +404,12 @@ def _load_template_tex(template_git_url: str, *, main_file: str | None = None) -
     project_id = GitProjectLoader.extract_project_id(template_git_url)
     if not project_id:
         raise HTTPException(status_code=422, detail="Could not parse project ID from template git_url")
-    load_result = GitProjectLoader().load(project_id, main_file=main_file or None, tex_only=True)
+    load_result = GitProjectLoader().load_or_pull(
+        project_id,
+        cached_path=TEMPLATE_SNAPSHOTS_DIR / project_id,
+        main_file=main_file or None,
+        tex_only=True,
+    )
     if not load_result.success:
         msgs = "; ".join(i.message for i in load_result.issues)
         raise HTTPException(status_code=422, detail=f"Could not load template: {msgs}")
@@ -419,43 +425,53 @@ def _parse_paper(paper: PaperSource, venue_profile, db: Session | None = None):
     project_id = GitProjectLoader.extract_project_id(paper.overleaf_url)
     if not project_id:
         raise ValueError(f"Could not parse project ID from: {paper.overleaf_url}")
+    snapshot_dir = PAPER_SNAPSHOTS_DIR / paper_id
 
-    # Try Supabase snapshot first
     db_paper = db.get(ReviewPaper, paper.id) if db else None
-    if db_paper and db_paper.local_path:
-        with tempfile.TemporaryDirectory(prefix="paper_load_") as tmp:
-            try:
-                download_paper_to_directory(paper_id, Path(tmp))
-                load_result = OverleafProjectLoader().load(
-                    tmp, main_file=paper.main_tex_path or None, project_name=project_id
-                )
-                if load_result.success:
-                    return PaperParser().parse(paper_id, load_result.project, venue_profile)
-            except Exception:
-                pass  # fall through to re-clone
-
-    # Clone fresh, upload, save marker
-    _accept_invite_via_ai(paper.overleaf_invite_url)
-    with tempfile.TemporaryDirectory(prefix="paper_clone_") as tmp:
-        clone_dir = Path(tmp) / project_id
-        load_result = GitProjectLoader().load_or_pull(
-            project_id,
-            cached_path=clone_dir,
+    # Prefer the persistent local snapshot when it already exists.
+    if snapshot_dir.exists():
+        load_result = OverleafProjectLoader().load(
+            str(snapshot_dir),
             main_file=paper.main_tex_path or None,
+            project_name=project_id,
         )
-        if not load_result.success:
-            msgs = "; ".join(i.message for i in load_result.issues)
-            raise RuntimeError(f"Failed to load paper project: {msgs}")
+        if load_result.success:
+            return PaperParser().parse(paper_id, load_result.project, venue_profile)
 
-        if db_paper and clone_dir.exists():
-            try:
-                upload_paper_directory(paper_id, clone_dir)
-                db_paper.local_path = paper_id
-                db.commit()
-            except Exception:
-                pass
+    # Restore the Supabase snapshot into the persistent snapshot dir when available.
+    if db_paper and db_paper.local_path:
+        try:
+            download_paper_to_directory(paper_id, snapshot_dir)
+            load_result = OverleafProjectLoader().load(
+                str(snapshot_dir),
+                main_file=paper.main_tex_path or None,
+                project_name=project_id,
+            )
+            if load_result.success:
+                return PaperParser().parse(paper_id, load_result.project, venue_profile)
+        except Exception:
+            pass  # fall through to re-clone
 
-        return PaperParser().parse(paper_id, load_result.project, venue_profile)
+    # Clone fresh into the persistent snapshot dir, then upload to Supabase.
+    _accept_invite_via_ai(paper.overleaf_invite_url)
+    load_result = GitProjectLoader().load_or_pull(
+        project_id,
+        cached_path=snapshot_dir,
+        main_file=paper.main_tex_path or None,
+    )
+    if not load_result.success:
+        msgs = "; ".join(i.message for i in load_result.issues)
+        raise RuntimeError(f"Failed to load paper project: {msgs}")
+
+    if db_paper and snapshot_dir.exists():
+        try:
+            upload_paper_directory(paper_id, snapshot_dir)
+            db_paper.local_path = f"{paper_id}.zip"
+            db.commit()
+        except Exception:
+            pass
+
+    return PaperParser().parse(paper_id, load_result.project, venue_profile)
 
 
 def _resolve_generated_main_tex_path(

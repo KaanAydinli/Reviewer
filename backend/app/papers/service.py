@@ -1615,12 +1615,11 @@ def _run_format_and_reference_checks(paper_id: str, paper: dict) -> None:
     import dataclasses
     import uuid as uuid_module
     from datetime import datetime, timezone
-    from pathlib import Path
 
     from app.paper_analysis.database.base import get_session_factory
     from app.paper_analysis.database.models import AnalysisRun, ReviewPaper, Venue
     from app.paper_analysis.format_checker.format_checker import FormatChecker
-    from app.paper_analysis.git_loader.constants import SNAPSHOTS_DIR
+    from app.paper_analysis.git_loader.constants import PAPER_SNAPSHOTS_DIR
     from app.paper_analysis.git_loader.git_project_loader import GitProjectLoader
     from app.paper_analysis.parser.paper_parser import PaperParser
     from app.paper_analysis.reference_checker.reference_checker import ReferenceChecker
@@ -1656,10 +1655,7 @@ def _run_format_and_reference_checks(paper_id: str, paper: dict) -> None:
             if not project_id:
                 raise ValueError("could not parse Overleaf project ID")
 
-            cached_path = (
-                Path(orm_paper.local_path) if orm_paper.local_path
-                else SNAPSHOTS_DIR / "papers" / str(orm_paper.id)
-            )
+            cached_path = PAPER_SNAPSHOTS_DIR / str(orm_paper.id)
             load_result = GitProjectLoader().load_or_pull(
                 project_id,
                 cached_path=cached_path,
@@ -1670,7 +1666,7 @@ def _run_format_and_reference_checks(paper_id: str, paper: dict) -> None:
                 raise RuntimeError(f"git load failed: {msgs}")
 
             if not orm_paper.local_path:
-                orm_paper.local_path = str(cached_path)
+                orm_paper.local_path = f"{orm_paper.id}.zip"
                 db.commit()
 
             venue_profile = _build_venue_profile(venue)

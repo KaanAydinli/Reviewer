@@ -7,7 +7,10 @@ from ..database.models import ReferenceSpec
 from ..schemas import CitationStyleOut, ReferenceSpecOut
 
 
+# ---------- Service functions ----------
+
 def get_all(db: Session, lab_id: str | None = None) -> list[ReferenceSpecOut]:
+    """List reference specs, optionally scoped to one lab."""
     q = db.query(ReferenceSpec)
     if lab_id is not None:
         q = q.filter_by(lab_id=lab_id)
@@ -15,13 +18,17 @@ def get_all(db: Session, lab_id: str | None = None) -> list[ReferenceSpecOut]:
 
 
 def get_by_id(db: Session, spec_id: int) -> ReferenceSpecOut:
+    """Fetch one reference spec by id."""
     spec = db.query(ReferenceSpec).filter_by(id=spec_id).first()
     if not spec:
         raise HTTPException(status_code=404, detail="Reference spec not found")
     return _to_out(spec)
 
 
+# ---------- Output converters ----------
+
 def _to_out(spec: ReferenceSpec) -> ReferenceSpecOut:
+    """Convert a ReferenceSpec row into the API response shape."""
     accepted = [
         CitationStyleOut(
             id=link.citation_style.id,
