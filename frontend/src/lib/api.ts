@@ -858,6 +858,17 @@ export type PaperRecommendationsOut = {
   venues: VenueRecommendationItem[];
 };
 
+export type PaperParseOut = {
+  title?: string | null;
+  abstract?: string | null;
+  content_snippet: string;
+  section_names: string[];
+  page_count?: number | null;
+  word_count?: number | null;
+  abstract_word_count?: number | null;
+  issues: string[];
+};
+
 export const getRecommendations = (
   paperId: string,
   currentVenueId?: number,
@@ -866,3 +877,6 @@ export const getRecommendations = (
     method: 'POST',
     body: JSON.stringify({ current_venue_id: currentVenueId ?? null }),
   });
+
+export const getPaperParse = (paperId: string): Promise<PaperParseOut> =>
+  apiFetch<PaperParseOut>(`/paper-analysis/papers/${paperId}/parse`);

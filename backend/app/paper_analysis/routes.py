@@ -476,6 +476,17 @@ def recommend_paper(
     return recommend_service.recommend(db, paper_id, body.current_venue_id)
 
 
+# ---------- Paper parse ----------
+
+@router.get("/papers/{paper_id}/parse", response_model=PaperParseOut)
+def get_paper_parse(
+    paper_id: uuid.UUID,
+    db: Session = Depends(get_db),
+    _: User = Depends(get_current_user),
+):
+    return parse_service.parse_paper(db, paper_id)
+
+
 # ---------- Conversion jobs ----------
 
 @router.post("/papers/{paper_id}/convert", response_model=ConversionJobOut, status_code=201)
