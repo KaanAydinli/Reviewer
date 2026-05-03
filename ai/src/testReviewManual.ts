@@ -65,6 +65,9 @@ const noopPage = {} as Page;
   console.log("=== Manual AI Review Test ===");
   console.log("Skipping browser/Overleaf — feeding paper text directly to the agent.\n");
 
+  // Inject stubs for every external step so the pipeline never touches a browser:
+  // setupBrowser → noop session, goToProject → success, readPaper → fixture text,
+  // readCommentThreads → empty list (so the agent posts a fresh review).
   const result = await runReviewPipeline({
     projectNameOrLink: "manual-test-document",
     setupBrowserFn: async () => ({ page: noopPage, context: { close: async () => {} } as any }),

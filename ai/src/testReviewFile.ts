@@ -1,3 +1,6 @@
+// Smoke test: runs runAIReview against a specific .tex file inside a project
+// and prints a verbose diagnostic dump of the pipeline result.
+
 import { runAIReview } from "./index.js";
 
 const projectUrl =
@@ -5,6 +8,7 @@ const projectUrl =
   "https://www.overleaf.com/project/000000000000000000000000";
 const fileName = "second.tex";
 
+// Surface stray async failures with non-zero exit code so CI catches them.
 process.on("unhandledRejection", (reason) => {
   console.error("[unhandledRejection]", reason);
   process.exit(1);

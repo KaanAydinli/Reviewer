@@ -4,15 +4,24 @@ import * as path from "path";
 import { initializeBrowser, type BrowserSession } from "./context.js";
 import { config } from "./config.js";
 
+// Module-scoped guard to prevent infinite install loops if Playwright launch keeps failing.
 let attemptedBrowserInstall = false;
 
+// ---------- Public API ----------
+
+/**
+ * Launch a Playwright Chromium session pre-loaded with an Overleaf storage state.
+ * Resolves the session from env first (OVERLEAF_SESSION_JSON), then falls back to a file.
+ */
 export async function setupBrowser(sessionFile?: string): Promise<BrowserSession> {
+  // Co-locate downloaded browsers under the project to avoid polluting the user's home cache.
   process.env.PLAYWRIGHT_BROWSERS_PATH ??= path.resolve(process.cwd(), ".playwright-browsers");
 
   const { chromium } = await import("playwright");
 
   const isHeadless = process.env.HEADLESS !== "false";
 
+  // Env-provided session wins over the file-based one for ephemeral / containerized runs.
   const sessionFromEnv = resolveSessionFromEnv();
   const sessionPath = sessionFromEnv ? undefined : resolveSessionPath(sessionFile);
 
@@ -20,6 +29,7 @@ export async function setupBrowser(sessionFile?: string): Promise<BrowserSession
     headless: isHeadless,
     args: isHeadless
       ? [
+          // Headless flags tuned for restricted Linux/CI environments (no /dev/shm, no sandbox).
           "--disable-gpu",
           "--disable-dev-shm-usage",
           "--disable-setuid-sandbox",
@@ -32,6 +42,7 @@ export async function setupBrowser(sessionFile?: string): Promise<BrowserSession
   try {
     browser = await chromium.launch(launchOptions);
   } catch (error) {
+    // Auto-install Chromium once if it's missing, then retry; rethrow anything else.
     if (!isMissingPlaywrightBrowserError(error) || attemptedBrowserInstall) {
       throw error;
     }
@@ -50,7 +61,10 @@ export async function setupBrowser(sessionFile?: string): Promise<BrowserSession
   return initializeBrowser(page, context);
 }
 
+// ---------- Browser install fallback ----------
+
 function isMissingPlaywrightBrowserError(error: unknown): boolean {
+  // Heuristic: Playwright surfaces these phrases when the binary is absent.
   const message = error instanceof Error ? error.message : String(error);
 
   return (
@@ -65,11 +79,14 @@ function installPlaywrightChromium(): void {
   execFileSync(npxCommand, ["playwright", "install", "chromium"], {
     env: {
       ...process.env,
+      // "0" tells Playwright to use its default per-user cache when no path is set.
       PLAYWRIGHT_BROWSERS_PATH: process.env.PLAYWRIGHT_BROWSERS_PATH ?? "0",
     },
     stdio: "inherit",
   });
 }
+
+// ---------- Session resolution ----------
 
 function resolveSessionFromEnv() {
   const raw = process.env.OVERLEAF_SESSION_JSON;
@@ -85,6 +102,11 @@ function resolveSessionFromEnv() {
   }
 }
 
+/**
+ * Resolve a session storage-state file. When sessionFile is given, try it as both
+ * an absolute/relative path and a name within sessionsDir. Otherwise, pick the
+ * first .json in sessionsDir as a default.
+ */
 function resolveSessionPath(sessionFile?: string): string | undefined {
   if (sessionFile) {
     const directPath = path.resolve(sessionFile);
@@ -92,6 +114,7 @@ function resolveSessionPath(sessionFile?: string): string | undefined {
       return directPath;
     }
 
+    // Fallback: treat the argument as a basename inside the configured sessions dir.
     const sessionsDirPath = path.join(config.sessionsDir, sessionFile);
     if (fs.existsSync(sessionsDirPath)) {
       return sessionsDirPath;
@@ -108,6 +131,7 @@ function resolveSessionPath(sessionFile?: string): string | undefined {
     );
   }
 
+  // Default behavior: any .json in sessionsDir is acceptable as a storage state.
   const firstJson = fs
     .readdirSync(config.sessionsDir)
     .find((file) => file.endsWith(".json"));

@@ -1,3 +1,6 @@
+// Smoke test: runs runAIReview against a project URL (CLI arg or hardcoded default)
+// and exits with a status code reflecting success.
+
 import { runAIReview } from "./index.js";
 
 const projectUrl =

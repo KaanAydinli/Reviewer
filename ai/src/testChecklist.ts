@@ -1,3 +1,8 @@
+// Standalone test harness: opens an Overleaf project, scrapes the paper text,
+// then asks Claude Haiku which empirical-standards checklist items the paper
+// clearly fails to address. Used to tune the checklist prompt independently
+// of the full review pipeline.
+
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -9,6 +14,8 @@ import { goToProject } from "./aireviewer/tools/goToProject.js";
 import { readPaper } from "./aireviewer/tools/readPaper.js";
 
 dotenv.config();
+
+// ---------- Types ----------
 
 interface ChecklistQuestion {
   category: string;
@@ -23,7 +30,10 @@ interface SeedStandard {
 
 type SeedData = Record<string, SeedStandard>;
 
+// ---------- Configuration ----------
+
 const HERE = path.dirname(fileURLToPath(import.meta.url));
+// Seed data is owned by the Python backend; we read it directly to avoid divergence.
 const SEED_DATA_PATH = path.resolve(
   HERE,
   "..",
@@ -39,6 +49,8 @@ const HAIKU_MODEL =
 
 const SELECTED_STANDARDS = ["EngineeringResearch"];
 
+// ---------- Question loading ----------
+
 function loadSeedData(): SeedData {
   const raw = fs.readFileSync(SEED_DATA_PATH, "utf-8");
   return JSON.parse(raw) as SeedData;
@@ -51,6 +63,10 @@ interface FlatQuestion {
   prompt: string;
 }
 
+/**
+ * Flatten a per-standard question tree into a single indexed list. Indices are
+ * shared with the model so its JSON reply can be mapped back to questions.
+ */
 function flattenQuestions(
   seed: SeedData,
   selected: string[],
@@ -59,6 +75,7 @@ function flattenQuestions(
   for (const key of selected) {
     const std = seed[key];
     if (!std) {
+      // Non-fatal: skip unknown standard names so a typo doesn't abort the run.
       console.warn(`Unknown standard: ${key}`);
       continue;
     }
@@ -73,6 +90,8 @@ function flattenQuestions(
   }
   return out;
 }
+
+// ---------- Prompt building ----------
 
 function buildPrompt(paperText: string, questions: FlatQuestion[]): string {
   const lines = [
@@ -123,13 +142,21 @@ function buildPrompt(paperText: string, questions: FlatQuestion[]): string {
   return lines.join("\n");
 }
 
+// ---------- Reply parsing ----------
+
+/**
+ * Convert the model's JSON reply into the set of "satisfied" indices.
+ *
+ * The model is asked for the indices the paper CLEARLY fails on. We invert
+ * that to produce the "yes" set so uncertainty defaults to satisfied. For
+ * backward-compat, a model that still answers with {"yes": [...]} is also
+ * accepted and used directly.
+ */
 function parseYesIndices(text: string, max: number): Set<number> {
-  // The model is asked for the indices the paper CLEARLY fails on. We invert
-  // that to produce the "yes" set so uncertainty defaults to satisfied. For
-  // backward-compat, a model that still answers with {"yes": [...]} is also
-  // accepted and used directly.
+  // Empty reply → assume everything satisfied (defaults-to-satisfied policy).
   if (!text) return new Set(Array.from({ length: max }, (_, i) => i));
 
+  // First try to pluck a JSON object out of mixed prose; fall back to whole-text parse.
   const match = text.match(
     /\{[^{}]*"(?:no|yes|indices)"\s*:\s*\[[^\]]*\][^{}]*\}/s,
   );
@@ -150,6 +177,7 @@ function parseYesIndices(text: string, max: number): Set<number> {
   }
 
   const all = new Set<number>(Array.from({ length: max }, (_, i) => i));
+  // Unparseable / non-object reply → treat everything as satisfied.
   if (!obj || typeof obj !== "object") return all;
 
   const coerce = (raw: unknown): Set<number> => {
@@ -164,10 +192,12 @@ function parseYesIndices(text: string, max: number): Set<number> {
   };
 
   if ("no" in obj) {
+    // Preferred shape: invert the failed-indices list to produce the satisfied set.
     const noSet = coerce((obj as { no: unknown }).no);
     return new Set([...all].filter((i) => !noSet.has(i)));
   }
   if ("yes" in obj || "indices" in obj) {
+    // Legacy shape: use the satisfied indices directly.
     const yesRaw =
       "yes" in obj
         ? (obj as { yes: unknown }).yes
@@ -176,6 +206,8 @@ function parseYesIndices(text: string, max: number): Set<number> {
   }
   return all;
 }
+
+// ---------- Main ----------
 
 async function main(): Promise<void> {
   const apiKey = process.env.ANTHROPIC_API_KEY;

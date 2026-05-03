@@ -6,6 +6,10 @@ import {
 
 dotenv.config();
 
+/**
+ * Public entry point for triggering an AI review against an Overleaf project.
+ * Thin wrapper that normalizes inputs before delegating to the review pipeline.
+ */
 export async function runAIReview(
 	projectNameOrLink: string,
 	fileName?: string,
@@ -19,6 +23,7 @@ export async function runAIReview(
 
 	return runReviewPipeline({
 		projectNameOrLink: target,
+		// Treat empty/whitespace-only fileName as "not provided" so the pipeline auto-selects.
 		fileName: trimmedFileName && trimmedFileName.length > 0 ? trimmedFileName : undefined,
 	});
 }
