@@ -55,7 +55,7 @@ def get_calendar_events(
     events: list[dict] = []
 
     papers_rows = (_exec(
-        lambda: supabase.table(PAPERS).select("id,title,round,created_at").eq("lab_id", lab_id)
+        lambda: supabase.table(PAPERS).select("id,title,round,created_at").eq("lab_id", lab_id).is_("deleted_at", "null")
     ).data or [])
     papers = {p["id"]: p for p in papers_rows}
 
