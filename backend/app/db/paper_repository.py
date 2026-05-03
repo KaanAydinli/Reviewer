@@ -369,6 +369,15 @@ def list_paper_author_ids(paper_id: str) -> set[str]:
     return {row["user_id"] for row in (res.data or [])}
 
 
+def delete_paper_author(paper_id: str, user_id: str) -> None:
+    _exec(
+        lambda: supabase.table(PAPER_AUTHORS)
+        .delete()
+        .eq("paper_id", paper_id)
+        .eq("user_id", user_id)
+    )
+
+
 # ---------------------------------------------------------------------------
 # paper_reviewers
 # ---------------------------------------------------------------------------

@@ -559,8 +559,9 @@ def list_reviewer_candidates(paper_id: str, actor: User) -> list[CandidateOut]:
 def list_author_candidates(paper_id: str, actor: User) -> list[UserBrief]:
     """Lab members eligible to be added as authors after paper creation.
 
-    Excludes the host, existing authors, and anyone actively reviewing
-    this paper in the current round (PENDING or RESCHEDULED).
+    Excludes the host, existing authors, and anyone who has been a
+    reviewer on this paper in any round (regardless of status). A
+    reviewer cannot also be an author of the paper they review.
     """
     paper = _load_paper_or_404(paper_id)
     role = _resolve_role(paper, actor)
@@ -572,13 +573,8 @@ def list_author_candidates(paper_id: str, actor: User) -> list[UserBrief]:
 
     excluded = {lab["host_id"]}
     excluded.update(repository.list_paper_author_ids(paper_id))
-    current_round = int(paper["round"])
-    for reviewer in repository.list_paper_reviewers(paper_id, round_=current_round):
-        if reviewer["status"] in (
-            ReviewerStatus.PENDING.value,
-            ReviewerStatus.RESCHEDULED.value,
-        ):
-            excluded.add(reviewer["user_id"])
+    for reviewer in repository.list_paper_reviewers(paper_id):
+        excluded.add(reviewer["user_id"])
 
     eligible_ids = [
         uid for uid in repository.list_lab_user_ids(paper["lab_id"]) if uid not in excluded
@@ -603,19 +599,15 @@ def add_authors(paper_id: str, actor: User, *, user_ids: list[str]) -> PaperOut:
     lab_user_ids = set(repository.list_lab_user_ids(paper["lab_id"]))
     existing_authors = repository.list_paper_author_ids(paper_id)
 
-    active_reviewer_ids: set[str] = set()
-    current_round = int(paper["round"])
-    for reviewer in repository.list_paper_reviewers(paper_id, round_=current_round):
-        if reviewer["status"] in (
-            ReviewerStatus.PENDING.value,
-            ReviewerStatus.RESCHEDULED.value,
-        ):
-            active_reviewer_ids.add(reviewer["user_id"])
+    reviewer_user_ids = {
+        reviewer["user_id"]
+        for reviewer in repository.list_paper_reviewers(paper_id)
+    }
 
-    if requested & active_reviewer_ids:
+    if requested & reviewer_user_ids:
         raise HTTPException(
             status.HTTP_409_CONFLICT,
-            "Cannot add a user who is actively reviewing this paper as an author",
+            "A reviewer of this paper cannot be added as an author",
         )
 
     eligible = [
@@ -660,6 +652,58 @@ def add_authors(paper_id: str, actor: User, *, user_ids: list[str]) -> PaperOut:
         actor_id=str(actor.id),
         event_type=activity.EVT_AUTHORS_ADDED,
         payload={"user_ids": eligible},
+    )
+
+    return _build_paper(repository.get_paper(paper_id) or paper)
+
+
+def remove_author(paper_id: str, author_id: str, actor: User) -> PaperOut:
+    """Host removes an existing author from the paper."""
+    paper = _load_paper_or_404(paper_id)
+    role = _resolve_role(paper, actor)
+    _require(role, {ActorRole.HOST})
+
+    lab = repository.get_lab(paper["lab_id"])
+    if not lab:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Lab not found")
+
+    # The host is implicitly an author and cannot be removed via this endpoint.
+    if author_id == lab["host_id"]:
+        raise HTTPException(
+            status.HTTP_400_BAD_REQUEST,
+            "The host cannot be removed as an author",
+        )
+
+    if author_id not in repository.list_paper_author_ids(paper_id):
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Author not found on this paper")
+
+    repository.delete_paper_author(paper_id, author_id)
+
+    title = paper.get("title") or paper_id
+    notifications.notify(
+        author_id,
+        type_="author_removed",
+        subject=f"You were removed as an author of '{title}'",
+        message=(
+            f"The host removed you as an author of '{title}'. You no longer "
+            f"have author-level access to this paper."
+        ),
+        send_mail=True,
+        email_message=build_message(
+            f"You have been removed as an author of '{title}'.",
+            _notification_context(
+                paper,
+                dashboard_url=paper_dashboard_url(paper_id),
+            ),
+        ),
+    )
+
+    activity.log(
+        paper_id=paper_id,
+        lab_id=paper["lab_id"],
+        actor_id=str(actor.id),
+        event_type=activity.EVT_AUTHOR_REMOVED,
+        payload={"user_id": author_id},
     )
 
     return _build_paper(repository.get_paper(paper_id) or paper)

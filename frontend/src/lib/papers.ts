@@ -279,6 +279,9 @@ export const addAuthors = (paperId: string, userIds: string[]): Promise<Paper> =
     body: JSON.stringify({ user_ids: userIds }),
   });
 
+export const removeAuthor = (paperId: string, authorId: string): Promise<Paper> =>
+  call<Paper>(`/papers/${paperId}/authors/${authorId}`, { method: 'DELETE' });
+
 // ---- Reviewer actions (self) ----
 
 export const completeReview = (reviewerId: string): Promise<Paper> =>

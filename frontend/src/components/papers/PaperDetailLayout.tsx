@@ -2,8 +2,8 @@
 
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { AlertTriangle, Archive, Bell, Check, ChevronDown, ExternalLink, FileText, Loader2, Pencil, Plus, RefreshCw, Search, Send, Tag, Trash2, UserPlus, X } from 'lucide-react';
-import { addAuthors, archivePaper, deletePaper, getPaper, listAuthorCandidates, notifyReviewers, retryAiReview, retryFormatReferenceCheck, startReview, updatePaperMeta, type Paper, type CitationCheckResults, type UserBrief, REVIEWER_STATUS_LABEL } from '@/lib/papers';
+import { AlertTriangle, Archive, Bell, Check, ChevronDown, ExternalLink, FileText, Loader2, Pencil, Plus, RefreshCw, Search, Send, Tag, Trash2, UserMinus, UserPlus, X } from 'lucide-react';
+import { addAuthors, archivePaper, deletePaper, getPaper, listAuthorCandidates, notifyReviewers, removeAuthor, retryAiReview, retryFormatReferenceCheck, startReview, updatePaperMeta, type Paper, type CitationCheckResults, type UserBrief, REVIEWER_STATUS_LABEL } from '@/lib/papers';
 import { getPaperParse, getRecommendations, listPaperTags, createPaperTag, deletePaperTag, setPaperVenue, getVenue, updateFormatSpec, updateReferenceSpec, type PaperParseOut, type PaperRecommendationsOut, type PaperTagOut, type VenueRecommendationItem, type VenueDetailOut } from '@/lib/api';
 import { VenueSelector } from '@/components/venues/VenueSelector';
 import { CreateVenueModal } from '@/components/venues/CreateVenueModal';
@@ -282,7 +282,14 @@ export function PaperDetailLayout({ paper: initial, currentUserId, isHost, onPap
           )}
 
           {role === 'host' && (
-            <AddAuthorsPanel paper={paper} onUpdated={update} />
+            <>
+              <AddAuthorsPanel paper={paper} onUpdated={update} />
+              <RemoveAuthorsPanel
+                paper={paper}
+                currentUserId={currentUserId}
+                onUpdated={update}
+              />
+            </>
           )}
 
           {/* Previous round reviewers — hidden on the Creation stage */}
@@ -1018,6 +1025,132 @@ function AddAuthorsPanel({ paper, onUpdated }: { paper: Paper; onUpdated: (paper
                 <UserPlus size={13} />
                 Review &amp; add
               </button>
+            </div>
+          )}
+        </div>
+      )}
+    </section>
+  );
+}
+
+function RemoveAuthorsPanel({
+  paper,
+  currentUserId,
+  onUpdated,
+}: {
+  paper: Paper;
+  currentUserId: string;
+  onUpdated: (paper: Paper) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [confirmId, setConfirmId] = useState<string | null>(null);
+  const [removingId, setRemovingId] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  // Hide the host (current user) — they can't remove themselves.
+  const removable = paper.authors.filter((author) => author.id !== currentUserId);
+
+  const handleRemove = async (authorId: string) => {
+    setError(null);
+    setRemovingId(authorId);
+    try {
+      const updated = await removeAuthor(paper.id, authorId);
+      onUpdated(updated);
+      setConfirmId(null);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to remove author');
+    } finally {
+      setRemovingId(null);
+    }
+  };
+
+  return (
+    <section className="rounded-2xl border border-neutral-200 dark:border-neutral-800 bg-white/60 dark:bg-neutral-900/40">
+      <button
+        type="button"
+        onClick={() => setOpen((value) => !value)}
+        className="flex w-full items-center justify-between px-5 py-3 text-left text-neutral-500 transition hover:text-neutral-800 dark:hover:text-neutral-200"
+      >
+        <div className="flex items-center gap-2">
+          <UserMinus size={13} />
+          <span className="text-xs font-semibold uppercase tracking-wide">Remove authors</span>
+        </div>
+        <ChevronDown size={14} className={`transition-transform ${open ? 'rotate-180' : ''}`} />
+      </button>
+
+      {open && (
+        <div className="border-t border-neutral-200 dark:border-neutral-800 px-5 py-4 space-y-4">
+          <div className="flex items-start gap-2 rounded-lg border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-xs text-rose-800 dark:text-rose-200">
+            <AlertTriangle size={14} className="mt-0.5 shrink-0" />
+            <p>
+              Removing an author revokes their author-level access to this paper.
+              They will be notified by email.
+            </p>
+          </div>
+
+          {error && (
+            <p className="rounded-lg bg-red-500/10 px-3 py-2 text-xs text-red-600 dark:text-red-300">
+              {error}
+            </p>
+          )}
+
+          {removable.length === 0 ? (
+            <p className="rounded-lg border border-dashed border-neutral-300 dark:border-neutral-700 px-4 py-6 text-center text-sm text-neutral-500">
+              No authors to remove.
+            </p>
+          ) : (
+            <div className="space-y-2">
+              {removable.map((author) => {
+                const isConfirming = confirmId === author.id;
+                const isRemoving = removingId === author.id;
+                return (
+                  <div
+                    key={author.id}
+                    className="flex items-center justify-between gap-3 rounded-lg border border-neutral-200 dark:border-neutral-800 px-3 py-2"
+                  >
+                    <div className="min-w-0">
+                      <p className="truncate text-sm text-neutral-800 dark:text-neutral-200">
+                        {author.display_name}
+                      </p>
+                      {author.email && (
+                        <p className="truncate text-[11px] text-neutral-400">{author.email}</p>
+                      )}
+                    </div>
+                    {isConfirming ? (
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          disabled={isRemoving}
+                          onClick={() => handleRemove(author.id)}
+                          className="rounded-md bg-rose-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-rose-500 disabled:opacity-50"
+                        >
+                          {isRemoving ? 'Removing…' : 'Confirm remove'}
+                        </button>
+                        <button
+                          type="button"
+                          disabled={isRemoving}
+                          onClick={() => setConfirmId(null)}
+                          className="rounded-md border border-neutral-300 dark:border-neutral-700 px-2.5 py-1 text-[11px] hover:bg-neutral-100 dark:hover:bg-neutral-800"
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setError(null);
+                          setConfirmId(author.id);
+                        }}
+                        className="inline-flex items-center gap-1.5 rounded-md border border-rose-500/40 bg-rose-500/5 px-2.5 py-1 text-[11px] font-medium text-rose-600 dark:text-rose-300 hover:bg-rose-500/10"
+                      >
+                        <UserMinus size={12} />
+                        Remove
+                      </button>
+                    )}
+                  </div>
+                );
+              })}
             </div>
           )}
         </div>

@@ -136,6 +136,15 @@ def add_authors(
     )
 
 
+@router.delete("/papers/{paper_id}/authors/{author_id}", response_model=PaperOut)
+def remove_author(
+    paper_id: UUID,
+    author_id: UUID,
+    current_user: User = Depends(get_current_user),
+) -> PaperOut:
+    return service.remove_author(str(paper_id), str(author_id), current_user)
+
+
 @router.post("/papers/{paper_id}/assign-reviewers", response_model=PaperOut)
 def assign_reviewers(
     paper_id: UUID,

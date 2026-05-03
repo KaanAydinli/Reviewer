@@ -15,7 +15,7 @@ def _host():
     )
 
 
-def test_list_author_candidates_excludes_host_existing_authors_and_active_reviewers(monkeypatch):
+def test_list_author_candidates_excludes_host_existing_authors_and_any_reviewers(monkeypatch):
     paper = {
         "id": "paper-1",
         "lab_id": "lab-1",
@@ -30,10 +30,12 @@ def test_list_author_candidates_excludes_host_existing_authors_and_active_review
         "list_paper_author_ids",
         lambda paper_id: {"author-1"},
     )
+    # Any user who has ever been a reviewer on this paper is excluded,
+    # regardless of round or status.
     monkeypatch.setattr(
         service.repository,
         "list_paper_reviewers",
-        lambda paper_id, round_: [
+        lambda paper_id: [
             {"user_id": "00000000-0000-0000-0000-000000000021", "status": ReviewerStatus.PENDING.value},
             {"user_id": "00000000-0000-0000-0000-000000000022", "status": ReviewerStatus.COMPLETED.value},
         ],
@@ -54,11 +56,6 @@ def test_list_author_candidates_excludes_host_existing_authors_and_active_review
         "list_users",
         lambda user_ids: [
             {
-                "id": "00000000-0000-0000-0000-000000000022",
-                "display_name": "Done Reviewer",
-                "email": "done@example.com",
-            },
-            {
                 "id": "00000000-0000-0000-0000-000000000023",
                 "display_name": "Member One",
                 "email": "member@example.com",
@@ -69,7 +66,6 @@ def test_list_author_candidates_excludes_host_existing_authors_and_active_review
     result = service.list_author_candidates("paper-1", _host())
 
     assert [str(user.id) for user in result] == [
-        "00000000-0000-0000-0000-000000000022",
         "00000000-0000-0000-0000-000000000023",
     ]
 
@@ -90,7 +86,7 @@ def test_add_authors_notifies_and_logs(monkeypatch):
     monkeypatch.setattr(service.repository, "get_lab", lambda lab_id: {"host_id": "host-1"})
     monkeypatch.setattr(service.repository, "list_lab_user_ids", lambda lab_id: ["host-1", "member-1", "member-2"])
     monkeypatch.setattr(service.repository, "list_paper_author_ids", lambda paper_id: {"member-2"})
-    monkeypatch.setattr(service.repository, "list_paper_reviewers", lambda paper_id, round_: [])
+    monkeypatch.setattr(service.repository, "list_paper_reviewers", lambda paper_id: [])
     monkeypatch.setattr(
         service.repository,
         "insert_paper_authors",
@@ -124,7 +120,7 @@ def test_add_authors_notifies_and_logs(monkeypatch):
     assert result["id"] == "paper-1"
 
 
-def test_add_authors_rejects_active_reviewer(monkeypatch):
+def test_add_authors_rejects_reviewer(monkeypatch):
     paper = {
         "id": "paper-1",
         "lab_id": "lab-1",
@@ -139,8 +135,8 @@ def test_add_authors_rejects_active_reviewer(monkeypatch):
     monkeypatch.setattr(
         service.repository,
         "list_paper_reviewers",
-        lambda paper_id, round_: [
-            {"user_id": "reviewer-1", "status": ReviewerStatus.PENDING.value},
+        lambda paper_id: [
+            {"user_id": "reviewer-1", "status": ReviewerStatus.COMPLETED.value},
         ],
     )
 
@@ -148,4 +144,4 @@ def test_add_authors_rejects_active_reviewer(monkeypatch):
         service.add_authors("paper-1", _host(), user_ids=["reviewer-1"])
 
     assert exc.value.status_code == 409
-    assert exc.value.detail == "Cannot add a user who is actively reviewing this paper as an author"
+    assert exc.value.detail == "A reviewer of this paper cannot be added as an author"
