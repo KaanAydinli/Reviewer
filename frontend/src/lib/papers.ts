@@ -34,6 +34,7 @@ export type CitationCheckResults = {
 export type PaperStatus =
   | 'WAITING_FOR_REVIEW'
   | 'REVIEW_IN_PROGRESS'
+  | 'RATE_REVIEWERS'
   | 'REVIEW_DONE'
   | 'CITATION_CHECK'
   | 'AI_REVIEW'
@@ -470,6 +471,7 @@ export const STATUS_ORDER: PaperStatus[] = [
   'WAITING_FOR_REVIEW',
   'CITATION_CHECK',
   'REVIEW_IN_PROGRESS',
+  'RATE_REVIEWERS',
   'AI_REVIEW',
   'AI_CHECKLIST',
   'REVIEW_DONE',
@@ -478,6 +480,7 @@ export const STATUS_ORDER: PaperStatus[] = [
 export const STATUS_LABEL: Record<PaperStatus, string> = {
   WAITING_FOR_REVIEW: 'Awaiting Reviewers',
   REVIEW_IN_PROGRESS: 'In Review',
+  RATE_REVIEWERS: 'Rate Reviewers',
   REVIEW_DONE: 'Review Done',
   CITATION_CHECK: 'Format & Citation Check',
   AI_REVIEW: 'AI Review',
@@ -488,6 +491,7 @@ export const STATUS_LABEL: Record<PaperStatus, string> = {
 export const STATUS_TONE: Record<PaperStatus, string> = {
   WAITING_FOR_REVIEW: 'amber',
   REVIEW_IN_PROGRESS: 'blue',
+  RATE_REVIEWERS: 'rose',
   REVIEW_DONE: 'violet',
   CITATION_CHECK: 'cyan',
   AI_REVIEW: 'indigo',

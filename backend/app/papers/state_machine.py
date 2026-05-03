@@ -15,7 +15,8 @@ from .enums import PaperStatus
 ALLOWED: dict[PaperStatus, set[PaperStatus]] = {
     PaperStatus.WAITING_FOR_REVIEW: {PaperStatus.CITATION_CHECK},
     PaperStatus.CITATION_CHECK: {PaperStatus.REVIEW_IN_PROGRESS},
-    PaperStatus.REVIEW_IN_PROGRESS: {PaperStatus.AI_REVIEW},
+    PaperStatus.REVIEW_IN_PROGRESS: {PaperStatus.RATE_REVIEWERS},
+    PaperStatus.RATE_REVIEWERS: {PaperStatus.AI_REVIEW},
     PaperStatus.AI_REVIEW: {PaperStatus.AI_CHECKLIST},
     PaperStatus.AI_CHECKLIST: {PaperStatus.REVIEW_DONE},
     PaperStatus.REVIEW_DONE: {PaperStatus.READY_TO_SUBMIT},

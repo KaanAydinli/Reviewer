@@ -69,11 +69,11 @@ export function PaperDetailLayout({ paper: initial, currentUserId, isHost, onPap
   // Follow the paper when its status advances (or creation becomes complete)
   // Auto-advance only if the user is following along (on the stage that just
   // completed). If they navigated back to review a past stage, leave them there.
-  // Exception: don't auto-advance past AI Review (stage 4) — user must proceed
+  // Exception: don't auto-advance past AI Review (stage 5) — user must proceed
   // manually so they can see the completion state.
   useEffect(() => {
     setActiveStageIdx(prev => {
-      if (currentStageIdx > 4 && prev >= 4) return prev;
+      if (currentStageIdx > 5 && prev >= 5) return prev;
       return prev >= currentStageIdx - 1 ? currentStageIdx : prev;
     });
   }, [currentStageIdx]);
@@ -491,12 +491,35 @@ function StagePanel({
         </>
       );
 
-    // ── 4: AI Review ─────────────────────────────────────────────────────────
-    case 4: {
-      const aiDone = currentStageIdx > 4;
-
+    // ── 4: Rate Reviewers ────────────────────────────────────────────────────
+    case 4:
       if (currentStageIdx < 4) {
-        return <Idle text="AI review will begin once all reviewers have completed." />;
+        return <Idle text="Reviewer ratings open after all reviewers finish." />;
+      }
+      return (
+        <>
+          {(role === 'author' || role === 'host') ? (
+            <PrimarySection
+              title="Rate reviewers"
+              subtitle="A 1–5 rating and a short reason are required for each reviewer. AI review starts once every author has rated."
+            >
+              <RatingPanel paper={paper} onSubmitted={update} />
+            </PrimarySection>
+          ) : (
+            <Idle text="Authors are rating reviewers before AI review begins." />
+          )}
+          <PrimarySection title="Reviewers">
+            <ReviewerStatusList paper={paper} isHost={isHost} onChange={update} />
+          </PrimarySection>
+        </>
+      );
+
+    // ── 5: AI Review ─────────────────────────────────────────────────────────
+    case 5: {
+      const aiDone = currentStageIdx > 5;
+
+      if (currentStageIdx < 5) {
+        return <Idle text="AI review will begin once authors have rated reviewers." />;
       }
 
       if (aiDone) {
@@ -575,8 +598,8 @@ function StagePanel({
       );
     }
 
-    // ── 5: Checklist ─────────────────────────────────────────────────────────
-    case 5:
+    // ── 6: Checklist ─────────────────────────────────────────────────────────
+    case 6:
       return (
         <PrimarySection title="Pre-submission checklist" subtitle="Confirm each item before marking the paper ready.">
           {role === 'author' || role === 'host' ? (
@@ -587,23 +610,16 @@ function StagePanel({
         </PrimarySection>
       );
 
-    // ── 6: Review Done ───────────────────────────────────────────────────────
-    case 6:
+    // ── 7: Review Done ───────────────────────────────────────────────────────
+    case 7:
       return (
-        <>
-          {(role === 'author' || role === 'host') && (
-            <PrimarySection title="Rate reviewers" subtitle="A 1–5 rating and a short reason are required for each reviewer.">
-              <RatingPanel paper={paper} onSubmitted={update} />
-            </PrimarySection>
-          )}
-          <PrimarySection title="Reviewers">
-            <ReviewerStatusList paper={paper} isHost={isHost} onChange={update} />
-          </PrimarySection>
-        </>
+        <PrimarySection title="Reviewers">
+          <ReviewerStatusList paper={paper} isHost={isHost} onChange={update} />
+        </PrimarySection>
       );
 
-    // ── 7: Ready ─────────────────────────────────────────────────────────────
-    case 7:
+    // ── 8: Ready ─────────────────────────────────────────────────────────────
+    case 8:
       return (
         <PrimarySection title="Ready to submit">
           <p className="text-sm text-neutral-700 dark:text-neutral-200">

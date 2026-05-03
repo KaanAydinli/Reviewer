@@ -13,6 +13,7 @@ do $$ begin
   create type paper_status as enum (
     'WAITING_FOR_REVIEW',
     'REVIEW_IN_PROGRESS',
+    'RATE_REVIEWERS',
     'REVIEW_DONE',
     'CITATION_CHECK',
     'AI_REVIEW',
@@ -20,6 +21,12 @@ do $$ begin
     'READY_TO_SUBMIT'
   );
 exception when duplicate_object then null;
+end $$;
+
+-- If the type already existed (older deployments), add the new value.
+do $$ begin
+  alter type paper_status add value if not exists 'RATE_REVIEWERS' after 'REVIEW_IN_PROGRESS';
+exception when others then null;
 end $$;
 
 do $$ begin

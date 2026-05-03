@@ -966,12 +966,15 @@ def _reviewer_counts_are_complete(paper_id: str, round_: int) -> tuple[bool, boo
     return all_reviewers_completed, no_active_reviewers
 
 
-def _advance_to_ai_review_if_ready(
+def _advance_to_rate_reviewers_if_ready(
     paper_id: str,
     lab_id: str,
     round_: int,
     current_status: str,
 ) -> bool:
+    """Once every reviewer has COMPLETED, move the paper into RATE_REVIEWERS so
+    authors/host can score reviewers before AI review starts.
+    """
     if _parse_status(current_status) != PaperStatus.REVIEW_IN_PROGRESS:
         return False
     reviewers_done, no_active_reviewers = _reviewer_counts_are_complete(paper_id, round_)
@@ -980,33 +983,38 @@ def _advance_to_ai_review_if_ready(
 
     try:
         repository.transition_paper_status(
-            paper_id, PaperStatus.REVIEW_IN_PROGRESS, PaperStatus.AI_REVIEW
+            paper_id, PaperStatus.REVIEW_IN_PROGRESS, PaperStatus.RATE_REVIEWERS
         )
         activity.log(
             paper_id=paper_id,
             lab_id=lab_id,
             actor_id=None,
             event_type=activity.EVT_STATUS_CHANGED,
-            payload={"to": PaperStatus.AI_REVIEW.value},
+            payload={"to": PaperStatus.RATE_REVIEWERS.value},
         )
         author_ids = list(repository.list_paper_author_ids(paper_id))
         paper_now = repository.get_paper(paper_id) or {}
         title = paper_now.get("title") or paper_id
         notifications.notify_many(
             author_ids,
-            type_="ai_review_started",
-            subject=f"AI review started: '{title}'",
-            message=f"Reviewer reviews are complete for '{title}'. AI review is now running.",
+            type_="rate_reviewers_ready",
+            subject=f"Rate reviewers: '{title}'",
+            message=(
+                f"Reviewer reviews are complete for '{title}'. "
+                f"Please rate each reviewer to start AI review."
+            ),
             send_mail=True,
             email_message=build_message(
-                f"Reviewer reviews are complete for '{title}'. AI review is now running.",
+                (
+                    f"Reviewer reviews are complete for '{title}'. "
+                    f"Please rate each reviewer to start AI review."
+                ),
                 _notification_context(
                     paper_now,
                     dashboard_url=paper_dashboard_url(paper_id),
                 ),
             ),
         )
-        _spawn_async(lambda: _run_ai_review_now(paper_id))
         return True
     except ConflictError:
         return False
@@ -1025,7 +1033,7 @@ def _settle_review_phase(paper_id: str, lab_id: str, round_: int, current_status
       - If any PENDING or RESCHEDULED remain → stay (still in progress).
       - If at least one DECLINED remains → stay (host must unassign it
         or add a replacement before the paper can advance).
-      - If everyone has COMPLETED (≥1 reviewer, no others) → advance to AI_REVIEW.
+      - If everyone has COMPLETED (≥1 reviewer, no others) → advance to RATE_REVIEWERS.
       - If no PENDING / COMPLETED (only declined or empty) → revert to
         WAITING_FOR_REVIEW so the host can reassign.
     """
@@ -1092,7 +1100,7 @@ def _settle_review_phase(paper_id: str, lab_id: str, round_: int, current_status
         return  # await host action: unassign declined or add replacement
 
     # Every reviewer in the round is COMPLETED.
-    _advance_to_ai_review_if_ready(paper_id, lab_id, round_, current_status)
+    _advance_to_rate_reviewers_if_ready(paper_id, lab_id, round_, current_status)
 
 
 def complete_review(reviewer_id: str, actor: User) -> PaperOut:
@@ -1371,10 +1379,10 @@ def submit_ratings(
     role = _resolve_role(paper, actor)
     _require(role, {ActorRole.AUTHOR, ActorRole.HOST})
 
-    if _parse_status(paper["status"]) != PaperStatus.REVIEW_DONE:
+    if _parse_status(paper["status"]) != PaperStatus.RATE_REVIEWERS:
         raise HTTPException(
             status.HTTP_409_CONFLICT,
-            "Ratings can only be submitted while the paper is in REVIEW_DONE",
+            "Ratings can only be submitted while the paper is in RATE_REVIEWERS",
         )
 
     reviewer_rows = {
@@ -1426,6 +1434,40 @@ def submit_ratings(
         event_type=activity.EVT_RATINGS_SUBMITTED,
         payload={"count": len(ratings)},
     )
+
+    completed_reviewer_ids = {rid for rid in reviewer_rows.keys()}
+    if _all_authors_have_rated(paper_id, int(paper["round"]), completed_reviewer_ids):
+        try:
+            repository.transition_paper_status(
+                paper_id, PaperStatus.RATE_REVIEWERS, PaperStatus.AI_REVIEW
+            )
+            activity.log(
+                paper_id=paper_id,
+                lab_id=paper["lab_id"],
+                actor_id=None,
+                event_type=activity.EVT_STATUS_CHANGED,
+                payload={"to": PaperStatus.AI_REVIEW.value},
+            )
+            paper_now = repository.get_paper(paper_id) or {}
+            title = paper_now.get("title") or paper_id
+            author_ids = list(repository.list_paper_author_ids(paper_id))
+            notifications.notify_many(
+                author_ids,
+                type_="ai_review_started",
+                subject=f"AI review started: '{title}'",
+                message=f"Reviewer ratings are complete for '{title}'. AI review is now running.",
+                send_mail=True,
+                email_message=build_message(
+                    f"Reviewer ratings are complete for '{title}'. AI review is now running.",
+                    _notification_context(
+                        paper_now,
+                        dashboard_url=paper_dashboard_url(paper_id),
+                    ),
+                ),
+            )
+            _spawn_async(lambda: _run_ai_review_now(paper_id))
+        except ConflictError:
+            pass
 
     return _build_paper(repository.get_paper(paper_id))  # type: ignore[arg-type]
 

@@ -40,6 +40,7 @@ drop type if exists reviewer_request_status cascade;
 create type paper_status as enum (
   'WAITING_FOR_REVIEW',
   'REVIEW_IN_PROGRESS',
+  'RATE_REVIEWERS',
   'REVIEW_DONE',
   'CITATION_CHECK',
   'AI_REVIEW',

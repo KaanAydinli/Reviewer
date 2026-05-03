@@ -24,6 +24,7 @@ const STATUS_FILTERS: { id: 'all' | PaperStatus; label: string }[] = [
   { id: 'WAITING_FOR_REVIEW', label: 'Awaiting' },
   { id: 'CITATION_CHECK', label: 'Checks' },
   { id: 'REVIEW_IN_PROGRESS', label: 'In Review' },
+  { id: 'RATE_REVIEWERS', label: 'Rate Reviewers' },
   { id: 'AI_REVIEW', label: 'AI Review' },
   { id: 'AI_CHECKLIST', label: 'Checklist' },
   { id: 'REVIEW_DONE', label: 'Review Done' },
