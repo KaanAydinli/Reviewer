@@ -289,14 +289,21 @@ function StagePanel({
     case 1:
       return (
         <>
-          {paper.status === 'CITATION_CHECK' && !paper.citation_check_results
-            ? <Spinner label="Running format and reference checks…" />
-            : currentStageIdx >= 1
-            ? <CitationCheckResultsPanel
-                results={paper.citation_check_results ?? null}
-                onRetry={role === 'host' && paper.status === 'CITATION_CHECK' ? async () => { update(await retryFormatReferenceCheck(paper.id)); } : undefined}
-              />
-            : <Idle text="Checks will run automatically once the paper is marked ready." />
+          {currentStageIdx < 1
+            ? <Idle text="Checks will run automatically once the paper is marked ready." />
+            : (
+              <>
+                {paper.status === 'CITATION_CHECK' && !paper.citation_check_results && (
+                  <Spinner label="Running format and reference checks…" />
+                )}
+                <CitationCheckResultsPanel
+                  results={paper.citation_check_results ?? null}
+                  onRetry={role === 'host' && paper.status === 'CITATION_CHECK'
+                    ? async () => { update(await retryFormatReferenceCheck(paper.id)); }
+                    : undefined}
+                />
+              </>
+            )
           }
 
           {/* Reviewer assignment runs in parallel while format check is in progress */}
@@ -848,7 +855,7 @@ function CitationCheckResultsPanel({
   if (!results) {
     return (
       <PrimarySection title="Format & Reference Check" headerAction={retryBtn}>
-        <p className="text-sm text-emerald-600 dark:text-emerald-400">✓ Checks completed</p>
+        <p className="text-sm text-neutral-400 dark:text-neutral-500">No results yet — checks are running in the background.</p>
       </PrimarySection>
     );
   }
