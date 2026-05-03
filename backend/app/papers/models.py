@@ -73,6 +73,7 @@ class PaperOut(BaseModel):
 class CandidateOut(BaseModel):
     user: UserBrief
     active_count: int
+    previous_rounds: list[int] = []
 
 
 # -----------------------------

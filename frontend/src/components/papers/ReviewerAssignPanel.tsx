@@ -117,30 +117,34 @@ export function ReviewerAssignPanel({ paper, onAssigned }: Props) {
         </p>
       )}
 
-      {candidates && candidates.length > 0 && (
-        <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-          {candidates.filter((c) => !activeReviewerIds.has(c.user.id)).map((c) => {
-            const isOn = selected.has(c.user.id);
-            return (
-              <li key={c.user.id}>
-                <button
-                  type="button"
-                  onClick={() => toggle(c.user.id)}
-                  className={`flex w-full items-center gap-3 rounded-xl border px-3 py-2 text-left transition ${
-                    isOn
-                      ? 'border-primary bg-primary/10'
-                      : 'border-neutral-200 dark:border-neutral-800 hover:bg-neutral-100 dark:hover:bg-neutral-800/60'
-                  }`}
-                >
-                  <Avatar name={c.user.display_name} photo={c.user.photo_url ?? undefined} />
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-medium text-neutral-900 dark:text-neutral-100">
-                      {c.user.display_name}
-                    </p>
-                    {c.user.email && (
-                      <p className="truncate text-xs text-neutral-500">{c.user.email}</p>
-                    )}
-                  </div>
+      {candidates && candidates.length > 0 && (() => {
+        const visible = candidates.filter((c) => !activeReviewerIds.has(c.user.id));
+        const fresh = visible.filter((c) => !c.previous_rounds?.length);
+        const previous = visible.filter((c) => !!c.previous_rounds?.length);
+
+        const renderCard = (c: Candidate) => {
+          const isOn = selected.has(c.user.id);
+          return (
+            <li key={c.user.id}>
+              <button
+                type="button"
+                onClick={() => toggle(c.user.id)}
+                className={`flex w-full items-center gap-3 rounded-xl border px-3 py-2 text-left transition ${
+                  isOn
+                    ? 'border-primary bg-primary/10'
+                    : 'border-neutral-200 dark:border-neutral-800 hover:bg-neutral-100 dark:hover:bg-neutral-800/60'
+                }`}
+              >
+                <Avatar name={c.user.display_name} photo={c.user.photo_url ?? undefined} />
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-sm font-medium text-neutral-900 dark:text-neutral-100">
+                    {c.user.display_name}
+                  </p>
+                  {c.user.email && (
+                    <p className="truncate text-xs text-neutral-500">{c.user.email}</p>
+                  )}
+                </div>
+                <div className="flex flex-col items-end gap-0.5 shrink-0">
                   <span
                     className={`rounded-md px-2 py-0.5 text-[11px] ${
                       c.active_count === 0
@@ -150,12 +154,37 @@ export function ReviewerAssignPanel({ paper, onAssigned }: Props) {
                   >
                     {c.active_count === 0 ? 'Free' : `${c.active_count} active`}
                   </span>
-                </button>
-              </li>
-            );
-          })}
-        </ul>
-      )}
+                  {!!c.previous_rounds?.length && (
+                    <span className="rounded-md px-2 py-0.5 text-[10px] bg-amber-500/10 text-amber-700 dark:text-amber-300">
+                      Round {c.previous_rounds.join(', ')}
+                    </span>
+                  )}
+                </div>
+              </button>
+            </li>
+          );
+        };
+
+        return (
+          <div className="space-y-3">
+            {fresh.length > 0 && (
+              <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                {fresh.map(renderCard)}
+              </ul>
+            )}
+            {previous.length > 0 && (
+              <div className="space-y-2">
+                <p className="text-[11px] font-medium text-neutral-400 dark:text-neutral-500 uppercase tracking-wide">
+                  Previously reviewed
+                </p>
+                <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2 opacity-70">
+                  {previous.map(renderCard)}
+                </ul>
+              </div>
+            )}
+          </div>
+        );
+      })()}
 
       {error && (
         <p className="rounded-lg bg-red-500/10 px-3 py-2 text-xs text-red-600 dark:text-red-300">

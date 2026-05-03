@@ -44,6 +44,7 @@ export function PapersTab({
   const [papers, setPapers] = useState<Paper[] | null>(initialPapers ?? null);
   const [error, setError] = useState<string | null>(null);
   const [filter, setFilter] = useState<'all' | PaperStatus>('all');
+  const [roundFilter, setRoundFilter] = useState<'all' | number>('all');
   const [search, setSearch] = useState('');
   const [showNew, setShowNew] = useState(false);
   const [scope, setScope] = useState<Scope>('reviewing');
@@ -132,23 +133,31 @@ export function PapersTab({
     ? Array.from(new Map(papers.map((p) => [p.id, p])).values())
     : null;
 
-  const filtered = (dedupedPapers ?? []).filter((p) => {
+  // Base filter (everything except round) — used to derive available rounds
+  const baseFiltered = (dedupedPapers ?? []).filter((p) => {
     const matchesSearch =
       !search.trim() ||
       p.title.toLowerCase().includes(search.toLowerCase()) ||
       p.overleaf_url.toLowerCase().includes(search.toLowerCase());
     if (!matchesSearch) return false;
-    // Attendees ignore the status filter entirely; their only filter is
-    // Reviewing / Authored. Hosts use the full status filter row.
     if (isAttendee && currentUserId) {
-      if (scope === 'reviewing') {
-        return p.reviewers.some((r) => r.user.id === currentUserId);
-      }
+      if (scope === 'reviewing') return p.reviewers.some((r) => r.user.id === currentUserId);
       return p.authors.some((a) => a.id === currentUserId);
     }
     if (filter !== 'all' && p.status !== filter) return false;
     return true;
   });
+
+  const availableRounds = [...new Set(baseFiltered.map((p) => p.round))].sort((a, b) => a - b);
+
+  // Reset roundFilter if it no longer exists in available rounds
+  if (roundFilter !== 'all' && !availableRounds.includes(roundFilter as number)) {
+    setRoundFilter('all');
+  }
+
+  const filtered = roundFilter === 'all'
+    ? baseFiltered
+    : baseFiltered.filter((p) => p.round === roundFilter);
 
   const handleOpen = (paper: Paper) => {
     if (onSelect) onSelect(paper);
@@ -201,26 +210,40 @@ export function PapersTab({
       )}
 
       <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
-        {!isAttendee ? (
-          <div className="flex flex-wrap gap-1 rounded-2xl border border-neutral-200 dark:border-neutral-800 bg-neutral-100/60 dark:bg-neutral-900/60 p-1">
-            {STATUS_FILTERS.map((f) => (
-              <button
-                key={f.id}
-                type="button"
-                onClick={() => setFilter(f.id)}
-                className={`rounded-xl px-3 py-1 text-xs font-medium transition ${
-                  filter === f.id
-                    ? 'bg-white dark:bg-neutral-800 text-neutral-900 dark:text-neutral-100 shadow-sm'
-                    : 'text-neutral-500 hover:text-neutral-800 dark:hover:text-neutral-200'
-                }`}
-              >
-                {f.label}
-              </button>
-            ))}
-          </div>
-        ) : (
-          <span />
-        )}
+        <div className="flex flex-wrap items-center gap-2">
+          {!isAttendee && (
+            <div className="flex flex-wrap gap-1 rounded-2xl border border-neutral-200 dark:border-neutral-800 bg-neutral-100/60 dark:bg-neutral-900/60 p-1">
+              {STATUS_FILTERS.map((f) => (
+                <button
+                  key={f.id}
+                  type="button"
+                  onClick={() => setFilter(f.id)}
+                  className={`rounded-xl px-3 py-1 text-xs font-medium transition ${
+                    filter === f.id
+                      ? 'bg-white dark:bg-neutral-800 text-neutral-900 dark:text-neutral-100 shadow-sm'
+                      : 'text-neutral-500 hover:text-neutral-800 dark:hover:text-neutral-200'
+                  }`}
+                >
+                  {f.label}
+                </button>
+              ))}
+            </div>
+          )}
+          {availableRounds.length > 0 && (
+            <select
+              value={roundFilter}
+              onChange={(e) =>
+                setRoundFilter(e.target.value === 'all' ? 'all' : Number(e.target.value))
+              }
+              className="rounded-xl border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-900 px-3 py-1.5 text-xs font-medium text-neutral-700 dark:text-neutral-300 focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary cursor-pointer"
+            >
+              <option value="all">All rounds</option>
+              {availableRounds.map((r) => (
+                <option key={r} value={r}>Round {r}</option>
+              ))}
+            </select>
+          )}
+        </div>
         <input
           value={search}
           onChange={(e) => setSearch(e.target.value)}

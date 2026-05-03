@@ -370,15 +370,45 @@ def list_reviewer_candidates(paper_id: str, actor: User) -> list[CandidateOut]:
         ):
             excluded.add(r["user_id"])
 
+    # Collect previous-round reviewer history.
+    # Covers both: (a) earlier rounds of the same paper_id, and (b) archived
+    # versions of the same Overleaf URL that carried their own reviewer rows.
+    previous_rounds_map: dict[str, set[int]] = {}
+    def _absorb_reviewers(pid: str, cap_round: int | None = None) -> None:
+        for r in repository.list_paper_reviewers(pid):
+            r_round = int(r.get("round") or 1)
+            if cap_round is not None and r_round >= cap_round:
+                continue
+            uid = r["user_id"]
+            previous_rounds_map.setdefault(uid, set()).add(r_round)
+
+    if current_round > 1:
+        _absorb_reviewers(paper_id, cap_round=current_round)
+
+    # Also pull reviewer history from archived predecessor papers (same URL)
+    overleaf_url = paper.get("overleaf_url", "")
+    if overleaf_url:
+        for archived_id in repository.list_archived_paper_ids_for_url(lab_id, overleaf_url):
+            _absorb_reviewers(archived_id)
+
     eligible_ids = [uid for uid in repository.list_lab_user_ids(lab_id) if uid not in excluded]
     user_rows = repository.list_users(eligible_ids)
     workload = repository.list_active_workload(eligible_ids)
 
     candidates = [
-        CandidateOut(user=_user_brief(row), active_count=workload.get(row["id"], 0))
+        CandidateOut(
+            user=_user_brief(row),
+            active_count=workload.get(row["id"], 0),
+            previous_rounds=sorted(previous_rounds_map.get(row["id"], set())),
+        )
         for row in user_rows
     ]
-    candidates.sort(key=lambda c: (c.active_count, c.user.display_name.lower()))
+    # New candidates first (sorted by workload), previous-round reviewers last
+    candidates.sort(key=lambda c: (
+        1 if c.previous_rounds else 0,
+        c.active_count,
+        c.user.display_name.lower(),
+    ))
     return candidates
 
 
@@ -1424,6 +1454,13 @@ def delete_paper(paper_id: str, actor: User) -> None:
     author_ids = list(repository.list_paper_author_ids(paper_id))
 
     repository.delete_paper(paper_id)
+
+    # Hard delete also wipes all archived predecessors with the same URL so
+    # re-adding the URL truly starts fresh from round 1.
+    overleaf_url = paper.get("overleaf_url", "")
+    if overleaf_url:
+        for archived_id in repository.list_archived_paper_ids_for_url(lab_id, overleaf_url):
+            repository.delete_paper(archived_id)
 
     notification_message = (
         f"Your paper '{title}' was removed from '{lab_name}' by {host_name}.\n\n"
