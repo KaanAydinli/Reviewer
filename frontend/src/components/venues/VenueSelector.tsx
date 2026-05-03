@@ -120,29 +120,14 @@ export function VenueSelector({ paperId, selectedVenueId, onVenueSelected, labId
             </button>
           </div>
         ) : (
-          <div className="space-y-1.5">
-            <button
-              onClick={() => !disabled && setOpen(true)}
-              disabled={disabled}
-              className="w-full flex items-center gap-2 px-3 py-2 rounded-xl border border-dashed border-violet-300 dark:border-violet-700 text-violet-500 dark:text-violet-400 text-xs hover:bg-violet-50 dark:hover:bg-violet-900/20 transition"
-            >
-              <Search size={12} />
-              {disabled ? 'Venue locked for this round' : 'Search venue…'}
-            </button>
-            {disabled && selectedVenue && (
-              <div className="rounded-lg border border-violet-200/80 bg-violet-50/60 px-3 py-2 dark:border-violet-800/80 dark:bg-violet-950/20">
-                <p className="text-[10px] font-semibold uppercase tracking-wide text-violet-500 dark:text-violet-400">
-                  Selected Venue
-                </p>
-                <p className="mt-0.5 text-xs font-medium text-violet-800 dark:text-violet-200">
-                  {selectedVenue.name}
-                </p>
-                <p className="text-[10px] text-violet-500 dark:text-violet-400">
-                  {selectedVenue.slug}
-                </p>
-              </div>
-            )}
-          </div>
+          <button
+            onClick={() => !disabled && setOpen(true)}
+            disabled={disabled}
+            className="w-full flex items-center gap-2 px-3 py-2 rounded-xl border border-dashed border-violet-300 dark:border-violet-700 text-violet-500 dark:text-violet-400 text-xs hover:bg-violet-50 dark:hover:bg-violet-900/20 transition"
+          >
+            <Search size={12} />
+            {disabled ? 'Venue locked for this round' : 'Search venue…'}
+          </button>
         )}
 
         {open && (

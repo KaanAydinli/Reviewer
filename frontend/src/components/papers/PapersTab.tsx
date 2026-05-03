@@ -15,6 +15,7 @@ type Props = {
    * the user is involved in. Hosts always see every paper. */
   currentUserId?: string;
   role?: 'host' | 'attendee';
+  initialPapers?: Paper[] | null;
 };
 
 type Scope = 'reviewing' | 'authored';
@@ -37,9 +38,10 @@ export function PapersTab({
   onSelect,
   currentUserId,
   role = 'host',
+  initialPapers,
 }: Props) {
   const router = useRouter();
-  const [papers, setPapers] = useState<Paper[] | null>(null);
+  const [papers, setPapers] = useState<Paper[] | null>(initialPapers ?? null);
   const [error, setError] = useState<string | null>(null);
   const [filter, setFilter] = useState<'all' | PaperStatus>('all');
   const [roundFilter, setRoundFilter] = useState<'all' | number>('all');
