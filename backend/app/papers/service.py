@@ -1448,14 +1448,25 @@ async def _run_ai_review_now(paper_id: str) -> None:
 def retry_ai_review(paper_id: str, actor: User) -> PaperOut:
     paper = _load_paper_or_404(paper_id)
     role = _resolve_role(paper, actor)
-    _require(role, {ActorRole.HOST})
+    _require(role, {ActorRole.HOST, ActorRole.AUTHOR})
 
+    _AI_REVIEW_ELIGIBLE = {
+        PaperStatus.AI_REVIEW,
+        PaperStatus.AI_CHECKLIST,
+        PaperStatus.REVIEW_DONE,
+        PaperStatus.READY_TO_SUBMIT,
+    }
     current_status = _parse_status(paper["status"])
-    if current_status != PaperStatus.AI_REVIEW:
+    if current_status not in _AI_REVIEW_ELIGIBLE:
         raise HTTPException(
             status.HTTP_409_CONFLICT,
-            "AI review can only be retried while status is AI_REVIEW",
+            "AI review can only be retried from AI_REVIEW or any later stage",
         )
+
+    # Roll back to AI_REVIEW so _run_ai_review_now can advance it forward again
+    if current_status != PaperStatus.AI_REVIEW:
+        repository.update_paper_fields(paper_id, status=PaperStatus.AI_REVIEW.value)
+        repository.update_meta(paper_id, ai_review_done_at=None, ai_review_error=None)
 
     _spawn_async(lambda: _run_ai_review_now(paper_id))
     return _build_paper(paper)

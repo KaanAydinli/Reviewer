@@ -68,8 +68,13 @@ export function PaperDetailLayout({ paper: initial, currentUserId, isHost, onPap
   // Follow the paper when its status advances (or creation becomes complete)
   // Auto-advance only if the user is following along (on the stage that just
   // completed). If they navigated back to review a past stage, leave them there.
+  // Exception: don't auto-advance past AI Review (stage 4) — user must proceed
+  // manually so they can see the completion state.
   useEffect(() => {
-    setActiveStageIdx(prev => prev >= currentStageIdx - 1 ? currentStageIdx : prev);
+    setActiveStageIdx(prev => {
+      if (currentStageIdx > 4 && prev >= 4) return prev;
+      return prev >= currentStageIdx - 1 ? currentStageIdx : prev;
+    });
   }, [currentStageIdx]);
 
   useEffect(() => { onPaperChange(paper); }, [paper, onPaperChange]);
@@ -480,14 +485,48 @@ function StagePanel({
       );
 
     // ── 4: AI Review ─────────────────────────────────────────────────────────
-    case 4:
+    case 4: {
+      const aiDone = currentStageIdx > 4;
+
+      if (currentStageIdx < 4) {
+        return <Idle text="AI review will begin once all reviewers have completed." />;
+      }
+
+      if (aiDone) {
+        return (
+          <PrimarySection title="AI review complete">
+            <div className="space-y-3">
+              <div className="flex items-center gap-2 text-sm text-emerald-600 dark:text-emerald-400">
+                <Check size={15} />
+                <span>The AI reviewer has left comments on your Overleaf project.</span>
+              </div>
+              {              (role === 'host' || role === 'author') && (
+                <button
+                  type="button"
+                  disabled={retrying}
+                  onClick={async () => {
+                    setRetrying(true);
+                    try { const fresh = await retryAiReview(paper.id); update(fresh); }
+                    finally { setRetrying(false); }
+                  }}
+                  className="flex items-center gap-1.5 rounded-md border border-neutral-200 dark:border-neutral-700 px-2.5 py-1 text-xs text-neutral-500 hover:border-primary hover:text-primary transition disabled:opacity-50"
+                >
+                  <RefreshCw size={11} className={retrying ? 'animate-spin' : ''} />
+                  {retrying ? 'Running…' : 'Run again'}
+                </button>
+              )}
+            </div>
+          </PrimarySection>
+        );
+      }
+
       return (
         <PrimarySection title={paper.meta.ai_review_error ? 'AI review failed' : 'AI review running'}>
           {paper.meta.ai_review_error ? (
             <div className="rounded-lg bg-red-500/10 px-3 py-2 text-xs text-red-600 dark:text-red-300">
               <p className="font-medium">AI review failed</p>
               <p className="mt-0.5">{paper.meta.ai_review_error}</p>
-              {role === 'host' && (
+              {(role === 'host' || role === 'author') && (
                 <button
                   type="button"
                   disabled={retrying}
@@ -503,10 +542,31 @@ function StagePanel({
               )}
             </div>
           ) : (
-            <Spinner label="The AI reviewer is leaving comments on your Overleaf project." />
+            <div className="space-y-3">
+              <div className="flex items-center gap-3 text-sm text-neutral-600 dark:text-neutral-300">
+                <span className="inline-block h-3 w-3 animate-spin rounded-full border-2 border-primary border-t-transparent" />
+                The AI reviewer is leaving comments on your Overleaf project.
+              </div>
+              {              (role === 'host' || role === 'author') && (
+                <button
+                  type="button"
+                  disabled={retrying}
+                  onClick={async () => {
+                    setRetrying(true);
+                    try { const fresh = await retryAiReview(paper.id); update(fresh); }
+                    finally { setRetrying(false); }
+                  }}
+                  className="flex items-center gap-1.5 rounded-md border border-neutral-200 dark:border-neutral-700 px-2.5 py-1 text-xs text-neutral-500 hover:border-primary hover:text-primary transition disabled:opacity-50"
+                >
+                  <RefreshCw size={11} className={retrying ? 'animate-spin' : ''} />
+                  {retrying ? 'Running…' : 'Run again'}
+                </button>
+              )}
+            </div>
           )}
         </PrimarySection>
       );
+    }
 
     // ── 5: Checklist ─────────────────────────────────────────────────────────
     case 5:
