@@ -172,16 +172,15 @@ def select_standards(
                 status.HTTP_400_BAD_REQUEST, "Unknown standard id in payload"
             )
 
+    # Reset ai_filled_at (→ NULL) so the UI enters "AI filling…" state for the new selection.
     repository.upsert_checklist(
-        paper_id, standard_ids=list(set(standard_ids)), ai_error=""
+        paper_id, standard_ids=list(set(standard_ids)), ai_filled_at=None, ai_error=""
     )
 
     # Wipe any previous answers so AI auto-fill starts from a clean slate.
     repository.delete_answers_for_paper(paper_id)
 
-    # Kick off AI fill in a background thread; the endpoint returns
-    # immediately so the UI can render an "AI filling…" state.
-    # The fill itself is gated on the paper being in AI_CHECKLIST status.
+    # Kick off AI fill in a background thread; the endpoint returns immediately.
     schedule_ai_fill(paper_id)
 
     return get_checklist(paper_id, actor)
@@ -226,10 +225,11 @@ def trigger_ai_fill(paper_id: str, actor: User) -> ChecklistOut:
             status.HTTP_403_FORBIDDEN,
             "Only authors or the lab host can trigger AI auto-fill",
         )
-    if paper.get("status") != "AI_CHECKLIST":
+    _CHECKLIST_ELIGIBLE = {"AI_CHECKLIST", "REVIEW_DONE", "READY_TO_SUBMIT"}
+    if paper.get("status") not in _CHECKLIST_ELIGIBLE:
         raise HTTPException(
             status.HTTP_409_CONFLICT,
-            "Quality check can only run while the paper is in AI_CHECKLIST status",
+            "Quality check can only run from AI_CHECKLIST stage or later",
         )
     schedule_ai_fill(paper_id)
     return get_checklist(paper_id, actor)
@@ -264,11 +264,16 @@ def run_ai_fill(paper_id: str) -> None:
     paper = paper_repo.get_paper(paper_id)
     if not paper:
         return
-    if paper.get("status") != "AI_CHECKLIST":
+    _CHECKLIST_ELIGIBLE = {"AI_CHECKLIST", "REVIEW_DONE", "READY_TO_SUBMIT"}
+    if paper.get("status") not in _CHECKLIST_ELIGIBLE:
         log.info(
-            "Skipping quality AI fill for paper %s: status is %s, not AI_CHECKLIST",
+            "Skipping quality AI fill for paper %s: status is %s",
             paper_id,
             paper.get("status"),
+        )
+        repository.upsert_checklist(
+            paper_id,
+            ai_error=f"Cannot fill checklist while paper status is {paper.get('status')}",
         )
         return
     cl = repository.get_checklist(paper_id)

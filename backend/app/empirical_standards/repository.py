@@ -100,12 +100,15 @@ def get_checklist(paper_id: str) -> dict[str, Any] | None:
     return rows[0] if rows else None
 
 
+_UNSET = object()
+
+
 def upsert_checklist(
     paper_id: str,
     *,
     standard_ids: list[str] | None = None,
-    ai_filled_at: str | None = None,
-    ai_error: str | None = None,
+    ai_filled_at: Any = _UNSET,
+    ai_error: str | None = _UNSET,
 ) -> dict[str, Any]:
     payload: dict[str, Any] = {
         "paper_id": paper_id,
@@ -113,9 +116,9 @@ def upsert_checklist(
     }
     if standard_ids is not None:
         payload["standard_ids"] = standard_ids
-    if ai_filled_at is not None:
-        payload["ai_filled_at"] = ai_filled_at
-    if ai_error is not None:
+    if ai_filled_at is not _UNSET:
+        payload["ai_filled_at"] = ai_filled_at  # None → SQL NULL
+    if ai_error is not _UNSET:
         payload["ai_error"] = ai_error
     res = _exec(
         lambda: supabase.table(CHECKLISTS).upsert(payload, on_conflict="paper_id")
