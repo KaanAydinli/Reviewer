@@ -231,6 +231,8 @@ def trigger_ai_fill(paper_id: str, actor: User) -> ChecklistOut:
             status.HTTP_409_CONFLICT,
             "Quality check can only run from AI_CHECKLIST stage or later",
         )
+    # Reset fill state so the UI enters "AI filling…" spinner immediately.
+    repository.upsert_checklist(paper_id, ai_filled_at=None, ai_error="")
     schedule_ai_fill(paper_id)
     return get_checklist(paper_id, actor)
 
