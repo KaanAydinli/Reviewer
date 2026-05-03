@@ -547,7 +547,7 @@ export default function AccountSettingsPage({
                     <SlideToReveal 
                       text={hostLab?.inviteCode ?? "-"} 
                       theme={{ 
-                        primary: '#4178c0', 
+                        primary: '#3b82f6', 
                         border: 'rgba(42,49,66,0.15)',
                         innerBg: 'rgba(255,255,255,0.05)'
                       }} 

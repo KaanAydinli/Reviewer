@@ -36,7 +36,7 @@ export default function AttendeeLabsSection({
         <span
           className="rounded-full border px-3 py-1 text-sm font-medium backdrop-blur-sm"
           style={{
-            borderColor: darkMode ? 'rgba(15,118,110,0.32)' : 'rgba(15,118,110,0.20)',
+            borderColor: darkMode ? 'rgba(37, 99, 235, 0.32)' : 'rgba(37, 99, 235, 0.20)',
             backgroundColor: theme.chipBgAttendee,
             color: theme.tertiary,
           }}
@@ -51,7 +51,7 @@ export default function AttendeeLabsSection({
             <div
               className="absolute inset-x-0 top-0 h-[1.5px] rounded-t-3xl z-10 pointer-events-none"
               style={{
-                background: `linear-gradient(to right, transparent, rgba(15,118,110,0.50), transparent)`,
+                background: `linear-gradient(to right, transparent, rgba(37, 99, 235, 0.50), transparent)`,
               }}
             />
             <div
@@ -121,7 +121,7 @@ export default function AttendeeLabsSection({
           className="flex flex-col items-center justify-center rounded-3xl border border-dashed p-6 text-center transition duration-200 hover:-translate-y-[2px]"
           style={{
             height: CARD_HEIGHT,
-            borderColor: darkMode ? 'rgba(15,118,110,0.25)' : 'rgba(15,118,110,0.18)',
+            borderColor: darkMode ? 'rgba(37, 99, 235, 0.25)' : 'rgba(37, 99, 235, 0.18)',
             backgroundColor: 'transparent',
           }}
           onMouseEnter={(e) => {

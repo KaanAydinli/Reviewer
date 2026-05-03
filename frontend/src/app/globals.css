@@ -47,7 +47,7 @@
   --card-foreground: #2c3e50;
   --popover: #f8fafb;
   --popover-foreground: #2c3e50;
-  --primary: #4178c0; /* Accent blue */
+  --primary: #3b82f6; /* Accent blue */
   --primary-foreground: #ffffff;
   --secondary: #e8ecf0;
   --secondary-foreground: #34495e;
@@ -59,7 +59,7 @@
   --destructive-foreground: #ffffff;
   --border: #dde4ea;
   --input: #dde4ea;
-  --ring: #4178c0;
+  --ring: #3b82f6;
   --radius: 1rem;
 }
 
@@ -71,7 +71,7 @@
   --card-foreground: #f5f7fa;
   --popover: #181d2a;
   --popover-foreground: #f5f7fa;
-  --primary: #4178c0;
+  --primary: #3b82f6;
   --primary-foreground: #ffffff;
   --secondary: #222838;
   --secondary-foreground: #f5f7fa;
@@ -83,7 +83,7 @@
   --destructive-foreground: #f8fafc;
   --border: #2a3142;
   --input: #2a3142;
-  --ring: #4178c0;
+  --ring: #3b82f6;
 }
 
 @layer base {

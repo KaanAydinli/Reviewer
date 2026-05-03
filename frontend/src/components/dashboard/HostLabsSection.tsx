@@ -41,7 +41,7 @@ export default function HostLabsSection({ theme, darkMode, lab, onOpenLab }: Hos
         <span
           className="rounded-full border px-3 py-1 text-sm font-medium backdrop-blur-sm"
           style={{
-            borderColor: darkMode ? 'rgba(71,161,65,0.28)' : 'rgba(71,161,65,0.20)',
+            borderColor: darkMode ? 'rgba(59, 130, 246, 0.28)' : 'rgba(59, 130, 246, 0.20)',
             backgroundColor: theme.chipBgHost,
             color: theme.primary,
           }}
@@ -56,7 +56,7 @@ export default function HostLabsSection({ theme, darkMode, lab, onOpenLab }: Hos
           <div
             className="absolute inset-x-0 top-0 h-[1.5px] rounded-t-3xl z-10 pointer-events-none"
             style={{
-              background: `linear-gradient(to right, transparent, rgba(71,161,65,0.55), transparent)`,
+              background: `linear-gradient(to right, transparent, rgba(59, 130, 246, 0.55), transparent)`,
             }}
           />
           <div
