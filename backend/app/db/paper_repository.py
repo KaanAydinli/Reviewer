@@ -158,12 +158,25 @@ def archive_paper(paper_id: str, deleted_by: str) -> None:
 
 
 def hard_delete_paper(paper_id: str) -> None:
-    """Permanently remove a paper and all related rows from the database."""
+    """Permanently remove a paper and all archived copies with the same URL."""
+    # Resolve the paper's lab + URL so we can wipe archived history too.
+    row = get_paper(paper_id)
     _exec(
         lambda: supabase.table(PAPERS)
         .delete()
         .eq("id", paper_id)
     )
+    if row:
+        lab_id = row.get("lab_id")
+        overleaf_url = row.get("overleaf_url")
+        if lab_id and overleaf_url:
+            _exec(
+                lambda: supabase.table(PAPERS)
+                .delete()
+                .eq("lab_id", lab_id)
+                .eq("overleaf_url", overleaf_url)
+                .not_.is_("deleted_at", "null")
+            )
 
 
 def find_latest_deleted_paper_by_url(

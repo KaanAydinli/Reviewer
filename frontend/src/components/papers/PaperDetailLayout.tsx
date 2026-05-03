@@ -165,8 +165,7 @@ export function PaperDetailLayout({ paper: initial, currentUserId, isHost, onPap
                     setDeleting(true);
                     try {
                       await archivePaper(paper.id);
-                      window.dispatchEvent(new CustomEvent('paper-deleted', { detail: { paperId: paper.id } }));
-                      router.push('/dashboard');
+                      window.location.href = '/dashboard';
                     } catch (e) {
                       setDeleteError(e instanceof Error ? e.message : 'Archive failed');
                       setDeleting(false);
@@ -195,8 +194,7 @@ export function PaperDetailLayout({ paper: initial, currentUserId, isHost, onPap
                     setDeleting(true);
                     try {
                       await deletePaper(paper.id);
-                      window.dispatchEvent(new CustomEvent('paper-deleted', { detail: { paperId: paper.id } }));
-                      router.push('/dashboard');
+                      window.location.href = '/dashboard';
                     } catch (e) {
                       setDeleteError(e instanceof Error ? e.message : 'Delete failed');
                       setDeleting(false);

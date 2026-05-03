@@ -86,11 +86,12 @@ export function PapersTab({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [labId]);
 
-  // Remove paper from list instantly when deleted from the modal.
+  // Remove paper from list instantly when deleted from the modal, then sync with server.
   useEffect(() => {
     const handler = (event: Event) => {
       const { paperId } = (event as CustomEvent<{ paperId: string }>).detail;
       setPapers((prev) => (prev ? prev.filter((paper) => paper.id !== paperId) : prev));
+      void reload();
     };
     window.addEventListener('paper-deleted', handler);
     return () => window.removeEventListener('paper-deleted', handler);
