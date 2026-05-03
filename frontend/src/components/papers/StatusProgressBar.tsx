@@ -30,10 +30,11 @@ type Props = {
   status: PaperStatus;
   activeIdx: number;        // which stage is currently selected for viewing
   onStageClick: (idx: number) => void;
+  currentOverride?: number; // if set, overrides STATUS_TO_STAGE_IDX lookup
 };
 
-export function StatusProgressBar({ status, activeIdx, onStageClick }: Props) {
-  const current = STATUS_TO_STAGE_IDX[status] ?? 1;
+export function StatusProgressBar({ status, activeIdx, onStageClick, currentOverride }: Props) {
+  const current = currentOverride ?? STATUS_TO_STAGE_IDX[status] ?? 1;
 
   return (
     <div className="flex flex-wrap items-center gap-1.5">

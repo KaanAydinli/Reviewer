@@ -62,13 +62,20 @@ export function PaperDetailLayout({ paper: initial, currentUserId, isHost, onPap
     setActiveStageIdx(currentStageIdx);
   }, [currentStageIdx]);
 
-  const currentStageIdx = STATUS_TO_STAGE_IDX[paper.status] ?? 1;
+  const isCreationComplete = !!(paper.meta.tag && paper.meta.paper_type && paper.meta.venue);
+
+  // While on WAITING_FOR_REVIEW without all three fields, hold the user on stage 0.
+  const currentStageIdx =
+    paper.status === 'WAITING_FOR_REVIEW' && !isCreationComplete
+      ? 0
+      : STATUS_TO_STAGE_IDX[paper.status] ?? 1;
+
   const [activeStageIdx, setActiveStageIdx] = useState(currentStageIdx);
 
-  // Follow the paper when its status advances
+  // Follow the paper when its status advances (or creation becomes complete)
   useEffect(() => {
-    setActiveStageIdx(STATUS_TO_STAGE_IDX[paper.status] ?? 1);
-  }, [paper.status]);
+    setActiveStageIdx(currentStageIdx);
+  }, [currentStageIdx]);
 
   useEffect(() => { onPaperChange(paper); }, [paper, onPaperChange]);
 
