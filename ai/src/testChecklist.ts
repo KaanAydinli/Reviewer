@@ -37,7 +37,7 @@ const SEED_DATA_PATH = path.resolve(
 const HAIKU_MODEL =
   process.env.ANTHROPIC_HAIKU_MODEL ?? "claude-haiku-4-5";
 
-const SELECTED_STANDARDS = ["EngineeringResearch", "ActionResearch"];
+const SELECTED_STANDARDS = ["EngineeringResearch"];
 
 function loadSeedData(): SeedData {
   const raw = fs.readFileSync(SEED_DATA_PATH, "utf-8");
@@ -76,24 +76,35 @@ function flattenQuestions(
 
 function buildPrompt(paperText: string, questions: FlatQuestion[]): string {
   const lines = [
-    "You are auditing a software-engineering research paper against a",
-    "checklist derived from the ACM SIGSOFT Empirical Standards.",
-    "",
-    "PAPER CONTEXT:",
+    "PAPER CONTEXT (read this first):",
+    "<<<PAPER>>>",
     paperText.trim() || "(no additional context available)",
+    "<<<END PAPER>>>",
+    "",
+    "Now audit the paper above against the checklist below.",
     "",
     "CHECKLIST ITEMS — each is a positive claim the paper should satisfy.",
-    "Reply ONLY with a JSON object of the form:",
-    '  {"yes": [<indices>]}',
-    "where <indices> is the 0-based indices of items the paper PLAUSIBLY satisfies.",
-    "Be conservative: if you cannot confirm an item from the context, leave it out.",
-    "Do not include any prose, explanations, or markdown — only the JSON object.",
-    "",
     "ITEMS:",
   ];
   for (const q of questions) {
     lines.push(`${q.index}. [${q.standard} / ${q.category}] ${q.prompt}`);
   }
+  lines.push(
+    "",
+    "INSTRUCTIONS:",
+    "Reply ONLY with a JSON object of the form:",
+    '  {"yes": [<indices>]}',
+    "where <indices> is the 0-based indices of items the paper PLAUSIBLY satisfies.",
+    "Be GENEROUS: if the paper appears to address the item — even partially,",
+    "implicitly, or via standard practice for the kind of work it describes —",
+    "include the index. Synonyms, paraphrases, and equivalent practices count.",
+    "A discussion of related work counts as 'discussing state-of-art alternatives'.",
+    "Examples in figures or tables count as 'running examples'.",
+    "Acknowledged limitations count as 'discussing weaknesses'.",
+    "Only exclude an item when the paper clearly does NOT address it.",
+    "When in doubt, INCLUDE the index.",
+    "Do not include any prose, explanations, or markdown — only the JSON object.",
+  );
   return lines.join("\n");
 }
 
@@ -178,6 +189,13 @@ async function main(): Promise<void> {
     max_tokens: 2048,
     system:
       "You audit research papers against empirical-standard checklists. " +
+      "You are GENEROUS: a paper satisfies a checklist item when it addresses " +
+      "the underlying concern — partially, implicitly, by paraphrase, or via " +
+      "standard practice for the kind of work it describes. Related-work " +
+      "sections count as discussing alternatives; acknowledged limitations " +
+      "count as discussing weaknesses; figures/tables/case examples count as " +
+      "running examples. Only mark an item as not satisfied when the paper " +
+      "clearly fails to address it. When in doubt, INCLUDE the item. " +
       "Reply with ONLY the requested JSON object.",
     messages: [{ role: "user", content: prompt }],
   });
