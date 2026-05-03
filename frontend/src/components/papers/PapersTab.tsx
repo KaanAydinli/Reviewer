@@ -273,6 +273,7 @@ export function PapersTab({
         onClose={() => setShowNew(false)}
         onCreated={(paper) => {
           setPapers((prev) => (prev ? [paper, ...prev] : [paper]));
+          setShowNew(false);
           handleOpen(paper);
         }}
       />
