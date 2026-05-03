@@ -122,9 +122,10 @@ function textColorForBg(hexColor: string): string {
 function eventTooltipText(ev: CalendarEvent): string {
   const typeText = oLabel(ev.type);
   if (ev.type === 'review_deadline') {
+    const paperName = paperNameFromEventTitle(ev.title);
     return ev.description
-      ? `${typeText} - ${ev.title} - ${ev.description}`
-      : `${typeText} - ${ev.title}`;
+      ? `Review Deadline — ${paperName} — ${ev.description}`
+      : `Review Deadline — ${paperName}`;
   }
   if (ev.type === 'paper_deadline') {
     return `${typeText} - ${ev.title}`;
@@ -141,9 +142,8 @@ function tooltipAlignClass(colIndex: number): string {
 }
 
 function paperNameFromEventTitle(title: string): string {
-  if (title.startsWith('Review Started: ')) return title.replace(/^Review Started:\s*/, '').trim();
+  if (title.startsWith('Review — ')) return title.replace(/^Review — /, '').trim();
   if (title.startsWith('Review: ')) return title.replace(/^Review:\s*/, '').trim();
-  if (title.startsWith('Invitation Response: ')) return title.replace(/^Invitation Response:\s*/, '').trim();
   if (title.endsWith(' Paper Deadline')) return title.replace(/\s*Paper Deadline$/, '').trim();
   return title.trim();
 }
@@ -305,7 +305,7 @@ function DayRangeCard({ range, theme }: { range: TimelineRange; theme: any }) {
         }}
       />
       <p className="text-[11px] font-medium truncate" style={{ color: range.color }}>
-        {range.kind === 'review' ? `Review window - ${range.title}` : range.kind === 'custom' ? range.title : `Paper window - ${range.title}`}
+        {range.kind === 'review' ? `Review — ${range.title}` : range.kind === 'custom' ? range.title : `Paper window - ${range.title}`}
       </p>
       <p className="text-[10px]" style={{ color: theme.muted }}>{range.start} - {range.end}</p>
     </div>
@@ -632,7 +632,7 @@ export function LabCalendar({
                   <RangeLine
                     key={`range-${range.id}`}
                     range={range}
-                    tooltip={range.kind === 'review' ? `Review window: ${range.title}` : range.kind === 'custom' ? range.title : `Paper window: ${range.title}`}
+                    tooltip={range.kind === 'review' ? `Review — ${range.title}` : range.kind === 'custom' ? range.title : `Paper window: ${range.title}`}
                     placeBelow={placeBelow}
                     alignClass={tooltipAlignClass(colIndex)}
                   />
@@ -696,7 +696,7 @@ export function LabCalendar({
                   <RangeLine
                     key={`week-range-${range.id}`}
                     range={range}
-                    tooltip={range.kind === 'review' ? `Review window: ${range.title}` : range.kind === 'custom' ? range.title : `Paper window: ${range.title}`}
+                    tooltip={range.kind === 'review' ? `Review — ${range.title}` : range.kind === 'custom' ? range.title : `Paper window: ${range.title}`}
                     placeBelow={false}
                     alignClass={tooltipAlignClass(i)}
                   />

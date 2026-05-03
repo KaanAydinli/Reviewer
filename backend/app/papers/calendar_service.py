@@ -99,7 +99,7 @@ def get_calendar_events(
             rname = u.get("display_name") or (u.get("email") or "").split("@")[0] or "Reviewer"
             events.append(_fmt({
                 "id": f"review_deadline_{rev['id']}",
-                "title": f"Review: {paper.get('title') or 'Paper'}",
+                "title": f"Review — {paper.get('title') or 'Paper'}",
                 "date": rev["deadline"],
                 "type": "review_deadline",
                 "color": "#f97316",
@@ -200,7 +200,7 @@ def update_calendar_event_date(event_id: str, new_date: str) -> dict:
         p_rows = (_exec(lambda: supabase.table(PAPERS).select("title").eq("id", pid)).data or []) if pid else []
         title = p_rows[0].get("title") if p_rows else "Paper"
         return _fmt({
-            "id": event_id, "title": f"Review: {title}", "date": new_date,
+            "id": event_id, "title": f"Review — {title}", "date": new_date,
             "type": "review_deadline", "color": "#f97316",
             "paper_id": pid, "reviewer_id": rev.get("user_id"),
             "range_start": _ds(rev.get("assigned_at")),
