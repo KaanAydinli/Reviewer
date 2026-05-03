@@ -71,7 +71,7 @@ export function ReviewerAssignPanel({ paper, onAssigned }: Props) {
       return;
     }
     if (!deadline) {
-      setError('Set a global deadline');
+      setError('Set a review deadline');
       return;
     }
     setBusy(true);
@@ -97,14 +97,16 @@ export function ReviewerAssignPanel({ paper, onAssigned }: Props) {
             Sorted by current workload (least-busy first). Authors and host are excluded.
           </p>
         </div>
-        <label className="flex flex-col text-xs text-neutral-500">
-          Global deadline
+        <label className="flex flex-col gap-1">
+          <span className="text-xs font-semibold text-neutral-700 dark:text-neutral-300 uppercase tracking-wide">
+            Review deadline
+          </span>
           <input
             type="date"
             value={deadline}
             onChange={(e) => setDeadline(e.target.value)}
             min={today}
-            className="mt-1 rounded-md border border-neutral-200 dark:border-neutral-700 bg-transparent px-2 py-1 text-sm"
+            className="rounded-lg border border-neutral-300 dark:border-neutral-600 bg-white dark:bg-neutral-800 px-3 py-1.5 text-sm font-medium text-neutral-900 dark:text-neutral-100 focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
           />
         </label>
       </div>
