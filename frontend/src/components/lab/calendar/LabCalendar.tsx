@@ -45,7 +45,7 @@ type Props = {
 };
 
 // ─── Constants ────────────────────────────────────────────────────────────────
-const DAYS_SHORT  = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const DAYS_SHORT  = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 const DAYS_FULL   = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const MONTHS      = ['January','February','March','April','May','June','July','August','September','October','November','December'];
 const MONTHS_SHORT= ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
@@ -59,8 +59,10 @@ function buildMonthGrid(year: number, month: number) {
   const first = new Date(year, month, 1);
   const last  = new Date(year, month + 1, 0);
   const cells: { date: Date; isCurrentMonth: boolean }[] = [];
-  for (let i = 0; i < first.getDay(); i++)
-    cells.push({ date: new Date(year, month, -first.getDay()+i+1), isCurrentMonth: false });
+  // Monday-first: getDay() 0=Sun→6, 1=Mon→0, …, 6=Sat→5
+  const offset = (first.getDay() + 6) % 7;
+  for (let i = 0; i < offset; i++)
+    cells.push({ date: new Date(year, month, -offset+i+1), isCurrentMonth: false });
   for (let d = 1; d <= last.getDate(); d++)
     cells.push({ date: new Date(year, month, d), isCurrentMonth: true });
   const rem = (7 - (cells.length % 7)) % 7;
@@ -71,9 +73,11 @@ function buildMonthGrid(year: number, month: number) {
 
 function getWeekDates(anchor: Date): Date[] {
   const day = anchor.getDay();
+  // Monday-first: offset to the Monday of the week containing anchor
+  const mondayOffset = (day + 6) % 7;
   return Array.from({ length: 7 }, (_, i) => {
     const d = new Date(anchor);
-    d.setDate(anchor.getDate() - day + i);
+    d.setDate(anchor.getDate() - mondayOffset + i);
     return d;
   });
 }
@@ -379,6 +383,23 @@ export function LabCalendar({
 
   useEffect(() => { fetchEvents(); }, [fetchEvents]);
 
+  // Sync across tabs: refetch when another tab mutates this lab's calendar
+  useEffect(() => {
+    const handler = (e: StorageEvent) => {
+      if (e.key !== 'cal_changed') return;
+      try {
+        const data = JSON.parse(e.newValue || '{}');
+        if (data.labId === labId) fetchEvents();
+      } catch { /* ignore */ }
+    };
+    window.addEventListener('storage', handler);
+    return () => window.removeEventListener('storage', handler);
+  }, [labId, fetchEvents]);
+
+  const broadcastChange = () => {
+    try { localStorage.setItem('cal_changed', JSON.stringify({ labId, ts: Date.now() })); } catch { /* ignore */ }
+  };
+
   const year  = anchor.getFullYear();
   const month = anchor.getMonth();
 
@@ -467,6 +488,7 @@ export function LabCalendar({
       setEvents(prev => [...prev, created]);
       setShowAddForm(false);
       setNewTitle(''); setNewDesc(''); setNewEndDate('');
+      broadcastChange();
     } catch (e) {
       setAddError(e instanceof Error ? e.message : 'Failed to add event');
     } finally { setAddLoading(false); }
@@ -478,6 +500,7 @@ export function LabCalendar({
       await deleteCalendarEvent(id);
       setEvents(prev => prev.filter(ev => ev.id !== id));
       setExpandedEv(null); setEditingEv(null);
+      broadcastChange();
     } catch (e) { console.error(e); }
   };
 
@@ -491,6 +514,7 @@ export function LabCalendar({
       const [y, m] = editDate.split('-').map(Number);
       setAnchor(new Date(y, m - 1, 1));
       setSelectedDay(editDate);
+      broadcastChange();
     } catch (e) { console.error(e); }
     finally { setEditLoading(false); }
   };
@@ -603,7 +627,6 @@ export function LabCalendar({
           const dayEvs = eventsOn(ds);
           const isToday = ds === todayStr;
           const isSel   = selectedDay === ds;
-          const isWE    = cell.date.getDay() === 0 || cell.date.getDay() === 6;
           const colIndex = i % 7;
           const rowIndex = Math.floor(i / 7);
           return (
@@ -614,7 +637,6 @@ export function LabCalendar({
                 backgroundColor: isSel
                   ? (darkMode ? 'rgba(255,255,255,0.04)' : 'rgba(0,0,0,0.03)')
                   : !cell.isCurrentMonth ? (darkMode ? 'rgba(0,0,0,0.25)' : 'rgba(0,0,0,0.02)')
-                  : isWE ? (darkMode ? 'rgba(255,255,255,0.01)' : 'rgba(0,0,0,0.008)')
                   : theme.surface,
               }}>
               <div className="flex justify-end">
@@ -942,8 +964,9 @@ export function LabCalendar({
 
           <div className="flex items-center gap-2">
             <button onClick={goToday}
+              title="Jump to today"
               className="text-[11px] font-medium px-3 py-1.5 rounded-lg border transition"
-              style={{ borderColor: theme.border, color: theme.muted, backgroundColor: theme.surface }}>
+              style={{ borderColor: theme.primary + '60', color: theme.primary, backgroundColor: theme.surface }}>
               Today
             </button>
             <div className="flex rounded-lg overflow-hidden border" style={{ borderColor: theme.border }}>

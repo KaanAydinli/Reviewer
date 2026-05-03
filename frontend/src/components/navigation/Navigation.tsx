@@ -16,6 +16,7 @@ import {
 import NotificationPanel from '@/components/notifications/NotificationPanel';
 import { ThemeToggle } from '@/components/ThemeToggle';
 import { useLab } from '@/context/LabContext';
+import { CalendarOverlayModal } from '@/components/CalendarOverlayModal';
 import {
   apiUrl,
   deleteNotification,
@@ -88,12 +89,18 @@ export default function Navigation() {
   const [currentUserId, setCurrentUserId] = useState<string | null>(null);
   const [photoUrl, setPhotoUrl] = useState<string | null>(null);
   const [displayName, setDisplayName] = useState<string | null>(null);
+  const [showCalendar, setShowCalendar] = useState(false);
   // Controls visibility of the profile dropdown menu
   const [showProfileMenu, setShowProfileMenu] = useState(false);
   const profileMenuRef = useRef<HTMLDivElement>(null);
   const pathname = usePathname();
   const breadcrumbs = useBreadcrumbs();
-  const calendarHref = pathname?.startsWith('/calendar') ? '/dashboard' : '/calendar';
+  const { labData } = useLab();
+  const isOnCalendarPage = pathname?.startsWith('/calendar');
+  const isHost = labData?.role === 'host';
+  const calLabId = isHost
+    ? labData?.hosted_lab?.id
+    : (labData?.selected_lab_id ?? labData?.joined_labs?.[0]?.id);
 
   const iconBtn =
     'hover:bg-neutral-100 dark:hover:bg-neutral-800 p-2 rounded-xl transition text-neutral-600 dark:text-neutral-300 hover:text-neutral-900 dark:hover:text-white';
@@ -250,9 +257,19 @@ export default function Navigation() {
 
         {/* RIGHT */}
         <div className="flex items-center gap-6">
-          <Link href={calendarHref} className={iconBtn}>
-            <CalendarFold size={20} />
-          </Link>
+          {isOnCalendarPage ? (
+            <Link href="/dashboard" className={iconBtn}>
+              <CalendarFold size={20} />
+            </Link>
+          ) : (
+            <button
+              onClick={() => calLabId && setShowCalendar(true)}
+              className={iconBtn}
+              title="Open calendar"
+            >
+              <CalendarFold size={20} />
+            </button>
+          )}
 
 
           <button
@@ -351,6 +368,16 @@ export default function Navigation() {
           onDelete={handleDeleteNotification}
           onToggleImportant={handleToggleImportant}
           onMarkAllRead={handleMarkAllRead}
+        />
+      )}
+
+      {calLabId && (
+        <CalendarOverlayModal
+          isOpen={showCalendar}
+          onClose={() => setShowCalendar(false)}
+          labId={calLabId}
+          role={isHost ? 'host' : 'reviewer'}
+          reviewerId={isHost ? undefined : (currentUserId ?? undefined)}
         />
       )}
     </>
