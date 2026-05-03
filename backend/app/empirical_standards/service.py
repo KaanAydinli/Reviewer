@@ -181,9 +181,8 @@ def select_standards(
 
     # Kick off AI fill in a background thread; the endpoint returns
     # immediately so the UI can render an "AI filling…" state.
-    threading.Thread(
-        target=_run_ai_fill_safe, args=(paper_id,), daemon=True
-    ).start()
+    # The fill itself is gated on the paper being in AI_CHECKLIST status.
+    schedule_ai_fill(paper_id)
 
     return get_checklist(paper_id, actor)
 
@@ -227,13 +226,27 @@ def trigger_ai_fill(paper_id: str, actor: User) -> ChecklistOut:
             status.HTTP_403_FORBIDDEN,
             "Only authors or the lab host can trigger AI auto-fill",
         )
-    threading.Thread(
-        target=_run_ai_fill_safe, args=(paper_id,), daemon=True
-    ).start()
+    if paper.get("status") != "AI_CHECKLIST":
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            "Quality check can only run while the paper is in AI_CHECKLIST status",
+        )
+    schedule_ai_fill(paper_id)
     return get_checklist(paper_id, actor)
 
 
 # ---- AI fill --------------------------------------------------------------
+
+
+def schedule_ai_fill(paper_id: str) -> None:
+    """Kick off the quality checklist AI fill in a background daemon thread.
+
+    The fill itself only runs while the paper is in AI_CHECKLIST status;
+    callers do not need to check the status before scheduling.
+    """
+    threading.Thread(
+        target=_run_ai_fill_safe, args=(paper_id,), daemon=True
+    ).start()
 
 
 def _run_ai_fill_safe(paper_id: str) -> None:
@@ -250,6 +263,13 @@ def _run_ai_fill_safe(paper_id: str) -> None:
 def run_ai_fill(paper_id: str) -> None:
     paper = paper_repo.get_paper(paper_id)
     if not paper:
+        return
+    if paper.get("status") != "AI_CHECKLIST":
+        log.info(
+            "Skipping quality AI fill for paper %s: status is %s, not AI_CHECKLIST",
+            paper_id,
+            paper.get("status"),
+        )
         return
     cl = repository.get_checklist(paper_id)
     if not cl:

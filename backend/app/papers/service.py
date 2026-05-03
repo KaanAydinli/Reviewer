@@ -17,6 +17,8 @@ from app.db import paper_repository as repository
 from app.db.auth_repository import get_user_by_id
 from app.score import service as score_service
 
+from app.empirical_standards import service as quality_service
+
 from . import activity, ai_client, author_matcher, notifications, scraper
 from .author_matcher import CandidateUser
 from .enums import (
@@ -1275,6 +1277,10 @@ async def _run_ai_review_now(paper_id: str) -> None:
         )
     except ConflictError:
         return
+
+    # Paper just entered AI_CHECKLIST — kick off the empirical-standards
+    # quality check so AI-suggested answers are ready when authors open it.
+    quality_service.schedule_ai_fill(paper_id)
 
     author_ids = list(repository.list_paper_author_ids(paper_id))
     notifications.notify_many(
