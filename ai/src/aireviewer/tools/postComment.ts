@@ -47,6 +47,22 @@ async function waitForNewComment(
   return false;
 }
 
+function normalizeForMatch(value: string): string {
+  return value.replace(/\s+/g, " ").trim();
+}
+
+async function isCommentTextPresent(page: Page, text: string): Promise<boolean> {
+  const needle = normalizeForMatch(text);
+  if (!needle) return false;
+  return await page.evaluate((q: string) => {
+    const norm = (s: string) => s.replace(/\s+/g, " ").trim();
+    const bodies = Array.from(
+      document.querySelectorAll(".review-panel-comment-body"),
+    );
+    return bodies.some((b) => norm(b.textContent || "").includes(q));
+  }, needle);
+}
+
 /**
  * Locate `quote` inside the editor's document text. Tries exact substring
  * first; falls back to a whitespace-flexible regex (so the agent doesn't
@@ -334,6 +350,17 @@ export async function postComment(
       return `Error: Could not locate the quote in the paper. Copy text VERBATIM from the paper (not paraphrased). Tried quote: "${preview}"`;
     }
 
+    if (await isCommentTextPresent(page, commentText)) {
+      const matchPreview =
+        match.matchedText.length > 60
+          ? `${match.matchedText.slice(0, 60)}…`
+          : match.matchedText;
+      console.log(
+        `[postComment] Comment text already present in review panel — skipping post.`,
+      );
+      return `Successfully posted comment on quote: "${matchPreview}" (already present)`;
+    }
+
     for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
       const before = await snapshotCommentPositions(page);
 
@@ -431,11 +458,22 @@ export async function postComment(
       await page.keyboard.press("Escape").catch(() => {});
       await page.waitForTimeout(200);
 
+      const matchPreview =
+        match.matchedText.length > 60
+          ? `${match.matchedText.slice(0, 60)}…`
+          : match.matchedText;
+
       if (appeared) {
-        const matchPreview =
-          match.matchedText.length > 60
-            ? `${match.matchedText.slice(0, 60)}…`
-            : match.matchedText;
+        return `Successfully posted comment on quote: "${matchPreview}"`;
+      }
+
+      // data-pos diff missed the new comment (anchor collision / async render).
+      // Fall back to a content check — if our exact text is in the review
+      // panel, the post succeeded and retrying would duplicate it.
+      if (await isCommentTextPresent(page, commentText)) {
+        console.log(
+          `[postComment] Attempt ${attempt}/${MAX_ATTEMPTS}: data-pos diff missed it, but comment text is in the review panel — treating as success.`,
+        );
         return `Successfully posted comment on quote: "${matchPreview}"`;
       }
 
