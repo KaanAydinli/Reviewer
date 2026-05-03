@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Bell, Check, ChevronDown, ExternalLink, FileText, Loader2, Pencil, Plus, RefreshCw, Search, Send, Tag, Trash2, UserPlus, X } from 'lucide-react';
-import { deletePaper, getPaper, notifyReviewers, retryAiReview, startReview, updatePaperMeta, type Paper, type CitationCheckResults, REVIEWER_STATUS_LABEL } from '@/lib/papers';
+import { deletePaper, getPaper, notifyReviewers, retryAiReview, retryFormatReferenceCheck, startReview, updatePaperMeta, type Paper, type CitationCheckResults, REVIEWER_STATUS_LABEL } from '@/lib/papers';
 import { getPaperParse, getRecommendations, listPaperTags, createPaperTag, deletePaperTag, setPaperVenue, getVenue, updateFormatSpec, updateReferenceSpec, type PaperParseOut, type PaperRecommendationsOut, type PaperTagOut, type VenueRecommendationItem, type VenueDetailOut } from '@/lib/api';
 import { VenueSelector } from '@/components/venues/VenueSelector';
 import { CreateVenueModal } from '@/components/venues/CreateVenueModal';
@@ -292,7 +292,10 @@ function StagePanel({
           {paper.status === 'CITATION_CHECK' && !paper.citation_check_results
             ? <Spinner label="Running format and reference checks…" />
             : currentStageIdx >= 1
-            ? <CitationCheckResultsPanel results={paper.citation_check_results ?? null} />
+            ? <CitationCheckResultsPanel
+                results={paper.citation_check_results ?? null}
+                onRetry={role === 'host' && paper.status === 'CITATION_CHECK' ? async () => { update(await retryFormatReferenceCheck(paper.id)); } : undefined}
+              />
             : <Idle text="Checks will run automatically once the paper is marked ready." />
           }
 
@@ -815,10 +818,36 @@ function Spinner({ label }: { label: string }) {
 
 // ── CitationCheckResultsPanel ────────────────────────────────────────────────
 
-function CitationCheckResultsPanel({ results }: { results: CitationCheckResults | null }) {
+function CitationCheckResultsPanel({
+  results,
+  onRetry,
+}: {
+  results: CitationCheckResults | null;
+  onRetry?: () => Promise<void>;
+}) {
+  const [retrying, setRetrying] = useState(false);
+
+  const handleRetry = async () => {
+    if (!onRetry) return;
+    setRetrying(true);
+    try { await onRetry(); } finally { setRetrying(false); }
+  };
+
+  const retryBtn = onRetry ? (
+    <button
+      type="button"
+      disabled={retrying}
+      onClick={handleRetry}
+      className="flex items-center gap-1.5 rounded-md border border-neutral-200 dark:border-neutral-700 px-2.5 py-1 text-xs text-neutral-500 hover:border-primary hover:text-primary transition disabled:opacity-50"
+    >
+      <RefreshCw size={11} className={retrying ? 'animate-spin' : ''} />
+      {retrying ? 'Running…' : 'Run again'}
+    </button>
+  ) : null;
+
   if (!results) {
     return (
-      <PrimarySection title="Format & Reference Check">
+      <PrimarySection title="Format & Reference Check" headerAction={retryBtn}>
         <p className="text-sm text-emerald-600 dark:text-emerald-400">✓ Checks completed</p>
       </PrimarySection>
     );
@@ -826,7 +855,7 @@ function CitationCheckResultsPanel({ results }: { results: CitationCheckResults 
 
   if (results.status === 'failed') {
     return (
-      <PrimarySection title="Format & Reference Check">
+      <PrimarySection title="Format & Reference Check" headerAction={retryBtn}>
         <p className="text-sm text-red-600 dark:text-red-400">Check run failed — the paper will still proceed to review.</p>
       </PrimarySection>
     );
@@ -838,7 +867,7 @@ function CitationCheckResultsPanel({ results }: { results: CitationCheckResults 
   ];
 
   return (
-    <PrimarySection title="Format & Reference Check">
+    <PrimarySection title="Format & Reference Check" headerAction={retryBtn}>
       <div className="space-y-3">
         {sections.map(({ label, report }) => {
           if (!report) return null;

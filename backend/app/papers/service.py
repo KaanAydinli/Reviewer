@@ -1080,6 +1080,35 @@ def _all_authors_have_rated(
     return True
 
 
+def retry_format_reference_check(paper_id: str, actor: User) -> PaperOut:
+    """Re-run the format + reference checks for a paper in CITATION_CHECK."""
+    paper = _load_paper_or_404(paper_id)
+    role = _resolve_role(paper, actor)
+    _require(role, {ActorRole.HOST, ActorRole.AUTHOR})
+
+    if _parse_status(paper["status"]) != PaperStatus.CITATION_CHECK:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            "Format/reference check can only be re-run while status is CITATION_CHECK",
+        )
+
+    _spawn_async(lambda: _run_checks_only(paper_id, paper))
+    return _build_paper(repository.get_paper(paper_id) or paper)
+
+
+async def _run_checks_only(paper_id: str, paper: dict) -> None:
+    """Re-run format + reference checks without touching paper status."""
+    lab_id = paper["lab_id"]
+    _run_format_and_reference_checks(paper_id, paper)
+    activity.log(
+        paper_id=paper_id,
+        lab_id=lab_id,
+        actor_id=None,
+        event_type=activity.EVT_CITATION_CHECK_DONE,
+        payload={"detail": "re-run"},
+    )
+
+
 def run_citation_check(paper_id: str, actor: User) -> PaperOut:
     """Manually trigger citation check while the paper is in CITATION_CHECK."""
     paper = _load_paper_or_404(paper_id)

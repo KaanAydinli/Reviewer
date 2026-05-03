@@ -201,6 +201,13 @@ def retry_ai_review(
     return service.retry_ai_review(str(paper_id), current_user)
 
 
+@router.post("/papers/{paper_id}/format-check/retry", response_model=PaperOut)
+def retry_format_reference_check(
+    paper_id: UUID, current_user: User = Depends(get_current_user)
+) -> PaperOut:
+    return service.retry_format_reference_check(str(paper_id), current_user)
+
+
 @router.post("/papers/{paper_id}/start-review", response_model=PaperOut)
 def start_review(
     paper_id: UUID,

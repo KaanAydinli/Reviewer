@@ -314,6 +314,9 @@ export const updatePaperMeta = (
 export const retryAiReview = (paperId: string): Promise<Paper> =>
   call<Paper>(`/papers/${paperId}/ai-review/retry`, { method: 'POST' });
 
+export const retryFormatReferenceCheck = (paperId: string): Promise<Paper> =>
+  call<Paper>(`/papers/${paperId}/format-check/retry`, { method: 'POST' });
+
 export const runCitationCheck = (paperId: string): Promise<Paper> =>
   call<Paper>(`/papers/${paperId}/run-citation-check`, { method: 'POST' });
 
