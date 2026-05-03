@@ -3,8 +3,6 @@
 import { Check } from 'lucide-react';
 import { type PaperStatus } from '@/lib/papers';
 
-// Two display stages share WAITING_FOR_REVIEW, so we use a custom index map
-// instead of the library's statusIndex.
 const STAGES: { label: string }[] = [
   { label: 'Creation'               }, // 0 — done as soon as paper exists
   { label: 'Awaiting Reviewers'     }, // 1 — current while WAITING_FOR_REVIEW
@@ -17,7 +15,7 @@ const STAGES: { label: string }[] = [
 ];
 
 export const STATUS_TO_STAGE_IDX: Record<PaperStatus, number> = {
-  WAITING_FOR_REVIEW: 1, // Creation(0) = done, Awaiting Reviewers(1) = current
+  WAITING_FOR_REVIEW: 1,
   CITATION_CHECK:     2,
   REVIEW_IN_PROGRESS: 3,
   AI_REVIEW:          4,

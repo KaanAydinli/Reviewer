@@ -46,13 +46,7 @@ export function PaperDetailLayout({ paper: initial, currentUserId, isHost, onPap
   const cachedParse = paper.paper_parse_cache as PaperParseOut | null | undefined;
   const [paperParse, setPaperParse] = useState<PaperParseOut | null>(cachedParse ?? null);
 
-  const isCreationComplete = !!(paper.meta.tag && paper.meta.paper_type && paper.venue_id);
-
-  // While on WAITING_FOR_REVIEW without all three fields, hold the user on stage 0.
-  const currentStageIdx =
-    paper.status === 'WAITING_FOR_REVIEW' && !isCreationComplete
-      ? 0
-      : STATUS_TO_STAGE_IDX[paper.status] ?? 1;
+  const currentStageIdx = STATUS_TO_STAGE_IDX[paper.status] ?? 1;
 
   const [activeStageIdx, setActiveStageIdx] = useState(currentStageIdx);
 
@@ -310,7 +304,6 @@ function StagePanel({
               subtitle={`${activeReviewers.length} pending · ${paper.reviewers.filter(r => r.status === 'COMPLETED').length} done`}
             >
               <ReviewerStatusList paper={paper} isHost={isHost} onChange={update} />
-
             </PrimarySection>
           )}
 
@@ -318,7 +311,6 @@ function StagePanel({
             <Idle text="Waiting for the host to assign reviewers." />
           )}
 
-          {/* Reviewer self-service (decline/reschedule) */}
           {myReviewer && role === 'reviewer' && (
             <PrimarySection title="Your assignment">
               <ReviewPanel paper={paper} reviewer={myReviewer} onUpdated={update} />
