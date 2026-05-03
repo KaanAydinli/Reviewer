@@ -278,6 +278,7 @@ class ReferenceSpecIn(BaseModel):
     citation_ordering: CitationOrdering = CitationOrdering.NONE
     verify_via_crossref: bool = False
     accepted_style_ids: list[int] = []
+    accepted_bib_styles: list[str] = []
     description: Optional[str] = None
 
 
@@ -309,6 +310,7 @@ class ReferenceSpecOut(BaseModel):
     verify_via_crossref: bool
     description: Optional[str] = None
     accepted_styles: list[CitationStyleOut] = []
+    accepted_bib_styles: list[str] = []
     created_at: datetime
 
 

@@ -17,6 +17,7 @@ type Props = {
   open: boolean;
   theme: any;
   labId?: string;
+  initialName?: string;
   onClose: () => void;
   onCreated: (v: VenueDetailOut) => void;
 };
@@ -93,11 +94,11 @@ function CheckRow({ label, checked, onChange, theme }: { label: string; checked:
   );
 }
 
-export function CreateVenueModal({ open, theme, labId, onClose, onCreated }: Props) {
+export function CreateVenueModal({ open, theme, labId, initialName, onClose, onCreated }: Props) {
   const [mode, setMode] = useState<Mode>('pick');
 
   // shared
-  const [name, setName] = useState('');
+  const [name, setName] = useState(initialName ?? '');
   const [description, setDescription] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -216,6 +217,14 @@ export function CreateVenueModal({ open, theme, labId, onClose, onCreated }: Pro
     allow_line_spacing_override: allowLineSpacing,
     allow_negative_vspace: allowNegVspace,
     allow_fontsize_override: allowFontsize,
+  });
+
+  const buildReferenceSpec = () => ({
+    citation_ordering: citationOrdering,
+    verify_via_crossref: verifyCrossref,
+    description: refDescription.trim() || undefined,
+    accepted_style_ids: resolveStyleIds(),
+    accepted_bib_styles: typedStyles ? splitTags(typedStyles) : [],
   });
 
   const populateFromSpec = (spec: VenueSpecIn) => {
@@ -341,7 +350,7 @@ export function CreateVenueModal({ open, theme, labId, onClose, onCreated }: Pro
           description: description.trim() || undefined,
           lab_id: labId,
           format_spec: buildFormatSpec(),
-          reference_spec: { citation_ordering: citationOrdering, verify_via_crossref: verifyCrossref, description: refDescription.trim() || undefined, accepted_style_ids: resolveStyleIds() },
+          reference_spec: buildReferenceSpec(),
         });
       } else {
         result = await createVenue({
@@ -349,12 +358,7 @@ export function CreateVenueModal({ open, theme, labId, onClose, onCreated }: Pro
           description: description.trim() || undefined,
           lab_id: labId,
           format_spec: buildFormatSpec(),
-          reference_spec: {
-            citation_ordering: citationOrdering,
-            verify_via_crossref: verifyCrossref,
-            description: refDescription.trim() || undefined,
-            accepted_style_ids: resolveStyleIds(),
-          },
+          reference_spec: buildReferenceSpec(),
         });
       }
 

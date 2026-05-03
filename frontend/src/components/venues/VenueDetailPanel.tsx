@@ -296,7 +296,7 @@ export function VenueDetailPanel({ venueId, onClose, onCreated, onDeleted, theme
     setVerifyCrossref(rs?.verify_via_crossref ?? false);
     setRefDescription(rs?.description ?? '');
     setSelectedStyleIds(rs?.accepted_styles?.map(s => s.id) ?? []);
-    setTypedStyles('');
+    setTypedStyles(rs?.accepted_bib_styles?.join(', ') ?? '');
   };
 
   const resolveStyleIds = (): number[] => {
@@ -351,6 +351,7 @@ export function VenueDetailPanel({ venueId, onClose, onCreated, onDeleted, theme
           verify_via_crossref: verifyCrossref,
           description: refDescription.trim() || undefined,
           accepted_style_ids: resolveStyleIds(),
+          accepted_bib_styles: typedStyles ? splitTags(typedStyles) : [],
         }),
       ]);
       setVenue(v => v ? { ...v, format_spec: newFs, reference_spec: newRs } : v);

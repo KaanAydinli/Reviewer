@@ -698,6 +698,7 @@ export type VenueRefSpecIn = {
   citation_ordering?: string;
   verify_via_crossref?: boolean;
   accepted_style_ids?: number[];
+  accepted_bib_styles?: string[];
   description?: string;
 };
 
@@ -757,6 +758,7 @@ export type ReferenceSpecOut = {
   verify_via_crossref: boolean;
   description?: string;
   accepted_styles: CitationStyleOut[];
+  accepted_bib_styles: string[];
   created_at: string;
 };
 

@@ -62,7 +62,7 @@ export function PaperDetailLayout({ paper: initial, currentUserId, isHost, onPap
     setActiveStageIdx(currentStageIdx);
   }, [currentStageIdx]);
 
-  const isCreationComplete = !!(paper.meta.tag && paper.meta.paper_type && paper.meta.venue);
+  const isCreationComplete = !!(paper.meta.tag && paper.meta.paper_type && paper.venue_id);
 
   // While on WAITING_FOR_REVIEW without all three fields, hold the user on stage 0.
   const currentStageIdx =
@@ -1112,13 +1112,11 @@ function TagSelectorField({
   savedValue,
   suggestion,
   onSave,
-  onClear,
 }: {
   editable: boolean;
   savedValue: string | null;
   suggestion: PaperRecommendationsOut['tag'] | null;
   onSave: (v: string) => Promise<void>;
-  onClear: () => Promise<void>;
 }) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');

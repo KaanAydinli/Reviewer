@@ -71,6 +71,10 @@ class UpdateMetaRequest(BaseModel):
     paper_type: str | None = None
 
 
+class SetVenueRequest(BaseModel):
+    venue_id: int
+
+
 class PaperOut(BaseModel):
     id: UUID
     lab_id: UUID

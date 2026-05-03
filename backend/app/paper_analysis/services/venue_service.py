@@ -77,6 +77,7 @@ def _reference_spec_to_out(rs: ReferenceSpec) -> ReferenceSpecOut:
         citation_ordering=rs.citation_ordering,
         verify_via_crossref=rs.verify_via_crossref,
         description=rs.description,
+        accepted_bib_styles=rs.accepted_bib_styles or [],
         accepted_styles=[
             CitationStyleOut(
                 id=link.citation_style.id,
@@ -167,6 +168,7 @@ def _create_reference_spec(db: Session, body: ReferenceSpecIn) -> ReferenceSpec:
         citation_ordering=body.citation_ordering,
         verify_via_crossref=body.verify_via_crossref,
         description=body.description,
+        accepted_bib_styles=body.accepted_bib_styles or None,
     )
     db.add(rs)
     db.flush()
@@ -374,6 +376,7 @@ def copy(db: Session, venue_id: int, body: VenueCopyRequest) -> VenueDetailOut:
             citation_ordering=src_rs.citation_ordering,
             verify_via_crossref=src_rs.verify_via_crossref,
             description=src_rs.description,
+            accepted_bib_styles=list(src_rs.accepted_bib_styles) if src_rs.accepted_bib_styles else None,
         )
         db.add(new_rs)
         db.flush()
@@ -422,6 +425,7 @@ def update_reference_spec(db: Session, venue_id: int, body: ReferenceSpecIn) -> 
     rs.citation_ordering = body.citation_ordering
     rs.verify_via_crossref = body.verify_via_crossref
     rs.description = body.description
+    rs.accepted_bib_styles = body.accepted_bib_styles or None
 
     # Replace accepted styles
     db.query(ReferenceSpecAcceptedStyle).filter_by(reference_spec_id=rs.id).delete()

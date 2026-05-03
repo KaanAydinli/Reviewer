@@ -31,6 +31,7 @@ from .models import (
     ReviewerScoreTimeseriesItem,
     UpdateMetaRequest,
     SetDeadlineRequest,
+    SetVenueRequest,
     SubmitRatingsRequest,
     UserBrief,
 )
@@ -83,6 +84,13 @@ def archive_paper(
     paper_id: UUID, current_user: User = Depends(get_current_user)
 ) -> None:
     service.archive_paper(str(paper_id), current_user)
+
+
+@router.patch("/papers/{paper_id}/venue", response_model=PaperOut)
+def set_paper_venue(
+    paper_id: UUID, body: SetVenueRequest, current_user: User = Depends(get_current_user)
+) -> PaperOut:
+    return service.set_venue(str(paper_id), body.venue_id, current_user)
 
 
 @router.get(
