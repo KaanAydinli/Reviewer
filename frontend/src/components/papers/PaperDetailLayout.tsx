@@ -1281,7 +1281,7 @@ type SuggestionState = 'loading' | 'done' | 'error';
 
 function SuggestionsPanel({ paper, onUpdate }: { paper: Paper; onUpdate: (p: Paper) => void }) {
   const cached = paper.ai_suggestions as PaperRecommendationsOut | null | undefined;
-  const isEditable = true;
+  const isEditable = paper.status === 'WAITING_FOR_REVIEW';
 
   const [state, setState] = useState<SuggestionState>(cached ? 'done' : 'loading');
   const [suggestions, setSuggestions] = useState<PaperRecommendationsOut | null>(cached ?? null);
@@ -1289,9 +1289,13 @@ function SuggestionsPanel({ paper, onUpdate }: { paper: Paper; onUpdate: (p: Pap
   const [markingReady, setMarkingReady] = useState(false);
   const [readyError, setReadyError] = useState<string | null>(null);
 
-  const canMarkReady = !!paper.meta.paper_type;
+  const hasTag = !!paper.meta.tag?.trim();
+  const hasPaperType = !!paper.meta.paper_type?.trim();
+  const hasVenue = paper.venue_id != null;
+  const canMarkReady = isEditable && hasTag && hasPaperType && hasVenue;
 
   const handleReady = async () => {
+    if (!canMarkReady || markingReady) return;
     setReadyError(null);
     setMarkingReady(true);
     try {
@@ -1395,7 +1399,9 @@ function SuggestionsPanel({ paper, onUpdate }: { paper: Paper; onUpdate: (p: Pap
             <p className="rounded-lg bg-red-500/10 px-3 py-2 text-xs text-red-600 dark:text-red-300">{readyError}</p>
           )}
           {!canMarkReady && (
-            <p className="text-xs text-neutral-400 dark:text-neutral-500">Set a paper type to continue.</p>
+            <p className="text-xs text-neutral-400 dark:text-neutral-500">
+              Select a tag, paper type, and venue to continue.
+            </p>
           )}
           <div className="flex justify-end">
             <button
@@ -1408,6 +1414,12 @@ function SuggestionsPanel({ paper, onUpdate }: { paper: Paper; onUpdate: (p: Pap
             </button>
           </div>
         </div>
+      )}
+
+      {!isEditable && (
+        <p className="mt-5 text-xs text-neutral-400 dark:text-neutral-500">
+          Tag, paper type, and venue are locked for this round.
+        </p>
       )}
     </PrimarySection>
   );
