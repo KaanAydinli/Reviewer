@@ -3,7 +3,6 @@ from __future__ import annotations
 
 import logging
 import threading
-import uuid
 from datetime import datetime
 from typing import Any
 
@@ -12,7 +11,7 @@ from fastapi import HTTPException, status
 from app.auth.auth_model import User
 from app.db import paper_repository as paper_repo
 
-from . import ai_filler, repository
+from . import ai_filler, ai_paper_text, repository
 from .schema import (
     AnswerOut,
     ChecklistOut,
@@ -57,54 +56,17 @@ def _build_paper_context(paper: dict[str, Any]) -> str:
     if title:
         parts.append(f"Title: {title}")
 
-    parsed = _fetch_parsed_content(str(paper["id"]))
-    if parsed is not None:
-        if parsed.title and not title:
-            parts.append(f"Title: {parsed.title}")
-        if parsed.abstract:
-            parts.append(f"Abstract:\n{parsed.abstract}")
-        if parsed.section_names:
-            parts.append("Sections: " + ", ".join(parsed.section_names))
-        if parsed.content_snippet:
-            parts.append(f"Content:\n{parsed.content_snippet}")
-    else:
-        overleaf_url = paper.get("overleaf_url") or ""
-        if overleaf_url:
-            parts.append(f"Overleaf URL: {overleaf_url}")
+    overleaf_url = paper.get("overleaf_url") or ""
+    paper_text = ai_paper_text.fetch_paper_text(overleaf_url) if overleaf_url else None
+    if paper_text:
+        parts.append(f"Paper text:\n{paper_text}")
+    elif overleaf_url:
+        parts.append(f"Overleaf URL: {overleaf_url}")
 
     author_ids = paper_repo.list_paper_author_ids(paper["id"])
     if author_ids:
         parts.append(f"Author count: {len(author_ids)}")
     return "\n".join(parts)
-
-
-def _fetch_parsed_content(paper_id: str):
-    """Pull title/abstract/snippet/sections from the cached Overleaf clone.
-
-    The paper_analysis layer already clones every paper for citation/format
-    checks, so this normally hits a warm clone. Returns None on any failure
-    so the caller can fall back to a minimal context.
-    """
-    try:
-        from app.paper_analysis.database.base import get_session_factory
-        from app.paper_analysis.services import parse_service
-    except Exception as exc:  # pragma: no cover — defensive import guard
-        log.warning("paper_analysis import failed: %s", exc)
-        return None
-
-    try:
-        pid = uuid.UUID(paper_id)
-    except (TypeError, ValueError):
-        return None
-
-    db = get_session_factory()()
-    try:
-        return parse_service.parse_paper(db, pid)
-    except Exception as exc:
-        log.warning("parse_paper failed for %s: %s", paper_id, exc)
-        return None
-    finally:
-        db.close()
 
 
 # ---- Public API -----------------------------------------------------------

@@ -5,6 +5,7 @@ import { runAIReview } from "./index.js";
 import { setupBrowser } from "./browser.js";
 import { goToProject } from "./aireviewer/tools/goToProject.js";
 import { postCommentOnRange } from "./aireviewer/tools/postCommentOnRange.js";
+import { readPaper } from "./aireviewer/tools/readPaper.js";
 import {
   extractAuthorsFromOverleaf,
   getFullDocText,
@@ -216,6 +217,54 @@ const server = createServer(async (req, res) => {
     } catch (error) {
       sendJson(res, 500, {
         error: "Unexpected error while extracting authors",
+        details: String(error),
+      });
+    }
+    return;
+  }
+
+  if (requestPath === "/api/scrape/paper-text" && requestMethod === "POST") {
+    if (!hasValidHandshake(req)) {
+      sendJson(res, 401, { error: "Unauthorized" });
+      return;
+    }
+
+    let payload: ReviewRequestBody;
+    try {
+      payload = await readJsonBody(req);
+    } catch (error) {
+      sendJson(res, 400, { error: "Invalid JSON body", details: String(error) });
+      return;
+    }
+
+    const projectNameOrLink =
+      getStringValue(payload.projectNameOrLink) ?? getStringValue(payload.projectName);
+
+    if (!projectNameOrLink) {
+      sendJson(res, 400, { error: "projectNameOrLink is required" });
+      return;
+    }
+
+    try {
+      const { page, context } = await setupBrowser();
+      try {
+        const navResult = await goToProject(page, projectNameOrLink);
+        if (typeof navResult === "string" && navResult.startsWith("Error")) {
+          sendJson(res, 500, { error: navResult });
+          return;
+        }
+        const paperText = await readPaper(page);
+        if (paperText.startsWith("Error")) {
+          sendJson(res, 500, { error: paperText });
+          return;
+        }
+        sendJson(res, 200, { paperText });
+      } finally {
+        await context.close();
+      }
+    } catch (error) {
+      sendJson(res, 500, {
+        error: "Unexpected error while reading paper",
         details: String(error),
       });
     }
