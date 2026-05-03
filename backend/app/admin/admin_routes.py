@@ -33,9 +33,7 @@ router = APIRouter(prefix="/admin", tags=["admin"])
 _settings = get_settings()
 
 
-# ---------------------------------------------------------------------------
-# Schemas
-# ---------------------------------------------------------------------------
+# ---------- Schemas ----------
 
 class AdminLoginRequest(BaseModel):
     email: EmailStr
@@ -56,9 +54,7 @@ class AdminCreateLabRequest(BaseModel):
     definition: str | None = None
 
 
-# ---------------------------------------------------------------------------
-# Dependency: require the caller to be an authenticated admin
-# ---------------------------------------------------------------------------
+# ---------- Admin Requirement ----------
 
 def _require_admin(current_user: User = Depends(get_current_user)) -> User:
     if not is_admin(current_user.id):
@@ -69,30 +65,25 @@ def _require_admin(current_user: User = Depends(get_current_user)) -> User:
     return current_user
 
 
-# ---------------------------------------------------------------------------
-# Admin authentication
-# ---------------------------------------------------------------------------
+# ---------- Admin Authentication ----------
 
 @router.post("/login")
 def admin_login(data: AdminLoginRequest, response: Response):
-    """
-    Admin login: verifies credentials AND the shared admin secret.
-    Issues the standard HttpOnly auth cookie on success.
-    """
-    # 1. Validate admin secret
+    """Verify credentials and admin secret, issue HttpOnly auth cookie."""
+    # Validate admin secret
     if data.admin_secret != _settings.ADMIN_SECRET:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Invalid admin secret.",
         )
 
-    # 2. Validate credentials
+    # Validate credentials
     try:
         token = login_user(LoginRequest(email=data.email, password=data.password))
     except ValueError as e:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(e))
 
-    # 3. Confirm the account is actually in the admins table
+    # Verify admin privileges
     user = get_user_by_email(data.email)
     if not user or not is_admin(user.id):
         raise HTTPException(
@@ -113,7 +104,7 @@ def admin_login(data: AdminLoginRequest, response: Response):
 
 @router.get("/me")
 def admin_me(admin: User = Depends(_require_admin)):
-    """Verify admin session — used by the admin dashboard on load."""
+    """Verify admin session — used by admin dashboard on load."""
     return {
         "id": admin.id,
         "email": admin.email,
@@ -121,34 +112,24 @@ def admin_me(admin: User = Depends(_require_admin)):
     }
 
 
-# ---------------------------------------------------------------------------
-# Host management
-# ---------------------------------------------------------------------------
+# ---------- Host Management ----------
 
 @router.post("/hosts", status_code=status.HTTP_201_CREATED)
 def create_host(
     data: CreateHostRequest,
     admin: User = Depends(_require_admin),
 ):
-    """
-    Create a new host account OR promote an existing user to be a host candidate.
-    Only admins can call this — users cannot self-register as hosts.
-    """
-    # 1. Check if user already exists
+    """Create new host account or mark existing user as eligible host."""
+    # Lookup or create user
     user = get_user_by_email(data.email)
     
     if not user:
-        # Create new user if they don't exist
         try:
             user = register_user(RegisterRequest(email=data.email, password=data.password))
         except ValueError as e:
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
-    else:
-        # User exists — we don't change their password, just promote them
-        # (Admin can use 'Reset Password' later if needed)
-        pass
 
-    # 2. Mark as a host candidate so they appear in the Eligible Hosts list
+    # Mark as eligible host candidate
     from app.db.db import supabase, db_call
     db_call(lambda: supabase.table("host_candidates").upsert({"user_id": user.id}).execute())
 
@@ -156,21 +137,17 @@ def create_host(
         "message": f"Account '{data.email}' is now an eligible host.",
         "user_id": user.id,
         "email": user.email,
-        "is_new": not bool(get_user_by_email(data.email)), # minor logic flaw but okay
     }
 
 
 @router.get("/hosts")
 def list_hosts(admin: User = Depends(_require_admin)):
-    """
-    Return users who are eligible to be hosts.
-    Eligible = (Owns a lab OR in host_candidates table) AND is not an admin.
-    """
+    """Return users eligible to be hosts (candidates or active lab owners)."""
     from app.db.db import supabase, db_call
     from app.db.auth_repository import is_admin
     from app.db.lab_repository import get_all_host_ids
 
-    # 1. Fetch all users (skip synthetic accounts like the AI Reviewer)
+    # Fetch all users (exclude system accounts)
     result = db_call(
         lambda: supabase.table("users")
         .select("id, email")
@@ -179,24 +156,19 @@ def list_hosts(admin: User = Depends(_require_admin)):
     )
     all_users = result.data or []
 
-    # 2. Fetch all host candidates (explicitly marked by admin)
+    # Fetch candidates and active hosts
     candidates_result = db_call(lambda: supabase.table("host_candidates").select("user_id").execute())
     candidate_ids = {row["user_id"] for row in (candidates_result.data or [])}
-    
-    # 3. Fetch all current lab owners
     active_host_ids = set(get_all_host_ids())
     
     hosts = []
     for u in all_users:
         user_id = u["id"]
-        
-        # Skip admins (they have their own dashboard)
+        # Skip admins
         if is_admin(user_id):
             continue
-            
-        # Is eligible if they were manually added OR they already own a lab
+        # Mark eligible candidates or active owners
         is_eligible = (user_id in candidate_ids) or (user_id in active_host_ids)
-        
         if is_eligible:
             hosts.append({
                 "id": user_id, 
@@ -207,19 +179,14 @@ def list_hosts(admin: User = Depends(_require_admin)):
     return {"hosts": hosts}
 
 
-# ---------------------------------------------------------------------------
-# Lab management
-# ---------------------------------------------------------------------------
+# ---------- Lab Management ----------
 
 @router.post("/labs", status_code=status.HTTP_201_CREATED)
 def admin_create_lab(
     data: AdminCreateLabRequest,
     admin: User = Depends(_require_admin),
 ):
-    """
-    Create a lab and assign it to an existing host user.
-    The host is identified by email; the admin acts on their behalf.
-    """
+    """Create a lab and assign to an existing host by email."""
     host = get_user_by_email(data.host_email)
     if not host:
         raise HTTPException(
@@ -233,7 +200,7 @@ def admin_create_lab(
             name=data.name,
             display_name=data.display_name or host.email,
             definition=data.definition,
-            admin_override=True,   # bypass the "attendee cannot create lab" guard
+            admin_override=True,
         )
     except HTTPException:
         raise

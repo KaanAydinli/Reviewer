@@ -46,9 +46,7 @@ _settings = get_settings()
 DEV_BYPASS_USER_ID = "00000000-0000-0000-0000-000000000001"
 
 
-# ---------------------------------------------------------------------------
-# Session cookie helpers
-# ---------------------------------------------------------------------------
+# ---------- Session Helpers ----------
 
 
 def _encode_session(user_id: str, selected_lab_id: str | None) -> str:
@@ -96,9 +94,7 @@ def _clear_selected_lab_in_cookie(
     _set_session_cookie(response, user_id, None)
 
 
-# ---------------------------------------------------------------------------
-# Identity resolution — cookie ONLY
-# ---------------------------------------------------------------------------
+# ---------- Identity Resolution ----------
 
 
 def _require_session(request: Request) -> dict[str, str | None]:
@@ -146,9 +142,7 @@ def _session_selected_or_raise(request: Request) -> str:
     return lab_id
 
 
-# ---------------------------------------------------------------------------
-# Core endpoints
-# ---------------------------------------------------------------------------
+# ---------- Core Endpoints ----------
 
 
 @router.post("/create")
