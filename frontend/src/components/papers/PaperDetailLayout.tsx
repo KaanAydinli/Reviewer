@@ -1112,11 +1112,13 @@ function TagSelectorField({
   savedValue,
   suggestion,
   onSave,
+  onClear,
 }: {
   editable: boolean;
   savedValue: string | null;
   suggestion: PaperRecommendationsOut['tag'] | null;
   onSave: (v: string) => Promise<void>;
+  onClear: () => Promise<void>;
 }) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');

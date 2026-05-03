@@ -447,6 +447,23 @@ def create_tag(
     return tag
 
 
+@router.delete("/tags/{tag_id}", status_code=204, response_model=None)
+def delete_tag(
+    tag_id: int,
+    db: Session = Depends(get_db),
+    _: User = Depends(get_current_user),
+):
+    from .database.models import PaperTag
+    from fastapi import HTTPException as _HTTP
+    tag = db.get(PaperTag, tag_id)
+    if not tag:
+        raise _HTTP(status_code=404, detail="Tag not found")
+    if tag.is_system:
+        raise _HTTP(status_code=403, detail="System tags cannot be deleted")
+    db.delete(tag)
+    db.commit()
+
+
 # ---------- Recommendations ----------
 
 @router.post("/papers/{paper_id}/recommend", response_model=PaperRecommendationsOut)

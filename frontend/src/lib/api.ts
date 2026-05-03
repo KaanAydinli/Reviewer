@@ -815,6 +815,17 @@ export const createPaperTag = (name: string, description?: string): Promise<Pape
     body: JSON.stringify({ name, description: description ?? null }),
   });
 
+export const deletePaperTag = async (tagId: number): Promise<void> => {
+  const res = await fetch(`${BASE_URL}/paper-analysis/tags/${tagId}`, {
+    method: 'DELETE',
+    credentials: 'include',
+  });
+  if (!res.ok && res.status !== 204) {
+    const body = await res.json().catch(() => ({}));
+    throw new Error(typeof body?.detail === 'string' ? body.detail : `Delete failed (${res.status})`);
+  }
+};
+
 // ---------- Recommendations ----------
 
 export type TagRecommendationOut = {
