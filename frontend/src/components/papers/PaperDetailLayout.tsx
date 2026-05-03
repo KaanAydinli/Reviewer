@@ -46,7 +46,7 @@ export function PaperDetailLayout({ paper: initial, currentUserId, isHost, onPap
   const cachedParse = paper.paper_parse_cache as PaperParseOut | null | undefined;
   const [paperParse, setPaperParse] = useState<PaperParseOut | null>(cachedParse ?? null);
 
-  const currentStageIdx = STATUS_TO_STAGE_IDX[paper.status] ?? 1;
+  const currentStageIdx = STATUS_TO_STAGE_IDX[paper.status] ?? 0;
 
   const [activeStageIdx, setActiveStageIdx] = useState(currentStageIdx);
 
@@ -285,8 +285,46 @@ function StagePanel({
         </>
       );
 
-    // ── 1: Awaiting Reviewers ─────────────────────────────────────────────────
+    // ── 1: Format & Reference Check ──────────────────────────────────────────
     case 1:
+      return (
+        <>
+          {paper.status === 'CITATION_CHECK'
+            ? <Spinner label="Running format and reference checks…" />
+            : currentStageIdx > 1
+            ? <PrimarySection title="Format & Reference Check">
+                <p className="text-sm text-emerald-600 dark:text-emerald-400">✓ Checks completed</p>
+              </PrimarySection>
+            : <Idle text="Checks will run automatically once the paper is marked ready." />
+          }
+
+          {/* Reviewer assignment runs in parallel while format check is in progress */}
+          {role === 'host' && paper.status === 'CITATION_CHECK' && (
+            <PrimarySection
+              title="Assign reviewers"
+              subtitle="Format check is running in the background — assign reviewers in the meantime."
+            >
+              <ReviewerAssignPanel paper={paper} onAssigned={update} />
+            </PrimarySection>
+          )}
+
+          {paper.reviewers.length > 0 && paper.status === 'CITATION_CHECK' && (
+            <PrimarySection
+              title="Reviewers"
+              subtitle={`${activeReviewers.length} pending · ${paper.reviewers.filter(r => r.status === 'COMPLETED').length} done`}
+            >
+              <ReviewerStatusList paper={paper} isHost={isHost} onChange={update} />
+            </PrimarySection>
+          )}
+
+          {paper.reviewers.length === 0 && role !== 'host' && paper.status === 'CITATION_CHECK' && (
+            <Idle text="Waiting for the host to assign reviewers." />
+          )}
+        </>
+      );
+
+    // ── 2: Awaiting Reviewers ─────────────────────────────────────────────────
+    case 2:
       return (
         <>
           {role === 'host' && (
@@ -315,44 +353,6 @@ function StagePanel({
             <PrimarySection title="Your assignment">
               <ReviewPanel paper={paper} reviewer={myReviewer} onUpdated={update} />
             </PrimarySection>
-          )}
-        </>
-      );
-
-    // ── 2: Format & Reference Check ──────────────────────────────────────────
-    case 2:
-      return (
-        <>
-          {paper.status === 'CITATION_CHECK'
-            ? <Spinner label="Running format and reference checks…" />
-            : currentStageIdx > 2
-            ? <PrimarySection title="Format & Reference Check">
-                <p className="text-sm text-emerald-600 dark:text-emerald-400">✓ Checks completed</p>
-              </PrimarySection>
-            : <Idle text="Checks will run automatically once the paper is marked ready." />
-          }
-
-          {/* Reviewer assignment runs in parallel with the format check */}
-          {role === 'host' && paper.status === 'CITATION_CHECK' && (
-            <PrimarySection
-              title="Assign reviewers"
-              subtitle="Format check is running in the background — assign reviewers in the meantime."
-            >
-              <ReviewerAssignPanel paper={paper} onAssigned={update} />
-            </PrimarySection>
-          )}
-
-          {paper.reviewers.length > 0 && paper.status === 'CITATION_CHECK' && (
-            <PrimarySection
-              title="Reviewers"
-              subtitle={`${activeReviewers.length} pending · ${paper.reviewers.filter(r => r.status === 'COMPLETED').length} done`}
-            >
-              <ReviewerStatusList paper={paper} isHost={isHost} onChange={update} />
-            </PrimarySection>
-          )}
-
-          {paper.reviewers.length === 0 && role !== 'host' && paper.status === 'CITATION_CHECK' && (
-            <Idle text="Waiting for the host to assign reviewers." />
           )}
         </>
       );

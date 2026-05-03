@@ -4,20 +4,20 @@ import { Check } from 'lucide-react';
 import { type PaperStatus } from '@/lib/papers';
 
 const STAGES: { label: string }[] = [
-  { label: 'Creation'               }, // 0 — done as soon as paper exists
-  { label: 'Awaiting Reviewers'     }, // 1 — current while WAITING_FOR_REVIEW
-  { label: 'Format & Reference Check' }, // 2 — CITATION_CHECK
-  { label: 'In Review'              }, // 3 — REVIEW_IN_PROGRESS
-  { label: 'AI Review'              }, // 4 — AI_REVIEW
-  { label: 'Checklist'              }, // 5 — AI_CHECKLIST
-  { label: 'Review Done'            }, // 6 — REVIEW_DONE
-  { label: 'Ready'                  }, // 7 — READY_TO_SUBMIT
+  { label: 'Creation'                 }, // 0 — WAITING_FOR_REVIEW (before Ready)
+  { label: 'Format & Reference Check' }, // 1 — CITATION_CHECK (reviewer assign in parallel)
+  { label: 'Awaiting Reviewers'       }, // 2 — implicit; completed once REVIEW_IN_PROGRESS
+  { label: 'In Review'                }, // 3 — REVIEW_IN_PROGRESS
+  { label: 'AI Review'                }, // 4 — AI_REVIEW
+  { label: 'Checklist'                }, // 5 — AI_CHECKLIST
+  { label: 'Review Done'              }, // 6 — REVIEW_DONE
+  { label: 'Ready'                    }, // 7 — READY_TO_SUBMIT
 ];
 
 export const STATUS_TO_STAGE_IDX: Record<PaperStatus, number> = {
-  WAITING_FOR_REVIEW: 1,
-  CITATION_CHECK:     2,
-  REVIEW_IN_PROGRESS: 3,
+  WAITING_FOR_REVIEW: 0,
+  CITATION_CHECK:     1, // shows format check running + reviewer assign panel
+  REVIEW_IN_PROGRESS: 3, // stages 1 & 2 both become "done"
   AI_REVIEW:          4,
   AI_CHECKLIST:       5,
   REVIEW_DONE:        6,
