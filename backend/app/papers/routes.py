@@ -72,6 +72,15 @@ def get_paper(
     return service.get_paper(str(paper_id), current_user)
 
 
+@router.patch("/papers/{paper_id}/meta", response_model=PaperOut)
+def update_paper_meta(
+    paper_id: UUID,
+    body: UpdateMetaRequest,
+    current_user: User = Depends(get_current_user),
+) -> PaperOut:
+    return service.update_meta(str(paper_id), body, current_user)
+
+
 @router.delete("/papers/{paper_id}", status_code=204, response_model=None)
 def delete_paper(
     paper_id: UUID, current_user: User = Depends(get_current_user)
