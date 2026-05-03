@@ -795,3 +795,42 @@ export type FormatSpecOut = {
   llm_notes?: string[];
   created_at: string;
 };
+
+// ---------- Recommendations ----------
+
+export type TagRecommendationOut = {
+  tag_id: number;
+  tag_slug: string;
+  tag_name: string;
+  reason: string;
+};
+
+export type TypeRecommendationOut = {
+  paper_type: string;
+  reason: string;
+};
+
+export type VenueRecommendationItem = {
+  venue_id: number | null;
+  name: string;
+  description?: string;
+  reason: string;
+  has_template: boolean;
+  venue_url?: string;
+  template_url?: string;
+};
+
+export type PaperRecommendationsOut = {
+  tag?: TagRecommendationOut;
+  paper_type?: TypeRecommendationOut;
+  venues: VenueRecommendationItem[];
+};
+
+export const getRecommendations = (
+  paperId: string,
+  currentVenueId?: number,
+): Promise<PaperRecommendationsOut> =>
+  apiFetch<PaperRecommendationsOut>(`/paper-analysis/papers/${paperId}/recommend`, {
+    method: 'POST',
+    body: JSON.stringify({ current_venue_id: currentVenueId ?? null }),
+  });

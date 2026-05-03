@@ -420,6 +420,18 @@ def post_format_comments(
     return analysis_service.post_format_comments(db, run_id)
 
 
+# ---------- Recommendations ----------
+
+@router.post("/papers/{paper_id}/recommend", response_model=PaperRecommendationsOut)
+def recommend_paper(
+    paper_id: uuid.UUID,
+    body: RecommendRequest,
+    db: Session = Depends(get_db),
+    _: User = Depends(get_current_user),
+):
+    return recommend_service.recommend(db, paper_id, body.current_venue_id)
+
+
 # ---------- Conversion jobs ----------
 
 @router.post("/papers/{paper_id}/convert", response_model=ConversionJobOut, status_code=201)
