@@ -10,6 +10,27 @@ const BASE_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:8000';
 
 // ---- Types ----
 
+export type CitationCheckViolation = {
+  rule: string;
+  severity: 'ERROR' | 'WARNING' | 'INFO';
+  message: string;
+};
+
+export type CitationCheckReport = {
+  is_compliant: boolean;
+  summary: string;
+  violations: CitationCheckViolation[];
+  total_references?: number;
+  references_with_issues?: number;
+};
+
+export type CitationCheckResults = {
+  run_id: number;
+  status: 'completed' | 'failed';
+  format: CitationCheckReport | null;
+  reference: CitationCheckReport | null;
+};
+
 export type PaperStatus =
   | 'WAITING_FOR_REVIEW'
   | 'REVIEW_IN_PROGRESS'
@@ -94,6 +115,7 @@ export type Paper = {
   meta: PaperMeta;
   ai_suggestions?: Record<string, unknown> | null;
   paper_parse_cache?: Record<string, unknown> | null;
+  citation_check_results?: CitationCheckResults | null;
   venue_id?: number | null;
   created_by: string;
   created_at: string;

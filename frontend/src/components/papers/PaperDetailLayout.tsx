@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Bell, Check, ChevronDown, ExternalLink, FileText, Loader2, Pencil, Plus, RefreshCw, Search, Send, Tag, Trash2, UserPlus, X } from 'lucide-react';
-import { deletePaper, getPaper, notifyReviewers, retryAiReview, startReview, updatePaperMeta, type Paper, REVIEWER_STATUS_LABEL } from '@/lib/papers';
+import { deletePaper, getPaper, notifyReviewers, retryAiReview, startReview, updatePaperMeta, type Paper, type CitationCheckResults, REVIEWER_STATUS_LABEL } from '@/lib/papers';
 import { getPaperParse, getRecommendations, listPaperTags, createPaperTag, deletePaperTag, setPaperVenue, getVenue, updateFormatSpec, updateReferenceSpec, type PaperParseOut, type PaperRecommendationsOut, type PaperTagOut, type VenueRecommendationItem, type VenueDetailOut } from '@/lib/api';
 import { VenueSelector } from '@/components/venues/VenueSelector';
 import { CreateVenueModal } from '@/components/venues/CreateVenueModal';
@@ -289,12 +289,10 @@ function StagePanel({
     case 1:
       return (
         <>
-          {paper.status === 'CITATION_CHECK'
+          {paper.status === 'CITATION_CHECK' && !paper.citation_check_results
             ? <Spinner label="Running format and reference checks…" />
-            : currentStageIdx > 1
-            ? <PrimarySection title="Format & Reference Check">
-                <p className="text-sm text-emerald-600 dark:text-emerald-400">✓ Checks completed</p>
-              </PrimarySection>
+            : currentStageIdx >= 1
+            ? <CitationCheckResultsPanel results={paper.citation_check_results ?? null} />
             : <Idle text="Checks will run automatically once the paper is marked ready." />
           }
 
@@ -812,6 +810,69 @@ function Spinner({ label }: { label: string }) {
       <span className="inline-block h-3 w-3 animate-spin rounded-full border-2 border-primary border-t-transparent" />
       {label}
     </div>
+  );
+}
+
+// ── CitationCheckResultsPanel ────────────────────────────────────────────────
+
+function CitationCheckResultsPanel({ results }: { results: CitationCheckResults | null }) {
+  if (!results) {
+    return (
+      <PrimarySection title="Format & Reference Check">
+        <p className="text-sm text-emerald-600 dark:text-emerald-400">✓ Checks completed</p>
+      </PrimarySection>
+    );
+  }
+
+  if (results.status === 'failed') {
+    return (
+      <PrimarySection title="Format & Reference Check">
+        <p className="text-sm text-red-600 dark:text-red-400">Check run failed — the paper will still proceed to review.</p>
+      </PrimarySection>
+    );
+  }
+
+  const sections: Array<{ label: string; report: CitationCheckResults['format'] }> = [
+    { label: 'Format', report: results.format },
+    { label: 'References', report: results.reference },
+  ];
+
+  return (
+    <PrimarySection title="Format & Reference Check">
+      <div className="space-y-3">
+        {sections.map(({ label, report }) => {
+          if (!report) return null;
+          const errors = report.violations.filter(v => v.severity === 'ERROR');
+          const warnings = report.violations.filter(v => v.severity === 'WARNING');
+          const infos = report.violations.filter(v => v.severity === 'INFO');
+          return (
+            <div key={label} className="rounded-lg border border-neutral-200 dark:border-neutral-700 overflow-hidden">
+              <div className={`flex items-center justify-between px-3 py-2 text-xs font-semibold ${report.is_compliant ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300' : 'bg-red-50 dark:bg-red-950/40 text-red-700 dark:text-red-300'}`}>
+                <span>{label}</span>
+                <span>{report.is_compliant ? '✓ Passed' : `${errors.length} error${errors.length !== 1 ? 's' : ''}${warnings.length > 0 ? `, ${warnings.length} warning${warnings.length !== 1 ? 's' : ''}` : ''}`}</span>
+              </div>
+              {report.violations.length > 0 && (
+                <ul className="divide-y divide-neutral-100 dark:divide-neutral-800">
+                  {[...errors, ...warnings, ...infos].map((v, i) => (
+                    <li key={i} className="px-3 py-2 text-xs">
+                      <span className={`inline-block rounded px-1.5 py-0.5 font-medium mr-2 ${v.severity === 'ERROR' ? 'bg-red-100 dark:bg-red-950/60 text-red-700 dark:text-red-300' : v.severity === 'WARNING' ? 'bg-amber-100 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300' : 'bg-neutral-100 dark:bg-neutral-800 text-neutral-500'}`}>
+                        {v.severity}
+                      </span>
+                      {v.message}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          );
+        })}
+        {results.reference && (
+          <p className="text-xs text-neutral-400 dark:text-neutral-500">
+            {results.reference.total_references ?? 0} references checked · {results.reference.references_with_issues ?? 0} with issues
+          </p>
+        )}
+      </div>
+    </PrimarySection>
   );
 }
 

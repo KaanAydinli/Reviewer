@@ -203,6 +203,7 @@ def _parse_dt(value: Any) -> datetime | None:
             return None
 
 
+
 _V1_STATUS_MAP: dict[str, PaperStatus] = {
     # v1 lowercase statuses → nearest v2 equivalent
     "pending":              PaperStatus.WAITING_FOR_REVIEW,
@@ -285,6 +286,7 @@ def _build_paper(paper_row: dict[str, Any]) -> PaperOut:
         meta=meta_out,
         ai_suggestions=paper_row.get("ai_suggestions"),
         paper_parse_cache=paper_row.get("paper_parse_cache"),
+        citation_check_results=_get_latest_analysis_run_results(paper_id),
         venue_id=paper_row.get("venue_id"),
         created_by=paper_row.get("created_by"),
         created_at=_parse_dt(paper_row["created_at"]),
@@ -1128,16 +1130,13 @@ def run_format_check(paper_id: str, actor: User) -> PaperOut:
 
 
 async def _run_citation_then_review(paper_id: str) -> None:
-    """Run the automatic format/citation gate before human review.
-
-    The citation validator is a v1 stub and currently disabled per
-    product decision — we still pass through the CITATION_CHECK state
-    so the UI step bar advances, then enter REVIEW_IN_PROGRESS.
-    """
+    """Run the automatic format/citation gate before human review."""
     paper = repository.get_paper(paper_id)
     if not paper:
         return
     lab_id = paper["lab_id"]
+
+    _run_format_and_reference_checks(paper_id, paper)
 
     meta = repository.get_meta(paper_id)
     checklist_state = dict(meta.get("checklist_state") or {})
@@ -1147,19 +1146,13 @@ async def _run_citation_then_review(paper_id: str) -> None:
         citation_checked=True,
         checklist_state=checklist_state,
     )
+
     activity.log(
         paper_id=paper_id,
         lab_id=lab_id,
         actor_id=None,
         event_type=activity.EVT_CITATION_CHECK_DONE,
-        payload={"detail": "skipped (v1 stub disabled)"},
-    )
-    activity.log(
-        paper_id=paper_id,
-        lab_id=lab_id,
-        actor_id=None,
-        event_type="format_check.done",
-        payload={"detail": "automatic check"},
+        payload={"detail": "automatic check completed"},
     )
 
     # Only advance to REVIEW_IN_PROGRESS if at least one reviewer is already assigned.
@@ -1177,6 +1170,127 @@ async def _run_citation_then_review(paper_id: str) -> None:
         )
     except ConflictError:
         return
+
+
+def _run_format_and_reference_checks(paper_id: str, paper: dict) -> None:
+    """Create an AnalysisRun and run format + reference checks, storing results there."""
+    import dataclasses
+    import uuid as uuid_module
+    from datetime import datetime, timezone
+    from pathlib import Path
+
+    from app.paper_analysis.database.base import get_session_factory
+    from app.paper_analysis.database.models import AnalysisRun, ReviewPaper, Venue
+    from app.paper_analysis.format_checker.format_checker import FormatChecker
+    from app.paper_analysis.git_loader.constants import SNAPSHOTS_DIR
+    from app.paper_analysis.git_loader.git_project_loader import GitProjectLoader
+    from app.paper_analysis.parser.paper_parser import PaperParser
+    from app.paper_analysis.reference_checker.reference_checker import ReferenceChecker
+    from app.paper_analysis.services.analysis_service import _build_venue_profile
+
+    venue_id = paper.get("venue_id")
+    created_by = paper.get("created_by")
+    if not venue_id or not created_by:
+        logger.info("format/reference check skipped for paper %s: no venue or created_by", paper_id)
+        return
+
+    SessionLocal = get_session_factory()
+    with SessionLocal() as db:
+        orm_paper = db.get(ReviewPaper, uuid_module.UUID(str(paper_id)))
+        venue = db.get(Venue, int(venue_id))
+        if not orm_paper or not venue:
+            logger.warning("format/reference check: paper or venue not found in analysis DB for %s", paper_id)
+            return
+
+        run = AnalysisRun(
+            paper_id=uuid_module.UUID(str(paper_id)),
+            triggered_by=uuid_module.UUID(str(created_by)),
+            status="running",
+            check_type="both",
+        )
+        db.add(run)
+        db.flush()
+        db.commit()
+        db.refresh(run)
+
+        try:
+            project_id = GitProjectLoader.extract_project_id(orm_paper.overleaf_url or "")
+            if not project_id:
+                raise ValueError("could not parse Overleaf project ID")
+
+            cached_path = (
+                Path(orm_paper.local_path) if orm_paper.local_path
+                else SNAPSHOTS_DIR / "papers" / str(orm_paper.id)
+            )
+            load_result = GitProjectLoader().load_or_pull(
+                project_id,
+                cached_path=cached_path,
+                main_file=orm_paper.main_tex_path or None,
+            )
+            if not load_result.success:
+                msgs = "; ".join(i.message for i in load_result.issues)
+                raise RuntimeError(f"git load failed: {msgs}")
+
+            if not orm_paper.local_path:
+                orm_paper.local_path = str(cached_path)
+                db.commit()
+
+            venue_profile = _build_venue_profile(venue)
+            parse_result = PaperParser().parse(
+                paper_id=str(orm_paper.id),
+                project=load_result.project,
+                venue_profile=venue_profile,
+            )
+            paper_obj = parse_result.paper
+
+            fmt_report = FormatChecker().run_check(paper_obj, venue_profile, load_result.project)
+            ref_report = ReferenceChecker().run_check(paper_obj, venue_profile)
+
+            run.format_report = dataclasses.asdict(fmt_report)
+            run.reference_report = dataclasses.asdict(ref_report)
+            run.status = "completed"
+            run.stage = "completed"
+            run.completed_at = datetime.now(timezone.utc)
+            db.commit()
+
+        except Exception as exc:
+            logger.exception("format/reference check failed for paper %s", paper_id)
+            run.status = "failed"
+            run.stage = "failed"
+            run.completed_at = datetime.now(timezone.utc)
+            db.commit()
+
+
+def _get_latest_analysis_run_results(paper_id: str) -> dict | None:
+    """Return the latest completed AnalysisRun's reports for a paper, or None."""
+    import uuid as uuid_module
+
+    from app.paper_analysis.database.base import get_session_factory
+    from app.paper_analysis.database.models import AnalysisRun
+    from sqlalchemy import desc
+
+    try:
+        SessionLocal = get_session_factory()
+        with SessionLocal() as db:
+            run = (
+                db.query(AnalysisRun)
+                .filter(
+                    AnalysisRun.paper_id == uuid_module.UUID(str(paper_id)),
+                    AnalysisRun.status.in_(["completed", "failed"]),
+                )
+                .order_by(desc(AnalysisRun.triggered_at))
+                .first()
+            )
+            if not run:
+                return None
+            return {
+                "run_id": run.id,
+                "status": run.status,
+                "format": run.format_report,
+                "reference": run.reference_report,
+            }
+    except Exception:
+        return None
 
 
 async def _run_ai_review_now(paper_id: str) -> None:
