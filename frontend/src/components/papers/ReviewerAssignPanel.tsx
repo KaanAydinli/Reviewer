@@ -151,7 +151,7 @@ export function ReviewerAssignPanel({ paper, onAssigned, onClose }: Props) {
                   <span
                     className={`rounded-md px-2 py-0.5 text-[11px] ${
                       c.active_count === 0
-                        ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                        ? 'bg-sky-500/15 text-sky-700 dark:text-sky-300'
                         : 'bg-neutral-100 dark:bg-neutral-800 text-neutral-600 dark:text-neutral-300'
                     }`}
                   >

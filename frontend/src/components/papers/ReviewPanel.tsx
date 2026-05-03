@@ -128,7 +128,7 @@ export function ReviewPanel({ paper: _paper, reviewer, onUpdated }: Props) {
           type="button"
           onClick={finish}
           disabled={busy}
-          className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-emerald-500 disabled:opacity-50"
+          className="rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-white shadow-sm hover:opacity-90 disabled:opacity-50"
         >
           {busy ? 'Submitting…' : 'Finish Review'}
         </button>
@@ -142,7 +142,7 @@ export function ReviewPanel({ paper: _paper, reviewer, onUpdated }: Props) {
         <button
           type="button"
           onClick={() => setMode(mode === 'reschedule' ? 'idle' : 'reschedule')}
-          className="rounded-lg border border-blue-500/40 bg-blue-500/10 px-3 py-2 text-sm text-blue-700 dark:text-blue-300 hover:bg-blue-500/15"
+          className="rounded-lg border border-sky-500/40 bg-sky-500/10 px-3 py-2 text-sm text-sky-700 dark:text-sky-300 hover:bg-sky-500/15"
         >
           Reschedule
         </button>

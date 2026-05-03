@@ -40,14 +40,14 @@ export default function CalendarPage() {
     text: darkMode ? '#f5f7fa' : '#2c3e50',
     muted: darkMode ? '#a7b0c0' : '#7f8c8d',
     border: darkMode ? 'rgba(42,49,66,0.85)' : 'rgba(221,228,234,0.9)',
-    primary: '#47a141',
-    secondary: '#27ae60',
-    tertiary: '#0f766e',
-    chipBgHost: darkMode ? 'rgba(71,161,65,0.12)' : 'rgba(71,161,65,0.07)',
-    chipBgAttendee: darkMode ? 'rgba(15,118,110,0.14)' : 'rgba(15,118,110,0.07)',
-    hoverHost: darkMode ? 'rgba(71,161,65,0.07)' : 'rgba(71,161,65,0.04)',
-    hoverAttendee: darkMode ? 'rgba(15,118,110,0.09)' : 'rgba(15,118,110,0.04)',
-    danger: '#e74c3c',
+    primary: '#0ea5e9',
+    secondary: '#3b82f6',
+    tertiary: '#0369a1',
+    chipBgHost: darkMode ? 'rgba(14,165,233,0.15)' : 'rgba(14,165,233,0.1)',
+    chipBgAttendee: darkMode ? 'rgba(59,130,246,0.15)' : 'rgba(59,130,246,0.1)',
+    hoverHost: darkMode ? 'rgba(14,165,233,0.1)' : 'rgba(14,165,233,0.05)',
+    hoverAttendee: darkMode ? 'rgba(59,130,246,0.1)' : 'rgba(59,130,246,0.05)',
+    danger: '#ef4444',
     cardBg: darkMode ? 'rgba(19,23,34,0.70)' : 'rgba(248,250,251,0.80)',
     innerBg: darkMode ? 'rgba(14,17,22,0.50)' : 'rgba(255,255,255,0.55)',
   };
@@ -55,7 +55,7 @@ export default function CalendarPage() {
   if (!mounted || loading) {
     return (
       <main className="flex-1 flex items-center justify-center" style={{ color: theme.text }}>
-        <Leaf className="w-8 h-8 text-primary animate-pulse" style={{ filter: 'drop-shadow(0 0 12px rgba(71,161,65,0.4))' }} />
+        <Leaf className="w-8 h-8 text-primary animate-pulse" style={{ filter: 'drop-shadow(0 0 12px rgba(14,165,233,0.4))' }} />
       </main>
     );
   }

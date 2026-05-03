@@ -26,13 +26,13 @@ function StageBar({ step }: { step: Step }) {
         const pill = active
           ? 'border-primary/60 bg-primary/10 text-primary'
           : done
-          ? 'border-emerald-300 dark:border-emerald-700 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300'
+          ? 'border-sky-300 dark:border-sky-700 bg-sky-50 dark:bg-sky-950/40 text-sky-700 dark:text-sky-300'
           : 'border-neutral-200 dark:border-neutral-800 text-neutral-400 dark:text-neutral-600';
 
         const badge = active
           ? 'bg-primary text-white'
           : done
-          ? 'bg-emerald-500 text-white'
+          ? 'bg-sky-500 text-white'
           : 'bg-neutral-200 dark:bg-neutral-700 text-neutral-500';
 
         return (
@@ -244,7 +244,7 @@ export function NewPaperDialog({ open, labId, onClose, onCreated }: Props) {
             )}
 
             {candidates.length === 1 && (
-              <div className="flex items-center gap-2 rounded-xl border border-emerald-300 dark:border-emerald-700 bg-emerald-50 dark:bg-emerald-950/40 px-3 py-2.5 text-xs text-emerald-700 dark:text-emerald-300">
+              <div className="flex items-center gap-2 rounded-xl border border-sky-300 dark:border-sky-700 bg-sky-50 dark:bg-sky-950/40 px-3 py-2.5 text-xs text-sky-700 dark:text-sky-300">
                 <FileText size={13} className="shrink-0" />
                 <span className="font-mono truncate">{candidates[0]}</span>
                 <Check size={12} className="ml-auto shrink-0" />

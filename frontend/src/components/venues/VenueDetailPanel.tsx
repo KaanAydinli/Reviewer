@@ -34,7 +34,15 @@ function BoolRow({ label, value }: { label: string; value: boolean }) {
   return (
     <div className="flex justify-between items-start gap-4 py-2 border-b" style={{ borderColor: 'var(--row-border)' }}>
       <span className="text-xs font-medium shrink-0 w-48" style={{ color: 'var(--muted)' }}>{label}</span>
-      <span className="text-xs font-semibold" style={{ color: value ? '#22c55e' : '#ef4444' }}>{value ? 'Yes' : 'No'}</span>
+      <span
+        className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full"
+        style={{
+          backgroundColor: value ? 'rgba(34, 197, 94, 0.1)' : 'rgba(239, 68, 68, 0.1)',
+          color: value ? '#22c55e' : '#ef4444'
+        }}
+      >
+        {value ? 'Yes' : 'No'}
+      </span>
     </div>
   );
 }

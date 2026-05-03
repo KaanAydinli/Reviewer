@@ -11,7 +11,7 @@ type OccasionType = CalendarEvent['type'];
 const OCCASIONS: { type: OccasionType; label: string; color: string }[] = [
   { type: 'review_deadline', label: 'Review Deadline', color: '#f97316' },
   { type: 'conference',      label: 'Conference',      color: '#3b82f6' },
-  { type: 'meeting',         label: 'Meeting',         color: '#22c55e' },
+  { type: 'meeting',         label: 'Meeting',         color: '#38bdf8' },
   { type: 'workshop',        label: 'Workshop',        color: '#8b5cf6' },
   { type: 'other',           label: 'Other',           color: '#64748b' },
 ];
@@ -95,7 +95,7 @@ function isDateInRange(dayStr: string, startStr: string, endStr: string): boolea
 }
 
 const PAPER_RANGE_COLORS = [
-  '#ef4444', '#f97316', '#eab308', '#22c55e', '#14b8a6', '#3b82f6', '#6366f1', '#ec4899',
+  '#ef4444', '#f97316', '#eab308', '#0ea5e9', '#06b6d4', '#3b82f6', '#6366f1', '#ec4899',
 ];
 const TOOLTIP_ALPHA_HEX = 'e9';
 
@@ -816,7 +816,7 @@ export function LabCalendar({
                         className="flex-1 text-xs bg-transparent border rounded-lg px-2 py-1 outline-none"
                         style={{ borderColor: theme.border, color: theme.text, colorScheme: darkMode ? 'dark' : 'light' }} />
                       <button onClick={() => handleSaveDate(ev.id)} disabled={editLoading}
-                        className="text-emerald-500 p-1 rounded-lg hover:bg-emerald-50 dark:hover:bg-emerald-900/20 transition">
+                        className="text-sky-500 p-1 rounded-lg hover:bg-sky-50 dark:hover:bg-sky-900/20 transition">
                         <Check size={12} />
                       </button>
                       <button onClick={e => { e.stopPropagation(); setEditingEv(null); }}
@@ -1068,7 +1068,7 @@ export function LabCalendar({
                             className="flex-1 text-[10px] bg-transparent border rounded-lg px-2 py-1 outline-none"
                             style={{ borderColor: theme.border, color: theme.text, colorScheme: darkMode ? 'dark' : 'light' }} />
                           <button onClick={() => handleSaveDate(ev.id)} disabled={editLoading}
-                            className="w-6 h-6 flex items-center justify-center rounded-lg text-emerald-500 hover:bg-emerald-50 dark:hover:bg-emerald-900/20 transition">
+                            className="w-6 h-6 flex items-center justify-center rounded-lg text-sky-500 hover:bg-sky-50 dark:hover:bg-sky-900/20 transition">
                             <Check size={11} />
                           </button>
                           <button onClick={e => { e.stopPropagation(); setEditingEv(null); }}

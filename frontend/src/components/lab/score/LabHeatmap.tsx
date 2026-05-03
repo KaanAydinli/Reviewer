@@ -35,10 +35,10 @@ export default function LabHeatmap({ labId }: { labId: string }) {
   // Each cell = a day; intensity = number of reviews completed that day.
   const getColor = (value: number) => {
     if (!value) return "bg-neutral-200 dark:bg-neutral-800";
-    if (value < 2) return "bg-green-200";
-    if (value < 4) return "bg-green-400";
-    if (value < 7) return "bg-green-600";
-    return "bg-green-800";
+    if (value < 2) return "bg-sky-200";
+    if (value < 4) return "bg-sky-400";
+    if (value < 7) return "bg-sky-600";
+    return "bg-sky-800";
   };
 
   const totalReviews = Object.values(data).reduce((a, b) => a + b, 0);

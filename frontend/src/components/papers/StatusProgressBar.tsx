@@ -45,13 +45,13 @@ export function StatusProgressBar({ status, activeIdx, onStageClick, currentOver
         const pill = isCurrent
           ? 'border-primary/60 bg-primary/10 text-primary'
           : isDone
-          ? 'border-emerald-300 dark:border-emerald-700 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300'
+          ? 'border-sky-300 dark:border-sky-700 bg-sky-50 dark:bg-sky-950/40 text-sky-700 dark:text-sky-300'
           : 'border-neutral-200 dark:border-neutral-800 bg-transparent text-neutral-400 dark:text-neutral-600';
 
         const numBg = isCurrent
           ? 'bg-primary text-white'
           : isDone
-          ? 'bg-emerald-500 text-white'
+          ? 'bg-sky-500 text-white'
           : 'bg-neutral-200 dark:bg-neutral-700 text-neutral-500 dark:text-neutral-400';
 
         const ringClass = isActive

@@ -492,7 +492,7 @@ export const STATUS_TONE: Record<PaperStatus, string> = {
   CITATION_CHECK: 'cyan',
   AI_REVIEW: 'indigo',
   AI_CHECKLIST: 'fuchsia',
-  READY_TO_SUBMIT: 'emerald',
+  READY_TO_SUBMIT: 'sky',
 };
 
 export function statusIndex(status: PaperStatus): number {

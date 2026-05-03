@@ -127,7 +127,7 @@ export function PaperDetailLayout({ paper: initial, currentUserId, isHost, onPap
       {/* Header */}
       <header className="flex flex-wrap items-center justify-between gap-3 pr-10">
         <div className="flex items-center gap-2.5">
-          <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-gradient-to-br from-blue-500 to-violet-500 text-white shadow-sm">
+          <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-gradient-to-br from-primary to-sky-500 text-white shadow-sm">
             <FileText size={14} />
           </span>
           <div>
@@ -352,8 +352,8 @@ function StagePanel({
                 {paper.overleaf_url}
               </a>
               <div className="flex flex-wrap gap-2 pt-1">
-                <span className="rounded-full bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 px-2.5 py-1 text-xs text-emerald-700 dark:text-emerald-300">✓ Invite accepted</span>
-                <span className="rounded-full bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 px-2.5 py-1 text-xs text-emerald-700 dark:text-emerald-300">✓ Project cloned</span>
+                <span className="rounded-full bg-sky-50 dark:bg-sky-950/40 border border-sky-200 dark:border-sky-800 px-2.5 py-1 text-xs text-sky-700 dark:text-sky-300">✓ Invite accepted</span>
+                <span className="rounded-full bg-sky-50 dark:bg-sky-950/40 border border-sky-200 dark:border-sky-800 px-2.5 py-1 text-xs text-sky-700 dark:text-sky-300">✓ Project cloned</span>
               </div>
             </div>
           </PrimarySection>
@@ -801,9 +801,9 @@ function NotifyReviewersPanel({ paper }: { paper: Paper }) {
                         {r.user.display_name}
                       </span>
                       <span className={`text-[11px] ${
-                        r.status === 'COMPLETED'
-                          ? 'text-emerald-600 dark:text-emerald-400'
-                          : 'text-neutral-400'
+                        r.status === 'COMPLETED' ? 'text-sky-600 dark:text-sky-400'
+                        : r.status === 'DECLINED' ? 'text-rose-500 dark:text-rose-400'
+                        : 'text-neutral-400'
                       }`}>
                         {REVIEWER_STATUS_LABEL[r.status]}
                       </span>
@@ -839,7 +839,7 @@ function NotifyReviewersPanel({ paper }: { paper: Paper }) {
             </p>
           )}
           {sent && (
-            <p className="rounded-lg bg-emerald-500/10 px-3 py-2 text-xs text-emerald-700 dark:text-emerald-300">
+            <p className="rounded-lg bg-sky-500/10 px-3 py-2 text-xs text-sky-700 dark:text-sky-300">
               Notification sent successfully.
             </p>
           )}
@@ -1240,7 +1240,7 @@ function CitationCheckResultsPanel({
           const infos = report.violations.filter(v => v.severity === 'INFO');
           return (
             <div key={label} className="rounded-lg border border-neutral-200 dark:border-neutral-700 overflow-hidden">
-              <div className={`flex items-center justify-between px-3 py-2 text-xs font-semibold ${report.is_compliant ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300' : 'bg-red-50 dark:bg-red-950/40 text-red-700 dark:text-red-300'}`}>
+              <div className={`flex items-center justify-between px-3 py-2 text-xs font-semibold ${report.is_compliant ? 'bg-sky-50 dark:bg-sky-950/40 text-sky-700 dark:text-sky-300' : 'bg-red-50 dark:bg-red-950/40 text-red-700 dark:text-red-300'}`}>
                 <span>{label}</span>
                 <span>{report.is_compliant ? '✓ Passed' : `${errors.length} error${errors.length !== 1 ? 's' : ''}${warnings.length > 0 ? `, ${warnings.length} warning${warnings.length !== 1 ? 's' : ''}` : ''}`}</span>
               </div>
@@ -1459,7 +1459,7 @@ function PaperTypeDropdownField({
         <div className="space-y-1.5">
           {savedValue ? (
             <div className="flex items-center gap-1.5">
-              <span className="rounded-full border border-violet-300 dark:border-violet-700 bg-violet-50 dark:bg-violet-950/40 px-2.5 py-1 text-xs font-medium text-violet-700 dark:text-violet-300">
+              <span className="rounded-full border border-sky-300 dark:border-sky-700 bg-sky-50 dark:bg-sky-950/40 px-2.5 py-1 text-xs font-medium text-sky-700 dark:text-sky-300">
                 {savedLabel}
               </span>
               {editable && <button type="button" onClick={() => setOpen(true)}
@@ -1475,11 +1475,11 @@ function PaperTypeDropdownField({
             <div className="flex flex-wrap items-start gap-2">
               <div className="flex items-center gap-1.5">
                 <span className="text-[10px] text-neutral-400">Suggested:</span>
-                <span className="rounded-full border border-violet-300 dark:border-violet-700 bg-violet-50 dark:bg-violet-950/40 px-2.5 py-1 text-xs font-medium text-violet-700 dark:text-violet-300">
+                <span className="rounded-full border border-sky-300 dark:border-sky-700 bg-sky-50 dark:bg-sky-950/40 px-2.5 py-1 text-xs font-medium text-sky-700 dark:text-sky-300">
                   {suggestedType.label}
                 </span>
                 {editable && <button type="button" disabled={saving} onClick={() => handleSelect(suggestedType.value)}
-                  className="flex items-center gap-1 rounded-md bg-emerald-500 px-2 py-0.5 text-[10px] font-medium text-white hover:bg-emerald-600 disabled:opacity-40">
+                  className="flex items-center gap-1 rounded-md bg-sky-500 px-2 py-0.5 text-[10px] font-medium text-white hover:bg-sky-600 disabled:opacity-40">
                   {saving ? <Loader2 size={9} className="animate-spin" /> : <Check size={9} />} Accept
                 </button>}
               </div>
@@ -1540,11 +1540,11 @@ function PaperTypeDropdownField({
               <button key={value} type="button" onClick={() => handleSelect(value)} disabled={saving}
                 className={`w-full flex items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left text-xs transition disabled:opacity-50 ${
                   isSelected
-                    ? 'bg-violet-50 dark:bg-violet-950/40 text-violet-700 dark:text-violet-300 font-medium'
+                    ? 'bg-sky-50 dark:bg-sky-950/40 text-sky-700 dark:text-sky-300 font-medium'
                     : 'hover:bg-neutral-100 dark:hover:bg-neutral-800 text-neutral-700 dark:text-neutral-300'
                 }`}>
                 <span>{label}</span>
-                {isSelected && <Check size={10} className="shrink-0 text-violet-600 dark:text-violet-400" />}
+                {isSelected && <Check size={10} className="shrink-0 text-sky-600 dark:text-sky-400" />}
               </button>
             );
           })}
@@ -1649,7 +1649,7 @@ const handleDeleteTag = async (e: React.MouseEvent, tag: PaperTagOut) => {
                   <Tag size={10} />{suggestion.tag_name}
                 </span>
                 {editable && <button type="button" disabled={saving} onClick={() => handleSelect(suggestion.tag_name)}
-                  className="flex items-center gap-1 rounded-md bg-emerald-500 px-2 py-0.5 text-[10px] font-medium text-white hover:bg-emerald-600 disabled:opacity-40">
+                  className="flex items-center gap-1 rounded-md bg-sky-500 px-2 py-0.5 text-[10px] font-medium text-white hover:bg-sky-600 disabled:opacity-40">
                   {saving ? <Loader2 size={9} className="animate-spin" /> : <Check size={9} />} Accept
                 </button>}
               </div>
@@ -1793,9 +1793,9 @@ function VenuePickerField({ paper, venues, loading, onUpdate, onConfigure, edita
     text: darkMode ? '#f3f4f6' : '#111827',
     muted: darkMode ? '#9ca3af' : '#6b7280',
     border: darkMode ? 'rgba(42,47,44,0.9)' : 'rgba(229,231,235,0.9)',
-    primary: darkMode ? '#4ade80' : '#2f7d32',
-    secondary: '#059669',
-    tertiary: '#0f766e',
+    primary: darkMode ? '#38bdf8' : '#0284c7',
+    secondary: '#0ea5e9',
+    tertiary: '#0369a1',
     innerBg: darkMode ? 'rgba(255,255,255,0.03)' : 'rgba(0,0,0,0.02)',
     deepLeaf: '#1c451c',
     chipBgHost: darkMode ? 'rgba(74,222,128,0.12)' : 'rgba(5,150,105,0.08)',
@@ -1880,14 +1880,14 @@ function VenuePickerField({ paper, venues, loading, onUpdate, onConfigure, edita
             const isExpanded = expandedId === v.venue_id && v.venue_id != null;
             const isCreating = creatingForName === v.name && v.venue_id == null;
             return (
-              <div key={i} className={`rounded-xl border transition ${isSelected ? 'border-emerald-300 dark:border-emerald-700 bg-emerald-50/40 dark:bg-emerald-950/20' : 'border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-900/40'}`}>
+              <div key={i} className={`rounded-xl border transition ${isSelected ? 'border-sky-300 dark:border-sky-700 bg-sky-50/40 dark:bg-sky-950/20' : 'border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-900/40'}`}>
                 <div className="flex items-start gap-2 px-3 py-2.5">
                   <span className="mt-0.5 shrink-0 flex h-4 w-4 items-center justify-center rounded-full bg-primary/10 text-[9px] font-bold text-primary">{i + 1}</span>
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-1.5 flex-wrap">
                       <span className="text-[9px] font-semibold uppercase tracking-wide text-primary/60">AI</span>
                       <span className="text-xs font-medium text-neutral-900 dark:text-neutral-100">{v.name}</span>
-                      {isSelected && <span className="rounded-full bg-emerald-100 dark:bg-emerald-900/40 px-1.5 py-0.5 text-[9px] font-semibold text-emerald-700 dark:text-emerald-300">selected</span>}
+                      {isSelected && <span className="rounded-full bg-sky-100 dark:bg-sky-900/40 px-1.5 py-0.5 text-[9px] font-semibold text-sky-700 dark:text-sky-300">selected</span>}
                     </div>
                     <p className="mt-0.5 text-xs text-neutral-500 dark:text-neutral-400 leading-relaxed">{v.reason}</p>
                     {(v.venue_url || v.template_url) && (
@@ -1904,7 +1904,7 @@ function VenuePickerField({ paper, venues, loading, onUpdate, onConfigure, edita
                           {isExpanded ? 'Hide' : 'Details'}
                         </button>
                         <button type="button" disabled={isSelecting || isSelected} onClick={() => handleSelect(v.venue_id!)}
-                          className={`flex items-center gap-1 rounded-md px-2 py-0.5 text-[10px] font-medium text-white transition disabled:opacity-50 ${isSelected ? 'bg-emerald-600' : 'bg-emerald-500 hover:bg-emerald-600'}`}>
+                          className={`flex items-center gap-1 rounded-md px-2 py-0.5 text-[10px] font-medium text-white transition disabled:opacity-50 ${isSelected ? 'bg-sky-600' : 'bg-sky-500 hover:bg-sky-600'}`}>
                           {isSelecting ? <Loader2 size={9} className="animate-spin" /> : <Check size={9} />}
                           {isSelected ? 'Selected' : 'Select'}
                         </button>

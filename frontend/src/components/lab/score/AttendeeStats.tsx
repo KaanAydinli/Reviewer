@@ -61,7 +61,7 @@ export default function AttendeeStats({
           <div className="opacity-60 text-xs uppercase tracking-wide">
             On Time
           </div>
-          <div className="text-2xl font-semibold text-green-600 dark:text-green-400">
+          <div className="text-2xl font-semibold text-sky-600 dark:text-sky-400">
             {stats.on_time}
           </div>
           {stats.on_time + stats.missed > 0 && (

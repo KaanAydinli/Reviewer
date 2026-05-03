@@ -79,9 +79,9 @@ function ResetPasswordContent() {
             className="text-center py-6"
           >
             <div className="flex justify-center mb-4">
-              <CheckCircle2 className="w-12 h-12 text-emerald-500" />
+              <CheckCircle2 className="w-12 h-12 text-sky-500" />
             </div>
-            <p className="text-lg font-semibold text-emerald-600 dark:text-emerald-400 mb-2">
+            <p className="text-lg font-semibold text-sky-600 dark:text-sky-400 mb-2">
               Password Reset Successful!
             </p>
             <p className="text-sm text-muted-foreground">

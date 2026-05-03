@@ -15,7 +15,7 @@ const TONE_BG: Record<string, string> = {
   cyan: 'bg-cyan-500/15 text-cyan-600 dark:text-cyan-300 border-cyan-500/30',
   indigo: 'bg-indigo-500/15 text-indigo-600 dark:text-indigo-300 border-indigo-500/30',
   fuchsia: 'bg-fuchsia-500/15 text-fuchsia-600 dark:text-fuchsia-300 border-fuchsia-500/30',
-  emerald: 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-300 border-emerald-500/30',
+  sky: 'bg-sky-500/15 text-sky-600 dark:text-sky-300 border-sky-500/30',
 };
 
 export function PaperCard({ paper, onOpen, myDeadline }: Props) {

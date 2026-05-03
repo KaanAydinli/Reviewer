@@ -7,21 +7,21 @@
 :root {
   --bg-base: var(--background);
   --surface: var(--card);
-  --primary-strong: #1c451c;
-  --primary-soft: #e6f4ea;
-  --tertiary: #0f766e;
+  --primary-strong: #0369a1;
+  --primary-soft: #e0f2fe;
+  --tertiary: #0284c7;
   --text-main: var(--foreground);
   --text-muted: var(--muted-foreground);
   --border-subtle: var(--border);
-  --chip-bg: rgba(22, 163, 74, 0.06);
+  --chip-bg: rgba(14, 165, 233, 0.06);
   --shadow-soft: 0 18px 35px rgba(15, 23, 42, 0.08);
 }
 
 .dark {
-  --primary-strong: #4ade80;
-  --primary-soft: rgba(34, 197, 94, 0.12);
+  --primary-strong: #38bdf8;
+  --primary-soft: rgba(14, 165, 233, 0.12);
   --tertiary: #22d3ee;
-  --chip-bg: rgba(34, 197, 94, 0.07);
+  --chip-bg: rgba(14, 165, 233, 0.07);
 }
 
 /* ── Page shell ──────────────────────────────────────────────────────────── */
@@ -663,7 +663,7 @@
 .card--muted {
   background: linear-gradient(
       135deg,
-      rgba(209, 250, 229, 0.16),
+      rgba(224, 242, 254, 0.16),
       transparent 55%
     ),
     var(--surface);

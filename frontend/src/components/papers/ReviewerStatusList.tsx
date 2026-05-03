@@ -17,9 +17,9 @@ type Props = {
 
 const STATUS_DOT: Record<string, string> = {
   PENDING: 'bg-amber-500',
-  COMPLETED: 'bg-emerald-500',
+  COMPLETED: 'bg-sky-500',
   DECLINED: 'bg-rose-500',
-  RESCHEDULED: 'bg-blue-500',
+  RESCHEDULED: 'bg-sky-500',
 };
 
 export function ReviewerStatusList({ paper, isHost, onChange }: Props) {
@@ -278,7 +278,7 @@ function ReviewerRow({
                   type="button"
                   disabled={busy || !rescheduleDate}
                   onClick={() => onResolve('APPROVE', rescheduleDate)}
-                  className="rounded-md bg-amber-600 px-2.5 py-1 text-[11px] font-medium text-white hover:bg-amber-500 disabled:opacity-50"
+                  className="rounded-md bg-primary px-2.5 py-1 text-[11px] font-medium text-white hover:opacity-90 disabled:opacity-50"
                 >
                   Use override date
                 </button>

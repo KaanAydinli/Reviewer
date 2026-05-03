@@ -15,7 +15,7 @@ type Props = {
 };
 
 const STATUS_BADGE: Record<TemplateOut['status'], { label: string; colors: string }> = {
-  ready:   { label: 'Ready',   colors: 'bg-green-100 text-green-700' },
+  ready:   { label: 'Ready',   colors: 'bg-sky-100 text-sky-700' },
   pending: { label: 'Pending', colors: 'bg-amber-100 text-amber-700' },
   failed:  { label: 'Failed',  colors: 'bg-red-100 text-red-600' },
 };
