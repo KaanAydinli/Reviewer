@@ -121,8 +121,6 @@ export function ReviewerAssignPanel({ paper, onAssigned }: Props) {
 
       {candidates && candidates.length > 0 && (() => {
         const visible = candidates.filter((c) => !activeReviewerIds.has(c.user.id));
-        const fresh = visible.filter((c) => !c.previous_rounds?.length);
-        const previous = visible.filter((c) => !!c.previous_rounds?.length);
 
         const renderCard = (c: Candidate) => {
           const isOn = selected.has(c.user.id);
@@ -156,11 +154,6 @@ export function ReviewerAssignPanel({ paper, onAssigned }: Props) {
                   >
                     {c.active_count === 0 ? 'Free' : `${c.active_count} active`}
                   </span>
-                  {!!c.previous_rounds?.length && (
-                    <span className="rounded-md px-2 py-0.5 text-[10px] bg-amber-500/10 text-amber-700 dark:text-amber-300">
-                      Round {c.previous_rounds.join(', ')}
-                    </span>
-                  )}
                 </div>
               </button>
             </li>
@@ -168,23 +161,9 @@ export function ReviewerAssignPanel({ paper, onAssigned }: Props) {
         };
 
         return (
-          <div className="space-y-3">
-            {fresh.length > 0 && (
-              <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                {fresh.map(renderCard)}
-              </ul>
-            )}
-            {previous.length > 0 && (
-              <div className="space-y-2">
-                <p className="text-[11px] font-medium text-neutral-400 dark:text-neutral-500 uppercase tracking-wide">
-                  Previously reviewed
-                </p>
-                <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2 opacity-70">
-                  {previous.map(renderCard)}
-                </ul>
-              </div>
-            )}
-          </div>
+          <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+            {visible.map(renderCard)}
+          </ul>
         );
       })()}
 

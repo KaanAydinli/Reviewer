@@ -76,11 +76,17 @@ export type Paper = {
   round: number;
   authors: UserBrief[];
   reviewers: Reviewer[];
+  previous_reviewers?: PreviousReviewerRound[];
   meta: PaperMeta;
   created_by: string;
   created_at: string;
   updated_at: string;
   pending_request_count: number;
+};
+
+export type PreviousReviewerRound = {
+  round: number;
+  reviewers: Reviewer[];
 };
 
 export type Candidate = {

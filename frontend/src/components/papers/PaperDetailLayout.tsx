@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation';
 import { Archive, AlertTriangle, Bell, ChevronDown, ExternalLink, FileText, Send, Trash2, UserPlus } from 'lucide-react';
 import { addAuthors, archivePaper, deletePaper, getPaper, listAuthorCandidates, notifyReviewers, retryAiReview, type Paper, type UserBrief, REVIEWER_STATUS_LABEL } from '@/lib/papers';
 import { StatusProgressBar } from './StatusProgressBar';
-import { ReviewerStatusList } from './ReviewerStatusList';
+import { Avatar, ReviewerStatusList } from './ReviewerStatusList';
 import { ReviewerAssignPanel } from './ReviewerAssignPanel';
 import { ReviewPanel } from './ReviewPanel';
 import { RatingPanel } from './RatingPanel';
@@ -373,6 +373,8 @@ export function PaperDetailLayout({ paper: initial, currentUserId, isHost, onPap
               onUpdated={update}
             />
           )}
+
+          <PreviousReviewersPanel paper={paper} />
 
           <CollapsibleActivity paperId={paper.id} />
         </div>
@@ -787,6 +789,97 @@ function CollapsibleActivity({ paperId }: { paperId: string }) {
       {open && (
         <div className="border-t border-neutral-200 dark:border-neutral-800 px-5 py-4">
           <ActivityFeed scope={{ paperId }} />
+        </div>
+      )}
+    </section>
+  );
+}
+
+function PreviousReviewersPanel({ paper }: { paper: Paper }) {
+  const [open, setOpen] = useState(false);
+  const previousRounds = paper.previous_reviewers ?? [];
+  const reviewerCount = previousRounds.reduce((sum, round) => sum + round.reviewers.length, 0);
+  const previousRoundCount = Math.max(paper.round - 1, 0);
+  const reviewersByRound = new Map(previousRounds.map((round) => [round.round, round.reviewers]));
+  const roundNumbers = Array.from({ length: previousRoundCount }, (_, index) => index + 1);
+
+  if (paper.round <= 1) return null;
+
+  return (
+    <section className="rounded-2xl border border-neutral-200 dark:border-neutral-800 bg-white/60 dark:bg-neutral-900/40">
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        className="flex w-full items-center justify-between px-5 py-3 text-left text-neutral-500 transition hover:text-neutral-800 dark:hover:text-neutral-200"
+      >
+        <div>
+          <span className="text-xs font-semibold uppercase tracking-wide">
+            Previous reviewers
+          </span>
+          <p className="mt-0.5 text-[11px] text-neutral-400">
+            {reviewerCount} reviewer assignment{reviewerCount !== 1 ? 's' : ''} across{' '}
+            {previousRoundCount} previous round{previousRoundCount !== 1 ? 's' : ''}
+          </p>
+        </div>
+        <ChevronDown
+          size={14}
+          className={`transition-transform ${open ? 'rotate-180' : ''}`}
+        />
+      </button>
+      {open && (
+        <div className="space-y-4 border-t border-neutral-200 dark:border-neutral-800 px-5 py-4">
+          {roundNumbers.map((roundNumber) => {
+            const reviewers = reviewersByRound.get(roundNumber) ?? [];
+
+            return (
+              <div key={roundNumber} className="space-y-2">
+              <div className="flex items-center justify-between gap-3">
+                <p className="text-xs font-semibold text-neutral-700 dark:text-neutral-200">
+                  Round {roundNumber}
+                </p>
+                <span className="text-[11px] text-neutral-400">
+                  {reviewers.length} reviewer{reviewers.length !== 1 ? 's' : ''}
+                </span>
+              </div>
+              {reviewers.length === 0 ? (
+                <p className="rounded-lg border border-dashed border-neutral-300 px-4 py-4 text-sm text-neutral-500 dark:border-neutral-700 dark:text-neutral-400">
+                  No reviewers assigned in this round.
+                </p>
+              ) : (
+                <div className="space-y-2">
+                  {reviewers.map((reviewer) => (
+                    <div
+                      key={reviewer.id}
+                      className="flex items-center justify-between gap-3 rounded-xl border border-neutral-200/80 bg-white/50 px-3 py-2 text-sm dark:border-neutral-800 dark:bg-neutral-950/30"
+                    >
+                      <div className="flex min-w-0 items-center gap-3">
+                        <Avatar
+                          name={reviewer.user.display_name}
+                          photo={reviewer.user.photo_url ?? undefined}
+                        />
+                        <div className="min-w-0">
+                          <p className="truncate font-medium text-neutral-900 dark:text-neutral-100">
+                            {reviewer.user.display_name}
+                          </p>
+                          <p className="truncate text-xs text-neutral-500">
+                            {reviewer.user.email ?? 'No email'}
+                          </p>
+                        </div>
+                      </div>
+                      <div className="flex flex-shrink-0 flex-col items-end gap-1 text-right">
+                        {reviewer.deadline && (
+                          <span className="text-[11px] text-neutral-400">
+                            Due {reviewer.deadline}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+            );
+          })}
         </div>
       )}
     </section>

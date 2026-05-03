@@ -34,6 +34,7 @@ from .models import (
     ConflictError,
     PaperMetaOut,
     PaperOut,
+    PreviousReviewerRoundOut,
     RatingItem,
     ReviewerDetailOut,
     ReviewerLeaderboardItem,
@@ -209,6 +210,36 @@ def _build_paper(paper_row: dict[str, Any]) -> PaperOut:
     pending_by_reviewer = {r["reviewer_id"]: r for r in pending_requests}
 
     reviewers = [_build_reviewer(r, pending_by_reviewer.get(r["id"])) for r in reviewer_rows]
+    previous_reviewers: list[PreviousReviewerRoundOut] = []
+    if round_ > 1:
+        grouped: dict[int, list[ReviewerOut]] = {}
+        seen_by_round: dict[int, set[str]] = {}
+
+        def _absorb_previous_reviewers(pid: str, cap_round: int | None = None) -> None:
+            for row in repository.list_paper_reviewers(pid):
+                row_round = int(row.get("round") or 1)
+                if cap_round is not None and row_round >= cap_round:
+                    continue
+                user_id = str(row["user_id"])
+                seen_users = seen_by_round.setdefault(row_round, set())
+                if user_id in seen_users:
+                    continue
+                seen_users.add(user_id)
+                grouped.setdefault(row_round, []).append(_build_reviewer(row, None))
+
+        _absorb_previous_reviewers(paper_id, cap_round=round_)
+        overleaf_url = paper_row.get("overleaf_url", "")
+        if overleaf_url:
+            for archived_id in repository.list_archived_paper_ids_for_url(
+                paper_row["lab_id"],
+                overleaf_url,
+            ):
+                _absorb_previous_reviewers(archived_id)
+
+        previous_reviewers = [
+            PreviousReviewerRoundOut(round=round_number, reviewers=grouped[round_number])
+            for round_number in sorted(grouped)
+        ]
 
     meta = repository.get_meta(paper_id)
     meta_out = PaperMetaOut(
@@ -230,6 +261,7 @@ def _build_paper(paper_row: dict[str, Any]) -> PaperOut:
         round=round_,
         authors=authors,
         reviewers=reviewers,
+        previous_reviewers=previous_reviewers,
         meta=meta_out,
         created_by=paper_row["created_by"],
         created_at=_parse_dt(paper_row["created_at"]),
@@ -405,10 +437,10 @@ def list_reviewer_candidates(paper_id: str, actor: User) -> list[CandidateOut]:
         )
         for row in user_rows
     ]
-    # New candidates first (sorted by workload), previous-round reviewers last
+    # Prefer lower workload first; only use previous-round history as a tie-breaker.
     candidates.sort(key=lambda c: (
-        1 if c.previous_rounds else 0,
         c.active_count,
+        1 if c.previous_rounds else 0,
         c.user.display_name.lower(),
     ))
     return candidates

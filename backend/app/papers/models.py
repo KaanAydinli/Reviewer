@@ -54,6 +54,11 @@ class PaperMetaOut(BaseModel):
     checklist_state: dict[str, Any] = Field(default_factory=dict)
 
 
+class PreviousReviewerRoundOut(BaseModel):
+    round: int
+    reviewers: list[ReviewerOut]
+
+
 class PaperOut(BaseModel):
     id: UUID
     lab_id: UUID
@@ -63,6 +68,7 @@ class PaperOut(BaseModel):
     round: int
     authors: list[UserBrief]
     reviewers: list[ReviewerOut]
+    previous_reviewers: list[PreviousReviewerRoundOut] = Field(default_factory=list)
     meta: PaperMetaOut
     created_by: UUID
     created_at: datetime
