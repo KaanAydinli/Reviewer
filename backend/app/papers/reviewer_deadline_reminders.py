@@ -30,37 +30,69 @@ class ReminderSpec:
     notification_type: str
 
 
-REMINDER_SPECS: tuple[ReminderSpec, ...] = (
-    ReminderSpec(
-        kind="five_day",
-        offset_days=5,
-        send_time=dt_time(hour=9, minute=0),
-        subject_prefix="5 days left",
-        notification_type="deadline",
-    ),
-    ReminderSpec(
-        kind="one_day",
-        offset_days=1,
-        send_time=dt_time(hour=9, minute=0),
-        subject_prefix="1 day left",
-        notification_type="deadline",
-    ),
-    ReminderSpec(
-        kind="due_today",
-        offset_days=0,
-        send_time=dt_time(hour=9, minute=0),
-        subject_prefix="Due today",
-        notification_type="deadline",
-    ),
-)
+def _parse_send_time_env(name: str, default: dt_time) -> dt_time:
+    raw = os.getenv(name, "").strip()
+    if not raw:
+        return default
+    try:
+        hour_str, minute_str = raw.split(":", 1)
+        hour = int(hour_str)
+        minute = int(minute_str)
+        return dt_time(hour=hour, minute=minute)
+    except Exception:
+        log.warning("invalid %s=%r; expected HH:MM, using default %s", name, raw, default.isoformat(timespec="minutes"))
+        return default
 
-OVERDUE_SPEC = ReminderSpec(
-    kind="overdue",
-    offset_days=-1,
-    send_time=dt_time(hour=1, minute=0),
-    subject_prefix="Overdue",
-    notification_type="overdue",
-)
+
+def _reminder_send_time() -> dt_time:
+    return _parse_send_time_env(
+        "REVIEW_DEADLINE_REMINDER_SEND_TIME",
+        dt_time(hour=9, minute=0),
+    )
+
+
+def _overdue_send_time() -> dt_time:
+    return _parse_send_time_env(
+        "REVIEW_DEADLINE_OVERDUE_SEND_TIME",
+        dt_time(hour=1, minute=0),
+    )
+
+
+def _reminder_specs() -> tuple[ReminderSpec, ...]:
+    send_time = _reminder_send_time()
+    return (
+        ReminderSpec(
+            kind="five_day",
+            offset_days=5,
+            send_time=send_time,
+            subject_prefix="5 days left",
+            notification_type="deadline",
+        ),
+        ReminderSpec(
+            kind="one_day",
+            offset_days=1,
+            send_time=send_time,
+            subject_prefix="1 day left",
+            notification_type="deadline",
+        ),
+        ReminderSpec(
+            kind="due_today",
+            offset_days=0,
+            send_time=send_time,
+            subject_prefix="Due today",
+            notification_type="deadline",
+        ),
+    )
+
+
+def _overdue_spec() -> ReminderSpec:
+    return ReminderSpec(
+        kind="overdue",
+        offset_days=-1,
+        send_time=_overdue_send_time(),
+        subject_prefix="Overdue",
+        notification_type="overdue",
+    )
 
 
 def _scheduled_at(deadline: date, spec: ReminderSpec) -> datetime:
@@ -69,18 +101,19 @@ def _scheduled_at(deadline: date, spec: ReminderSpec) -> datetime:
 
 
 def _overdue_scheduled_at(deadline: date) -> datetime:
-    return datetime.combine(deadline + timedelta(days=1), OVERDUE_SPEC.send_time, tzinfo=ISTANBUL_TZ)
+    overdue_spec = _overdue_spec()
+    return datetime.combine(deadline + timedelta(days=1), overdue_spec.send_time, tzinfo=ISTANBUL_TZ)
 
 
 def _reminder_specs_due(deadline: date, now: datetime) -> list[tuple[ReminderSpec, datetime]]:
     due: list[tuple[ReminderSpec, datetime]] = []
-    for spec in REMINDER_SPECS:
+    for spec in _reminder_specs():
         scheduled = _scheduled_at(deadline, spec)
         if now.date() == scheduled.date() and now >= scheduled:
             due.append((spec, scheduled))
     overdue_at = _overdue_scheduled_at(deadline)
     if now.date() == overdue_at.date() and now >= overdue_at:
-        due.append((OVERDUE_SPEC, overdue_at))
+        due.append((_overdue_spec(), overdue_at))
     return due
 
 

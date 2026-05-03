@@ -28,13 +28,28 @@ def test_assign_reviewers_keeps_overleaf_link_only_in_email(monkeypatch):
 
     monkeypatch.setattr(service, "_load_paper_or_404", lambda paper_id: paper)
     monkeypatch.setattr(service, "_resolve_role", lambda current_paper, actor: ActorRole.HOST)
-    monkeypatch.setattr(service.repository, "get_lab", lambda lab_id: {"host_id": "host-1"})
+    monkeypatch.setattr(
+        service.repository,
+        "get_lab",
+        lambda lab_id: {"host_id": "host-1", "host_display_name": "Kaan"},
+    )
     monkeypatch.setattr(
         auth_repository,
         "get_user_by_id",
         lambda user_id: SimpleNamespace(display_name="Kaan", email="kaan@example.com"),
     )
     monkeypatch.setattr(service.repository, "list_paper_author_ids", lambda paper_id: [])
+    monkeypatch.setattr(
+        service.repository,
+        "list_paper_reviewers",
+        lambda paper_id, round_: [
+            {
+                "deadline": deadline.isoformat(),
+                "status": "PENDING",
+            }
+        ],
+    )
+    monkeypatch.setattr(service.repository, "get_meta", lambda paper_id: {})
     monkeypatch.setattr(
         service.repository,
         "insert_paper_reviewers",
@@ -67,16 +82,14 @@ def test_assign_reviewers_keeps_overleaf_link_only_in_email(monkeypatch):
     )
 
     assert captured["user_ids"] == ["reviewer-1"]
-    assert captured["message"] == (
-        "You have been assigned as a reviewer for the paper:\n"
-        "'Article Title Goes Here'\n"
-        "Hosted by: Kaan\n\n"
-        f"Deadline: {deadline.isoformat()}"
-    )
+    assert captured["message"] == "You have been assigned as a reviewer for 'Article Title Goes Here'."
     assert captured["email_message"] == (
-        "You have been assigned as a reviewer for the paper:\n"
-        "'Article Title Goes Here'\n"
-        "Hosted by: Kaan\n\n"
-        "Overleaf: https://www.overleaf.com/project/000000000000000000000002\n\n"
-        f"Deadline: {deadline.isoformat()}"
+        "You have been assigned to review 'Article Title Goes Here'.\n\n"
+        "Paper: Article Title Goes Here\n"
+        "Hosted by: Kaan\n"
+        f"Round: 1\n"
+        f"Review deadline: {deadline.isoformat()}\n"
+        "Overleaf: https://www.overleaf.com/project/000000000000000000000002\n"
+        "Dashboard: http://localhost:3000/dashboard/lab/attendee\n\n"
+        "Please review the paper in Overleaf and submit your feedback before the review deadline."
     )
