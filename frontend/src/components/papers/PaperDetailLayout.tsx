@@ -2,8 +2,8 @@
 
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Archive, Bell, Check, ChevronDown, ExternalLink, FileText, Loader2, Pencil, Plus, RefreshCw, Search, Send, Tag, Trash2, UserPlus, X } from 'lucide-react';
-import { archivePaper, deletePaper, getPaper, notifyReviewers, retryAiReview, retryFormatReferenceCheck, startReview, updatePaperMeta, type Paper, type CitationCheckResults, REVIEWER_STATUS_LABEL } from '@/lib/papers';
+import { AlertTriangle, Archive, Bell, Check, ChevronDown, ExternalLink, FileText, Loader2, Pencil, Plus, RefreshCw, Search, Send, Tag, Trash2, UserPlus, X } from 'lucide-react';
+import { addAuthors, archivePaper, deletePaper, getPaper, listAuthorCandidates, notifyReviewers, retryAiReview, retryFormatReferenceCheck, startReview, updatePaperMeta, type Paper, type CitationCheckResults, type UserBrief, REVIEWER_STATUS_LABEL } from '@/lib/papers';
 import { getPaperParse, getRecommendations, listPaperTags, createPaperTag, deletePaperTag, setPaperVenue, getVenue, updateFormatSpec, updateReferenceSpec, type PaperParseOut, type PaperRecommendationsOut, type PaperTagOut, type VenueRecommendationItem, type VenueDetailOut } from '@/lib/api';
 import { VenueSelector } from '@/components/venues/VenueSelector';
 import { CreateVenueModal } from '@/components/venues/CreateVenueModal';
@@ -278,8 +278,12 @@ export function PaperDetailLayout({ paper: initial, currentUserId, isHost, onPap
             <NotifyReviewersPanel paper={paper} />
           )}
 
-          {/* Previous round reviewers */}
-          {paper.round > 1 && (
+          {role === 'host' && (
+            <AddAuthorsPanel paper={paper} onUpdated={update} />
+          )}
+
+          {/* Previous round reviewers — hidden on the Creation stage */}
+          {paper.previous_round_reviewers.length > 0 && activeStageIdx > 0 && (
             <PreviousRoundReviewers paper={paper} />
           )}
 
@@ -718,6 +722,7 @@ function NotifyReviewersPanel({ paper }: { paper: Paper }) {
   const [sending, setSending] = useState(false);
   const [sent, setSent] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const eligibleReviewers = paper.reviewers.filter((reviewer) => reviewer.status !== 'DECLINED');
 
   const toggleId = (id: string) =>
     setSelectedIds((prev) => {
@@ -731,6 +736,10 @@ function NotifyReviewersPanel({ paper }: { paper: Paper }) {
     });
 
   const handleSend = async () => {
+    if (eligibleReviewers.length === 0) {
+      setError('There are no reviewers available to notify right now.');
+      return;
+    }
     setSending(true);
     setError(null);
     setSent(false);
@@ -751,7 +760,8 @@ function NotifyReviewersPanel({ paper }: { paper: Paper }) {
     }
   };
 
-  const targetCount = selectedIds.size > 0 ? selectedIds.size : paper.reviewers.length;
+  const targetCount = selectedIds.size > 0 ? selectedIds.size : eligibleReviewers.length;
+  const hasEligibleReviewers = eligibleReviewers.length > 0;
 
   return (
     <section className="rounded-2xl border border-neutral-200 dark:border-neutral-800 bg-white/60 dark:bg-neutral-900/40">
@@ -771,30 +781,41 @@ function NotifyReviewersPanel({ paper }: { paper: Paper }) {
         <div className="border-t border-neutral-200 dark:border-neutral-800 px-5 py-4 space-y-4">
           <div>
             <p className="text-xs text-neutral-500 dark:text-neutral-400 mb-3">
-              Select reviewers to message — leave all unchecked to notify everyone.
+              Use this when you replied in Overleaf and want reviewers to come back and check the discussion.
             </p>
-            <div className="space-y-2">
-              {paper.reviewers.map((r) => (
-                <label key={r.id} className="flex items-center gap-2.5 cursor-pointer group">
-                  <input
-                    type="checkbox"
-                    checked={selectedIds.has(r.user.id)}
-                    onChange={() => toggleId(r.user.id)}
-                    className="h-3.5 w-3.5 rounded border-neutral-300 dark:border-neutral-600 accent-primary"
-                  />
-                  <span className="text-sm text-neutral-800 dark:text-neutral-200 group-hover:text-neutral-900 dark:group-hover:text-neutral-100">
-                    {r.user.display_name}
-                  </span>
-                  <span className={`text-[11px] ${
-                    r.status === 'COMPLETED' ? 'text-emerald-600 dark:text-emerald-400'
-                    : r.status === 'DECLINED' ? 'text-rose-500 dark:text-rose-400'
-                    : 'text-neutral-400'
-                  }`}>
-                    {REVIEWER_STATUS_LABEL[r.status]}
-                  </span>
-                </label>
-              ))}
-            </div>
+            {hasEligibleReviewers ? (
+              <>
+                <p className="mb-3 text-[11px] text-neutral-400">
+                  Select specific reviewers, or leave all unchecked to notify everyone still relevant to this round.
+                </p>
+                <div className="space-y-2">
+                  {eligibleReviewers.map((r) => (
+                    <label key={r.id} className="flex items-center gap-2.5 cursor-pointer group">
+                      <input
+                        type="checkbox"
+                        checked={selectedIds.has(r.user.id)}
+                        onChange={() => toggleId(r.user.id)}
+                        className="h-3.5 w-3.5 rounded border-neutral-300 dark:border-neutral-600 accent-primary"
+                      />
+                      <span className="text-sm text-neutral-800 dark:text-neutral-200 group-hover:text-neutral-900 dark:group-hover:text-neutral-100">
+                        {r.user.display_name}
+                      </span>
+                      <span className={`text-[11px] ${
+                        r.status === 'COMPLETED'
+                          ? 'text-emerald-600 dark:text-emerald-400'
+                          : 'text-neutral-400'
+                      }`}>
+                        {REVIEWER_STATUS_LABEL[r.status]}
+                      </span>
+                    </label>
+                  ))}
+                </div>
+              </>
+            ) : (
+              <p className="rounded-lg border border-dashed border-neutral-300 dark:border-neutral-700 px-4 py-4 text-sm text-neutral-500 dark:text-neutral-400">
+                No reviewers are currently available to notify.
+              </p>
+            )}
           </div>
 
           <div>
@@ -807,7 +828,7 @@ function NotifyReviewersPanel({ paper }: { paper: Paper }) {
               onChange={(e) => setMessage(e.target.value)}
               rows={3}
               maxLength={2000}
-              placeholder="Please check your Overleaf comments and let us know if you have any questions."
+              placeholder="I replied under your Overleaf comment. Could you take another look?"
               className="w-full rounded-lg border border-neutral-200 dark:border-neutral-700 bg-white dark:bg-neutral-900 px-3 py-2 text-sm text-neutral-900 dark:text-neutral-100 placeholder:text-neutral-400 focus:outline-none focus:ring-2 focus:ring-primary/30 resize-none"
             />
           </div>
@@ -825,13 +846,15 @@ function NotifyReviewersPanel({ paper }: { paper: Paper }) {
 
           <div className="flex items-center justify-between gap-3">
             <p className="text-xs text-neutral-400">
-              {targetCount === paper.reviewers.length
-                ? `All ${paper.reviewers.length} reviewer${paper.reviewers.length !== 1 ? 's' : ''} will be notified`
+              {!hasEligibleReviewers
+                ? 'No active notification targets'
+                : targetCount === eligibleReviewers.length
+                ? `All ${eligibleReviewers.length} reviewer${eligibleReviewers.length !== 1 ? 's' : ''} will be notified`
                 : `${targetCount} reviewer${targetCount !== 1 ? 's' : ''} selected`}
             </p>
             <button
               type="button"
-              disabled={sending}
+              disabled={sending || !hasEligibleReviewers}
               onClick={handleSend}
               className="inline-flex items-center gap-2 rounded-xl bg-primary px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:opacity-90 disabled:opacity-50"
             >
@@ -839,6 +862,172 @@ function NotifyReviewersPanel({ paper }: { paper: Paper }) {
               {sending ? 'Sending…' : 'Send notification'}
             </button>
           </div>
+        </div>
+      )}
+    </section>
+  );
+}
+
+function AddAuthorsPanel({ paper, onUpdated }: { paper: Paper; onUpdated: (paper: Paper) => void }) {
+  const [open, setOpen] = useState(false);
+  const [candidates, setCandidates] = useState<UserBrief[] | null>(null);
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [confirming, setConfirming] = useState(false);
+  const loading = open && candidates === null && error === null;
+
+  useEffect(() => {
+    if (!open || candidates !== null) return;
+    let cancelled = false;
+    listAuthorCandidates(paper.id)
+      .then((data) => {
+        if (!cancelled) setCandidates(data);
+      })
+      .catch((err) => {
+        if (!cancelled) {
+          setError(err instanceof Error ? err.message : 'Failed to load candidates');
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [open, candidates, paper.id]);
+
+  const toggleId = (id: string) =>
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+
+  const handleConfirm = async () => {
+    setSubmitting(true);
+    setError(null);
+    try {
+      const updated = await addAuthors(paper.id, [...selectedIds]);
+      onUpdated(updated);
+      setSelectedIds(new Set());
+      setCandidates(null);
+      setConfirming(false);
+      setOpen(false);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to add authors');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const selectedNames = candidates
+    ? candidates.filter((candidate) => selectedIds.has(candidate.id)).map((candidate) => candidate.display_name)
+    : [];
+
+  return (
+    <section className="rounded-2xl border border-neutral-200 dark:border-neutral-800 bg-white/60 dark:bg-neutral-900/40">
+      <button
+        type="button"
+        onClick={() => setOpen((value) => !value)}
+        className="flex w-full items-center justify-between px-5 py-3 text-left text-neutral-500 transition hover:text-neutral-800 dark:hover:text-neutral-200"
+      >
+        <div className="flex items-center gap-2">
+          <UserPlus size={13} />
+          <span className="text-xs font-semibold uppercase tracking-wide">Add authors</span>
+        </div>
+        <ChevronDown size={14} className={`transition-transform ${open ? 'rotate-180' : ''}`} />
+      </button>
+
+      {open && (
+        <div className="border-t border-neutral-200 dark:border-neutral-800 px-5 py-4 space-y-4">
+          <div className="flex items-start gap-2 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-800 dark:text-amber-200">
+            <AlertTriangle size={14} className="mt-0.5 shrink-0" />
+            <p>
+              Use sparingly. Adding an author after the paper exists grants them author-level access.
+              Anyone actively reviewing this paper is hidden and cannot be added.
+            </p>
+          </div>
+
+          {loading && (
+            <p className="text-xs text-neutral-500">Loading candidates…</p>
+          )}
+
+          {!loading && candidates && candidates.length === 0 && (
+            <p className="rounded-lg border border-dashed border-neutral-300 dark:border-neutral-700 px-4 py-6 text-center text-sm text-neutral-500">
+              No eligible lab members to add.
+            </p>
+          )}
+
+          {!loading && candidates && candidates.length > 0 && (
+            <div className="max-h-64 space-y-2 overflow-y-auto pr-1">
+              {candidates.map((candidate) => (
+                <label key={candidate.id} className="flex cursor-pointer items-center gap-2.5 group">
+                  <input
+                    type="checkbox"
+                    checked={selectedIds.has(candidate.id)}
+                    onChange={() => toggleId(candidate.id)}
+                    className="h-3.5 w-3.5 rounded border-neutral-300 dark:border-neutral-600 accent-primary"
+                  />
+                  <span className="text-sm text-neutral-800 dark:text-neutral-200 group-hover:text-neutral-900 dark:group-hover:text-neutral-100">
+                    {candidate.display_name}
+                  </span>
+                  {candidate.email && (
+                    <span className="truncate text-[11px] text-neutral-400">{candidate.email}</span>
+                  )}
+                </label>
+              ))}
+            </div>
+          )}
+
+          {error && (
+            <p className="rounded-lg bg-red-500/10 px-3 py-2 text-xs text-red-600 dark:text-red-300">
+              {error}
+            </p>
+          )}
+
+          {confirming ? (
+            <div className="space-y-2 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-3 text-xs">
+              <p className="font-medium text-amber-800 dark:text-amber-200">
+                Add {selectedIds.size} author{selectedIds.size !== 1 ? 's' : ''}
+                {selectedNames.length > 0 && ` — ${selectedNames.join(', ')}`}?
+              </p>
+              <p className="text-amber-800/80 dark:text-amber-200/80">
+                They will gain full author access and receive a notification email.
+              </p>
+              <div className="flex items-center gap-2 pt-1">
+                <button
+                  type="button"
+                  disabled={submitting}
+                  onClick={handleConfirm}
+                  className="rounded-md bg-amber-600 px-2.5 py-1 font-semibold text-white hover:bg-amber-500 disabled:opacity-50"
+                >
+                  {submitting ? 'Adding…' : 'Confirm add'}
+                </button>
+                <button
+                  type="button"
+                  disabled={submitting}
+                  onClick={() => setConfirming(false)}
+                  className="rounded-md border border-neutral-300 dark:border-neutral-700 px-2.5 py-1 hover:bg-neutral-100 dark:hover:bg-neutral-800"
+                >
+                  Cancel
+                </button>
+              </div>
+            </div>
+          ) : (
+            <div className="flex items-center justify-between gap-3">
+              <p className="text-xs text-neutral-400">
+                {selectedIds.size > 0 ? `${selectedIds.size} selected` : 'Select one or more lab members'}
+              </p>
+              <button
+                type="button"
+                disabled={selectedIds.size === 0}
+                onClick={() => setConfirming(true)}
+                className="inline-flex items-center gap-2 rounded-xl bg-primary px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:opacity-90 disabled:opacity-50"
+              >
+                <UserPlus size={13} />
+                Review &amp; add
+              </button>
+            </div>
+          )}
         </div>
       )}
     </section>

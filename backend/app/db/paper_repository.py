@@ -32,6 +32,7 @@ PAPER_REVIEWER_REQUESTS = "paper_reviewer_requests"
 PAPER_REVIEWS_META = "paper_reviews_meta"
 REVIEW_RATINGS = "review_ratings"
 PAPER_ACTIVITY = "paper_activity"
+REVIEW_DEADLINE_REMINDERS = "review_deadline_reminders"
 
 USERS = "users"
 LABS = "lab_management_labs"
@@ -496,6 +497,64 @@ def advance_to_review_done_rpc(paper_id: str) -> dict[str, Any] | None:
         return None
     rows = result.data or []
     return rows[0] if rows else None
+
+
+def list_reviewers_with_deadlines() -> list[dict[str, Any]]:
+    res = _exec(
+        lambda: supabase.table(PAPER_REVIEWERS)
+        .select(
+            "id, user_id, paper_id, deadline, status, round, completed_at, "
+            "papers!inner(id, lab_id, title, round, overleaf_url), "
+            "users!inner(id, email, display_name, photo_url)"
+        )
+        .not_.is_("deadline", "null")
+        .order("deadline")
+        .order("assigned_at")
+    )
+    return res.data or []
+
+
+def claim_review_deadline_reminder(
+    *,
+    reviewer_id: str,
+    paper_id: str,
+    reminder_kind: str,
+    deadline: date,
+    scheduled_for_iso: str,
+) -> bool:
+    try:
+        _exec(
+            lambda: supabase.table(REVIEW_DEADLINE_REMINDERS).insert(
+                {
+                    "reviewer_id": reviewer_id,
+                    "paper_id": paper_id,
+                    "reminder_kind": reminder_kind,
+                    "deadline": deadline.isoformat(),
+                    "scheduled_for": scheduled_for_iso,
+                }
+            )
+        )
+        return True
+    except APIError as exc:
+        msg = str(exc).lower()
+        if "duplicate" in msg or "unique" in msg or "23505" in msg:
+            return False
+        raise
+
+
+def release_review_deadline_reminder(
+    *,
+    reviewer_id: str,
+    reminder_kind: str,
+    deadline: date,
+) -> None:
+    _exec(
+        lambda: supabase.table(REVIEW_DEADLINE_REMINDERS)
+        .delete()
+        .eq("reviewer_id", reviewer_id)
+        .eq("reminder_kind", reminder_kind)
+        .eq("deadline", deadline.isoformat())
+    )
 
 
 # ---------------------------------------------------------------------------

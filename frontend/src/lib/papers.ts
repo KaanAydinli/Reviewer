@@ -248,6 +248,17 @@ export const resolveReviewerRequest = (
     body: JSON.stringify({ decision, new_deadline: newDeadline ?? null }),
   });
 
+// ---- Authors (host) ----
+
+export const listAuthorCandidates = (paperId: string): Promise<UserBrief[]> =>
+  call<UserBrief[]>(`/papers/${paperId}/author-candidates`);
+
+export const addAuthors = (paperId: string, userIds: string[]): Promise<Paper> =>
+  call<Paper>(`/papers/${paperId}/authors`, {
+    method: 'POST',
+    body: JSON.stringify({ user_ids: userIds }),
+  });
+
 // ---- Reviewer actions (self) ----
 
 export const completeReview = (reviewerId: string): Promise<Paper> =>

@@ -482,6 +482,104 @@ def list_reviewer_candidates(paper_id: str, actor: User) -> list[CandidateOut]:
     return candidates
 
 
+def list_author_candidates(paper_id: str, actor: User) -> list[UserBrief]:
+    """Lab members eligible to be added as authors after paper creation.
+
+    Excludes the host, existing authors, and anyone actively reviewing
+    this paper in the current round (PENDING or RESCHEDULED).
+    """
+    paper = _load_paper_or_404(paper_id)
+    role = _resolve_role(paper, actor)
+    _require(role, {ActorRole.HOST})
+
+    lab = repository.get_lab(paper["lab_id"])
+    if not lab:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Lab not found")
+
+    excluded = {lab["host_id"]}
+    excluded.update(repository.list_paper_author_ids(paper_id))
+    current_round = int(paper["round"])
+    for reviewer in repository.list_paper_reviewers(paper_id, round_=current_round):
+        if reviewer["status"] in (
+            ReviewerStatus.PENDING.value,
+            ReviewerStatus.RESCHEDULED.value,
+        ):
+            excluded.add(reviewer["user_id"])
+
+    eligible_ids = [
+        uid for uid in repository.list_lab_user_ids(paper["lab_id"]) if uid not in excluded
+    ]
+    user_rows = repository.list_users(eligible_ids)
+    briefs = [_user_brief(row) for row in user_rows]
+    briefs.sort(key=lambda user: user.display_name.lower())
+    return briefs
+
+
+def add_authors(paper_id: str, actor: User, *, user_ids: list[str]) -> PaperOut:
+    """Host adds additional authors to a paper after creation."""
+    paper = _load_paper_or_404(paper_id)
+    role = _resolve_role(paper, actor)
+    _require(role, {ActorRole.HOST})
+
+    lab = repository.get_lab(paper["lab_id"])
+    if not lab:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Lab not found")
+
+    requested = {str(user_id) for user_id in user_ids}
+    lab_user_ids = set(repository.list_lab_user_ids(paper["lab_id"]))
+    existing_authors = repository.list_paper_author_ids(paper_id)
+
+    active_reviewer_ids: set[str] = set()
+    current_round = int(paper["round"])
+    for reviewer in repository.list_paper_reviewers(paper_id, round_=current_round):
+        if reviewer["status"] in (
+            ReviewerStatus.PENDING.value,
+            ReviewerStatus.RESCHEDULED.value,
+        ):
+            active_reviewer_ids.add(reviewer["user_id"])
+
+    if requested & active_reviewer_ids:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            "Cannot add a user who is actively reviewing this paper as an author",
+        )
+
+    eligible = [
+        uid
+        for uid in requested
+        if uid in lab_user_ids and uid != lab["host_id"] and uid not in existing_authors
+    ]
+    if not eligible:
+        raise HTTPException(
+            status.HTTP_400_BAD_REQUEST,
+            "No eligible users to add (must be lab members, not the host, and not already authors)",
+        )
+
+    repository.insert_paper_authors(paper_id, eligible)
+
+    title = paper.get("title") or paper_id
+    notifications.notify_many(
+        eligible,
+        type_="author_added",
+        subject=f"You have been added as an author of '{title}'",
+        message=(
+            f"The host added you as an author of '{title}'. You now have "
+            f"author-level access to the paper."
+        ),
+        send_mail=True,
+    )
+
+    activity.log(
+        paper_id=paper_id,
+        lab_id=paper["lab_id"],
+        actor_id=str(actor.id),
+        event_type=activity.EVT_AUTHORS_ADDED,
+        payload={"user_ids": eligible},
+    )
+
+    return _build_paper(repository.get_paper(paper_id) or paper)
+
+
 def assign_reviewers(
     paper_id: str,
     actor: User,
@@ -1549,30 +1647,40 @@ def notify_reviewers(
 
     current_round = int(paper["round"])
     all_reviewer_rows = repository.list_paper_reviewers(paper_id, round_=current_round)
-    all_reviewer_user_ids = {r["user_id"] for r in all_reviewer_rows}
+    eligible_reviewer_user_ids = {
+        reviewer["user_id"]
+        for reviewer in all_reviewer_rows
+        if reviewer["status"] != ReviewerStatus.DECLINED.value
+    }
 
     if user_ids:
-        target_ids = [uid for uid in user_ids if uid in all_reviewer_user_ids]
+        target_ids = [uid for uid in user_ids if uid in eligible_reviewer_user_ids]
     else:
-        target_ids = list(all_reviewer_user_ids)
+        target_ids = list(eligible_reviewer_user_ids)
 
     if not target_ids:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "No matching reviewers to notify")
 
     title = paper.get("title") or paper_id
-    body = (
-        message.strip()
-        if message and message.strip()
-        else (
-            f"The authors of '{title}' have a message for you. "
-            f"Please check your Overleaf comments or reach out if you have any questions."
+    actor_name = getattr(actor, "display_name", None) or getattr(actor, "email", None) or "An author"
+    overleaf_url = paper.get("overleaf_url") or ""
+    body_parts = [
+        (
+            f"{actor_name} asked you to check the Overleaf discussion for '{title}'. "
+            f"There may be a new author follow-up or question on your review comments."
         )
-    )
+    ]
+    if overleaf_url:
+        body_parts.append(f"Overleaf: {overleaf_url}")
+    if message and message.strip():
+        body_parts.append(f"Author note:\n{message.strip()}")
+
+    body = "\n\n".join(body_parts)
 
     notifications.notify_many(
         target_ids,
         type_="author_message",
-        subject=f"Message from the authors of '{title}'",
+        subject=f"Please check Overleaf for updates on '{title}'",
         message=body,
         send_mail=True,
     )
