@@ -147,6 +147,17 @@ def list_papers(lab_id: str | None = None) -> list[dict[str, Any]]:
     return res.data or []
 
 
+def count_papers(lab_id: str) -> int:
+    """Count non-deleted papers in a lab."""
+    res = _exec(
+        lambda: supabase.table(PAPERS)
+        .select("id", count="exact")
+        .eq("lab_id", lab_id)
+        .is_("deleted_at", "null")
+    )
+    return res.count or 0
+
+
 def archive_paper(paper_id: str, deleted_by: str) -> None:
     """Soft-archive a paper so round/reviewer history remains available."""
     now = datetime.utcnow().isoformat()

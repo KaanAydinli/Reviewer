@@ -40,6 +40,8 @@ from app.db.lab_repository import (
     update_lab,
 )
 
+from app.db.paper_repository import count_papers
+
 # ---------------------------------------------------------------------------
 # Internal helpers
 # ---------------------------------------------------------------------------
@@ -79,6 +81,7 @@ def _lab_with_member_count(row: dict) -> LabRecord:
     lab = _to_lab_record(row)
     memberships = list_memberships_by_lab(lab.id).data or []
     lab.member_count = 1 + len(memberships)
+    lab.paper_count = count_papers(lab.id)
     return lab
 
 
@@ -186,6 +189,7 @@ def get_joined_labs(user_id: str) -> list[LabRecordPublic]:
             continue
         lrp = LabRecordPublic.from_record(lab)
         lrp.member_count = lab.member_count
+        lrp.paper_count = lab.paper_count
         results.append(lrp)
     return results
 
@@ -481,7 +485,7 @@ def get_current_lab(user_id: str, selected_lab_id: str | None = None) -> Current
         members=members,
         can_manage=is_host,
         member_count=len(members),
-        paper_count=0,       # TODO: Connect to actual papers
+        paper_count=lab.paper_count,
         active_projects=0,   # TODO: Connect to actual projects
     )
 
