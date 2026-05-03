@@ -29,6 +29,7 @@ from .models import (
     ReviewerDetailOut,
     ReviewerLeaderboardItem,
     ReviewerScoreTimeseriesItem,
+    UpdateMetaRequest,
     SetDeadlineRequest,
     SubmitRatingsRequest,
     UserBrief,

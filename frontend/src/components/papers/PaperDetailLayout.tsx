@@ -327,7 +327,7 @@ function StagePanel({
               </div>
             </div>
           </PrimarySection>
-          <RecommendationsPanel paperId={paper.id} />
+          <SuggestionsPanel paper={paper} onUpdate={update} />
         </>
       );
 

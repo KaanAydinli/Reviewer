@@ -56,11 +56,19 @@ class PreviousRoundReviewerOut(BaseModel):
 class PaperMetaOut(BaseModel):
     global_deadline: date | None = None
     venue: str | None = None
+    tag: str | None = None
+    paper_type: str | None = None
     citation_checked: bool = False
     ai_review_started_at: datetime | None = None
     ai_review_done_at: datetime | None = None
     ai_review_error: str | None = None
     checklist_state: dict[str, Any] = Field(default_factory=dict)
+
+
+class UpdateMetaRequest(BaseModel):
+    venue: str | None = None
+    tag: str | None = None
+    paper_type: str | None = None
 
 
 class PaperOut(BaseModel):
