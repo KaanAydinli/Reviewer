@@ -39,9 +39,10 @@ class ConversionResult:
     attempts: int
     errors: list[str] = field(default_factory=list)
     warnings: list[str] = field(default_factory=list)
+    last_attempt_tex: str = ""
 
     @staticmethod
-    def failed(errors: list[str], attempts: int) -> ConversionResult:
+    def failed(errors: list[str], attempts: int, last_attempt_tex: str = "") -> ConversionResult:
         """Convenience constructor for a fully failed conversion."""
         return ConversionResult(
             review_tex="",
@@ -50,4 +51,5 @@ class ConversionResult:
             attempts=attempts,
             errors=errors,
             warnings=[],
+            last_attempt_tex=last_attempt_tex,
         )

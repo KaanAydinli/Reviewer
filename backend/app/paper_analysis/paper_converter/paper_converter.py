@@ -1,6 +1,9 @@
 from __future__ import annotations
 
+import concurrent.futures
+
 from ..format_checker.format_checker import FormatChecker
+from ..models.reports import FormatReport, ReferenceReport
 from ..models.enums import ProjectFileType, Severity
 from ..models.issues import ParseResult
 from ..models.profiles import VenueProfile
@@ -12,6 +15,17 @@ from .llm_rewriter import LLMRewriter
 from .models import ConversionAttempt, ConversionResult
 from .review_annotator import ReviewAnnotator
 from .similarity_checker import SimilarityChecker
+
+_CHECK_TIMEOUT = 45
+
+
+def _run_with_timeout(fn, *, timeout: int, fallback):
+    with concurrent.futures.ThreadPoolExecutor(max_workers=1) as executor:
+        future = executor.submit(fn)
+        try:
+            return future.result(timeout=timeout)
+        except concurrent.futures.TimeoutError:
+            return fallback
 
 
 class PaperConverter:
@@ -63,11 +77,16 @@ class PaperConverter:
             project = self._make_temp_project(converted_tex)
             converted_parse = PaperParser().parse("converted", project, target_venue)
 
-            format_report = format_checker.run_check(
-                converted_parse.paper, target_venue, project
+
+            format_report = _run_with_timeout(
+                lambda: format_checker.run_check(converted_parse.paper, target_venue, project),
+                timeout=_CHECK_TIMEOUT,
+                fallback=FormatReport(summary="timed_out"),
             )
-            reference_report = reference_checker.run_check(
-                converted_parse.paper, target_venue
+            reference_report = _run_with_timeout(
+                lambda: reference_checker.run_check(converted_parse.paper, target_venue),
+                timeout=_CHECK_TIMEOUT,
+                fallback=ReferenceReport(summary="timed_out"),
             )
             similarity_score = similarity_checker.check(
                 parse_result.paper, converted_tex
@@ -100,6 +119,7 @@ class PaperConverter:
         return ConversionResult.failed(
             errors=[a.error for a in attempts],
             attempts=len(attempts),
+            last_attempt_tex=attempts[-1].output_tex if attempts else "",
         )
 
     def anonymize(
@@ -136,11 +156,16 @@ class PaperConverter:
             project = self._make_temp_project(anonymized_tex)
             anonymized_parse = PaperParser().parse("anonymized", project, venue)
 
-            format_report = format_checker.run_check(
-                anonymized_parse.paper, venue, project
+
+            format_report = _run_with_timeout(
+                lambda: format_checker.run_check(anonymized_parse.paper, venue, project),
+                timeout=_CHECK_TIMEOUT,
+                fallback=FormatReport(summary="timed_out"),
             )
-            reference_report = reference_checker.run_check(
-                anonymized_parse.paper, venue
+            reference_report = _run_with_timeout(
+                lambda: reference_checker.run_check(anonymized_parse.paper, venue),
+                timeout=_CHECK_TIMEOUT,
+                fallback=ReferenceReport(summary="timed_out"),
             )
             similarity_score = similarity_checker.check(
                 parse_result.paper, anonymized_tex
@@ -173,6 +198,7 @@ class PaperConverter:
         return ConversionResult.failed(
             errors=[a.error for a in attempts],
             attempts=len(attempts),
+            last_attempt_tex=attempts[-1].output_tex if attempts else "",
         )
 
     # ------------------------------------------------------------------

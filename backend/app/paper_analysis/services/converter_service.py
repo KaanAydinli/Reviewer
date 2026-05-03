@@ -187,20 +187,24 @@ def _run_convert_bg(job_id: int, paper_id: uuid.UUID, body: ConvertRequest) -> N
                 requested_path=body.generated_main_tex_path,
                 suffix=target_venue.slug,
             )
-            if result.success:
+            output_tex = result.review_tex if result.success else result.last_attempt_tex
+            if output_tex:
                 _set_job_stage(db, job, "building_output")
-                _deliver_output(
-                    bundle_source=bundle_source,
-                    paper_source=BundleSource(
-                        project_ref=paper_source.overleaf_url,
-                        main_tex_path=paper_source.main_tex_path,
-                        error_label="paper",
-                    ),
-                    job=job,
-                    output_mode=body.output_mode,
-                    generated_tex=result.review_tex,
-                    generated_main_tex_path=generated_main_tex_path,
-                )
+                try:
+                    _deliver_output(
+                        bundle_source=bundle_source,
+                        paper_source=BundleSource(
+                            project_ref=paper_source.overleaf_url,
+                            main_tex_path=paper_source.main_tex_path,
+                            error_label="paper",
+                        ),
+                        job=job,
+                        output_mode=body.output_mode,
+                        generated_tex=output_tex,
+                        generated_main_tex_path=generated_main_tex_path,
+                    )
+                except Exception:
+                    _clear_output_fields(job)
             else:
                 _clear_output_fields(job)
             job.result_json = {
@@ -261,15 +265,19 @@ def _run_anonymize_bg(job_id: int, paper_id: uuid.UUID, body: AnonymizeRequest) 
                 requested_path=body.generated_main_tex_path,
                 suffix="anonymized",
             )
-            if result.success:
+            output_tex = result.review_tex if result.success else result.last_attempt_tex
+            if output_tex:
                 _set_job_stage(db, job, "building_output")
-                _deliver_output(
-                    bundle_source=bundle_source,
-                    job=job,
-                    output_mode=body.output_mode,
-                    generated_tex=result.review_tex,
-                    generated_main_tex_path=generated_main_tex_path,
-                )
+                try:
+                    _deliver_output(
+                        bundle_source=bundle_source,
+                        job=job,
+                        output_mode=body.output_mode,
+                        generated_tex=output_tex,
+                        generated_main_tex_path=generated_main_tex_path,
+                    )
+                except Exception:
+                    _clear_output_fields(job)
             else:
                 _clear_output_fields(job)
             job.result_json = {
