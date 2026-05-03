@@ -1375,30 +1375,40 @@ def notify_reviewers(
 
     current_round = int(paper["round"])
     all_reviewer_rows = repository.list_paper_reviewers(paper_id, round_=current_round)
-    all_reviewer_user_ids = {r["user_id"] for r in all_reviewer_rows}
+    eligible_reviewer_user_ids = {
+        r["user_id"]
+        for r in all_reviewer_rows
+        if r["status"] != ReviewerStatus.DECLINED.value
+    }
 
     if user_ids:
-        target_ids = [uid for uid in user_ids if uid in all_reviewer_user_ids]
+        target_ids = [uid for uid in user_ids if uid in eligible_reviewer_user_ids]
     else:
-        target_ids = list(all_reviewer_user_ids)
+        target_ids = list(eligible_reviewer_user_ids)
 
     if not target_ids:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "No matching reviewers to notify")
 
     title = paper.get("title") or paper_id
-    body = (
-        message.strip()
-        if message and message.strip()
-        else (
-            f"The authors of '{title}' have a message for you. "
-            f"Please check your Overleaf comments or reach out if you have any questions."
+    actor_name = getattr(actor, "display_name", None) or getattr(actor, "email", None) or "An author"
+    overleaf_url = paper.get("overleaf_url") or ""
+    body_parts = [
+        (
+            f"{actor_name} asked you to check the Overleaf discussion for '{title}'. "
+            f"There may be a new author follow-up or question on your review comments."
         )
-    )
+    ]
+    if overleaf_url:
+        body_parts.append(f"Overleaf: {overleaf_url}")
+    if message and message.strip():
+        body_parts.append(f"Author note:\n{message.strip()}")
+
+    body = "\n\n".join(body_parts)
 
     notifications.notify_many(
         target_ids,
         type_="author_message",
-        subject=f"Message from the authors of '{title}'",
+        subject=f"Please check Overleaf for updates on '{title}'",
         message=body,
         send_mail=True,
     )
