@@ -374,7 +374,10 @@ export type ReviewerRatingDetail = {
   rating_id: string;
   paper_id: string;
   paper_title: string;
-  rating: number;
+  quality_score: number;
+  quantity_score: number;
+  timeliness_score: number;
+  average_score: number;
   reason_text?: string | null;
   rater?: UserBrief | null;
   round: number;

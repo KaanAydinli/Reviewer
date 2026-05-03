@@ -1821,6 +1821,19 @@ def _user_brief_from_paper_reviewer(row: dict[str, Any]) -> UserBrief:
     return _user_brief(user_row | {"id": paper_reviewer.get("user_id") or user_row.get("id")})
 
 
+def _rating_average(row: dict[str, Any]) -> float:
+    scores = [
+        row.get("quality_score"),
+        row.get("quantity_score"),
+        row.get("timeliness_score"),
+    ]
+    present_scores = [float(score) for score in scores if score is not None]
+    if present_scores:
+        return sum(present_scores) / len(present_scores)
+    legacy_rating = row.get("rating")
+    return float(legacy_rating) if legacy_rating is not None else 0.0
+
+
 def get_reviewer_leaderboard(
     lab_id: str, actor: User
 ) -> list[ReviewerLeaderboardItem]:
@@ -1930,12 +1943,17 @@ def get_reviewer_review_detail(
         elif rater_id:
             rater_brief = UserBrief(id=rater_id, display_name="Unknown")
 
+        average_score = _rating_average(row)
+        fallback_rating = int(row.get("rating") or round(average_score) or 0)
         details.append(
             ReviewerRatingDetail(
                 rating_id=row["id"],
                 paper_id=row["paper_id"],
                 paper_title=row.get("paper_title") or "",
-                rating=int(row["rating"]),
+                quality_score=int(row.get("quality_score") or fallback_rating),
+                quantity_score=int(row.get("quantity_score") or fallback_rating),
+                timeliness_score=int(row.get("timeliness_score") or fallback_rating),
+                average_score=round(average_score, 2),
                 reason_text=row.get("reason_text"),
                 rater=rater_brief,
                 round=int(row.get("round") or 0),
@@ -1945,7 +1963,7 @@ def get_reviewer_review_detail(
 
     details.sort(key=lambda d: d.created_at, reverse=True)
 
-    rating_values = [d.rating for d in details]
+    rating_values = [d.average_score for d in details]
     avg = (sum(rating_values) / len(rating_values)) if rating_values else 0.0
 
     return ReviewerDetailOut(

@@ -421,50 +421,6 @@ def post_format_comments(
     return analysis_service.post_format_comments(db, run_id)
 
 
-# ---------- Tags ----------
-
-@router.get("/tags", response_model=list[PaperTagOut])
-def list_tags(
-    db: Session = Depends(get_db),
-    _: User = Depends(get_current_user),
-):
-    from .database.models import PaperTag
-    return db.query(PaperTag).order_by(PaperTag.name).all()
-
-
-@router.post("/tags", response_model=PaperTagOut, status_code=201)
-def create_tag(
-    body: CreateTagRequest,
-    db: Session = Depends(get_db),
-    _: User = Depends(get_current_user),
-):
-    from .database.models import PaperTag
-    import re
-    slug = body.slug or re.sub(r"[^a-z0-9]+", "-", body.name.lower()).strip("-")
-    tag = PaperTag(name=body.name, slug=slug, description=body.description, is_system=False)
-    db.add(tag)
-    db.commit()
-    db.refresh(tag)
-    return tag
-
-
-@router.delete("/tags/{tag_id}", status_code=204, response_model=None)
-def delete_tag(
-    tag_id: int,
-    db: Session = Depends(get_db),
-    _: User = Depends(get_current_user),
-):
-    from .database.models import PaperTag
-    from fastapi import HTTPException as _HTTP
-    tag = db.get(PaperTag, tag_id)
-    if not tag:
-        raise _HTTP(status_code=404, detail="Tag not found")
-    if tag.is_system:
-        raise _HTTP(status_code=403, detail="System tags cannot be deleted")
-    db.delete(tag)
-    db.commit()
-
-
 # ---------- Conversion jobs ----------
 
 @router.post("/papers/{paper_id}/convert", response_model=ConversionJobOut, status_code=201)
@@ -514,7 +470,10 @@ def download_conversion_job_bundle(
 # ---------- Tags ----------
 
 @router.get("/tags", response_model=list[PaperTagOut])
-def list_paper_tags(db: Session = Depends(get_db)):
+def list_paper_tags(
+    db: Session = Depends(get_db),
+    _: User = Depends(get_current_user),
+):
     return tag_service.list_tags(db)
 
 
@@ -537,7 +496,7 @@ def set_paper_tag(
     return tag_service.set_paper_tag(db, paper_id, body)
 
 
-@router.delete("/tags/{tag_id}", status_code=204)
+@router.delete("/tags/{tag_id}", status_code=204, response_model=None)
 def delete_paper_tag(
     tag_id: int,
     db: Session = Depends(get_db),
