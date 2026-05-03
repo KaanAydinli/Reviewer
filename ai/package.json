@@ -6,15 +6,15 @@
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "install:browsers": "cross-env PLAYWRIGHT_BROWSERS_PATH=0 playwright install chromium",
+    "install:browsers": "PLAYWRIGHT_BROWSERS_PATH=0 playwright install chromium",
     "postinstall": "npm run install:browsers",
-    "start": "cross-env PLAYWRIGHT_BROWSERS_PATH=0 node --env-file=.env dist/server.js",
-    "dev": "cross-env PLAYWRIGHT_BROWSERS_PATH=0 tsx watch src/server.ts",
-    "save-session": "cross-env PLAYWRIGHT_BROWSERS_PATH=0 tsx src/saveSession.ts",
-    "test-review": "cross-env PLAYWRIGHT_BROWSERS_PATH=0 tsx --env-file=.env src/testReview.ts",
-    "test-review-file": "cross-env PLAYWRIGHT_BROWSERS_PATH=0 tsx --env-file=.env src/testReviewFile.ts",
+    "start": "PLAYWRIGHT_BROWSERS_PATH=0 node --env-file=.env dist/server.js",
+    "dev": "PLAYWRIGHT_BROWSERS_PATH=0 tsx watch src/server.ts",
+    "save-session": "PLAYWRIGHT_BROWSERS_PATH=0 tsx src/saveSession.ts",
+    "test-review": "PLAYWRIGHT_BROWSERS_PATH=0 tsx --env-file=.env src/testReview.ts",
+    "test-review-file": "PLAYWRIGHT_BROWSERS_PATH=0 tsx --env-file=.env src/testReviewFile.ts",
     "test-review-manual": "tsx --env-file=.env src/testReviewManual.ts",
-    "test-checklist": "cross-env PLAYWRIGHT_BROWSERS_PATH=0 tsx --env-file=.env src/testChecklist.ts"
+    "test-checklist": "PLAYWRIGHT_BROWSERS_PATH=0 tsx --env-file=.env src/testChecklist.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.39.0",
