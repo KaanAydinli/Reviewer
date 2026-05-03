@@ -112,7 +112,7 @@ class PaperConverter:
 
             attempts.append(ConversionAttempt(
                 attempt_number=attempt_num,
-                output_tex=converted_tex,
+                output_tex=ReviewAnnotator().annotate(converted_tex, parse_result.combined_tex),
                 error=error_str,
             ))
 
@@ -191,7 +191,7 @@ class PaperConverter:
 
             attempts.append(ConversionAttempt(
                 attempt_number=attempt_num,
-                output_tex=anonymized_tex,
+                output_tex=ReviewAnnotator().annotate(anonymized_tex, parse_result.combined_tex),
                 error=error_str,
             ))
 
