@@ -50,9 +50,25 @@ export function PaperDetailLayout({ paper: initial, currentUserId, isHost, onPap
 
   const [activeStageIdx, setActiveStageIdx] = useState(currentStageIdx);
 
-  // Follow the paper when its status advances (or creation becomes complete)
+  // run_id stored when the user clicks "Run again"; cleared when a newer run arrives
+  const [checkRunIdBeforeRerun, setCheckRunIdBeforeRerun] = useState<number | null>(null);
+  const isRerunningCheck = checkRunIdBeforeRerun !== null &&
+    (paper.citation_check_results?.run_id ?? 0) <= checkRunIdBeforeRerun;
+  const startRerunCheck = () =>
+    setCheckRunIdBeforeRerun(paper.citation_check_results?.run_id ?? 0);
+
+  // Clear rerun flag once a newer run_id arrives
   useEffect(() => {
-    setActiveStageIdx(currentStageIdx);
+    if (checkRunIdBeforeRerun !== null && (paper.citation_check_results?.run_id ?? 0) > checkRunIdBeforeRerun) {
+      setCheckRunIdBeforeRerun(null);
+    }
+  }, [paper.citation_check_results?.run_id, checkRunIdBeforeRerun]);
+
+  // Follow the paper when its status advances (or creation becomes complete)
+  // Auto-advance only if the user is following along (on the stage that just
+  // completed). If they navigated back to review a past stage, leave them there.
+  useEffect(() => {
+    setActiveStageIdx(prev => prev >= currentStageIdx - 1 ? currentStageIdx : prev);
   }, [currentStageIdx]);
 
   useEffect(() => { onPaperChange(paper); }, [paper, onPaperChange]);
@@ -68,13 +84,14 @@ export function PaperDetailLayout({ paper: initial, currentUserId, isHost, onPap
     return () => { cancelled = true; };
   }, [paper.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Poll while AI is running in the parallel review phase.
+  // Poll while format/reference check or AI review is running in the background.
   useEffect(() => {
-    if (
-      paper.status !== 'CITATION_CHECK' &&
-      paper.status !== 'AI_REVIEW' &&
-      !(paper.status === 'REVIEW_IN_PROGRESS' && paper.meta.ai_review_started_at && !paper.meta.ai_review_done_at && !paper.meta.ai_review_error)
-    ) return;
+    const shouldPoll =
+      paper.status === 'CITATION_CHECK' ||
+      paper.status === 'AI_REVIEW' ||
+      isRerunningCheck ||
+      (paper.status === 'REVIEW_IN_PROGRESS' && paper.meta.ai_review_started_at && !paper.meta.ai_review_done_at && !paper.meta.ai_review_error);
+    if (!shouldPoll) return;
     let cancelled = false;
     const tick = async () => {
       try {
@@ -90,6 +107,7 @@ export function PaperDetailLayout({ paper: initial, currentUserId, isHost, onPap
     paper.meta.ai_review_error,
     paper.meta.ai_review_started_at,
     paper.status,
+    isRerunningCheck,
   ]);
 
   const update = (next: Paper) => setPaper(next);
@@ -203,6 +221,8 @@ export function PaperDetailLayout({ paper: initial, currentUserId, isHost, onPap
             setShowAddReviewer={setShowAddReviewer}
             retrying={retrying}
             setRetrying={setRetrying}
+            isRerunningCheck={isRerunningCheck}
+            startRerunCheck={startRerunCheck}
           />
 
           {/* Always-visible: notify panel for authors in REVIEW_IN_PROGRESS */}
@@ -247,6 +267,8 @@ type StagePanelProps = {
   setShowAddReviewer: (v: boolean) => void;
   retrying: boolean;
   setRetrying: (v: boolean) => void;
+  isRerunningCheck: boolean;
+  startRerunCheck: () => void;
 };
 
 function StagePanel({
@@ -262,6 +284,8 @@ function StagePanel({
   setShowAddReviewer,
   retrying,
   setRetrying,
+  isRerunningCheck,
+  startRerunCheck,
 }: StagePanelProps) {
   switch (stage) {
     // ── 0: Creation ──────────────────────────────────────────────────────────
@@ -293,13 +317,14 @@ function StagePanel({
             ? <Idle text="Checks will run automatically once the paper is marked ready." />
             : (
               <>
-                {paper.status === 'CITATION_CHECK' && !paper.citation_check_results && (
+                {paper.status === 'CITATION_CHECK' && !paper.citation_check_results && !isRerunningCheck && (
                   <Spinner label="Running format and reference checks…" />
                 )}
                 <CitationCheckResultsPanel
                   results={paper.citation_check_results ?? null}
-                  onRetry={role === 'host' && paper.status === 'CITATION_CHECK'
-                    ? async () => { update(await retryFormatReferenceCheck(paper.id)); }
+                  rerunning={isRerunningCheck}
+                  onRetry={role === 'host'
+                    ? async () => { startRerunCheck(); update(await retryFormatReferenceCheck(paper.id)); }
                     : undefined}
                 />
               </>
@@ -823,47 +848,59 @@ function Spinner({ label }: { label: string }) {
   );
 }
 
+
 // ── CitationCheckResultsPanel ────────────────────────────────────────────────
 
 function CitationCheckResultsPanel({
   results,
+  rerunning = false,
   onRetry,
 }: {
   results: CitationCheckResults | null;
+  rerunning?: boolean;
   onRetry?: () => Promise<void>;
 }) {
-  const [retrying, setRetrying] = useState(false);
-
-  const handleRetry = async () => {
-    if (!onRetry) return;
-    setRetrying(true);
-    try { await onRetry(); } finally { setRetrying(false); }
-  };
-
   const retryBtn = onRetry ? (
     <button
       type="button"
-      disabled={retrying}
-      onClick={handleRetry}
+      disabled={rerunning}
+      onClick={onRetry}
       className="flex items-center gap-1.5 rounded-md border border-neutral-200 dark:border-neutral-700 px-2.5 py-1 text-xs text-neutral-500 hover:border-primary hover:text-primary transition disabled:opacity-50"
     >
-      <RefreshCw size={11} className={retrying ? 'animate-spin' : ''} />
-      {retrying ? 'Running…' : 'Run again'}
+      <RefreshCw size={11} className={rerunning ? 'animate-spin' : ''} />
+      {rerunning ? 'Running…' : 'Run again'}
     </button>
   ) : null;
 
+  if (rerunning) {
+    return (
+      <PrimarySection title="Format & Reference Check">
+        <div className="flex items-center gap-3 text-sm text-neutral-600 dark:text-neutral-300">
+          <span className="inline-block h-3 w-3 animate-spin rounded-full border-2 border-primary border-t-transparent" />
+          Running format and reference checks…
+        </div>
+      </PrimarySection>
+    );
+  }
+
   if (!results) {
     return (
-      <PrimarySection title="Format & Reference Check" headerAction={retryBtn}>
-        <p className="text-sm text-neutral-400 dark:text-neutral-500">No results yet — checks are running in the background.</p>
+      <PrimarySection title="Format & Reference Check">
+        <div className="flex items-center justify-between">
+          <p className="text-sm text-neutral-400 dark:text-neutral-500">No results yet — checks are running in the background.</p>
+          {retryBtn}
+        </div>
       </PrimarySection>
     );
   }
 
   if (results.status === 'failed') {
     return (
-      <PrimarySection title="Format & Reference Check" headerAction={retryBtn}>
-        <p className="text-sm text-red-600 dark:text-red-400">Check run failed — the paper will still proceed to review.</p>
+      <PrimarySection title="Format & Reference Check">
+        <div className="flex items-center justify-between gap-3">
+          <p className="text-sm text-red-600 dark:text-red-400">Check run failed — the paper will still proceed to review.</p>
+          {retryBtn}
+        </div>
       </PrimarySection>
     );
   }
@@ -874,7 +911,7 @@ function CitationCheckResultsPanel({
   ];
 
   return (
-    <PrimarySection title="Format & Reference Check" headerAction={retryBtn}>
+    <PrimarySection title="Format & Reference Check">
       <div className="space-y-3">
         {sections.map(({ label, report }) => {
           if (!report) return null;
@@ -902,11 +939,14 @@ function CitationCheckResultsPanel({
             </div>
           );
         })}
-        {results.reference && (
-          <p className="text-xs text-neutral-400 dark:text-neutral-500">
-            {results.reference.total_references ?? 0} references checked · {results.reference.references_with_issues ?? 0} with issues
-          </p>
-        )}
+        <div className="flex items-center justify-between">
+          {results.reference ? (
+            <p className="text-xs text-neutral-400 dark:text-neutral-500">
+              {results.reference.total_references ?? 0} references checked · {results.reference.references_with_issues ?? 0} with issues
+            </p>
+          ) : <span />}
+          {retryBtn}
+        </div>
       </div>
     </PrimarySection>
   );
