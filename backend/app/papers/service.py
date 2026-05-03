@@ -1731,29 +1731,41 @@ def _get_latest_analysis_run_results(paper_id: str) -> dict | None:
         return None
 
 
-def _build_ai_score_payload(
+def _extract_ai_scores(
     response: Any, paper_id: str
-) -> dict[str, Any] | None:
+) -> list[dict[str, Any]]:
     """Pull reviewerScores out of the AI service response and match each
-    entry to a paper reviewer's user_id by display_name (best-effort).
+    entry to a paper_reviewers row by display_name (best-effort).
 
-    Returns the activity payload, or None if no scores were produced."""
+    Returns one dict per parsed entry with the activity-payload fields
+    plus an internal ``_reviewer_id`` (paper_reviewers row id) when matched.
+    """
     if not isinstance(response, dict):
-        return None
+        return []
     agent = response.get("agentResult")
     if not isinstance(agent, dict):
-        return None
+        return []
     raw_scores = agent.get("reviewerScores")
     if not isinstance(raw_scores, list) or not raw_scores:
-        return None
+        return []
 
     reviewer_rows = repository.list_paper_reviewers(paper_id)
-    user_id_by_name: dict[str, str] = {}
+    by_name: dict[str, dict[str, Any]] = {}
     for row in reviewer_rows:
         user = row.get("users") or {}
         name = (user.get("display_name") or "").strip().lower()
-        if name and user.get("id"):
-            user_id_by_name[name] = user["id"]
+        if name and user.get("id") and row.get("id"):
+            by_name[name] = {
+                "user_id": user["id"],
+                "reviewer_id": row["id"],
+            }
+
+    def _clamp(value: Any) -> int | None:
+        try:
+            n = int(round(float(value)))
+        except (TypeError, ValueError):
+            return None
+        return max(1, min(5, n))
 
     entries: list[dict[str, Any]] = []
     for raw in raw_scores:
@@ -1766,24 +1778,74 @@ def _build_ai_score_payload(
             score = float(raw.get("score"))
         except (TypeError, ValueError):
             continue
+        match = by_name.get(author.lower())
+        clamped = _clamp(score)
         entry: dict[str, Any] = {
             "author": author,
             "score": score,
             "score_out_of": int(raw.get("score_out_of") or 5),
-            "user_id": user_id_by_name.get(author.lower()),
+            "user_id": match["user_id"] if match else None,
+            "_reviewer_id": match["reviewer_id"] if match else None,
+            "_clamped": clamped,
             "rationale": raw.get("rationale") or None,
         }
         for axis in ("quality_score", "quantity_score", "timeliness_score"):
-            if raw.get(axis) is not None:
-                try:
-                    entry[axis] = int(raw[axis])
-                except (TypeError, ValueError):
-                    pass
+            axis_val = _clamp(raw.get(axis)) if raw.get(axis) is not None else clamped
+            if axis_val is not None:
+                entry[axis] = axis_val
         entries.append(entry)
+    return entries
 
+
+def _public_score_entry(entry: dict[str, Any]) -> dict[str, Any]:
+    return {k: v for k, v in entry.items() if not k.startswith("_")}
+
+
+def _persist_ai_scores(
+    entries: list[dict[str, Any]],
+    *,
+    paper_id: str,
+    lab_id: str,
+    paper_round: int,
+) -> None:
     if not entries:
-        return None
-    return {"source": "ai", "scores": entries, "score_out_of": 5}
+        return
+    lab = repository.get_lab(lab_id)
+    rater_id = (lab or {}).get("host_id")
+    if not rater_id:
+        log.warning(
+            "Skipping AI score persistence for paper %s — lab has no host_id",
+            paper_id,
+        )
+        return
+    from app.score import service as score_service
+
+    for entry in entries:
+        reviewer_id = entry.get("_reviewer_id")
+        user_id = entry.get("user_id")
+        clamped = entry.get("_clamped")
+        if not reviewer_id or not user_id or clamped is None:
+            continue
+        try:
+            score_service.sync_rating_to_score(
+                lab_id=lab_id,
+                paper_id=paper_id,
+                reviewer_id=reviewer_id,
+                reviewer_user_id=user_id,
+                rater_id=rater_id,
+                quality_score=entry.get("quality_score", clamped),
+                quantity_score=entry.get("quantity_score", clamped),
+                timeliness_score=entry.get("timeliness_score", clamped),
+                reason=entry.get("rationale"),
+                round_=paper_round,
+                source="ai",
+            )
+        except Exception:
+            log.exception(
+                "Failed to persist AI score for reviewer %s on paper %s",
+                reviewer_id,
+                paper_id,
+            )
 
 
 async def _run_ai_review_now(paper_id: str) -> None:
@@ -1841,14 +1903,25 @@ async def _run_ai_review_now(paper_id: str) -> None:
         payload={},
     )
 
-    score_payload = _build_ai_score_payload(ai_response, paper_id)
-    if score_payload:
+    ai_entries = _extract_ai_scores(ai_response, paper_id)
+    if ai_entries:
+        paper_round = int(paper.get("round") or 1)
+        _persist_ai_scores(
+            ai_entries,
+            paper_id=paper_id,
+            lab_id=lab_id,
+            paper_round=paper_round,
+        )
         activity.log(
             paper_id=paper_id,
             lab_id=lab_id,
             actor_id=None,
             event_type=activity.EVT_AI_REVIEW_SCORED,
-            payload=score_payload,
+            payload={
+                "source": "ai",
+                "scores": [_public_score_entry(e) for e in ai_entries],
+                "score_out_of": 5,
+            },
         )
 
     try:
