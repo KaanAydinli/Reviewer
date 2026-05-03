@@ -27,7 +27,7 @@ from app.auth.auth_schema import RegisterRequest
 from app.auth.dependencies import get_current_user
 from app.auth.auth_model import User
 from app.db.auth_repository import get_user_by_email, is_admin, promote_to_admin
-from app.lab.lab_service import create_lab, get_all_labs
+from app.lab.lab_service import create_lab, get_all_labs, admin_update_lab_name
 
 router = APIRouter(prefix="/admin", tags=["admin"])
 _settings = get_settings()
@@ -261,3 +261,29 @@ def list_all_labs(admin: User = Depends(_require_admin)):
         }
         for lab in labs
     ]}
+
+
+class UpdateLabNameRequest(BaseModel):
+    name: str
+
+
+@router.patch("/labs/{lab_id}")
+def update_lab_name(
+    lab_id: str,
+    data: UpdateLabNameRequest,
+    admin: User = Depends(_require_admin),
+):
+    """
+    Update a lab's name. Enforces case-insensitive uniqueness.
+    """
+    try:
+        lab = admin_update_lab_name(lab_id, data.name)
+        return {
+            "message": "Lab name updated successfully.",
+            "lab_id": lab.id,
+            "new_name": lab.name,
+        }
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))

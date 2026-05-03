@@ -40,7 +40,8 @@ def get_user_by_id(user_id: str):
 
 
 def get_user_by_email(email: str):
-    result = db_call(lambda: supabase.table(USERS_TABLE).select("*").eq("email", email).limit(1).execute())
+    # Use ilike for case-insensitive email lookup
+    result = db_call(lambda: supabase.table(USERS_TABLE).select("*").ilike("email", email.strip()).limit(1).execute())
     row = (result.data or [None])[0]
     return _to_user(row) if row else None
 

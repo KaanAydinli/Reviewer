@@ -243,14 +243,21 @@ def create_lab(
       - If someone already joined a lab as an attendee, they can't flip to host.
 
     When admin_override=True (only passed from admin routes), the attendee
-    check is skipped — the admin is assigning a lab to a user who might not
-    have any lab yet but whose account was just created as a host-to-be.
-    The one-lab-per-host rule still applies even for admins.
+    check is skipped.
     """
+    # 1. Normalize and validate name
+    name = name.strip()
+    if not name:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Lab name cannot be empty or whitespace only.",
+        )
+
+    # 2. Check if host already owns a lab
     if _hosted_lab(user_id) is not None:
         raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="You already own a lab. A host can only create one lab.",
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="This host already owns a lab.",
         )
 
     # Only block attendees from becoming hosts when this is a regular (non-admin) request.
@@ -260,19 +267,19 @@ def create_lab(
             detail="Attendees cannot create labs. Your role is fixed once set.",
         )
     
-    # PREVENT DUPLICATE NAMES
+    # 3. PREVENT DUPLICATE NAMES (Case-Insensitive)
     if _find_lab_by_name(name) is not None:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail=f"A lab with name '{name}' already exists. Please choose a unique name.",
+            detail="A lab with this name already exists.",
         )
 
     host_name = _get_or_update_user_name(user_id, display_name)
 
     lab = LabRecord(
         id=_new_lab_id(),
-        name=name.strip() or "Untitled Lab",
-        definition=definition.strip() if definition else "A collaborative research lab.",
+        name=name,
+        definition=(definition or "").strip() or "A collaborative research lab.",
         host_id=user_id,
         host_display_name=host_name,
         invite_code=_new_invite_code(),
@@ -290,6 +297,38 @@ def create_lab(
         }
     )
     
+    return lab
+
+
+def admin_update_lab_name(lab_id: str, new_name: str) -> LabRecord:
+    """
+    Admin-only feature to update a lab's name.
+    Validates case-insensitive uniqueness and non-empty name.
+    """
+    lab = _find_lab_by_id(lab_id)
+    if not lab:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Lab not found.",
+        )
+
+    new_name = new_name.strip()
+    if not new_name:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Lab name cannot be empty.",
+        )
+
+    # Case-insensitive uniqueness check
+    existing = _find_lab_by_name(new_name)
+    if existing and existing.id != lab_id:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="A lab with this name already exists.",
+        )
+
+    update_lab(lab_id, {"name": new_name})
+    lab.name = new_name
     return lab
 
 
