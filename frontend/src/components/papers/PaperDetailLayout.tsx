@@ -1240,6 +1240,16 @@ function CitationCheckResultsPanel({
       <div className="space-y-3">
         {sections.map(({ label, report }) => {
           if (!report) return null;
+          if (report.summary === 'timed_out') {
+            return (
+              <div key={label} className="rounded-lg border border-neutral-200 dark:border-neutral-700 overflow-hidden">
+                <div className="flex items-center justify-between px-3 py-2 text-xs font-semibold bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300">
+                  <span>{label}</span>
+                  <span>⏱ Skipped — timed out</span>
+                </div>
+              </div>
+            );
+          }
           const errors = report.violations.filter(v => v.severity === 'ERROR');
           const warnings = report.violations.filter(v => v.severity === 'WARNING');
           const infos = report.violations.filter(v => v.severity === 'INFO');
