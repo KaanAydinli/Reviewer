@@ -364,55 +364,8 @@ function StagePanel({
         </>
       );
 
-    // ── 1: Format & Reference Check ──────────────────────────────────────────
+    // ── 1: Awaiting Reviewers ────────────────────────────────────────────────
     case 1:
-      return (
-        <>
-          {currentStageIdx < 1
-            ? <Idle text="Checks will run automatically once the paper is marked ready." />
-            : (
-              <>
-                {paper.status === 'CITATION_CHECK' && !paper.citation_check_results && !isRerunningCheck && (
-                  <Spinner label="Running format and reference checks…" />
-                )}
-                <CitationCheckResultsPanel
-                  results={paper.citation_check_results ?? null}
-                  rerunning={isRerunningCheck}
-                  onRetry={role === 'host'
-                    ? async () => { startRerunCheck(); update(await retryFormatReferenceCheck(paper.id)); }
-                    : undefined}
-                />
-              </>
-            )
-          }
-
-          {/* Reviewer assignment runs in parallel while format check is in progress */}
-          {role === 'host' && paper.status === 'CITATION_CHECK' && (
-            <PrimarySection
-              title="Assign reviewers"
-              subtitle="Format check is running in the background — assign reviewers in the meantime."
-            >
-              <ReviewerAssignPanel paper={paper} onAssigned={update} />
-            </PrimarySection>
-          )}
-
-          {paper.reviewers.length > 0 && paper.status === 'CITATION_CHECK' && (
-            <PrimarySection
-              title="Reviewers"
-              subtitle={`${activeReviewers.length} pending · ${paper.reviewers.filter(r => r.status === 'COMPLETED').length} done`}
-            >
-              <ReviewerStatusList paper={paper} isHost={isHost} onChange={update} />
-            </PrimarySection>
-          )}
-
-          {paper.reviewers.length === 0 && role !== 'host' && paper.status === 'CITATION_CHECK' && (
-            <Idle text="Waiting for the host to assign reviewers." />
-          )}
-        </>
-      );
-
-    // ── 2: Awaiting Reviewers ─────────────────────────────────────────────────
-    case 2:
       return (
         <>
           {role === 'host' && (
@@ -445,8 +398,8 @@ function StagePanel({
         </>
       );
 
-    // ── 3: In Review ─────────────────────────────────────────────────────────
-    case 3:
+    // ── 2: In Review ─────────────────────────────────────────────────────────
+    case 2:
       return (
         <>
           {myReviewer && role === 'reviewer' && (
@@ -493,24 +446,52 @@ function StagePanel({
 
     // ── 4: Rate Reviewers ────────────────────────────────────────────────────
     case 4:
-      if (currentStageIdx < 4) {
-        return <Idle text="Reviewer ratings open after all reviewers finish." />;
-      }
       return (
         <>
-          {(role === 'author' || role === 'host') ? (
-            <PrimarySection
-              title="Rate reviewers"
-              subtitle="A 1–5 rating and a short reason are required for each reviewer. AI review starts once every author has rated."
-            >
-              <RatingPanel paper={paper} onSubmitted={update} />
-            </PrimarySection>
-          ) : (
-            <Idle text="Authors are rating reviewers before AI review begins." />
-          )}
-          <PrimarySection title="Reviewers">
-            <ReviewerStatusList paper={paper} isHost={isHost} onChange={update} />
-          </PrimarySection>
+          {currentStageIdx < 4
+            ? <Idle text="Reviewer ratings open after format and reference checks finish." />
+            : (
+              <>
+                {(role === 'author' || role === 'host') ? (
+                  <PrimarySection
+                    title="Rate reviewers"
+                    subtitle="A 1–5 rating and a short reason are required for each reviewer. AI review starts once every author has rated."
+                  >
+                    <RatingPanel paper={paper} onSubmitted={update} />
+                  </PrimarySection>
+                ) : (
+                  <Idle text="Authors are rating reviewers before AI review begins." />
+                )}
+                <PrimarySection title="Reviewers">
+                  <ReviewerStatusList paper={paper} isHost={isHost} onChange={update} />
+                </PrimarySection>
+              </>
+            )
+          }
+        </>
+      );
+
+    // ── 3: Format & Reference Check ──────────────────────────────────────────
+    case 3:
+      return (
+        <>
+          {currentStageIdx < 3
+            ? <Idle text="Format and reference checks will run automatically once all reviewer feedback is complete." />
+            : (
+              <>
+                {paper.status === 'CITATION_CHECK' && !paper.citation_check_results && !isRerunningCheck && (
+                  <Spinner label="Running format and reference checks…" />
+                )}
+                <CitationCheckResultsPanel
+                  results={paper.citation_check_results ?? null}
+                  rerunning={isRerunningCheck}
+                  onRetry={role === 'host'
+                    ? async () => { startRerunCheck(); update(await retryFormatReferenceCheck(paper.id)); }
+                    : undefined}
+                />
+              </>
+            )
+          }
         </>
       );
 

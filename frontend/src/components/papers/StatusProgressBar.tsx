@@ -5,10 +5,10 @@ import { type PaperStatus } from '@/lib/papers';
 
 const STAGES: { label: string }[] = [
   { label: 'Creation'                 }, // 0 — WAITING_FOR_REVIEW (before Ready)
-  { label: 'Format & Reference Check' }, // 1 — CITATION_CHECK (reviewer assign in parallel)
-  { label: 'Awaiting Reviewers'       }, // 2 — implicit; completed once REVIEW_IN_PROGRESS
-  { label: 'In Review'                }, // 3 — REVIEW_IN_PROGRESS
-  { label: 'Rate Reviewers'           }, // 4 — RATE_REVIEWERS (authors score reviewers)
+  { label: 'Awaiting Reviewers'       }, // 1 — implicit; completed once REVIEW_IN_PROGRESS
+  { label: 'In Review'                }, // 2 — REVIEW_IN_PROGRESS
+  { label: 'Format & Reference Check' }, // 3 — CITATION_CHECK
+  { label: 'Rate Reviewers'           }, // 4 — RATE_REVIEWERS
   { label: 'AI Review'                }, // 5 — AI_REVIEW
   { label: 'Checklist'                }, // 6 — AI_CHECKLIST
   { label: 'Review Done'              }, // 7 — REVIEW_DONE
@@ -17,8 +17,8 @@ const STAGES: { label: string }[] = [
 
 export const STATUS_TO_STAGE_IDX: Record<PaperStatus, number> = {
   WAITING_FOR_REVIEW: 0,
-  CITATION_CHECK:     1, // shows format check running + reviewer assign panel
-  REVIEW_IN_PROGRESS: 3, // stages 1 & 2 both become "done"
+  REVIEW_IN_PROGRESS: 2, // stages 0 & 1 become "done"
+  CITATION_CHECK:     3,
   RATE_REVIEWERS:     4,
   AI_REVIEW:          5,
   AI_CHECKLIST:       6,
