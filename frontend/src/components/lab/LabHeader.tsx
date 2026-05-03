@@ -13,7 +13,6 @@ export function LabHeader({
   onBack,
   paperCount = 0,
   memberCount = 0,
-  projectCount = 0,
 }: {
   labId: string;
   labName?: string;
@@ -25,7 +24,6 @@ export function LabHeader({
   onBack?: () => void;
   paperCount?: number;
   memberCount?: number;
-  projectCount?: number;
 }) {
   const resolvedLabName = labName || (labId === 'test' ? 'Test Lab' : 'Research Lab');
   const resolvedDefinition = labDefinition || 'No description provided.';
@@ -75,16 +73,6 @@ export function LabHeader({
                 {memberCount}
               </span>
               <p className="text-[10px] uppercase font-bold tracking-widest opacity-50">Researchers</p>
-            </div>
-
-            <div 
-              className="px-5 py-3 rounded-2xl border transition-all hover:scale-[1.02]"
-              style={{ backgroundColor: theme.innerBg, borderColor: theme.border }}
-            >
-              <span className="text-xl font-bold block" style={{ color: theme.secondary }}>
-                {projectCount}
-              </span>
-              <p className="text-[10px] uppercase font-bold tracking-widest opacity-50">Active Projects</p>
             </div>
           </div>
 

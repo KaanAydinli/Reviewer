@@ -291,6 +291,13 @@ export function PapersTab({
         onClose={() => setShowNew(false)}
         onCreated={(paper) => {
           setPapers((prev) => (prev ? [paper, ...prev] : [paper]));
+          if (typeof window !== 'undefined') {
+            window.dispatchEvent(
+              new CustomEvent('papers:changed', {
+                detail: { paperId: paper.id, reason: 'created' },
+              }),
+            );
+          }
           const isAuthor =
             !!currentUserId && paper.authors.some((a) => a.id === currentUserId);
           if (isAttendee && !isAuthor) {

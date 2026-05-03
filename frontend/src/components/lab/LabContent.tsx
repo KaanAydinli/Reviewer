@@ -6,7 +6,7 @@ import { LabHeader } from './LabHeader';
 import { TabNavigation } from './TabNavigation';
 import LabActivity from './score/LabActivity';
 import { PapersTab } from '@/components/papers/PapersTab';
-import type { Paper } from '@/lib/papers';
+import { listPapers, type Paper } from '@/lib/papers';
 import { LabCalendar } from './calendar/LabCalendar';
 import { VenuesSection } from '@/components/venues/VenuesSection';
 
@@ -41,6 +41,7 @@ export default function LabContent({
   const [definitionDraft, setDefinitionDraft] = useState(labDefinition ?? '');
   const [savingDefinition, setSavingDefinition] = useState(false);
   const [refreshKeys, setRefreshKeys] = useState<Record<string, number>>({});
+  const [paperCount, setPaperCount] = useState(initialPapers?.length ?? 0);
 
   const refreshTab = (tab: string) => {
     setRefreshKeys((prev) => ({ ...prev, [tab]: (prev[tab] ?? 0) + 1 }));
@@ -56,6 +57,33 @@ export default function LabContent({
   useEffect(() => {
     setDefinitionDraft(labDefinition ?? '');
   }, [labDefinition]);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    const syncPaperCount = async () => {
+      try {
+        const papers = await listPapers(labId);
+        if (!cancelled) {
+          setPaperCount(papers.length);
+        }
+      } catch {
+        /* keep the current count */
+      }
+    };
+
+    void syncPaperCount();
+
+    const onChanged = () => {
+      void syncPaperCount();
+    };
+
+    window.addEventListener('papers:changed', onChanged);
+    return () => {
+      cancelled = true;
+      window.removeEventListener('papers:changed', onChanged);
+    };
+  }, [labId]);
 
   const darkMode = mounted ? resolvedTheme === 'dark' : false;
 
@@ -101,6 +129,7 @@ export default function LabContent({
             showNewPaper={false}
             inviteCode={inviteCode}
             onBack={undefined}
+            paperCount={paperCount}
             memberCount={members.length}
           />
         </div>

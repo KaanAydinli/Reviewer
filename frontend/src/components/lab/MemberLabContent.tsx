@@ -9,7 +9,7 @@ import { PapersTab } from '@/components/papers/PapersTab';
 import { LabCalendar } from './calendar/LabCalendar';
 import { VenuesSection } from '@/components/venues/VenuesSection';
 import { getCurrentUser } from '@/lib/api';
-import type { Paper } from '@/lib/papers';
+import { listPapers, type Paper } from '@/lib/papers';
 
 type MemberItem = { name: string; role: string; is_me?: boolean; user_id?: string };
 
@@ -40,6 +40,7 @@ export default function MemberLabContent({
   const [leaving, setLeaving] = useState(false);
   const [currentUserId, setCurrentUserId] = useState<string | null>(null);
   const [refreshKeys, setRefreshKeys] = useState<Record<string, number>>({});
+  const [paperCount, setPaperCount] = useState(initialPapers?.length ?? 0);
 
   const refreshTab = (tab: string) => {
     setRefreshKeys((prev) => ({ ...prev, [tab]: (prev[tab] ?? 0) + 1 }));
@@ -54,6 +55,33 @@ export default function MemberLabContent({
       if (u?.id) setCurrentUserId(u.id);
     });
   }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    const syncPaperCount = async () => {
+      try {
+        const papers = await listPapers(labId);
+        if (!cancelled) {
+          setPaperCount(papers.length);
+        }
+      } catch {
+        /* keep the current count */
+      }
+    };
+
+    void syncPaperCount();
+
+    const onChanged = () => {
+      void syncPaperCount();
+    };
+
+    window.addEventListener('papers:changed', onChanged);
+    return () => {
+      cancelled = true;
+      window.removeEventListener('papers:changed', onChanged);
+    };
+  }, [labId]);
 
   const darkMode = mounted ? resolvedTheme === 'dark' : false;
 
@@ -97,6 +125,7 @@ export default function MemberLabContent({
             darkMode={darkMode}
             showNewPaper={false}
             onBack={undefined}
+            paperCount={paperCount}
             memberCount={members.length}
           />
         </div>
