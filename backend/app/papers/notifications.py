@@ -16,6 +16,7 @@ def notify(
     send_mail: bool = False,
     subject: str | None = None,
     user_email: str | None = None,
+    email_message: str | None = None,
 ) -> None:
     create_notification_with_optional_email(
         user_id=user_id,
@@ -24,6 +25,7 @@ def notify(
         send_mail=send_mail,
         subject=subject,
         user_email=user_email,
+        email_message=email_message,
     )
 
 
@@ -34,6 +36,7 @@ def notify_many(
     message: str,
     send_mail: bool = False,
     subject: str | None = None,
+    email_message: str | None = None,
 ) -> None:
     for uid in {*user_ids}:
         try:
@@ -43,6 +46,7 @@ def notify_many(
                 message=message,
                 send_mail=send_mail,
                 subject=subject,
+                email_message=email_message,
             )
         except Exception:
             # Notification failures must never break the calling

@@ -595,7 +595,12 @@ def assign_reviewers(
     overleaf_link = paper.get("overleaf_url") or paper.get("overleaf") or ""
     deadline_str = deadline.isoformat() if deadline else "TBD"
 
-    assignment_message = (
+    assignment_notification_message = (
+        f"You have been assigned as a reviewer for the paper:\n'{paper.get('title') or paper_id}'\n"
+        f"Hosted by: {host_name}\n\n"
+        f"Deadline: {deadline_str}"
+    )
+    assignment_email_message = (
         f"You have been assigned as a reviewer for the paper:\n'{paper.get('title') or paper_id}'\n"
         f"Hosted by: {host_name}\n\n"
         f"Overleaf: {overleaf_link}\n\n"
@@ -606,7 +611,8 @@ def assign_reviewers(
         filtered,
         type_="reviewer_assigned",
         subject="You have been assigned to review a paper",
-        message=assignment_message,
+        message=assignment_notification_message,
+        email_message=assignment_email_message,
         send_mail=True,
     )
 

@@ -34,6 +34,7 @@ def create_notification_with_optional_email(
     send_mail: bool = False,
     subject: str | None = None,
     user_email: str | None = None,
+    email_message: str | None = None,
 ):
     """Create in-app notification and optionally fan-out the same message via email."""
     import sys
@@ -50,7 +51,7 @@ def create_notification_with_optional_email(
             send_email(
                 to=recipient,
                 subject=subject or f"Team13 Notification: {type}",
-                message=message,
+                message=email_message or message,
             )
         else:
             print(

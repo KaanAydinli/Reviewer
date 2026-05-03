@@ -16,6 +16,7 @@ from app.paper_analysis.routes import router as paper_analysis_router
 from app.admin.admin_routes import router as admin_router
 from app.empirical_standards.routes import router as empirical_standards_router
 from app.empirical_standards.seeder import seed_if_empty as seed_empirical_standards
+from app.papers.reviewer_deadline_reminders import start_background_loop
 
 
 app = FastAPI()
@@ -53,6 +54,11 @@ app.include_router(empirical_standards_router)
 @app.on_event("startup")
 def _seed_empirical_standards_once() -> None:
     seed_empirical_standards()
+
+
+@app.on_event("startup")
+def _start_review_deadline_reminders() -> None:
+    start_background_loop()
 
 @app.get("/")
 def root():
