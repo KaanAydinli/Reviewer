@@ -70,6 +70,21 @@ function PeriodStatsGrid({ stats }: { stats: ReviewerPerformancePeriodStats }) {
         value={stats.average_score.toFixed(2)}
         tone="blue"
       />
+      <MetricCard
+        label="Quality"
+        value={stats.average_quality_score.toFixed(2)}
+        tone="blue"
+      />
+      <MetricCard
+        label="Quantity"
+        value={stats.average_quantity_score.toFixed(2)}
+        tone="blue"
+      />
+      <MetricCard
+        label="Timeliness"
+        value={stats.average_timeliness_score.toFixed(2)}
+        tone="blue"
+      />
       <MetricCard label="Pending" value={String(stats.pending_count)} tone="amber" />
     </div>
   );
@@ -111,7 +126,7 @@ export default function ReviewerPerformanceSummary({
       <div className="rounded-2xl border border-neutral-200 dark:border-neutral-800 p-4 bg-white/60 dark:bg-white/5 backdrop-blur space-y-3">
         <div className="h-4 w-40 animate-pulse rounded bg-neutral-200/70 dark:bg-neutral-800/70" />
         <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-          {Array.from({ length: 8 }).map((_, i) => (
+          {Array.from({ length: 11 }).map((_, i) => (
             <div key={i} className="h-20 animate-pulse rounded-xl bg-neutral-200/70 dark:bg-neutral-800/70" />
           ))}
         </div>

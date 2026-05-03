@@ -313,6 +313,9 @@ export default function LabActivity({
         </div>
 
         {currentUserId && <AttendeeStats labId={labId} userId={currentUserId} />}
+        {currentUserId && (
+          <ReviewerPerformanceSummary labId={labId} userId={currentUserId} />
+        )}
 
         <div className="rounded-2xl border border-neutral-200 dark:border-neutral-800 p-4 bg-white/60 dark:bg-white/5 backdrop-blur">
           <h3 className="mb-4 text-sm uppercase tracking-wide opacity-70">

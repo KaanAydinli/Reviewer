@@ -377,6 +377,9 @@ export type ReviewerPerformancePeriodStats = {
   on_time_rate: number;
   delayed_rate: number;
   average_score: number;
+  average_quality_score: number;
+  average_quantity_score: number;
+  average_timeliness_score: number;
 };
 
 export type ReviewerPerformanceStats = {

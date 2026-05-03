@@ -15,8 +15,9 @@ from app.auth.auth_model import User
 
 from app.db import paper_repository as repository
 from app.db.auth_repository import get_user_by_id
+from app.score import service as score_service
 
-from . import activity, ai_client, author_matcher, citation_service, notifications, scraper
+from . import activity, ai_client, author_matcher, notifications, scraper
 from .author_matcher import CandidateUser
 from .enums import (
     ActorRole,
@@ -35,7 +36,6 @@ from .models import (
     ReviewerDetailOut,
     ReviewerLeaderboardItem,
     ReviewerOut,
-    ReviewerRatingDetail,
     ReviewerRequestOut,
     ReviewHeatmapItem,
     ReviewerScoreTimeseriesItem,
@@ -1113,11 +1113,12 @@ def submit_ratings(
             "Ratings can only be submitted while the paper is in REVIEW_DONE",
         )
 
-    valid_reviewer_ids = {
-        r["id"]
+    completed_reviewers = {
+        r["id"]: r
         for r in repository.list_paper_reviewers(paper_id, round_=int(paper["round"]))
         if r["status"] == ReviewerStatus.COMPLETED.value
     }
+    valid_reviewer_ids = set(completed_reviewers)
     for item in ratings:
         if str(item.reviewer_id) not in valid_reviewer_ids:
             raise HTTPException(
@@ -1134,6 +1135,19 @@ def submit_ratings(
             quantity_score=item.quantity_score,
             timeliness_score=item.timeliness_score,
             reason_text=item.reason_text,
+            round_=int(paper["round"]),
+        )
+        reviewer_row = completed_reviewers[str(item.reviewer_id)]
+        score_service.sync_rating_to_score(
+            lab_id=paper["lab_id"],
+            paper_id=paper_id,
+            reviewer_id=str(item.reviewer_id),
+            reviewer_user_id=reviewer_row["user_id"],
+            rater_id=str(actor.id),
+            quality_score=item.quality_score,
+            quantity_score=item.quantity_score,
+            timeliness_score=item.timeliness_score,
+            reason=item.reason_text,
             round_=int(paper["round"]),
         )
 
@@ -1507,7 +1521,7 @@ def restart_round(paper_id: str, actor: User) -> PaperOut:
     notifications.notify_many(
         list(repository.list_paper_author_ids(paper_id)),
         type_="paper_restarted",
-        subject=f"New review round started",
+        subject="New review round started",
         message=f"Round {updated['round']} has begun for '{updated.get('title') or paper_id}'.",
         send_mail=False,
     )
@@ -1533,221 +1547,36 @@ def list_activity(paper_id: str, actor: User) -> list[ActivityOut]:
     ]
 
 
-def _date_str(value: Any) -> str:
-    dt = _parse_dt(value)
-    return dt.date().isoformat() if dt else ""
-
-
-def _rating_average(row: dict[str, Any]) -> float:
-    scores = [
-        row.get("quality_score"),
-        row.get("quantity_score"),
-        row.get("timeliness_score"),
-    ]
-    present_scores = [float(score) for score in scores if score is not None]
-    if present_scores:
-        return sum(present_scores) / len(present_scores)
-    rating = row.get("rating")
-    return float(rating) if rating is not None else 0.0
-
-
 def get_review_heatmap(lab_id: str, actor: User) -> list[ReviewHeatmapItem]:
-    """Daily count of completed reviews in the lab — fuels the
-    contribution-style heatmap."""
-    _require_lab_member(lab_id, actor)
-    rows = repository.list_completed_reviews_for_lab(lab_id)
-
-    by_day: dict[str, int] = {}
-    for row in rows:
-        day = _date_str(row.get("completed_at"))
-        if not day:
-            continue
-        by_day[day] = by_day.get(day, 0) + 1
-
     return [
-        ReviewHeatmapItem(date=day, count=count)
-        for day, count in sorted(by_day.items())
+        ReviewHeatmapItem(**item.model_dump())
+        for item in score_service.get_review_heatmap(lab_id, actor)
     ]
-
-
-def _user_brief_from_paper_reviewer(row: dict[str, Any]) -> UserBrief:
-    paper_reviewer = row.get("paper_reviewers") or {}
-    user_row = paper_reviewer.get("users") or {}
-    return _user_brief(user_row | {"id": paper_reviewer.get("user_id") or user_row.get("id")})
-
 
 def get_reviewer_leaderboard(
     lab_id: str, actor: User
 ) -> list[ReviewerLeaderboardItem]:
-    """Reviewers ranked by average author rating (descending). Tie
-    breaker is total ratings, then total completed reviews."""
-    _require_lab_member(lab_id, actor)
-
-    rating_rows = repository.list_ratings_for_lab(lab_id)
-    completed_rows = repository.list_completed_reviews_for_lab(lab_id)
-
-    # Aggregate ratings per reviewer user using the mean of quality,
-    # quantity, and timeliness for each review.
-    by_user_rating: dict[str, list[float]] = {}
-    user_info: dict[str, dict[str, Any]] = {}
-    for row in rating_rows:
-        paper_reviewer = row.get("paper_reviewers") or {}
-        user_id = paper_reviewer.get("user_id")
-        if not user_id:
-            continue
-        by_user_rating.setdefault(user_id, []).append(_rating_average(row))
-        users = paper_reviewer.get("users") or {}
-        if user_id not in user_info:
-            user_info[user_id] = users | {"id": user_id}
-
-    # Count completed reviews per reviewer (also surfaces reviewers with
-    # 0 ratings so they still appear in the list).
-    completed_counts: dict[str, int] = {}
-    for row in completed_rows:
-        user_id = row.get("user_id")
-        if not user_id:
-            continue
-        completed_counts[user_id] = completed_counts.get(user_id, 0) + 1
-        if user_id not in user_info:
-            user_info[user_id] = (row.get("users") or {}) | {"id": user_id}
-
-    items: list[ReviewerLeaderboardItem] = []
-    for user_id, info in user_info.items():
-        ratings = by_user_rating.get(user_id, [])
-        avg = (sum(ratings) / len(ratings)) if ratings else 0.0
-        items.append(
-            ReviewerLeaderboardItem(
-                user=_user_brief(info),
-                average_rating=round(avg, 2),
-                rating_count=len(ratings),
-                completed_review_count=completed_counts.get(user_id, 0),
-            )
-        )
-
-    items.sort(
-        key=lambda i: (
-            -i.average_rating,
-            -i.rating_count,
-            -i.completed_review_count,
-            i.user.display_name.lower(),
-        )
-    )
-    return items
+    return [
+        ReviewerLeaderboardItem(**item.model_dump())
+        for item in score_service.get_reviewer_leaderboard(lab_id, actor)
+    ]
 
 
 def get_reviewer_review_detail(
     lab_id: str, user_id: str, actor: User
 ) -> ReviewerDetailOut:
-    """All ratings for one reviewer in a lab, with rater info and
-    comment text."""
-    _require_lab_member(lab_id, actor)
-
-    rating_rows = repository.list_ratings_for_lab(lab_id)
-    completed_rows = repository.list_completed_reviews_for_lab(lab_id)
-
-    rater_ids: set[str] = set()
-    own_ratings: list[dict[str, Any]] = []
-    user_info: dict[str, Any] | None = None
-
-    for row in rating_rows:
-        paper_reviewer = row.get("paper_reviewers") or {}
-        if paper_reviewer.get("user_id") != user_id:
-            continue
-        own_ratings.append(row)
-        if not user_info:
-            user_info = (paper_reviewer.get("users") or {}) | {"id": user_id}
-        if row.get("rater_id"):
-            rater_ids.add(row["rater_id"])
-
-    completed_count = 0
-    for row in completed_rows:
-        if row.get("user_id") == user_id:
-            completed_count += 1
-            if not user_info:
-                user_info = (row.get("users") or {}) | {"id": user_id}
-
-    if not user_info:
-        # Reviewer is not present in this lab's review data
-        user_row = repository.get_user(user_id)
-        if not user_row:
-            raise HTTPException(status.HTTP_404_NOT_FOUND, "Reviewer not found")
-        user_info = user_row
-
-    raters_lookup: dict[str, dict[str, Any]] = {
-        u["id"]: u for u in repository.list_users(rater_ids)
-    }
-
-    details: list[ReviewerRatingDetail] = []
-    for row in own_ratings:
-        rater_id = row.get("rater_id")
-        rater_brief: UserBrief | None = None
-        if rater_id and rater_id in raters_lookup:
-            rater_brief = _user_brief(raters_lookup[rater_id])
-        elif rater_id:
-            rater_brief = UserBrief(id=rater_id, display_name="Unknown")
-
-        average_score = _rating_average(row)
-        fallback_rating = int(row.get("rating") or round(average_score) or 0)
-
-        details.append(
-            ReviewerRatingDetail(
-                rating_id=row["id"],
-                paper_id=row["paper_id"],
-                paper_title=row.get("paper_title") or "",
-                quality_score=int(row.get("quality_score") or fallback_rating),
-                quantity_score=int(row.get("quantity_score") or fallback_rating),
-                timeliness_score=int(row.get("timeliness_score") or fallback_rating),
-                average_score=round(average_score, 2),
-                reason_text=row.get("reason_text"),
-                rater=rater_brief,
-                round=int(row.get("round") or 0),
-                created_at=_parse_dt(row["created_at"]) or datetime.utcnow(),
-            )
-        )
-
-    details.sort(key=lambda d: d.created_at, reverse=True)
-
-    rating_values = [d.average_score for d in details]
-    avg = (sum(rating_values) / len(rating_values)) if rating_values else 0.0
-
     return ReviewerDetailOut(
-        user=_user_brief(user_info),
-        average_rating=round(avg, 2),
-        rating_count=len(rating_values),
-        completed_review_count=completed_count,
-        ratings=details,
+        **score_service.get_reviewer_review_detail(lab_id, user_id, actor).model_dump()
     )
 
 
 def get_reviewer_score_timeseries(
     lab_id: str, user_id: str, actor: User
 ) -> list[ReviewerScoreTimeseriesItem]:
-    """Per-day average rating for a reviewer — fuels the activity chart."""
-    _require_lab_member(lab_id, actor)
-
-    rating_rows = repository.list_ratings_for_lab(lab_id)
-    by_day: dict[str, list[float]] = {}
-    for row in rating_rows:
-        paper_reviewer = row.get("paper_reviewers") or {}
-        if paper_reviewer.get("user_id") != user_id:
-            continue
-        day = _date_str(row.get("created_at"))
-        if not day:
-            continue
-        by_day.setdefault(day, []).append(_rating_average(row))
-
-    out: list[ReviewerScoreTimeseriesItem] = []
-    for day in sorted(by_day):
-        ratings = by_day[day]
-        avg = sum(ratings) / len(ratings)
-        out.append(
-            ReviewerScoreTimeseriesItem(
-                date=day,
-                average_rating=round(avg, 2),
-                rating_count=len(ratings),
-            )
-        )
-    return out
+    return [
+        ReviewerScoreTimeseriesItem(**item.model_dump())
+        for item in score_service.get_reviewer_score_timeseries(lab_id, user_id, actor)
+    ]
 
 
 def list_lab_activity(lab_id: str, actor: User) -> list[ActivityOut]:
