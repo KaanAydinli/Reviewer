@@ -58,7 +58,7 @@ export function PaperModalShell({ paperId }: Props) {
   const isHost = role === 'host' && labData?.hosted_lab?.id === paper?.lab_id;
 
   return (
-    <div className="fixed inset-0 z-40 flex items-start justify-center overflow-y-auto bg-neutral-950/40 backdrop-blur-md px-4 py-6 sm:px-6 sm:py-10">
+    <div className="fixed inset-0 z-40 flex items-center justify-center bg-neutral-950/40 backdrop-blur-md px-4 py-6 sm:px-6 sm:py-10">
       {/* Backdrop click closes */}
       <button
         type="button"
@@ -67,7 +67,7 @@ export function PaperModalShell({ paperId }: Props) {
         className="fixed inset-0 -z-10 cursor-default"
       />
 
-      <div className="relative my-auto w-full max-w-6xl rounded-3xl border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-950 shadow-2xl">
+      <div className="relative flex max-h-[calc(100vh-3rem)] w-full max-w-6xl flex-col overflow-hidden rounded-3xl border border-neutral-200 bg-white shadow-2xl dark:border-neutral-800 dark:bg-neutral-950 sm:max-h-[calc(100vh-5rem)]">
         <button
           type="button"
           onClick={() => router.back()}
@@ -77,7 +77,7 @@ export function PaperModalShell({ paperId }: Props) {
           <X size={14} />
         </button>
 
-        <div className="px-6 py-7 sm:px-8 sm:py-8">
+        <div className="min-h-0 flex-1 overflow-y-auto px-6 py-7 sm:px-8 sm:py-8">
           {error && (
             <p className="rounded-lg bg-red-500/10 px-3 py-2 text-sm text-red-600 dark:text-red-300">
               {error}
