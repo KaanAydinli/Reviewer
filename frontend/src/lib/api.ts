@@ -879,5 +879,5 @@ export const getRecommendations = (
     body: JSON.stringify({ current_venue_id: currentVenueId ?? null, force }),
   });
 
-export const getPaperParse = (paperId: string): Promise<PaperParseOut> =>
-  apiFetch<PaperParseOut>(`/paper-analysis/papers/${paperId}/parse`);
+export const getPaperParse = (paperId: string, force = false): Promise<PaperParseOut> =>
+  apiFetch<PaperParseOut>(`/paper-analysis/papers/${paperId}/parse${force ? '?force=true' : ''}`, { method: 'POST' });

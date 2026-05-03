@@ -284,6 +284,7 @@ def _build_paper(paper_row: dict[str, Any]) -> PaperOut:
         previous_round_reviewers=previous_round_reviewers,
         meta=meta_out,
         ai_suggestions=paper_row.get("ai_suggestions"),
+        paper_parse_cache=paper_row.get("paper_parse_cache"),
         venue_id=paper_row.get("venue_id"),
         created_by=paper_row.get("created_by"),
         created_at=_parse_dt(paper_row["created_at"]),

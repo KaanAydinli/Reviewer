@@ -45,7 +45,8 @@ export function PaperDetailLayout({ paper: initial, currentUserId, isHost, onPap
   const [startingReview, setStartingReview] = useState(false);
   const [startError, setStartError] = useState<string | null>(null);
   const [showAddReviewer, setShowAddReviewer] = useState(false);
-  const [paperParse, setPaperParse] = useState<PaperParseOut | null>(null);
+  const cachedParse = paper.paper_parse_cache as PaperParseOut | null | undefined;
+  const [paperParse, setPaperParse] = useState<PaperParseOut | null>(cachedParse ?? null);
 
   const isCreationComplete = !!(paper.meta.tag && paper.meta.paper_type && paper.venue_id);
 
@@ -65,17 +66,15 @@ export function PaperDetailLayout({ paper: initial, currentUserId, isHost, onPap
   useEffect(() => { onPaperChange(paper); }, [paper, onPaperChange]);
 
   useEffect(() => {
+    if (cachedParse) return; // already seeded from cache
     let cancelled = false;
-    setPaperParse(null);
     getPaperParse(paper.id)
       .then((parsed) => {
         if (!cancelled) setPaperParse(parsed);
       })
-      .catch(() => {
-        if (!cancelled) setPaperParse(null);
-      });
+      .catch(() => {/* leave null */});
     return () => { cancelled = true; };
-  }, [paper.id]);
+  }, [paper.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Poll while AI is running in the parallel review phase.
   useEffect(() => {

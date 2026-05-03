@@ -313,10 +313,11 @@ def get_paper_project_tex_files(
 @router.post("/papers/{paper_id}/parse", response_model=PaperParseOut)
 def parse_paper(
     paper_id: uuid.UUID,
+    force: bool = False,
     db: Session = Depends(get_db),
     _: User = Depends(get_current_user),
 ):
-    return parse_service.parse_paper(db, paper_id)
+    return parse_service.parse_paper(db, paper_id, force=force)
 
 
 @router.post("/papers/{paper_id}/recommend", response_model=PaperRecommendationsOut)
@@ -462,17 +463,6 @@ def delete_tag(
         raise _HTTP(status_code=403, detail="System tags cannot be deleted")
     db.delete(tag)
     db.commit()
-
-
-# ---------- Paper parse ----------
-
-@router.get("/papers/{paper_id}/parse", response_model=PaperParseOut)
-def get_paper_parse(
-    paper_id: uuid.UUID,
-    db: Session = Depends(get_db),
-    _: User = Depends(get_current_user),
-):
-    return parse_service.parse_paper(db, paper_id)
 
 
 # ---------- Conversion jobs ----------

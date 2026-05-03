@@ -19,6 +19,7 @@ from ..parser.paper_parser import PaperParser
 from ..parser.project_loader import OverleafProjectLoader
 from ..schemas import PaperParseOut
 from .template_service import _accept_invite_via_ai
+from app.db import paper_repository
 
 _BLANK_VENUE_PROFILE = VenueProfile(
     id="__parse_only__",
@@ -27,10 +28,15 @@ _BLANK_VENUE_PROFILE = VenueProfile(
 )
 
 
-def parse_paper(db: Session, paper_id: uuid.UUID) -> PaperParseOut:
+def parse_paper(db: Session, paper_id: uuid.UUID, force: bool = False) -> PaperParseOut:
     paper = db.get(ReviewPaper, paper_id)
     if not paper:
         raise HTTPException(status_code=404, detail="Paper not found")
+
+    if not force:
+        paper_row = paper_repository.get_paper(str(paper_id))
+        if paper_row and paper_row.get("paper_parse_cache"):
+            return PaperParseOut.model_validate(paper_row["paper_parse_cache"])
 
     project_id = GitProjectLoader.extract_project_id(paper.overleaf_url)
     if not project_id:
@@ -70,7 +76,7 @@ def parse_paper(db: Session, paper_id: uuid.UUID) -> PaperParseOut:
         if s.title.value and s.type != SectionType.ABSTRACT
     ]
 
-    return PaperParseOut(
+    out = PaperParseOut(
         title=p.metadata.title.value or None,
         abstract=abstract_text or None,
         content_snippet=snippet,
@@ -80,6 +86,13 @@ def parse_paper(db: Session, paper_id: uuid.UUID) -> PaperParseOut:
         abstract_word_count=p.abstract_word_count.value or None,
         issues=[i.message for i in parse_result.issues],
     )
+
+    try:
+        paper_repository.update_paper_parse_cache(str(paper_id), out.model_dump(mode="json"))
+    except Exception:
+        pass  # caching is best-effort
+
+    return out
 
 
 # ------------------------------------------------------------------

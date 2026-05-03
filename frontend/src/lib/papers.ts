@@ -93,6 +93,7 @@ export type Paper = {
   previous_round_reviewers: PreviousRoundReviewer[];
   meta: PaperMeta;
   ai_suggestions?: Record<string, unknown> | null;
+  paper_parse_cache?: Record<string, unknown> | null;
   venue_id?: number | null;
   created_by: string;
   created_at: string;

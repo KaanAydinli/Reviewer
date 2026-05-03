@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from datetime import date, datetime
-from typing import Any, Literal
+from typing import Any, Literal, Optional
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
@@ -86,6 +86,9 @@ class PaperOut(BaseModel):
     reviewers: list[ReviewerOut]
     previous_round_reviewers: list[PreviousRoundReviewerOut] = Field(default_factory=list)
     meta: PaperMetaOut
+    ai_suggestions: Optional[dict] = None
+    paper_parse_cache: Optional[dict] = None
+    venue_id: Optional[int] = None
     created_by: UUID
     created_at: datetime
     updated_at: datetime

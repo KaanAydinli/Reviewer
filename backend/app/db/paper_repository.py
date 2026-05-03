@@ -189,6 +189,10 @@ def update_paper_ai_suggestions(paper_id: str, suggestions: dict) -> None:
     update_paper_fields(paper_id, ai_suggestions=suggestions)
 
 
+def update_paper_parse_cache(paper_id: str, parse_out: dict) -> None:
+    update_paper_fields(paper_id, paper_parse_cache=parse_out)
+
+
 def transition_paper_status(
     paper_id: str, expected: PaperStatus, target: PaperStatus
 ) -> dict[str, Any]:
