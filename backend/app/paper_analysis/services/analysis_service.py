@@ -11,10 +11,13 @@ from sqlalchemy.orm import Session
 
 from pathlib import Path
 
+import tempfile
+
 from ..database.models import AnalysisRun, ReviewPaper, Venue
-from ..git_loader.constants import SNAPSHOTS_DIR
 from ..format_checker.format_checker import FormatChecker
 from ..git_loader.git_project_loader import GitProjectLoader
+from ..storage import download_paper_to_directory, upload_paper_directory
+from ..parser.project_loader import OverleafProjectLoader
 from ..models.enums import CitationOrdering, WordCountTarget
 from ..models.profiles import VenueProfile
 from ..models.specs import CitationStyle as DomainCitationStyle
@@ -144,6 +147,46 @@ def _run_to_out(run: AnalysisRun) -> AnalysisRunOut:
 
 # ---------- Core analysis runner ----------
 
+def _load_paper_project(db: Session, paper: ReviewPaper, project_id: str):
+    """Load paper from Supabase snapshot if available, otherwise clone and upload."""
+    paper_id = str(paper.id)
+
+    # If we have a Supabase snapshot, download to a temp dir and load from there
+    if paper.local_path:
+        with tempfile.TemporaryDirectory(prefix="paper_load_") as tmp:
+            try:
+                download_paper_to_directory(paper_id, Path(tmp))
+                result = OverleafProjectLoader().load(
+                    tmp, main_file=paper.main_tex_path or None, project_name=project_id
+                )
+                if result.success:
+                    return result
+            except (RuntimeError, Exception):
+                pass  # fall through to re-clone
+
+    # Clone fresh, upload snapshot, save marker
+    with tempfile.TemporaryDirectory(prefix="paper_clone_") as tmp:
+        clone_dir = Path(tmp) / project_id
+        load_result = GitProjectLoader().load_or_pull(
+            project_id,
+            cached_path=clone_dir,
+            main_file=paper.main_tex_path or None,
+        )
+        if not load_result.success:
+            msgs = "; ".join(i.message for i in load_result.issues)
+            raise RuntimeError(f"Failed to load project: {msgs}")
+
+        if clone_dir.exists():
+            try:
+                upload_paper_directory(paper_id, clone_dir)
+                paper.local_path = paper_id  # marker: Supabase key = {paper_id}.zip
+                db.commit()
+            except Exception:
+                pass  # non-fatal — result still returned
+
+        return load_result
+
+
 def _set_run_stage(db: Session, run: AnalysisRun, stage: str) -> None:
     run.stage = stage
     db.commit()
@@ -180,20 +223,7 @@ def _execute_run(
         if not project_id:
             raise ValueError(f"Could not parse project ID from: {paper.overleaf_url}")
 
-        cached_path = Path(paper.local_path) if paper.local_path else SNAPSHOTS_DIR / "papers" / str(paper.id)
-        load_result = GitProjectLoader().load_or_pull(
-            project_id,
-            cached_path=cached_path,
-            main_file=paper.main_tex_path or None,
-        )
-        if not load_result.success:
-            msgs = "; ".join(i.message for i in load_result.issues)
-            raise RuntimeError(f"Failed to load project: {msgs}")
-
-        # Persist snapshot path so next run skips the clone entirely
-        if not paper.local_path:
-            paper.local_path = str(cached_path)
-            db.commit()
+        load_result = _load_paper_project(db, paper, project_id)
 
         _set_run_stage(db, run, "parsing")
         venue_profile = _build_venue_profile(venue)

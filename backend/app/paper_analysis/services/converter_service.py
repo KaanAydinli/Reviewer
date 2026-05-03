@@ -313,6 +313,22 @@ def get_by_id(db: Session, job_id: int) -> ConversionJobOut:
     return _job_to_out(job)
 
 
+def delete_job(db: Session, job_id: int) -> None:
+    job = db.get(ConversionJob, job_id)
+    if not job:
+        raise HTTPException(status_code=404, detail="Conversion job not found")
+    if job.status == "running":
+        raise HTTPException(status_code=409, detail="Cannot delete a running job")
+    if job.output_bundle_path:
+        from ..storage import delete_conversion_zip
+        try:
+            delete_conversion_zip(job.id)
+        except Exception:
+            pass
+    db.delete(job)
+    db.commit()
+
+
 def get_download_bundle(db: Session, job_id: int) -> tuple[str, bytes]:
     job = db.get(ConversionJob, job_id)
     if not job:

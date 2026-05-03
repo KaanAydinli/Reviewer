@@ -274,6 +274,10 @@ export function PaperDetailLayout({ paper: initial, currentUserId, isHost, onPap
             startRerunCheck={startRerunCheck}
           />
 
+          {(paper.status === 'READY_TO_SUBMIT' || paper.round > 1) && (
+            <ConvertPaperPanel paper={paper} />
+          )}
+
           {/* Always-visible: notify panel for authors in REVIEW_IN_PROGRESS */}
           {role === 'author' && paper.status === 'REVIEW_IN_PROGRESS' && (
             <NotifyReviewersPanel paper={paper} />
@@ -604,12 +608,9 @@ function StagePanel({
     case 7:
       return (
         <PrimarySection title="Ready to submit">
-          <div className="space-y-4">
-            <p className="text-sm text-neutral-700 dark:text-neutral-200">
-              All steps are complete. Submit the paper to your venue, or start a new round if revisions are needed.
-            </p>
-            <ConvertPaperPanel paper={paper} />
-          </div>
+          <p className="text-sm text-neutral-700 dark:text-neutral-200">
+            All steps are complete. Submit the paper to your venue, or start a new round if revisions are needed.
+          </p>
         </PrimarySection>
       );
 

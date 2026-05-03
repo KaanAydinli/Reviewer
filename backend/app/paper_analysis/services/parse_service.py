@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-import shutil
+import tempfile
 import uuid
 from pathlib import Path
 
@@ -8,7 +8,7 @@ from fastapi import HTTPException
 from sqlalchemy.orm import Session
 
 from ..database.models import ReviewPaper
-from ..git_loader.constants import PARSE_SNIPPET_WORD_LIMIT, SNAPSHOTS_DIR
+from ..git_loader.constants import PARSE_SNIPPET_WORD_LIMIT
 from ..git_loader.git_project_loader import GitProjectLoader
 from ..models.enums import SectionType
 from ..models.latex_object import LatexEnvironment, LatexObject, LatexText
@@ -18,6 +18,7 @@ from ..models.specs import FormatSpec, ReferenceSpec
 from ..parser.paper_parser import PaperParser
 from ..parser.project_loader import OverleafProjectLoader
 from ..schemas import PaperParseOut
+from ..storage import download_paper_to_directory, upload_paper_directory
 from .template_service import _accept_invite_via_ai
 from app.db import paper_repository
 
@@ -42,26 +43,52 @@ def parse_paper(db: Session, paper_id: uuid.UUID, force: bool = False) -> PaperP
     if not project_id:
         raise HTTPException(status_code=422, detail="Could not parse Overleaf project ID from paper URL")
 
-    cached_path = Path(paper.local_path) if paper.local_path else SNAPSHOTS_DIR / "papers" / str(paper.id)
-    needs_clone = not (cached_path / ".git").exists()
-    if needs_clone:
-        _accept_invite_via_ai(paper.overleaf_invite_url)
+    paper_id = str(paper.id)
 
-    load_result = GitProjectLoader().load_or_pull(
-        project_id,
-        cached_path=cached_path,
-        main_file=paper.main_tex_path or None,
-    )
-    if not load_result.success:
-        msgs = "; ".join(i.message for i in load_result.issues)
-        raise HTTPException(status_code=422, detail=f"Could not load project: {msgs}")
+    # Try Supabase snapshot first
+    if paper.local_path:
+        with tempfile.TemporaryDirectory(prefix="paper_load_") as tmp:
+            try:
+                download_paper_to_directory(paper_id, Path(tmp))
+                load_result = OverleafProjectLoader().load(
+                    tmp, main_file=paper.main_tex_path or None, project_name=project_id
+                )
+                if load_result.success:
+                    return _build_parse_out(paper_id, load_result)
+            except Exception:
+                pass  # fall through to re-clone
 
-    if not paper.local_path:
-        paper.local_path = str(cached_path)
-        db.commit()
+    # Clone fresh, upload, save marker
+    _accept_invite_via_ai(paper.overleaf_invite_url)
+    with tempfile.TemporaryDirectory(prefix="paper_clone_") as tmp:
+        clone_dir = Path(tmp) / project_id
+        load_result = GitProjectLoader().load_or_pull(
+            project_id,
+            cached_path=clone_dir,
+            main_file=paper.main_tex_path or None,
+        )
+        if not load_result.success:
+            msgs = "; ".join(i.message for i in load_result.issues)
+            raise HTTPException(status_code=422, detail=f"Could not load project: {msgs}")
 
+        if clone_dir.exists():
+            try:
+                upload_paper_directory(paper_id, clone_dir)
+                paper.local_path = paper_id
+                db.commit()
+            except Exception:
+                pass
+
+        return _build_parse_out(paper_id, load_result)
+
+
+# ------------------------------------------------------------------
+# Helpers
+# ------------------------------------------------------------------
+
+def _build_parse_out(paper_id: str, load_result) -> PaperParseOut:
     parse_result = PaperParser().parse(
-        paper_id=str(paper.id),
+        paper_id=paper_id,
         project=load_result.project,
         venue_profile=_BLANK_VENUE_PROFILE,
     )
@@ -88,16 +115,12 @@ def parse_paper(db: Session, paper_id: uuid.UUID, force: bool = False) -> PaperP
     )
 
     try:
-        paper_repository.update_paper_parse_cache(str(paper_id), out.model_dump(mode="json"))
+        paper_repository.update_paper_parse_cache(paper_id, out.model_dump(mode="json"))
     except Exception:
-        pass  # caching is best-effort
+        pass
 
     return out
 
-
-# ------------------------------------------------------------------
-# Helpers
-# ------------------------------------------------------------------
 
 def _extract_abstract_text(paper: Paper) -> str:
     abstract_section = paper.get_section_by_type(SectionType.ABSTRACT)

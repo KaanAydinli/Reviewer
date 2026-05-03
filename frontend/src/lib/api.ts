@@ -553,6 +553,9 @@ export const getAnalysisRun = (runId: number): Promise<AnalysisRunOut> =>
 export const getConversionJob = (jobId: number): Promise<ConversionJobOut> =>
   apiFetch<ConversionJobOut>(`/paper-analysis/conversions/${jobId}`);
 
+export const deleteConversionJob = (jobId: number): Promise<void> =>
+  apiFetch<void>(`/paper-analysis/conversions/${jobId}`, { method: 'DELETE' });
+
 export const listConversionJobsForPaper = (paperId: string): Promise<ConversionJobOut[]> =>
   apiFetch<ConversionJobOut[]>(`/paper-analysis/papers/${paperId}/conversions`);
 
