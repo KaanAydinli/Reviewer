@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 
 from pathlib import Path
 
+import concurrent.futures
 import tempfile
 
 from ..database.models import AnalysisRun, ReviewPaper, Venue
@@ -20,6 +21,7 @@ from ..storage import download_paper_to_directory, upload_paper_directory
 from ..parser.project_loader import OverleafProjectLoader
 from ..models.enums import CitationOrdering, WordCountTarget
 from ..models.profiles import VenueProfile
+from ..models.reports import FormatReport, ReferenceReport
 from ..models.specs import CitationStyle as DomainCitationStyle
 from ..models.specs import FormatSpec as DomainFormatSpec
 from ..models.specs import ReferenceSpec as DomainReferenceSpec
@@ -147,6 +149,15 @@ def _run_to_out(run: AnalysisRun) -> AnalysisRunOut:
 
 # ---------- Core analysis runner ----------
 
+def _run_with_timeout(fn, *, timeout: int, fallback):
+    with concurrent.futures.ThreadPoolExecutor(max_workers=1) as executor:
+        future = executor.submit(fn)
+        try:
+            return future.result(timeout=timeout)
+        except concurrent.futures.TimeoutError:
+            return fallback
+
+
 def _load_paper_project(db: Session, paper: ReviewPaper, project_id: str):
     """Load paper from Supabase snapshot if available, otherwise clone and upload."""
     paper_id = str(paper.id)
@@ -239,12 +250,20 @@ def _execute_run(
 
         if run_format:
             _set_run_stage(db, run, "running_format_check")
-            fmt_report = FormatChecker().run_check(paper_obj, venue_profile, load_result.project)
+            fmt_report = _run_with_timeout(
+                lambda: FormatChecker().run_check(paper_obj, venue_profile, load_result.project),
+                timeout=45,
+                fallback=FormatReport(summary="timed_out"),
+            )
             format_report_dict = dataclasses.asdict(fmt_report)
 
         if run_reference:
             _set_run_stage(db, run, "running_reference_check")
-            ref_report = ReferenceChecker().run_check(paper_obj, venue_profile)
+            ref_report = _run_with_timeout(
+                lambda: ReferenceChecker().run_check(paper_obj, venue_profile),
+                timeout=45,
+                fallback=ReferenceReport(summary="timed_out"),
+            )
             reference_report_dict = dataclasses.asdict(ref_report)
 
         run.format_report = format_report_dict
