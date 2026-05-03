@@ -420,6 +420,33 @@ def post_format_comments(
     return analysis_service.post_format_comments(db, run_id)
 
 
+# ---------- Tags ----------
+
+@router.get("/tags", response_model=list[PaperTagOut])
+def list_tags(
+    db: Session = Depends(get_db),
+    _: User = Depends(get_current_user),
+):
+    from .database.models import PaperTag
+    return db.query(PaperTag).order_by(PaperTag.name).all()
+
+
+@router.post("/tags", response_model=PaperTagOut, status_code=201)
+def create_tag(
+    body: CreateTagRequest,
+    db: Session = Depends(get_db),
+    _: User = Depends(get_current_user),
+):
+    from .database.models import PaperTag
+    import re
+    slug = body.slug or re.sub(r"[^a-z0-9]+", "-", body.name.lower()).strip("-")
+    tag = PaperTag(name=body.name, slug=slug, description=body.description, is_system=False)
+    db.add(tag)
+    db.commit()
+    db.refresh(tag)
+    return tag
+
+
 # ---------- Recommendations ----------
 
 @router.post("/papers/{paper_id}/recommend", response_model=PaperRecommendationsOut)

@@ -796,6 +796,25 @@ export type FormatSpecOut = {
   created_at: string;
 };
 
+// ---------- Tags ----------
+
+export type PaperTagOut = {
+  id: number;
+  name: string;
+  slug: string;
+  description?: string | null;
+  is_system: boolean;
+};
+
+export const listPaperTags = (): Promise<PaperTagOut[]> =>
+  apiFetch<PaperTagOut[]>('/paper-analysis/tags');
+
+export const createPaperTag = (name: string, description?: string): Promise<PaperTagOut> =>
+  apiFetch<PaperTagOut>('/paper-analysis/tags', {
+    method: 'POST',
+    body: JSON.stringify({ name, description: description ?? null }),
+  });
+
 // ---------- Recommendations ----------
 
 export type TagRecommendationOut = {

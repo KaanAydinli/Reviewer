@@ -3,7 +3,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Literal, Optional
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 import uuid
 
 from .models.enums import CitationOrdering, Severity, WordCountTarget
@@ -447,6 +447,22 @@ class AnonymizeRequest(BaseModel):
     venue_id: int
     output_mode: Literal["in_place", "new_project", "download_bundle"] = "download_bundle"
     generated_main_tex_path: Optional[str] = None
+
+
+# ---------- Tags ----------
+
+class PaperTagOut(BaseModel):
+    id: int
+    name: str
+    slug: str
+    description: Optional[str] = None
+    is_system: bool = False
+
+
+class CreateTagRequest(BaseModel):
+    name: str = Field(min_length=1, max_length=100)
+    slug: Optional[str] = Field(default=None, max_length=100)
+    description: Optional[str] = Field(default=None, max_length=500)
 
 
 # ---------- Recommendation ----------
