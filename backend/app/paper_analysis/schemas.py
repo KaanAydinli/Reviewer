@@ -181,6 +181,7 @@ class AnalysisPaperOut(BaseModel):
 
 class RecommendRequest(BaseModel):
     current_venue_id: Optional[int] = None
+    force: bool = False
 
 
 class TagRecommendationOut(BaseModel):
@@ -450,68 +451,6 @@ class AnonymizeRequest(BaseModel):
     output_mode: Literal["in_place", "new_project", "download_bundle"] = "download_bundle"
     generated_main_tex_path: Optional[str] = None
 
-
-# ---------- Tags ----------
-
-class PaperTagOut(BaseModel):
-    id: int
-    name: str
-    slug: str
-    description: Optional[str] = None
-    is_system: bool = False
-
-
-class CreateTagRequest(BaseModel):
-    name: str = Field(min_length=1, max_length=100)
-    slug: Optional[str] = Field(default=None, max_length=100)
-    description: Optional[str] = Field(default=None, max_length=500)
-
-
-# ---------- Recommendation ----------
-
-class RecommendRequest(BaseModel):
-    current_venue_id: Optional[int] = None
-
-
-class TagRecommendationOut(BaseModel):
-    tag_id: int
-    tag_slug: str
-    tag_name: str
-    reason: str
-
-
-class TypeRecommendationOut(BaseModel):
-    paper_type: str
-    reason: str
-
-
-class VenueRecommendationItem(BaseModel):
-    venue_id: Optional[int] = None
-    name: str
-    description: Optional[str] = None
-    reason: str
-    has_template: bool
-    venue_url: Optional[str] = None
-    template_url: Optional[str] = None
-
-
-class PaperRecommendationsOut(BaseModel):
-    tag: Optional[TagRecommendationOut] = None
-    paper_type: Optional[TypeRecommendationOut] = None
-    venues: list[VenueRecommendationItem] = []
-
-
-# ---------- Paper parse ----------
-
-class PaperParseOut(BaseModel):
-    title: Optional[str] = None
-    abstract: Optional[str] = None
-    content_snippet: str
-    section_names: list[str] = []
-    page_count: Optional[int] = None
-    word_count: Optional[int] = None
-    abstract_word_count: Optional[int] = None
-    issues: list[str] = []
 
 
 class ConversionJobOut(BaseModel):

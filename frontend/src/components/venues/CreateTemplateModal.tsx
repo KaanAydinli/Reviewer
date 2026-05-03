@@ -188,22 +188,7 @@ export function CreateTemplateModal({ open, theme, labId, inline = false, onClos
               })}
             </div>
           </div>
-          <div className="space-y-2">
-            {candidates.map((candidate) => (
-              <button
-                key={candidate}
-                type="button"
-                onClick={() => handleExtract(candidate)}
-                disabled={loading}
-                className="w-full rounded-xl border px-3 py-2 text-left text-sm font-mono transition-colors hover:bg-black/5 disabled:opacity-50 dark:hover:bg-white/5"
-                style={{ borderColor: theme.border, backgroundColor: theme.innerBg, color: theme.text }}
-              >
-                {candidate}
-              </button>
-            ))}
-          </div>
-        </div>
-      ) : (
+        ) : (
         <div className="space-y-3">
           <div>
             <label className="text-xs font-medium mb-1 block" style={{ color: theme.muted }}>

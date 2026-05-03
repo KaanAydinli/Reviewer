@@ -872,10 +872,11 @@ export type PaperParseOut = {
 export const getRecommendations = (
   paperId: string,
   currentVenueId?: number,
+  force = false,
 ): Promise<PaperRecommendationsOut> =>
   apiFetch<PaperRecommendationsOut>(`/paper-analysis/papers/${paperId}/recommend`, {
     method: 'POST',
-    body: JSON.stringify({ current_venue_id: currentVenueId ?? null }),
+    body: JSON.stringify({ current_venue_id: currentVenueId ?? null, force }),
   });
 
 export const getPaperParse = (paperId: string): Promise<PaperParseOut> =>

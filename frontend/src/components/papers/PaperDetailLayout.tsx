@@ -62,21 +62,6 @@ export function PaperDetailLayout({ paper: initial, currentUserId, isHost, onPap
     setActiveStageIdx(currentStageIdx);
   }, [currentStageIdx]);
 
-  const isCreationComplete = !!(paper.meta.tag && paper.meta.paper_type && paper.venue_id);
-
-  // While on WAITING_FOR_REVIEW without all three fields, hold the user on stage 0.
-  const currentStageIdx =
-    paper.status === 'WAITING_FOR_REVIEW' && !isCreationComplete
-      ? 0
-      : STATUS_TO_STAGE_IDX[paper.status] ?? 1;
-
-  const [activeStageIdx, setActiveStageIdx] = useState(currentStageIdx);
-
-  // Follow the paper when its status advances (or creation becomes complete)
-  useEffect(() => {
-    setActiveStageIdx(currentStageIdx);
-  }, [currentStageIdx]);
-
   useEffect(() => { onPaperChange(paper); }, [paper, onPaperChange]);
 
   useEffect(() => {
@@ -881,10 +866,10 @@ function SuggestionsPanel({ paper, onUpdate }: { paper: Paper; onUpdate: (p: Pap
   const [suggestions, setSuggestions] = useState<PaperRecommendationsOut | null>(cached ?? null);
   const [configureVenueId, setConfigureVenueId] = useState<number | null>(null);
 
-  const run = async () => {
+  const run = async (force = false) => {
     setState('loading');
     try {
-      const result = await getRecommendations(paper.id);
+      const result = await getRecommendations(paper.id, undefined, force);
       setSuggestions(result);
       setState('done');
     } catch {
@@ -920,7 +905,7 @@ function SuggestionsPanel({ paper, onUpdate }: { paper: Paper; onUpdate: (p: Pap
   }
 
   const headerActions = (
-    <button type="button" onClick={run} disabled={state === 'loading'}
+    <button type="button" onClick={() => run(true)} disabled={state === 'loading'}
       className="flex items-center gap-1 text-xs text-neutral-400 hover:text-primary transition disabled:opacity-40">
       <RefreshCw size={11} className={state === 'loading' ? 'animate-spin' : ''} />
       {state === 'loading' ? 'Analysing…' : 'Re-run'}
@@ -932,7 +917,7 @@ function SuggestionsPanel({ paper, onUpdate }: { paper: Paper; onUpdate: (p: Pap
       {state === 'error' && (
         <p className="mb-3 text-xs text-red-500 dark:text-red-400">
           Could not analyse paper.{' '}
-          <button type="button" onClick={run} className="underline">Retry</button>
+          <button type="button" onClick={() => run(true)} className="underline">Retry</button>
         </p>
       )}
       <div className="space-y-4">

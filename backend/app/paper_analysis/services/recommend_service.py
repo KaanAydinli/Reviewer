@@ -25,10 +25,16 @@ def recommend(
     db: Session,
     paper_id: uuid.UUID,
     current_venue_id: int | None,
+    force: bool = False,
 ) -> PaperRecommendationsOut:
     paper = db.get(ReviewPaper, paper_id)
     if not paper:
         raise HTTPException(status_code=404, detail="Paper not found")
+
+    if not force:
+        paper_row = paper_repository.get_paper(str(paper_id))
+        if paper_row and paper_row.get("ai_suggestions"):
+            return PaperRecommendationsOut.model_validate(paper_row["ai_suggestions"])
 
     parse_out = parse_paper(db, paper_id)
     snippet = parse_out.content_snippet

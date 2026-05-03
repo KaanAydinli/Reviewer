@@ -326,7 +326,7 @@ def recommend_paper(
     db: Session = Depends(get_db),
     _: User = Depends(get_current_user),
 ):
-    return recommend_service.recommend(db, paper_id, body.current_venue_id)
+    return recommend_service.recommend(db, paper_id, body.current_venue_id, force=body.force)
 
 
 @router.patch("/papers/{paper_id}", response_model=AnalysisPaperOut)
@@ -462,18 +462,6 @@ def delete_tag(
         raise _HTTP(status_code=403, detail="System tags cannot be deleted")
     db.delete(tag)
     db.commit()
-
-
-# ---------- Recommendations ----------
-
-@router.post("/papers/{paper_id}/recommend", response_model=PaperRecommendationsOut)
-def recommend_paper(
-    paper_id: uuid.UUID,
-    body: RecommendRequest,
-    db: Session = Depends(get_db),
-    _: User = Depends(get_current_user),
-):
-    return recommend_service.recommend(db, paper_id, body.current_venue_id)
 
 
 # ---------- Paper parse ----------
