@@ -376,6 +376,9 @@ def insert_paper_reviewers(
             "user_id": uid,
             "deadline": deadline.isoformat() if deadline else None,
             "round": round_,
+            "status": ReviewerStatus.PENDING.value,
+            "completed_at": None,
+            "reason_text": None,
         }
         for uid in {*user_ids}
     ]

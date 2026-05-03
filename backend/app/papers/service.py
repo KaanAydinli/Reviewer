@@ -338,9 +338,19 @@ def _build_paper(paper_row: dict[str, Any]) -> PaperOut:
 
     meta = repository.get_meta(paper_id)
     checklist_state = meta.get("checklist_state") or {}
+
+    # Compute global_deadline live from active reviewers so it's never stale.
+    _active = {ReviewerStatus.PENDING.value, ReviewerStatus.RESCHEDULED.value}
+    _active_deadlines = [
+        r["deadline"]
+        for r in reviewer_rows
+        if r.get("status") in _active and r.get("deadline")
+    ]
+    computed_global_deadline = _parse_date(max(_active_deadlines)) if _active_deadlines else _parse_date(meta.get("global_deadline"))
+
     meta_out = PaperMetaOut(
         paper_deadline=_parse_date(meta.get("paper_deadline")),
-        global_deadline=_parse_date(meta.get("global_deadline")),
+        global_deadline=computed_global_deadline,
         response_deadline=_parse_date(meta.get("response_deadline")),
         venue=meta.get("venue"),
         tag=paper_row.get("tag"),
@@ -495,10 +505,16 @@ def list_reviewer_candidates(paper_id: str, actor: User) -> list[CandidateOut]:
 
     excluded = {lab["host_id"]}
     excluded.update(repository.list_paper_author_ids(paper_id))
-    # Exclude already-active reviewers (current round) — declined are eligible
+    # Exclude active reviewers (PENDING/RESCHEDULED/COMPLETED) — DECLINED reviewers
+    # remain visible so the host can re-assign them.
     current_round = int(paper["round"])
+    active_statuses = {
+        ReviewerStatus.PENDING.value,
+        ReviewerStatus.RESCHEDULED.value,
+        ReviewerStatus.COMPLETED.value,
+    }
     for r in repository.list_paper_reviewers(paper_id, round_=current_round):
-        if r["status"] in (ReviewerStatus.PENDING.value, ReviewerStatus.COMPLETED.value):
+        if r.get("status") in active_statuses:
             excluded.add(r["user_id"])
 
     eligible_ids = [uid for uid in repository.list_lab_user_ids(lab_id) if uid not in excluded]
@@ -923,7 +939,10 @@ def set_deadline(
 
 
 def _recalculate_global_deadline(paper_id: str, round_: int) -> None:
-    """Set global_deadline to the max deadline of active (PENDING/RESCHEDULED) reviewers."""
+    """Set global_deadline to the latest deadline of active (PENDING/RESCHEDULED) reviewers.
+
+    Hosts see this value — the latest date is the overall bound for the review round.
+    """
     reviewers = repository.list_paper_reviewers(paper_id, round_=round_)
     active_statuses = {ReviewerStatus.PENDING.value, ReviewerStatus.RESCHEDULED.value}
     deadlines = [

@@ -237,50 +237,16 @@ function ReviewerRow({
               Requested date: <strong>{r.pending_request.requested_date}</strong>
             </p>
           )}
-          <div className="mt-3 flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => onResolve('APPROVE')}
-              className="rounded-md bg-emerald-600 px-2.5 py-1 text-[11px] font-medium text-white hover:bg-emerald-500 disabled:opacity-50"
-            >
-              Accept
-            </button>
-            <button
-              type="button"
-              disabled={busy}
-              onClick={
-                r.pending_request.type === 'RESCHEDULE'
-                  ? onShowOverride
-                  : () => onResolve('REJECT')
-              }
-              className="rounded-md border border-neutral-300 px-2.5 py-1 text-[11px] hover:bg-neutral-100 disabled:opacity-50 dark:border-neutral-700 dark:hover:bg-neutral-800"
-            >
-              Decline
-            </button>
-          </div>
-
-          {r.pending_request.type === 'RESCHEDULE' && showOverride && (
-            <div className="mt-3 rounded-md border border-amber-500/20 bg-amber-500/10 p-2">
-              <div className="flex flex-wrap items-end gap-2">
-                <label className="flex flex-col text-[11px] font-medium text-amber-800 dark:text-amber-200">
-                  Override date
-                  <input
-                    type="date"
-                    value={rescheduleDate ?? ''}
-                    onChange={(e) => onChangeRescheduleDate(e.target.value)}
-                    min={minOverrideDate}
-                    className="mt-0.5 rounded-md border border-amber-300/70 bg-amber-100/70 px-2 py-1 text-xs text-amber-950 shadow-sm outline-none hover:bg-amber-100 focus:border-amber-500 focus:ring-2 focus:ring-amber-500/20 dark:border-amber-500/30 dark:bg-neutral-800/80 dark:text-neutral-100 dark:hover:bg-neutral-800"
-                    style={{ colorScheme: 'auto' }}
-                  />
-                </label>
+          {r.pending_request.type === 'RESCHEDULE' ? (
+            <>
+              <div className="mt-3 flex flex-wrap items-center gap-2">
                 <button
                   type="button"
-                  disabled={busy || !rescheduleDate}
-                  onClick={() => onResolve('APPROVE', rescheduleDate)}
-                  className="rounded-md bg-primary px-2.5 py-1 text-[11px] font-medium text-white hover:opacity-90 disabled:opacity-50"
+                  disabled={busy}
+                  onClick={() => onResolve('APPROVE')}
+                  className="rounded-md bg-emerald-600 px-2.5 py-1 text-[11px] font-medium text-white hover:bg-emerald-500 disabled:opacity-50"
                 >
-                  Use override date
+                  Accept
                 </button>
                 <button
                   type="button"
@@ -288,17 +254,70 @@ function ReviewerRow({
                   onClick={() => onResolve('REJECT')}
                   className="rounded-md border border-neutral-300 px-2.5 py-1 text-[11px] hover:bg-neutral-100 disabled:opacity-50 dark:border-neutral-700 dark:hover:bg-neutral-800"
                 >
-                  Keep current date
+                  Decline
                 </button>
                 <button
                   type="button"
                   disabled={busy}
-                  onClick={onCancelOverride}
-                  className="rounded-md px-2.5 py-1 text-[11px] text-neutral-500 hover:text-neutral-800 disabled:opacity-50 dark:text-neutral-400 dark:hover:text-neutral-200"
+                  onClick={showOverride ? onCancelOverride : onShowOverride}
+                  className="rounded-md border border-amber-400/60 bg-amber-500/10 px-2.5 py-1 text-[11px] font-medium text-amber-700 hover:bg-amber-500/20 disabled:opacity-50 dark:text-amber-300"
                 >
-                  Cancel
+                  Assign new date
                 </button>
               </div>
+
+              {showOverride && (
+                <div className="mt-3 rounded-md border border-amber-500/20 bg-amber-500/10 p-2">
+                  <div className="flex flex-wrap items-end gap-2">
+                    <label className="flex flex-col text-[11px] font-medium text-amber-800 dark:text-amber-200">
+                      New date
+                      <input
+                        type="date"
+                        value={rescheduleDate ?? ''}
+                        onChange={(e) => onChangeRescheduleDate(e.target.value)}
+                        min={minOverrideDate}
+                        className="mt-0.5 rounded-md border border-amber-300/70 bg-amber-100/70 px-2 py-1 text-xs text-amber-950 shadow-sm outline-none hover:bg-amber-100 focus:border-amber-500 focus:ring-2 focus:ring-amber-500/20 dark:border-amber-500/30 dark:bg-neutral-800/80 dark:text-neutral-100 dark:hover:bg-neutral-800"
+                        style={{ colorScheme: 'auto' }}
+                      />
+                    </label>
+                    <button
+                      type="button"
+                      disabled={busy || !rescheduleDate}
+                      onClick={() => onResolve('APPROVE', rescheduleDate)}
+                      className="rounded-md bg-primary px-2.5 py-1 text-[11px] font-medium text-white hover:opacity-90 disabled:opacity-50"
+                    >
+                      Confirm
+                    </button>
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={onCancelOverride}
+                      className="rounded-md px-2.5 py-1 text-[11px] text-neutral-500 hover:text-neutral-800 disabled:opacity-50 dark:text-neutral-400 dark:hover:text-neutral-200"
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                </div>
+              )}
+            </>
+          ) : (
+            <div className="mt-3 flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => onResolve('APPROVE')}
+                className="rounded-md bg-emerald-600 px-2.5 py-1 text-[11px] font-medium text-white hover:bg-emerald-500 disabled:opacity-50"
+              >
+                Accept
+              </button>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => onResolve('REJECT')}
+                className="rounded-md border border-neutral-300 px-2.5 py-1 text-[11px] hover:bg-neutral-100 disabled:opacity-50 dark:border-neutral-700 dark:hover:bg-neutral-800"
+              >
+                Decline
+              </button>
             </div>
           )}
         </div>

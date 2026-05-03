@@ -252,7 +252,7 @@ export function PaperDetailLayout({ paper: initial, currentUserId, isHost, onPap
       />
 
       <div className="grid gap-6 lg:grid-cols-[minmax(0,300px)_minmax(0,1fr)]">
-        <PaperPreview paper={paper} parse={paperParse} />
+        <PaperPreview paper={paper} parse={paperParse} myDeadline={myReviewer?.deadline} />
 
         <div className="space-y-5">
           <StagePanel
@@ -619,7 +619,7 @@ function StagePanel({
 
 // ── Sub-components ──────────────────────────────────────────────────────────
 
-function PaperPreview({ paper, parse }: { paper: Paper; parse: PaperParseOut | null }) {
+function PaperPreview({ paper, parse, myDeadline }: { paper: Paper; parse: PaperParseOut | null; myDeadline?: string | null }) {
   const title = parse?.title?.trim() || paper.title || 'Untitled — pending scrape';
   const tagLabel = paper.meta.tag?.trim();
   const typeLabel = paper.meta.paper_type?.trim();
@@ -662,9 +662,9 @@ function PaperPreview({ paper, parse }: { paper: Paper; parse: PaperParseOut | n
             <p className="mt-1.5 text-[9px] uppercase tracking-widest text-neutral-400">
               {descriptor}
             </p>
-            {paper.meta.global_deadline && (
+            {(myDeadline ?? paper.meta.global_deadline) && (
               <p className="mt-2 inline-block rounded-md bg-rose-500/10 px-2 py-0.5 text-[10px] font-medium text-rose-600 dark:text-rose-400">
-                Due {paper.meta.global_deadline}
+                Due {myDeadline ?? paper.meta.global_deadline}
               </p>
             )}
           </div>
