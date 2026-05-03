@@ -48,7 +48,7 @@ def login_user(data: LoginRequest) -> str:
     user = get_user_by_email(data.email)
 
     if not user:
-        raise ValueError("Invalid email or password")
+        raise ValueError("There is no account with this email address. Please first sign up.")
 
     # Verify password
     # Not seperating error messages for security concerns.

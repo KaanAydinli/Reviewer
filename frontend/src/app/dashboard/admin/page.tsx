@@ -170,6 +170,9 @@ export default function AdminDashboardPage() {
         }),
       });
       setIsAdmin(true);
+      setLoginEmail('');
+      setLoginPassword('');
+      setLoginSecret('');
       await loadData();
     } catch (err: any) {
       setLoginError(err.message ?? 'Login failed. Check your credentials and admin secret.');
@@ -183,6 +186,9 @@ export default function AdminDashboardPage() {
   const handleLogout = async () => {
     await fetch(`${API_BASE}/auth/logout`, { method: 'POST', credentials: 'include' });
     setIsAdmin(false);
+    setLoginEmail('');
+    setLoginPassword('');
+    setLoginSecret('');
     setHosts([]);
     setLabs([]);
   };

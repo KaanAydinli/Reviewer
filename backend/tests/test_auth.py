@@ -120,7 +120,7 @@ def test_login_nonexistent_user_returns_401():
     )
 
     assert response.status_code == 401
-    assert response.json()["detail"] == "Invalid email or password"
+    assert response.json()["detail"] == "There is no account with this email address. Please first sign up."
 
 
 def test_auth_me():
