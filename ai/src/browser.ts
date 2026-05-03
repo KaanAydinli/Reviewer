@@ -13,7 +13,8 @@ export async function setupBrowser(sessionFile?: string): Promise<BrowserSession
 
   const isHeadless = process.env.HEADLESS !== "false";
 
-  const sessionPath = resolveSessionPath(sessionFile);
+  const sessionFromEnv = resolveSessionFromEnv();
+  const sessionPath = sessionFromEnv ? undefined : resolveSessionPath(sessionFile);
 
   const launchOptions = {
     headless: isHeadless,
@@ -41,7 +42,7 @@ export async function setupBrowser(sessionFile?: string): Promise<BrowserSession
   }
 
   const context = await browser.newContext({
-    storageState: sessionPath,
+    storageState: sessionFromEnv ?? sessionPath,
     viewport: { width: 1280, height: 800 },
   });
 
@@ -68,6 +69,20 @@ function installPlaywrightChromium(): void {
     },
     stdio: "inherit",
   });
+}
+
+function resolveSessionFromEnv() {
+  const raw = process.env.OVERLEAF_SESSION_JSON;
+  if (!raw || !raw.trim()) {
+    return undefined;
+  }
+
+  try {
+    return JSON.parse(raw);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    throw new Error(`OVERLEAF_SESSION_JSON is not valid JSON: ${message}`);
+  }
 }
 
 function resolveSessionPath(sessionFile?: string): string | undefined {
