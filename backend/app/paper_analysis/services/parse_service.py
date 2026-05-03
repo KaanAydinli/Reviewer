@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import shutil
 import uuid
 from pathlib import Path
 
@@ -15,6 +16,7 @@ from ..models.paper import Paper
 from ..models.profiles import VenueProfile
 from ..models.specs import FormatSpec, ReferenceSpec
 from ..parser.paper_parser import PaperParser
+from ..parser.project_loader import OverleafProjectLoader
 from ..schemas import PaperParseOut
 from .template_service import _accept_invite_via_ai
 
