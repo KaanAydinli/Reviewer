@@ -31,6 +31,8 @@ export interface AgentReviewResult {
   reviewerScores: ReviewerScore[];
 }
 
+const MAX_TOOL_CALLS = 10;
+
 export class OverleafAgent {
   private readonly client: Anthropic;
   private readonly model: string;
@@ -97,11 +99,11 @@ Reviewers to score: ${uniqueReviewers.join(", ")}`
     const baseInstruction = hasExistingComments
       ? `Review the following paper and its existing comments.
 
-MANDATORY ORDER OF OPERATIONS:
-1. FIRST, call 'post_response_comment' on EVERY existing thread listed in the snapshot below — one reply per thread, no exceptions. If a thread is weak/vague/sycophantic, your reply must name the weakness concretely and propose a stronger version. If a thread is solid, your reply still adds your perspective or a refinement.
-2. ONLY AFTER replying to every thread may you use 'post_comment' for critical gaps no thread covers.
-3. Do NOT skip step 1. Do NOT post a single new comment until every existing thread has a response from you.`
-      : `Review the following paper. There are no existing comments yet. Use 'post_comment' on specific lines where intervention is genuinely necessary.`;
+Guidelines:
+1. Engage selectively. Reply via 'post_response_comment' ONLY to threads where you have a substantive, paper-grounded point to add — agreement-with-refinement, a concrete pushback, or a stronger reformulation. Skip threads where you would only add filler or restate the original comment.
+2. After replying, use 'post_comment' sparingly for the most critical gaps no thread covers.
+3. Quality over quantity. Aim for at most ~5–7 high-signal interactions in total across replies and new comments. Stop early if you have nothing meaningful left to add — do not pad to look thorough.`
+      : `Review the following paper. There are no existing comments yet. Use 'post_comment' sparingly — at most ~5 high-signal comments — on specific lines where intervention is genuinely necessary.`;
 
     const scoringInstruction = hasHumanReviewers
       ? `
@@ -215,6 +217,13 @@ ${commentsText}${reviewerSnapshot ? `\n\n${reviewerSnapshot}` : ""}`;
       }
 
       messages.push({ role: "user", content: toolResults });
+
+      if (toolCallCount >= MAX_TOOL_CALLS) {
+        console.log(
+          `[Agent] Reached MAX_TOOL_CALLS cap (${MAX_TOOL_CALLS}). Stopping further tool calls.`,
+        );
+        break;
+      }
     }
 
     let reviewerScores = parseReviewerScores(finalText, uniqueReviewers);

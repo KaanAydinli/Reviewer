@@ -61,14 +61,14 @@ def test_delete_paper_notifies_authors_and_reviewers_with_role_specific_email(mo
 
     assert set(author_notification["user_ids"]) == {"author-1", "shared-user"}
     assert author_notification["type_"] == "paper_deleted"
-    assert author_notification["subject"] == "A paper has been deleted"
+    assert author_notification["subject"] == "Paper deleted: Vision Paper"
     assert "A paper you authored, 'Vision Paper', was permanently deleted from your lab." in author_notification["email_message"]
     assert "Dashboard: http://localhost:3000/dashboard/papers" in author_notification["email_message"]
     assert "This paper and its archived history are no longer available in Team13." in author_notification["email_message"]
 
     assert reviewer_notification["user_ids"] == ["reviewer-1"]
     assert reviewer_notification["type_"] == "paper_deleted"
-    assert reviewer_notification["subject"] == "A paper has been deleted"
+    assert reviewer_notification["subject"] == "Paper deleted: Vision Paper"
     assert "A paper you reviewed, 'Vision Paper', was permanently deleted from your lab." in reviewer_notification["email_message"]
     assert "Dashboard: http://localhost:3000/dashboard/lab/attendee" in reviewer_notification["email_message"]
     assert "This paper and its archived history are no longer available in Team13." in reviewer_notification["email_message"]

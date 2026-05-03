@@ -36,9 +36,21 @@ def create_notification_with_optional_email(
     user_email: str | None = None,
     email_message: str | None = None,
 ):
-    """Create in-app notification and optionally fan-out the same message via email."""
+    """Create in-app notification and optionally fan-out the same message via email.
+
+    Email delivery is decoupled from in-app notification persistence so that a
+    DB failure (RLS, FK, type-check constraint) does not prevent the email.
+    """
     import sys
-    notif = create_notification(user_id=user_id, type=type, message=message)
+    notif = None
+    try:
+        notif = create_notification(user_id=user_id, type=type, message=message)
+    except Exception as e:
+        print(
+            f"[notify] in-app notification insert failed user_id={user_id} type={type}: {e!r}",
+            file=sys.stderr,
+            flush=True,
+        )
 
     if send_mail:
         recipient = user_email or _resolve_user_email(user_id)
@@ -48,11 +60,18 @@ def create_notification_with_optional_email(
                 file=sys.stderr,
                 flush=True,
             )
-            send_email(
-                to=recipient,
-                subject=subject or f"Team13 Notification: {type}",
-                message=email_message or message,
-            )
+            try:
+                send_email(
+                    to=recipient,
+                    subject=subject or f"Team13 Notification: {type}",
+                    message=email_message or message,
+                )
+            except Exception as e:
+                print(
+                    f"[email-fanout] send_email raised user_id={user_id} recipient={recipient}: {e!r}",
+                    file=sys.stderr,
+                    flush=True,
+                )
         else:
             print(
                 f"[email-fanout] skipped user_id={user_id} because recipient could not be resolved",

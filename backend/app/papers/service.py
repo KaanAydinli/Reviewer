@@ -2004,19 +2004,30 @@ def delete_paper(paper_id: str, actor: User) -> None:
 
     repository.hard_delete_paper(paper_id)
 
+    log.info(
+        "paper.delete notifying authors=%d reviewers=%d paper_id=%s title=%r",
+        len(author_ids),
+        len(reviewer_ids),
+        paper_id,
+        title,
+    )
+
+    subject = f"Paper deleted: {title}"
+    in_app_message = f"The host permanently deleted '{title}' from your lab."
+
     notifications.notify_many(
         author_ids,
         type_="paper_deleted",
-        subject="A paper has been deleted",
-        message=f"The host permanently deleted '{title}' from your lab.",
+        subject=subject,
+        message=in_app_message,
         send_mail=True,
         email_message=author_email_msg,
     )
     notifications.notify_many(
         reviewer_ids,
         type_="paper_deleted",
-        subject="A paper has been deleted",
-        message=f"The host permanently deleted '{title}' from your lab.",
+        subject=subject,
+        message=in_app_message,
         send_mail=True,
         email_message=reviewer_email_msg,
     )
