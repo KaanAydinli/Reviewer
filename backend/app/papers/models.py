@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from datetime import date, datetime
-from typing import Any, Literal
+from typing import Any, Literal, Optional
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
@@ -44,9 +44,20 @@ class ReviewerOut(BaseModel):
     pending_request: ReviewerRequestOut | None = None
 
 
+class PreviousRoundReviewerOut(BaseModel):
+    paper_id: UUID
+    round: int
+    reviewer: UserBrief
+    status: ReviewerStatus
+    assigned_at: datetime
+    completed_at: datetime | None = None
+
+
 class PaperMetaOut(BaseModel):
     global_deadline: date | None = None
     venue: str | None = None
+    tag: str | None = None
+    paper_type: str | None = None
     citation_checked: bool = False
     ai_review_started_at: datetime | None = None
     ai_review_done_at: datetime | None = None
@@ -54,9 +65,14 @@ class PaperMetaOut(BaseModel):
     checklist_state: dict[str, Any] = Field(default_factory=dict)
 
 
-class PreviousReviewerRoundOut(BaseModel):
-    round: int
-    reviewers: list[ReviewerOut]
+class UpdateMetaRequest(BaseModel):
+    venue: str | None = None
+    tag: str | None = None
+    paper_type: str | None = None
+
+
+class SetVenueRequest(BaseModel):
+    venue_id: int
 
 
 class PaperOut(BaseModel):
@@ -68,8 +84,11 @@ class PaperOut(BaseModel):
     round: int
     authors: list[UserBrief]
     reviewers: list[ReviewerOut]
-    previous_reviewers: list[PreviousReviewerRoundOut] = Field(default_factory=list)
+    previous_round_reviewers: list[PreviousRoundReviewerOut] = Field(default_factory=list)
     meta: PaperMetaOut
+    ai_suggestions: Optional[dict] = None
+    paper_parse_cache: Optional[dict] = None
+    venue_id: Optional[int] = None
     created_by: UUID
     created_at: datetime
     updated_at: datetime
@@ -89,6 +108,8 @@ class CandidateOut(BaseModel):
 
 class CreatePaperRequest(BaseModel):
     overleaf_url: str = Field(min_length=10, max_length=2048)
+    overleaf_invite_url: str = Field(default="", max_length=2048)
+    main_tex_path: str | None = Field(default=None, max_length=1024)
     lab_id: UUID
 
     @field_validator("overleaf_url")

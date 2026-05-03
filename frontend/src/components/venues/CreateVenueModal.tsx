@@ -17,6 +17,9 @@ type Props = {
   open: boolean;
   theme: any;
   labId?: string;
+  initialName?: string;
+  initialDescription?: string;
+  inline?: boolean;
   onClose: () => void;
   onCreated: (v: VenueDetailOut) => void;
 };
@@ -93,12 +96,12 @@ function CheckRow({ label, checked, onChange, theme }: { label: string; checked:
   );
 }
 
-export function CreateVenueModal({ open, theme, labId, onClose, onCreated }: Props) {
+export function CreateVenueModal({ open, theme, labId, initialName, initialDescription, inline = false, onClose, onCreated }: Props) {
   const [mode, setMode] = useState<Mode>('pick');
 
   // shared
-  const [name, setName] = useState('');
-  const [description, setDescription] = useState('');
+  const [name, setName] = useState(initialName ?? '');
+  const [description, setDescription] = useState(initialDescription ?? '');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
@@ -163,6 +166,12 @@ export function CreateVenueModal({ open, theme, labId, onClose, onCreated }: Pro
   }, [open, labId]);
 
   useEffect(() => {
+    if (!open) return;
+    setName(initialName ?? '');
+    setDescription(initialDescription ?? '');
+  }, [open, initialName, initialDescription]);
+
+  useEffect(() => {
     if (!selectedTemplateId || extracted || extracting) return;
     const tpl = templates.find(t => String(t.id) === String(selectedTemplateId));
     if (tpl?.status === 'ready') handleExtract();
@@ -171,7 +180,7 @@ export function CreateVenueModal({ open, theme, labId, onClose, onCreated }: Pro
   if (!open) return null;
 
   const reset = () => {
-    setMode('pick'); setName(''); setDescription('');
+    setMode('pick'); setName(initialName ?? ''); setDescription(initialDescription ?? '');
     setSelectedTemplateId(''); setExtracted(null); setCandidates([]);
     setDocClass(''); setReqClassOptions(''); setForbClassOptions(''); setAllowedClassOptions('');
     setReqPackages(''); setForbPackages(''); setFontSize(''); setColumnCount(''); setPaperSize('');
@@ -216,6 +225,14 @@ export function CreateVenueModal({ open, theme, labId, onClose, onCreated }: Pro
     allow_line_spacing_override: allowLineSpacing,
     allow_negative_vspace: allowNegVspace,
     allow_fontsize_override: allowFontsize,
+  });
+
+  const buildReferenceSpec = () => ({
+    citation_ordering: citationOrdering,
+    verify_via_crossref: verifyCrossref,
+    description: refDescription.trim() || undefined,
+    accepted_style_ids: resolveStyleIds(),
+    accepted_bib_styles: typedStyles ? splitTags(typedStyles) : [],
   });
 
   const populateFromSpec = (spec: VenueSpecIn) => {
@@ -341,7 +358,7 @@ export function CreateVenueModal({ open, theme, labId, onClose, onCreated }: Pro
           description: description.trim() || undefined,
           lab_id: labId,
           format_spec: buildFormatSpec(),
-          reference_spec: { citation_ordering: citationOrdering, verify_via_crossref: verifyCrossref, description: refDescription.trim() || undefined, accepted_style_ids: resolveStyleIds() },
+          reference_spec: buildReferenceSpec(),
         });
       } else {
         result = await createVenue({
@@ -349,12 +366,7 @@ export function CreateVenueModal({ open, theme, labId, onClose, onCreated }: Pro
           description: description.trim() || undefined,
           lab_id: labId,
           format_spec: buildFormatSpec(),
-          reference_spec: {
-            citation_ordering: citationOrdering,
-            verify_via_crossref: verifyCrossref,
-            description: refDescription.trim() || undefined,
-            accepted_style_ids: resolveStyleIds(),
-          },
+          reference_spec: buildReferenceSpec(),
         });
       }
 
@@ -369,10 +381,14 @@ export function CreateVenueModal({ open, theme, labId, onClose, onCreated }: Pro
 
   return (
     <>
-    <div className="fixed inset-0 z-40 overflow-y-auto bg-black/40 backdrop-blur-sm" onClick={handleClose}>
-      <div className="flex min-h-full items-center justify-center p-4">
+    <div
+      className={inline ? "border-t px-3 py-3" : "fixed inset-0 z-40 overflow-y-auto bg-black/40 backdrop-blur-sm"}
+      style={inline ? { borderColor: theme.border } : undefined}
+      onClick={inline ? undefined : handleClose}
+    >
+      <div className={inline ? "" : "flex min-h-full items-center justify-center p-4"}>
       <div
-        className="w-full max-w-xl rounded-2xl border shadow-xl"
+        className={`w-full ${inline ? 'rounded-xl' : 'max-w-xl rounded-2xl'} border shadow-xl`}
         style={{ borderColor: theme.border, backgroundColor: theme.surface, color: theme.text }}
         onClick={(e) => e.stopPropagation()}
       >
@@ -397,6 +413,24 @@ export function CreateVenueModal({ open, theme, labId, onClose, onCreated }: Pro
 
         {/* Body */}
         <div className="px-6 py-5">
+          {showRegisterTemplate && inline ? (
+            <CreateTemplateModal
+              open
+              theme={theme}
+              labId={labId}
+              inline
+              onClose={() => setShowRegisterTemplate(false)}
+              onCreated={(t) => {
+                setTemplates((prev) => [t, ...prev.filter((template) => template.id !== t.id)]);
+                setSelectedTemplateId(t.id);
+                setExtracted(t);
+                populateFromSpec(t.format_spec_draft);
+                applyDetectedReferenceStyle(t);
+                setShowRegisterTemplate(false);
+              }}
+            />
+          ) : (
+            <>
 
           {/* Mode picker */}
           {mode === 'pick' && (
@@ -710,14 +744,16 @@ export function CreateVenueModal({ open, theme, labId, onClose, onCreated }: Pro
           )}
 
           {error && <p className="text-xs mt-4" style={{ color: theme.danger }}>{error}</p>}
+            </>
+          )}
         </div>
 
-        {mode !== 'pick' && (
+        {mode !== 'pick' && !showRegisterTemplate && (
           <div className="flex gap-3 px-6 py-4" style={{ borderTop: `1px solid ${theme.border}` }}>
             <button onClick={handleClose}
               className="flex-1 rounded-xl px-4 py-2.5 text-sm font-medium transition-colors hover:bg-black/5 dark:hover:bg-white/5"
               style={{ color: theme.muted }}>
-              Cancel
+              {inline ? 'Back' : 'Cancel'}
             </button>
             <button onClick={handleSubmit} disabled={loading || (mode === 'template' && !extracted)}
               className="flex-[2] rounded-xl px-4 py-2.5 text-sm font-bold transition-all hover:opacity-90 active:scale-[0.98] disabled:opacity-40"
@@ -730,20 +766,22 @@ export function CreateVenueModal({ open, theme, labId, onClose, onCreated }: Pro
       </div>
     </div>
 
-    <CreateTemplateModal
-      open={showRegisterTemplate}
-      theme={theme}
-      labId={labId}
-      onClose={() => setShowRegisterTemplate(false)}
-      onCreated={(t) => {
-        setTemplates((prev) => [t, ...prev.filter((template) => template.id !== t.id)]);
-        setSelectedTemplateId(t.id);
-        setExtracted(t);
-        populateFromSpec(t.format_spec_draft);
-        applyDetectedReferenceStyle(t);
-        setShowRegisterTemplate(false);
-      }}
-    />
+    {!inline && (
+      <CreateTemplateModal
+        open={showRegisterTemplate}
+        theme={theme}
+        labId={labId}
+        onClose={() => setShowRegisterTemplate(false)}
+        onCreated={(t) => {
+          setTemplates((prev) => [t, ...prev.filter((template) => template.id !== t.id)]);
+          setSelectedTemplateId(t.id);
+          setExtracted(t);
+          populateFromSpec(t.format_spec_draft);
+          applyDetectedReferenceStyle(t);
+          setShowRegisterTemplate(false);
+        }}
+      />
+    )}
     </>
   );
 }

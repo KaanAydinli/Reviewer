@@ -313,10 +313,11 @@ def get_paper_project_tex_files(
 @router.post("/papers/{paper_id}/parse", response_model=PaperParseOut)
 def parse_paper(
     paper_id: uuid.UUID,
+    force: bool = Query(False),
     db: Session = Depends(get_db),
     _: User = Depends(get_current_user),
 ):
-    return parse_service.parse_paper(db, paper_id)
+    return parse_service.parse_paper(db, paper_id, force=force)
 
 
 @router.post("/papers/{paper_id}/recommend", response_model=PaperRecommendationsOut)
@@ -326,7 +327,7 @@ def recommend_paper(
     db: Session = Depends(get_db),
     _: User = Depends(get_current_user),
 ):
-    return recommend_service.recommend(db, paper_id, body.current_venue_id)
+    return recommend_service.recommend(db, paper_id, body.current_venue_id, force=body.force)
 
 
 @router.patch("/papers/{paper_id}", response_model=AnalysisPaperOut)
@@ -418,6 +419,50 @@ def post_format_comments(
     _: User = Depends(get_current_user),
 ):
     return analysis_service.post_format_comments(db, run_id)
+
+
+# ---------- Tags ----------
+
+@router.get("/tags", response_model=list[PaperTagOut])
+def list_tags(
+    db: Session = Depends(get_db),
+    _: User = Depends(get_current_user),
+):
+    from .database.models import PaperTag
+    return db.query(PaperTag).order_by(PaperTag.name).all()
+
+
+@router.post("/tags", response_model=PaperTagOut, status_code=201)
+def create_tag(
+    body: CreateTagRequest,
+    db: Session = Depends(get_db),
+    _: User = Depends(get_current_user),
+):
+    from .database.models import PaperTag
+    import re
+    slug = body.slug or re.sub(r"[^a-z0-9]+", "-", body.name.lower()).strip("-")
+    tag = PaperTag(name=body.name, slug=slug, description=body.description, is_system=False)
+    db.add(tag)
+    db.commit()
+    db.refresh(tag)
+    return tag
+
+
+@router.delete("/tags/{tag_id}", status_code=204, response_model=None)
+def delete_tag(
+    tag_id: int,
+    db: Session = Depends(get_db),
+    _: User = Depends(get_current_user),
+):
+    from .database.models import PaperTag
+    from fastapi import HTTPException as _HTTP
+    tag = db.get(PaperTag, tag_id)
+    if not tag:
+        raise _HTTP(status_code=404, detail="Tag not found")
+    if tag.is_system:
+        raise _HTTP(status_code=403, detail="System tags cannot be deleted")
+    db.delete(tag)
+    db.commit()
 
 
 # ---------- Conversion jobs ----------

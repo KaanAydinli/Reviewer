@@ -13,9 +13,10 @@ import { ReviewerListSkeleton } from '@/components/ui/skeleton';
 type Props = {
   paper: Paper;
   onAssigned: (paper: Paper) => void;
+  onClose?: () => void;
 };
 
-export function ReviewerAssignPanel({ paper, onAssigned }: Props) {
+export function ReviewerAssignPanel({ paper, onAssigned, onClose }: Props) {
   const [candidates, setCandidates] = useState<Candidate[] | null>(null);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [deadline, setDeadline] = useState<string>('');
@@ -71,14 +72,16 @@ export function ReviewerAssignPanel({ paper, onAssigned }: Props) {
       return;
     }
     if (!deadline) {
-      setError('Set a review deadline');
+      setError('Set a global deadline');
       return;
     }
     setBusy(true);
     try {
       const updated = await assignReviewers(paper.id, [...selected], deadline);
-      setSelected(new Set());
       onAssigned(updated);
+      setSelected(new Set());
+      setDeadline('');
+      onClose?.();
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Failed to assign reviewers');
     } finally {
@@ -94,12 +97,12 @@ export function ReviewerAssignPanel({ paper, onAssigned }: Props) {
             Assign reviewers
           </h3>
           <p className="text-xs text-neutral-500">
-            Sorted by current workload (least-busy first). Authors and host are excluded.
+            Sorted by current workload (least-busy first). Authors and host are excluded. The deadline is shared by the paper and reviewer assignments.
           </p>
         </div>
         <label className="flex flex-col gap-1">
           <span className="text-xs font-semibold text-neutral-700 dark:text-neutral-300 uppercase tracking-wide">
-            Review deadline
+            Global deadline
           </span>
           <input
             type="date"
@@ -173,7 +176,16 @@ export function ReviewerAssignPanel({ paper, onAssigned }: Props) {
         </p>
       )}
 
-      <div className="flex justify-end">
+      <div className="flex justify-end gap-2">
+        {onClose && (
+          <button
+            type="button"
+            onClick={onClose}
+            className="rounded-lg border border-neutral-200 dark:border-neutral-700 px-3 py-1.5 text-sm hover:bg-neutral-100 dark:hover:bg-neutral-800"
+          >
+            Cancel
+          </button>
+        )}
         <button
           type="button"
           onClick={submit}

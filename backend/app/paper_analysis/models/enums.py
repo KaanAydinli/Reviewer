@@ -70,3 +70,11 @@ class CommandType(str, Enum):
     PACKAGE = "PACKAGE"         # \usepackage
     COMMENT = "COMMENT"         # % ...
     OTHER = "OTHER"
+
+
+class PaperType(str, Enum):
+    ACADEMIC_RESEARCH = "ACADEMIC_RESEARCH"
+    SURVEY            = "SURVEY"
+    CONFERENCE        = "CONFERENCE"
+    WORKSHOP          = "WORKSHOP"
+    THESIS            = "THESIS"

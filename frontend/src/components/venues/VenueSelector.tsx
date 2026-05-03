@@ -12,9 +12,10 @@ type VenueSelectorProps = {
   selectedVenueId: number | null;
   onVenueSelected: (paper: PaperOut) => void;
   labId?: string;
+  disabled?: boolean;
 };
 
-export function VenueSelector({ paperId, selectedVenueId, onVenueSelected, labId }: VenueSelectorProps) {
+export function VenueSelector({ paperId, selectedVenueId, onVenueSelected, labId, disabled = false }: VenueSelectorProps) {
   const { resolvedTheme } = useTheme();
   const darkMode = resolvedTheme === 'dark';
   const modalTheme = {
@@ -42,7 +43,7 @@ export function VenueSelector({ paperId, selectedVenueId, onVenueSelected, labId
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [showCreateModal, setShowCreateModal] = useState(false);
+  const [showCreateInline, setShowCreateInline] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
 
   const selectedVenue = venues.find(v => v.id === selectedVenueId) ?? null;
@@ -85,13 +86,8 @@ export function VenueSelector({ paperId, selectedVenueId, onVenueSelected, labId
     }
   };
 
-  const handleClear = async () => {
-    // Not supported in this flow — venue is required before starting review
-    setQuery('');
-  };
-
   const handleVenueCreated = async (created: VenueDetailOut) => {
-    setShowCreateModal(false);
+    setShowCreateInline(false);
     setLoading(true);
     try {
       const updated = await listVenues(labId);
@@ -116,19 +112,21 @@ export function VenueSelector({ paperId, selectedVenueId, onVenueSelected, labId
               <p className="text-[10px] text-violet-500 dark:text-violet-400">{selectedVenue.slug}</p>
             </div>
             <button
-              onClick={() => setOpen(true)}
+              onClick={() => !disabled && setOpen(true)}
+              disabled={disabled}
               className="text-[10px] text-violet-500 hover:text-violet-700 dark:hover:text-violet-300 transition flex-shrink-0"
             >
-              Change
+              {disabled ? 'Locked' : 'Change'}
             </button>
           </div>
         ) : (
           <button
-            onClick={() => setOpen(true)}
+            onClick={() => !disabled && setOpen(true)}
+            disabled={disabled}
             className="w-full flex items-center gap-2 px-3 py-2 rounded-xl border border-dashed border-violet-300 dark:border-violet-700 text-violet-500 dark:text-violet-400 text-xs hover:bg-violet-50 dark:hover:bg-violet-900/20 transition"
           >
             <Search size={12} />
-            Search venue…
+            {disabled ? 'Venue locked for this round' : 'Search venue…'}
           </button>
         )}
 
@@ -172,16 +170,6 @@ export function VenueSelector({ paperId, selectedVenueId, onVenueSelected, labId
                 </button>
               ))}
             </div>
-
-            <div className="border-t border-neutral-100 dark:border-neutral-800">
-              <button
-                onClick={() => { setOpen(false); setShowCreateModal(true); }}
-                className="w-full flex items-center gap-2 px-3 py-2.5 text-xs text-violet-600 dark:text-violet-400 hover:bg-violet-50 dark:hover:bg-violet-900/20 transition font-medium"
-              >
-                <Plus size={12} />
-                Create new venue
-              </button>
-            </div>
           </div>
         )}
 
@@ -189,14 +177,35 @@ export function VenueSelector({ paperId, selectedVenueId, onVenueSelected, labId
         {loading && <p className="text-[10px] text-neutral-400 mt-1 flex items-center gap-1"><Loader2 size={10} className="animate-spin" /> Refreshing…</p>}
       </div>
 
-      {showCreateModal && (
-        <CreateVenueModal
-          open={showCreateModal}
-          theme={modalTheme}
-          labId={labId}
-          onClose={() => setShowCreateModal(false)}
-          onCreated={handleVenueCreated}
-        />
+      {!disabled && (
+        <>
+          <button
+            onClick={() => { setOpen(false); setShowCreateInline((prev) => !prev); }}
+            className={`mt-2 flex w-full items-center justify-center gap-2 rounded-xl px-3 py-2 text-xs font-medium transition ${
+              showCreateInline
+                ? 'border border-neutral-200 dark:border-neutral-700 text-neutral-500 hover:bg-neutral-50 dark:text-neutral-300 dark:hover:bg-neutral-900/20'
+                : 'border border-dashed border-violet-300 dark:border-violet-700 text-violet-600 hover:bg-violet-50 dark:text-violet-400 dark:hover:bg-violet-900/20'
+            }`}
+          >
+            <Plus size={12} />
+            {showCreateInline ? 'Close venue creation' : 'Create new venue'}
+          </button>
+
+          {showCreateInline && (
+        <div className="mt-2 rounded-xl border border-neutral-200 bg-white/70 p-0 dark:border-neutral-800 dark:bg-neutral-900/50">
+          <CreateVenueModal
+            open
+            inline
+            theme={modalTheme}
+            labId={labId}
+            initialName=""
+            initialDescription=""
+            onClose={() => setShowCreateInline(false)}
+            onCreated={handleVenueCreated}
+          />
+        </div>
+          )}
+        </>
       )}
     </>
   );

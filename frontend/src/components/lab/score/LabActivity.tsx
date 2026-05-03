@@ -13,6 +13,8 @@ import {
   listLabActivity,
   getReviewerStats,
   ACTIVITY_LABEL,
+  type AiReviewerScoreEntry,
+  type AiReviewerScorePayload,
   type PaperActivity,
   type ReviewerDetail,
   type ReviewerLeaderboardItem,
@@ -44,6 +46,24 @@ function StarRow({ rating }: { rating: number }) {
       ))}
     </span>
   );
+}
+
+function AiBadge() {
+  return (
+    <span
+      className="inline-flex items-center gap-1 rounded-full border border-violet-300/60 bg-violet-50 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-violet-700 dark:border-violet-500/40 dark:bg-violet-500/10 dark:text-violet-300"
+      title="Score given by AI reviewer"
+    >
+      <span aria-hidden>✦</span>
+      AI
+    </span>
+  );
+}
+
+function isAiScorePayload(payload: unknown): payload is AiReviewerScorePayload {
+  if (!payload || typeof payload !== "object") return false;
+  const p = payload as Record<string, unknown>;
+  return p.source === "ai" && Array.isArray(p.scores);
 }
 
 function ReviewerDetailPanel({
@@ -277,10 +297,19 @@ export default function LabActivity({
       activity.filter(
         (a) =>
           a.event_type === "reviewer.completed" ||
-          a.event_type === "ratings.submitted",
+          a.event_type === "ratings.submitted" ||
+          a.event_type === "ai_review.scored",
       ),
     [activity],
   );
+
+  const reviewerNameByUserId = useMemo(() => {
+    const map: Record<string, string> = {};
+    for (const r of leaderboard) {
+      map[r.user.id] = r.user.display_name;
+    }
+    return map;
+  }, [leaderboard]);
 
   if (loading) {
     return <LabAnalyticsSkeleton />;
@@ -425,19 +454,95 @@ export default function LabActivity({
         </h3>
 
         {reviewActivity.length ? (
-          reviewActivity.slice(0, 30).map((a) => (
-            <div
-              key={a.id}
-              className="flex justify-between items-center py-2 border-b border-neutral-200 dark:border-neutral-800 last:border-none text-sm"
-            >
-              <span>
-                {ACTIVITY_LABEL[a.event_type] ?? a.event_type}
-              </span>
-              <span className="text-xs opacity-60">
-                {formatDate(a.created_at)}
-              </span>
-            </div>
-          ))
+          reviewActivity.slice(0, 30).map((a) => {
+            if (a.event_type === "ai_review.scored" && isAiScorePayload(a.payload)) {
+              const entries = a.payload.scores as AiReviewerScoreEntry[];
+              return (
+                <div
+                  key={a.id}
+                  className="py-2 border-b border-neutral-200 dark:border-neutral-800 last:border-none text-sm"
+                >
+                  <div className="flex justify-between items-center">
+                    <span className="flex items-center gap-2">
+                      <AiBadge />
+                      <span>{ACTIVITY_LABEL[a.event_type] ?? a.event_type}</span>
+                    </span>
+                    <span className="text-xs opacity-60">
+                      {formatDate(a.created_at)}
+                    </span>
+                  </div>
+                  {entries.length > 0 && (
+                    <ul className="mt-2 space-y-1.5 pl-1">
+                      {entries.map((entry, idx) => {
+                        const name =
+                          (entry.user_id &&
+                            reviewerNameByUserId[entry.user_id]) ||
+                          entry.author;
+                        const denom = entry.score_out_of || 5;
+                        const hasParts =
+                          entry.quality_score !== undefined ||
+                          entry.quantity_score !== undefined ||
+                          entry.timeliness_score !== undefined;
+                        return (
+                          <li
+                            key={`${a.id}-${idx}`}
+                            className="rounded-md bg-violet-50/40 dark:bg-violet-500/5 px-2 py-1.5"
+                          >
+                            <div className="flex items-center justify-between gap-3">
+                              <span className="flex items-center gap-2 min-w-0">
+                                <span className="font-medium truncate">
+                                  {name}
+                                </span>
+                                {entry.rationale && (
+                                  <span className="text-xs opacity-60 truncate">
+                                    · {entry.rationale}
+                                  </span>
+                                )}
+                              </span>
+                              <span className="flex items-center gap-2 shrink-0">
+                                <StarRow rating={Math.round(entry.score)} />
+                                <span className="font-semibold tabular-nums text-xs">
+                                  {entry.score}/{denom}
+                                </span>
+                              </span>
+                            </div>
+                            {hasParts && (
+                              <div className="mt-1 flex flex-wrap gap-2 text-[11px] uppercase tracking-wide opacity-70">
+                                {entry.quality_score !== undefined && (
+                                  <span>Quality {entry.quality_score}</span>
+                                )}
+                                {entry.quantity_score !== undefined && (
+                                  <span>Quantity {entry.quantity_score}</span>
+                                )}
+                                {entry.timeliness_score !== undefined && (
+                                  <span>
+                                    Timeliness {entry.timeliness_score}
+                                  </span>
+                                )}
+                              </div>
+                            )}
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  )}
+                </div>
+              );
+            }
+            return (
+              <div
+                key={a.id}
+                className="flex justify-between items-center py-2 border-b border-neutral-200 dark:border-neutral-800 last:border-none text-sm"
+              >
+                <span>
+                  {ACTIVITY_LABEL[a.event_type] ?? a.event_type}
+                </span>
+                <span className="text-xs opacity-60">
+                  {formatDate(a.created_at)}
+                </span>
+              </div>
+            );
+          })
         ) : (
           <div className="text-sm opacity-50">No review activity yet</div>
         )}

@@ -698,6 +698,7 @@ export type VenueRefSpecIn = {
   citation_ordering?: string;
   verify_via_crossref?: boolean;
   accepted_style_ids?: number[];
+  accepted_bib_styles?: string[];
   description?: string;
 };
 
@@ -757,6 +758,7 @@ export type ReferenceSpecOut = {
   verify_via_crossref: boolean;
   description?: string;
   accepted_styles: CitationStyleOut[];
+  accepted_bib_styles: string[];
   created_at: string;
 };
 
@@ -795,3 +797,87 @@ export type FormatSpecOut = {
   llm_notes?: string[];
   created_at: string;
 };
+
+// ---------- Tags ----------
+
+export type PaperTagOut = {
+  id: number;
+  name: string;
+  slug: string;
+  description?: string | null;
+  is_system: boolean;
+};
+
+export const listPaperTags = (): Promise<PaperTagOut[]> =>
+  apiFetch<PaperTagOut[]>('/paper-analysis/tags');
+
+export const createPaperTag = (name: string, description?: string): Promise<PaperTagOut> =>
+  apiFetch<PaperTagOut>('/paper-analysis/tags', {
+    method: 'POST',
+    body: JSON.stringify({ name, description: description ?? null }),
+  });
+
+export const deletePaperTag = async (tagId: number): Promise<void> => {
+  const res = await fetch(`${BASE_URL}/paper-analysis/tags/${tagId}`, {
+    method: 'DELETE',
+    credentials: 'include',
+  });
+  if (!res.ok && res.status !== 204) {
+    const body = await res.json().catch(() => ({}));
+    throw new Error(typeof body?.detail === 'string' ? body.detail : `Delete failed (${res.status})`);
+  }
+};
+
+// ---------- Recommendations ----------
+
+export type TagRecommendationOut = {
+  tag_id: number;
+  tag_slug: string;
+  tag_name: string;
+  reason: string;
+};
+
+export type TypeRecommendationOut = {
+  paper_type: string;
+  reason: string;
+};
+
+export type VenueRecommendationItem = {
+  venue_id: number | null;
+  name: string;
+  description?: string;
+  reason: string;
+  has_template: boolean;
+  venue_url?: string;
+  template_url?: string;
+};
+
+export type PaperRecommendationsOut = {
+  tag?: TagRecommendationOut;
+  paper_type?: TypeRecommendationOut;
+  venues: VenueRecommendationItem[];
+};
+
+export type PaperParseOut = {
+  title?: string | null;
+  abstract?: string | null;
+  content_snippet: string;
+  section_names: string[];
+  page_count?: number | null;
+  word_count?: number | null;
+  abstract_word_count?: number | null;
+  issues: string[];
+};
+
+export const getRecommendations = (
+  paperId: string,
+  currentVenueId?: number,
+  force = false,
+): Promise<PaperRecommendationsOut> =>
+  apiFetch<PaperRecommendationsOut>(`/paper-analysis/papers/${paperId}/recommend`, {
+    method: 'POST',
+    body: JSON.stringify({ current_venue_id: currentVenueId ?? null, force }),
+  });
+
+export const getPaperParse = (paperId: string, force = false): Promise<PaperParseOut> =>
+  apiFetch<PaperParseOut>(`/paper-analysis/papers/${paperId}/parse${force ? '?force=true' : ''}`, { method: 'POST' });

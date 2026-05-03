@@ -217,18 +217,26 @@ def _assignment_period_summary(
 def seed_mock_data():
     return
 
-
-def add_score(lab_id: str, user_id: str, points: int, reason: str):
+def add_score(
+    lab_id: str,
+    user_id: str,
+    points: int,
+    reason: str,
+    source: str = "human",
+):
     result = repository.insert_score(
         lab_id=lab_id,
         user_id=user_id,
         role="reviewer",
         points=points,
         reason=reason,
+        source=source,
     )
     if result.data:
         return result.data[0]
-    return Score.create(lab_id, user_id, "reviewer", points, reason).model_dump()
+    return Score.create(
+        lab_id, user_id, "reviewer", points, reason, source=source
+    ).model_dump()
 
 
 def sync_rating_to_score(
@@ -243,6 +251,7 @@ def sync_rating_to_score(
     timeliness_score: int,
     reason: str | None,
     round_: int,
+    source: str = "human",
 ) -> None:
     rating = int(round((quality_score + quantity_score + timeliness_score) / 3))
     repository.upsert_rating_score(
@@ -257,6 +266,7 @@ def sync_rating_to_score(
         timeliness_score=timeliness_score,
         reason=reason,
         round_=round_,
+        source=source,
     )
 
 
@@ -335,6 +345,7 @@ def get_lab_activity(lab_id: str):
             "user_id": row.get("user_id"),
             "points": row.get("points"),
             "reason": row.get("reason"),
+            "source": row.get("source") or "human",
             "created_at": row.get("created_at"),
         }
         for row in rows

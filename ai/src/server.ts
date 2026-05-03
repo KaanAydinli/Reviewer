@@ -42,6 +42,7 @@ const HANDSHAKE_SECRET = HANDSHAKE_SECRET_RAW;
 interface ReviewRequestBody {
   projectNameOrLink?: unknown;
   projectName?: unknown;
+  fileName?: unknown;
 }
 
 function setJsonHeaders(res: ServerResponse, statusCode: number): void {
@@ -396,9 +397,14 @@ const server = createServer(async (req, res) => {
       return;
     }
 
-    console.log(`Received review request for project: ${projectNameOrLink}`);
+    const fileName = getStringValue(payload.fileName);
 
-    const result = await runAIReview(projectNameOrLink);
+    console.log(
+      `Received review request for project: ${projectNameOrLink}` +
+        (fileName ? ` (file: ${fileName})` : ""),
+    );
+
+    const result = await runAIReview(projectNameOrLink, fileName);
 
     if (!result.success) {
       sendJson(res, 500, result);

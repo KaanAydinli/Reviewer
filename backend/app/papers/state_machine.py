@@ -13,12 +13,12 @@ from __future__ import annotations
 from .enums import PaperStatus
 
 ALLOWED: dict[PaperStatus, set[PaperStatus]] = {
-    PaperStatus.WAITING_FOR_REVIEW: {PaperStatus.REVIEW_IN_PROGRESS},
-    PaperStatus.REVIEW_IN_PROGRESS: {PaperStatus.REVIEW_DONE},
-    PaperStatus.REVIEW_DONE: {PaperStatus.CITATION_CHECK},
-    PaperStatus.CITATION_CHECK: {PaperStatus.AI_REVIEW},
+    PaperStatus.WAITING_FOR_REVIEW: {PaperStatus.CITATION_CHECK},
+    PaperStatus.CITATION_CHECK: {PaperStatus.REVIEW_IN_PROGRESS},
+    PaperStatus.REVIEW_IN_PROGRESS: {PaperStatus.AI_REVIEW},
     PaperStatus.AI_REVIEW: {PaperStatus.AI_CHECKLIST},
-    PaperStatus.AI_CHECKLIST: {PaperStatus.READY_TO_SUBMIT},
+    PaperStatus.AI_CHECKLIST: {PaperStatus.REVIEW_DONE},
+    PaperStatus.REVIEW_DONE: {PaperStatus.READY_TO_SUBMIT},
     PaperStatus.READY_TO_SUBMIT: set(),  # terminal except via restart_round
 }
 

@@ -6,6 +6,7 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from fastapi import HTTPException
 from sqlalchemy.orm import Session
 
+from app.db import paper_repository
 from ..database.models import PaperTag, ReviewPaper, Venue
 from ..recommender.tag_recommender import TagOption, TagRecommender
 from ..recommender.template_url_recommender import TemplateUrlRecommender
@@ -24,10 +25,16 @@ def recommend(
     db: Session,
     paper_id: uuid.UUID,
     current_venue_id: int | None,
+    force: bool = False,
 ) -> PaperRecommendationsOut:
     paper = db.get(ReviewPaper, paper_id)
     if not paper:
         raise HTTPException(status_code=404, detail="Paper not found")
+
+    if not force:
+        paper_row = paper_repository.get_paper(str(paper_id))
+        if paper_row and paper_row.get("ai_suggestions"):
+            return PaperRecommendationsOut.model_validate(paper_row["ai_suggestions"])
 
     parse_out = parse_paper(db, paper_id)
     snippet = parse_out.content_snippet
@@ -115,7 +122,7 @@ def recommend(
                 except Exception:
                     pass
 
-    return PaperRecommendationsOut(
+    out = PaperRecommendationsOut(
         tag=TagRecommendationOut(
             tag_id=tag_result.tag_id,
             tag_slug=tag_result.tag_slug,
@@ -128,3 +135,12 @@ def recommend(
         ) if type_result else None,
         venues=venue_results,
     )
+
+    try:
+        paper_repository.update_paper_ai_suggestions(
+            str(paper_id), out.model_dump(mode="json")
+        )
+    except Exception:
+        pass  # caching is best-effort; don't fail the request
+
+    return out
