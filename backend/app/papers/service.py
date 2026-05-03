@@ -1337,25 +1337,45 @@ def submit_ratings(
             "Ratings can only be submitted while the paper is in REVIEW_DONE",
         )
 
-    valid_reviewer_ids = {
-        r["id"]
+    reviewer_rows = {
+        r["id"]: r
         for r in repository.list_paper_reviewers(paper_id, round_=int(paper["round"]))
         if r["status"] == ReviewerStatus.COMPLETED.value
     }
     for item in ratings:
-        if str(item.reviewer_id) not in valid_reviewer_ids:
+        if str(item.reviewer_id) not in reviewer_rows:
             raise HTTPException(
                 status.HTTP_400_BAD_REQUEST,
                 f"Reviewer {item.reviewer_id} is not a completed reviewer for this paper",
             )
 
+    from app.score import service as score_service
+
     for item in ratings:
+        average_rating = int(
+            round(
+                (item.quality_score + item.quantity_score + item.timeliness_score) / 3
+            )
+        )
         repository.upsert_rating(
             paper_id=paper_id,
             reviewer_id=str(item.reviewer_id),
             rater_id=str(actor.id),
-            rating=item.rating,
+            rating=average_rating,
             reason_text=item.reason_text,
+            round_=int(paper["round"]),
+        )
+        reviewer_row = reviewer_rows[str(item.reviewer_id)]
+        score_service.sync_rating_to_score(
+            lab_id=str(paper["lab_id"]),
+            paper_id=paper_id,
+            reviewer_id=str(item.reviewer_id),
+            reviewer_user_id=str(reviewer_row["user_id"]),
+            rater_id=str(actor.id),
+            quality_score=item.quality_score,
+            quantity_score=item.quantity_score,
+            timeliness_score=item.timeliness_score,
+            reason=item.reason_text,
             round_=int(paper["round"]),
         )
 
