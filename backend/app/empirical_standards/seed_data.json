@@ -225,11 +225,11 @@
       },
       {
         "category": "Extraordinary",
-        "prompt": "uses a team-based approach; e.g., multiple raters with analysis of inter-rater reliability (see the [IRR/IRA Supplement](https://github.com/acmsigsoft/EmpiricalStandards/blob/master/docs/supplements/InterRaterReliabilityAndAgreement.md))"
+        "prompt": "uses a team-based approach; e.g., multiple raters with analysis of inter-rater reliability"
       },
       {
         "category": "Extraordinary",
-        "prompt": "published a case study protocol beforehand and made it publicly accessible (see the [Registered Reports Supplement](https://github.com/acmsigsoft/EmpiricalStandards/blob/master/docs/supplements/RegisteredReports.md))"
+        "prompt": "published a case study protocol beforehand and made it publicly accessible"
       }
     ]
   },
@@ -247,7 +247,7 @@
       },
       {
         "category": "Essential",
-        "prompt": "describes the sampling strategy (see the [Sampling Supplement](https://github.com/acmsigsoft/EmpiricalStandards/blob/master/docs/supplements/Sampling.md))"
+        "prompt": "describes the sampling strategy"
       },
       {
         "category": "Essential",
@@ -283,7 +283,7 @@
       },
       {
         "category": "Desirable",
-        "prompt": "uses 2+ independent analysts; analyzes inter-rater reliability (see the [IRR/IRA Supplement](https://github.com/acmsigsoft/EmpiricalStandards/blob/master/docs/supplements/InterRaterReliabilityAndAgreement.md)); explains how discrepancies among coders were resolved"
+        "prompt": "uses 2+ independent analysts; analyzes inter-rater reliability; explains how discrepancies among coders were resolved"
       },
       {
         "category": "Desirable",
@@ -327,7 +327,7 @@
       },
       {
         "category": "Extraordinary",
-        "prompt": "analyzes if/how studies\u2019 characteristics (e.g., research design, publication venue or date) influence the coding"
+        "prompt": "analyzes if/how studies’ characteristics (e.g., research design, publication venue or date) influence the coding"
       }
     ]
   },
@@ -409,7 +409,7 @@
       },
       {
         "category": "Extraordinary",
-        "prompt": "leverages temporal data via longitudinal analyses (see the [Longitudinal Studies Standard](https://github.com/acmsigsoft/EmpiricalStandards/blob/master/docs/standards/Longitudinal.md))"
+        "prompt": "leverages temporal data via longitudinal analyses"
       },
       {
         "category": "Extraordinary",
@@ -443,7 +443,7 @@
       },
       {
         "category": "Essential",
-        "prompt": "empirically evaluates the proposed artifact using: [action research](https://github.com/acmsigsoft/EmpiricalStandards/blob/master/docs/standards/ActionResearch.md), in which the researchers intervene in a real organization using the artifact, a [case study](https://github.com/acmsigsoft/EmpiricalStandards/blob/master/docs/standards/CaseStudy.md) in which the researchers observe a real organization using the artifact, a [controlled experiment](https://github.com/acmsigsoft/EmpiricalStandards/blob/master/docs/standards/Experiments.md) in which human participants use the artifact, a [quantitative simulation](https://github.com/acmsigsoft/EmpiricalStandards/blob/master/docs/standards/QuantitativeSimulation.md) in which the artifact is assessed (usually against a competing artifact) in an artificial environment, a [benchmarking study](https://github.com/acmsigsoft/EmpiricalStandards/blob/master/docs/standards/Benchmarking.md), in which the artifact is assessed using one or more benchmarks, or another method for which a clear and convincing rationale is provided"
+        "prompt": "empirically evaluates the proposed artifact using a recognised empirical method (e.g., action research, case study, controlled experiment, quantitative simulation, or benchmarking) — or another method for which a clear rationale is provided"
       },
       {
         "category": "Essential",
@@ -629,7 +629,7 @@
       },
       {
         "category": "Extraordinary",
-        "prompt": "longitudinal data collection with appropriate time-series analysis (see the [Longitudinal Studies Standard](https://github.com/acmsigsoft/EmpiricalStandards/blob/master/docs/standards/Longitudinal.md))"
+        "prompt": "longitudinal data collection with appropriate time-series analysis"
       },
       {
         "category": "Extraordinary",
@@ -663,7 +663,7 @@
       },
       {
         "category": "Essential",
-        "prompt": "describes in detail what, where, when and how data were collected (see the [Sampling Supplement](https://github.com/acmsigsoft/EmpiricalStandards/blob/master/docs/supplements/Sampling.md))"
+        "prompt": "describes in detail what, where, when and how data were collected"
       },
       {
         "category": "Essential",
@@ -695,7 +695,7 @@
       },
       {
         "category": "Essential",
-        "prompt": "contributes in some way to the collective body of knowledge "
+        "prompt": "contributes in some way to the collective body of knowledge"
       },
       {
         "category": "Essential",
@@ -703,11 +703,11 @@
       },
       {
         "category": "Essential",
-        "prompt": "acknowledges and mitigates potential risks, harms, burdens or unintended consequences of the research (see the ethics supplements for [Engineering Research](https://github.com/acmsigsoft/EmpiricalStandards/blob/master/docs/supplements/EthicsEngineering.md), [Human Participants](https://github.com/acmsigsoft/EmpiricalStandards/blob/master/docs/supplements/EthicsHumanParticipants.md), or [Secondary Data](https://github.com/acmsigsoft/EmpiricalStandards/blob/master/docs/supplements/EthicsSecondaryData.md))"
+        "prompt": "acknowledges and mitigates potential risks, harms, burdens or unintended consequences of the research"
       },
       {
         "category": "Essential",
-        "prompt": "visualizations/graphs are not misleading (see the [Information Visualization Supplement](https://github.com/acmsigsoft/EmpiricalStandards/blob/master/docs/supplements/InformationVisualization.md))"
+        "prompt": "visualizations/graphs are not misleading"
       },
       {
         "category": "Essential",
@@ -735,7 +735,7 @@
       },
       {
         "category": "Desirable",
-        "prompt": "discusses study\u2019s realism, assumptions and sensitivity of the results to its realism/assumptions"
+        "prompt": "discusses study’s realism, assumptions and sensitivity of the results to its realism/assumptions"
       },
       {
         "category": "Desirable",
@@ -747,7 +747,7 @@
       },
       {
         "category": "Desirable",
-        "prompt": "visualizations (e.g. graphs, diagrams, tables) advance the paper\u2019s arguments or contribution"
+        "prompt": "visualizations (e.g. graphs, diagrams, tables) advance the paper’s arguments or contribution"
       },
       {
         "category": "Desirable",
@@ -755,19 +755,19 @@
       },
       {
         "category": "Desirable",
-        "prompt": "provides an auto-reflection or assessment of the authors\u2019 own work (e.g. lessons learned)"
+        "prompt": "provides an auto-reflection or assessment of the authors’ own work (e.g. lessons learned)"
       },
       {
         "category": "Desirable",
-        "prompt": "publishes the study in two phases: a plan and the results of executing the plan (see the [Registered Reports Supplement](https://github.com/acmsigsoft/EmpiricalStandards/blob/master/docs/supplements/RegisteredReports.md))"
+        "prompt": "publishes the study in two phases: a plan and the results of executing the plan"
       },
       {
         "category": "Desirable",
-        "prompt": "uses multiple raters, where philosophically appropriate, for making subjective judgments (see the [IRR/IRA Supplement](https://github.com/acmsigsoft/EmpiricalStandards/blob/master/docs/supplements/InterRaterReliabilityAndAgreement.md))"
+        "prompt": "uses multiple raters, where philosophically appropriate, for making subjective judgments"
       },
       {
         "category": "Extraordinary",
-        "prompt": "applies two or more data collection or analysis strategies to the same research question (see the [Multimethodology Standard](https://github.com/acmsigsoft/EmpiricalStandards/blob/master/docs/standards/MixedMethods.md))"
+        "prompt": "applies two or more data collection or analysis strategies to the same research question"
       },
       {
         "category": "Extraordinary",
@@ -857,7 +857,7 @@
       },
       {
         "category": "Desirable",
-        "prompt": "reflects on how researcher\u2019s biases may have affected their analysis"
+        "prompt": "reflects on how researcher’s biases may have affected their analysis"
       },
       {
         "category": "Desirable",
@@ -1219,7 +1219,7 @@
     "questions": [
       {
         "category": "Essential",
-        "prompt": "explains how interviewees were selected (see the [Sampling Supplement](https://github.com/acmsigsoft/EmpiricalStandards/blob/master/docs/supplements/Sampling.md))"
+        "prompt": "explains how interviewees were selected"
       },
       {
         "category": "Essential",
@@ -1295,7 +1295,7 @@
       },
       {
         "category": "Desirable",
-        "prompt": "reflects on how researchers\u2019 biases may have affected their analysis"
+        "prompt": "reflects on how researchers’ biases may have affected their analysis"
       },
       {
         "category": "Desirable",
@@ -1315,7 +1315,7 @@
       },
       {
         "category": "Extraordinary",
-        "prompt": "uses multiple coders and analyzes inter-coder reliability (see [IRR/IRA Supplement](https://github.com/acmsigsoft/EmpiricalStandards/blob/master/docs/supplements/InterRaterReliabilityAndAgreement.md))"
+        "prompt": "uses multiple coders and analyzes inter-coder reliability"
       }
     ]
   },
@@ -1395,7 +1395,7 @@
     "questions": [
       {
         "category": "Essential",
-        "prompt": "identifies the target population and defines the sampling strategy (see the [Sampling Supplement](https://github.com/acmsigsoft/EmpiricalStandards/blob/master/docs/supplements/Sampling.md))"
+        "prompt": "identifies the target population and defines the sampling strategy"
       },
       {
         "category": "Essential",
@@ -1623,7 +1623,7 @@
       },
       {
         "category": "Essential",
-        "prompt": "if the data obtained is too large to be processed in its entirety - explains why (e.g., unfeasibility of a manual study, processing limitations, scope limitations) - explains the sampling strategy (see the [Sampling Supplement](https://github.com/acmsigsoft/EmpiricalStandards/blob/master/docs/supplements/Sampling.md))"
+        "prompt": "if the data obtained is too large to be processed in its entirety - explains why (e.g., unfeasibility of a manual study, processing limitations, scope limitations) - explains the sampling strategy"
       },
       {
         "category": "Essential",
@@ -1635,7 +1635,7 @@
       },
       {
         "category": "Essential",
-        "prompt": "if manual annotations are carried out: - uses multiple annotators; reports the number of annotators - describes the annotators (e.g. demographics, experience, training), - describes in detail the annotation procedure (e.g. what types of questions were asked to the annotators), - assesses inter-rater reliability (see the Inter-Rater Reliability Supplement)"
+        "prompt": "if manual annotations are carried out: - uses multiple annotators; reports the number of annotators - describes the annotators (e.g. demographics, experience, training), - describes in detail the annotation procedure (e.g. what types of questions were asked to the annotators), - assesses inter-rater reliability"
       },
       {
         "category": "Essential",
@@ -1647,7 +1647,7 @@
       },
       {
         "category": "Essential",
-        "prompt": "if predictive modeling is used, complies with the [Data Science Standard](https://github.com/acmsigsoft/EmpiricalStandards/blob/master/docs/standards/DataScience.md)"
+        "prompt": "if predictive modeling is used, complies with the Data Science Standard"
       },
       {
         "category": "Essential",
@@ -1659,7 +1659,7 @@
       },
       {
         "category": "Desirable",
-        "prompt": "uses probability sampling (see the [Sampling Supplement](https://github.com/acmsigsoft/EmpiricalStandards/blob/master/docs/supplements/Sampling.md))"
+        "prompt": "uses probability sampling"
       },
       {
         "category": "Desirable",
@@ -1761,11 +1761,11 @@
       },
       {
         "category": "Desirable",
-        "prompt": "(positivist reviews), uses 2+ independent analysts; analyzes inter-rater reliability (see the [IRR/IRA Supplement](https://github.com/acmsigsoft/EmpiricalStandards/blob/master/docs/supplements/InterRaterReliabilityAndAgreement.md)); explains how discrepancies among coders were resolved"
+        "prompt": "(positivist reviews), uses 2+ independent analysts; analyzes inter-rater reliability; explains how discrepancies among coders were resolved"
       },
       {
         "category": "Desirable",
-        "prompt": "(interpretivist reviews) reflects on how researcher\u2019s biases may have affected their analysis"
+        "prompt": "(interpretivist reviews) reflects on how researcher’s biases may have affected their analysis"
       },
       {
         "category": "Desirable",

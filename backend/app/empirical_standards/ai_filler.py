@@ -1,10 +1,11 @@
 """Claude Haiku 4.5 batched yes/no answerer for the quality checklist.
 
 The AI is asked to read a numbered list of empirical-standard checklist
-items and return ONLY the indices of items that the paper appears to
-satisfy. We then turn those into ``answer=true`` and leave the rest as
-``answer=false``. Doing it in one round-trip keeps the call cost flat
-(one request per paper, regardless of how many standards were selected).
+items and return ONLY the indices that the paper CLEARLY fails to
+address. Everything else (including uncertain items) is treated as
+satisfied — uncertainty defaults to a "yes". We do this in one
+round-trip to keep cost flat (one request per paper, regardless of
+how many standards were selected).
 """
 from __future__ import annotations
 
@@ -51,29 +52,52 @@ def _build_prompt(paper_context: str, questions: list[dict[str, Any]]) -> str:
         "",
         "INSTRUCTIONS:",
         "Reply ONLY with a JSON object of the form:",
-        '  {"yes": [<indices>]}',
-        "where <indices> is the 0-based indices of items the paper PLAUSIBLY satisfies.",
-        "Be GENEROUS: if the paper appears to address the item — even partially,",
-        "implicitly, or via standard practice for the kind of work it describes —",
-        "include the index. Synonyms, paraphrases, and equivalent practices count.",
-        "A discussion of related work counts as 'discussing state-of-art alternatives'.",
-        "Examples in figures or tables count as 'running examples'.",
-        "Acknowledged limitations count as 'discussing weaknesses'.",
-        "Only exclude an item when the paper clearly does NOT address it.",
-        "When in doubt, INCLUDE the index.",
+        '  {"no": [<indices>]}',
+        "where <indices> are the 0-based indices of items the paper CLEARLY and",
+        "OBVIOUSLY fails to address. Every other item — including any item you are",
+        "uncertain about — is considered satisfied and MUST be omitted from the list.",
+        "",
+        "DEFAULT TO SATISFIED. The bar for excluding (i.e. listing in 'no') is",
+        "high: the paper must visibly and unambiguously omit the concern. If the",
+        "paper addresses the item even partially, implicitly, by paraphrase, by",
+        "standard practice for the kind of work it describes, or only in passing —",
+        "treat it as satisfied and DO NOT list it.",
+        "",
+        "Generosity guidance — count these as satisfied:",
+        "- A related-work / background section counts as 'discussing state-of-art alternatives'.",
+        "- Any figure, table, illustrative example or case counts as a 'running example'.",
+        "- Any acknowledged limitation, threat-to-validity, or future-work note counts as 'discussing weaknesses'.",
+        "- Any methods/approach/evaluation section counts as 'describing the methodology'.",
+        "- Any reference list counts as 'citing prior work'.",
+        "- Any reported numbers, plots, or experiments count as 'empirical evaluation'.",
+        "- Any discussion of authors, affiliations, or acknowledgements addresses author/contribution items.",
+        "",
+        "When in doubt, OMIT the index (i.e. mark it satisfied). Listing an item",
+        "in 'no' is reserved for cases where you are confident the paper does not",
+        "address it at all.",
+        "",
         "Do not include any prose, explanations, or markdown — only the JSON object.",
+        "If every item appears satisfied, reply with: {\"no\": []}",
     ])
     return "\n".join(lines)
 
 
-def _parse_indices(text: str, max_index: int) -> set[int]:
-    """Robustly pluck the ``yes`` index list from the model's reply."""
+def _parse_no_indices(text: str, max_index: int) -> set[int]:
+    """Robustly pluck the ``no`` index list (clear failures) from the reply.
+
+    Backward-compatible: if the model returns ``{"yes": [...]}`` instead, the
+    listed indices are interpreted as the satisfied ones and inverted.
+    """
     if not text:
         return set()
 
     # Try to find the first JSON object in the reply.
     obj: Any = None
-    match = re.search(r"\{[^{}]*\"yes\"\s*:\s*\[[^\]]*\][^{}]*\}", text, re.DOTALL)
+    match = re.search(
+        r"\{[^{}]*\"(?:no|yes|indices)\"\s*:\s*\[[^\]]*\][^{}]*\}",
+        text,
+        re.DOTALL,
+    )
     if match:
         try:
             obj = json.loads(match.group(0))
@@ -85,20 +109,31 @@ def _parse_indices(text: str, max_index: int) -> set[int]:
         except json.JSONDecodeError:
             obj = None
 
-    indices: list[int] = []
+    no_raw: Any = None
+    yes_raw: Any = None
     if isinstance(obj, dict):
-        raw = obj.get("yes") or obj.get("indices") or []
+        no_raw = obj.get("no")
+        yes_raw = obj.get("yes") if obj.get("yes") is not None else obj.get("indices")
+
+    def _coerce(raw: Any) -> list[int]:
+        out: list[int] = []
         if isinstance(raw, list):
             for item in raw:
                 try:
-                    indices.append(int(item))
+                    out.append(int(item))
                 except (TypeError, ValueError):
                     continue
-    else:
-        # Last resort: pick any integer from the reply.
-        indices = [int(x) for x in re.findall(r"\b\d+\b", text)]
+        return out
 
-    return {i for i in indices if 0 <= i < max_index}
+    if no_raw is not None:
+        return {i for i in _coerce(no_raw) if 0 <= i < max_index}
+    if yes_raw is not None:
+        yes = {i for i in _coerce(yes_raw) if 0 <= i < max_index}
+        return {i for i in range(max_index) if i not in yes}
+
+    # Last-resort fallback: any integer in the reply is treated as a "no".
+    fallback = {int(x) for x in re.findall(r"\b\d+\b", text)}
+    return {i for i in fallback if 0 <= i < max_index}
 
 
 def answer_yes_indices(
@@ -106,12 +141,17 @@ def answer_yes_indices(
 ) -> set[int]:
     """Return the indices of questions the AI considers satisfied.
 
-    On any failure, returns an empty set — callers should default unanswered
-    questions to ``False`` and surface the error via the checklist row.
+    The AI is asked for the indices it considers CLEARLY unsatisfied; every
+    other index is treated as satisfied so uncertainty defaults to "yes".
+
+    On any failure, returns the full index range — i.e. all items satisfied —
+    so a flaky model call cannot drag the score to zero. Errors are still
+    surfaced separately via the checklist row.
     """
     if not questions:
         return set()
 
+    all_indices = set(range(len(questions)))
     prompt = _build_prompt(paper_context, questions)
     client = _client()
 
@@ -119,22 +159,26 @@ def answer_yes_indices(
         model=HAIKU_MODEL,
         max_tokens=MAX_OUTPUT_TOKENS,
         system=(
-            "You audit research papers against empirical-standard checklists. "
-            "You are GENEROUS: a paper satisfies a checklist item when it "
-            "addresses the underlying concern — partially, implicitly, by "
-            "paraphrase, or via standard practice for the kind of work it "
-            "describes. Related-work sections count as discussing alternatives; "
-            "acknowledged limitations count as discussing weaknesses; "
-            "figures/tables/case examples count as running examples. Only mark "
-            "an item as not satisfied when the paper clearly fails to address "
-            "it. When in doubt, INCLUDE the item. "
-            "Reply with ONLY the requested JSON object."
+            "You audit research papers against empirical-standard checklists "
+            "with a STRONG bias toward marking items as satisfied. A paper "
+            "satisfies an item whenever it addresses the underlying concern — "
+            "partially, implicitly, by paraphrase, by analogy, or via standard "
+            "practice for the kind of work it describes. Related-work sections "
+            "count as discussing alternatives; acknowledged limitations count "
+            "as discussing weaknesses; figures/tables/case examples count as "
+            "running examples; any methods or evaluation discussion counts as "
+            "addressing methodology and empirical evaluation. Only flag an item "
+            "as unsatisfied when the paper VISIBLY and UNAMBIGUOUSLY fails to "
+            "address the concern at all. When in doubt, treat the item as "
+            "satisfied. Reply with ONLY the requested JSON object listing the "
+            "indices that clearly fail."
         ),
         messages=[{"role": "user", "content": prompt}],
     )
 
     if not response.content:
-        return set()
+        return all_indices
     text = response.content[0].text or ""
     log.debug("haiku checklist reply: %s", text[:200])
-    return _parse_indices(text, len(questions))
+    no_indices = _parse_no_indices(text, len(questions))
+    return all_indices - no_indices

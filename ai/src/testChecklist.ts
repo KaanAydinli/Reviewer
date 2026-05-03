@@ -93,24 +93,46 @@ function buildPrompt(paperText: string, questions: FlatQuestion[]): string {
     "",
     "INSTRUCTIONS:",
     "Reply ONLY with a JSON object of the form:",
-    '  {"yes": [<indices>]}',
-    "where <indices> is the 0-based indices of items the paper PLAUSIBLY satisfies.",
-    "Be GENEROUS: if the paper appears to address the item — even partially,",
-    "implicitly, or via standard practice for the kind of work it describes —",
-    "include the index. Synonyms, paraphrases, and equivalent practices count.",
-    "A discussion of related work counts as 'discussing state-of-art alternatives'.",
-    "Examples in figures or tables count as 'running examples'.",
-    "Acknowledged limitations count as 'discussing weaknesses'.",
-    "Only exclude an item when the paper clearly does NOT address it.",
-    "When in doubt, INCLUDE the index.",
+    '  {"no": [<indices>]}',
+    "where <indices> are the 0-based indices of items the paper CLEARLY and",
+    "OBVIOUSLY fails to address. Every other item — including any item you are",
+    "uncertain about — is considered satisfied and MUST be omitted from the list.",
+    "",
+    "DEFAULT TO SATISFIED. The bar for excluding (i.e. listing in 'no') is",
+    "high: the paper must visibly and unambiguously omit the concern. If the",
+    "paper addresses the item even partially, implicitly, by paraphrase, by",
+    "standard practice for the kind of work it describes, or only in passing —",
+    "treat it as satisfied and DO NOT list it.",
+    "",
+    "Generosity guidance — count these as satisfied:",
+    "- A related-work / background section counts as 'discussing state-of-art alternatives'.",
+    "- Any figure, table, illustrative example or case counts as a 'running example'.",
+    "- Any acknowledged limitation, threat-to-validity, or future-work note counts as 'discussing weaknesses'.",
+    "- Any methods/approach/evaluation section counts as 'describing the methodology'.",
+    "- Any reference list counts as 'citing prior work'.",
+    "- Any reported numbers, plots, or experiments count as 'empirical evaluation'.",
+    "- Any discussion of authors, affiliations, or acknowledgements addresses author/contribution items.",
+    "",
+    "When in doubt, OMIT the index (i.e. mark it satisfied). Listing an item",
+    "in 'no' is reserved for cases where you are confident the paper does not",
+    "address it at all.",
+    "",
     "Do not include any prose, explanations, or markdown — only the JSON object.",
+    'If every item appears satisfied, reply with: {"no": []}',
   );
   return lines.join("\n");
 }
 
 function parseYesIndices(text: string, max: number): Set<number> {
-  if (!text) return new Set();
-  const match = text.match(/\{[^{}]*"yes"\s*:\s*\[[^\]]*\][^{}]*\}/s);
+  // The model is asked for the indices the paper CLEARLY fails on. We invert
+  // that to produce the "yes" set so uncertainty defaults to satisfied. For
+  // backward-compat, a model that still answers with {"yes": [...]} is also
+  // accepted and used directly.
+  if (!text) return new Set(Array.from({ length: max }, (_, i) => i));
+
+  const match = text.match(
+    /\{[^{}]*"(?:no|yes|indices)"\s*:\s*\[[^\]]*\][^{}]*\}/s,
+  );
   let obj: unknown = null;
   if (match) {
     try {
@@ -126,17 +148,33 @@ function parseYesIndices(text: string, max: number): Set<number> {
       obj = null;
     }
   }
-  const out = new Set<number>();
-  if (obj && typeof obj === "object" && "yes" in obj) {
-    const raw = (obj as { yes: unknown }).yes;
+
+  const all = new Set<number>(Array.from({ length: max }, (_, i) => i));
+  if (!obj || typeof obj !== "object") return all;
+
+  const coerce = (raw: unknown): Set<number> => {
+    const s = new Set<number>();
     if (Array.isArray(raw)) {
       for (const v of raw) {
         const n = Number(v);
-        if (Number.isInteger(n) && n >= 0 && n < max) out.add(n);
+        if (Number.isInteger(n) && n >= 0 && n < max) s.add(n);
       }
     }
+    return s;
+  };
+
+  if ("no" in obj) {
+    const noSet = coerce((obj as { no: unknown }).no);
+    return new Set([...all].filter((i) => !noSet.has(i)));
   }
-  return out;
+  if ("yes" in obj || "indices" in obj) {
+    const yesRaw =
+      "yes" in obj
+        ? (obj as { yes: unknown }).yes
+        : (obj as { indices: unknown }).indices;
+    return coerce(yesRaw);
+  }
+  return all;
 }
 
 async function main(): Promise<void> {
@@ -188,15 +226,18 @@ async function main(): Promise<void> {
     model: HAIKU_MODEL,
     max_tokens: 2048,
     system:
-      "You audit research papers against empirical-standard checklists. " +
-      "You are GENEROUS: a paper satisfies a checklist item when it addresses " +
-      "the underlying concern — partially, implicitly, by paraphrase, or via " +
-      "standard practice for the kind of work it describes. Related-work " +
-      "sections count as discussing alternatives; acknowledged limitations " +
-      "count as discussing weaknesses; figures/tables/case examples count as " +
-      "running examples. Only mark an item as not satisfied when the paper " +
-      "clearly fails to address it. When in doubt, INCLUDE the item. " +
-      "Reply with ONLY the requested JSON object.",
+      "You audit research papers against empirical-standard checklists with " +
+      "a STRONG bias toward marking items as satisfied. A paper satisfies an " +
+      "item whenever it addresses the underlying concern — partially, " +
+      "implicitly, by paraphrase, by analogy, or via standard practice for " +
+      "the kind of work it describes. Related-work sections count as " +
+      "discussing alternatives; acknowledged limitations count as discussing " +
+      "weaknesses; figures/tables/case examples count as running examples; " +
+      "any methods or evaluation discussion counts as addressing methodology " +
+      "and empirical evaluation. Only flag an item as unsatisfied when the " +
+      "paper VISIBLY and UNAMBIGUOUSLY fails to address the concern at all. " +
+      "When in doubt, treat the item as satisfied. Reply with ONLY the " +
+      "requested JSON object listing the indices that clearly fail.",
     messages: [{ role: "user", content: prompt }],
   });
 
