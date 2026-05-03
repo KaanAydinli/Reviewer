@@ -12,7 +12,8 @@
     "dev": "PLAYWRIGHT_BROWSERS_PATH=0 tsx watch src/server.ts",
     "save-session": "PLAYWRIGHT_BROWSERS_PATH=0 tsx src/saveSession.ts",
     "test-review": "PLAYWRIGHT_BROWSERS_PATH=0 tsx --env-file=.env src/testReview.ts",
-    "test-review-manual": "tsx --env-file=.env src/testReviewManual.ts"
+    "test-review-manual": "tsx --env-file=.env src/testReviewManual.ts",
+    "test-checklist": "PLAYWRIGHT_BROWSERS_PATH=0 tsx --env-file=.env src/testChecklist.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.39.0",

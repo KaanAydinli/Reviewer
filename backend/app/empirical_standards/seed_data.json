@@ -1,0 +1,1812 @@
+{
+  "ActionResearch": {
+    "name": "Action Research",
+    "description": "Empirical research that investigates how an intervention affects a real-life context.",
+    "questions": [
+      {
+        "category": "Essential",
+        "prompt": "justifies the selection of the site(s) that was(were) studied"
+      },
+      {
+        "category": "Essential",
+        "prompt": "describes the site(s) in rich detail"
+      },
+      {
+        "category": "Essential",
+        "prompt": "describes the relationship between the researcher and the host organization"
+      },
+      {
+        "category": "Essential",
+        "prompt": "describes the intervention(s) in detail"
+      },
+      {
+        "category": "Essential",
+        "prompt": "describes how interventions were determined (e.g. by management, researchers, or a participative/co-determination process)"
+      },
+      {
+        "category": "Essential",
+        "prompt": "explains how the interventions are evaluated"
+      },
+      {
+        "category": "Essential",
+        "prompt": "describes the longitudinal dimension of the research design (including the length of the study)"
+      },
+      {
+        "category": "Essential",
+        "prompt": "describes the interactions between researcher(s) and host organization(s)"
+      },
+      {
+        "category": "Essential",
+        "prompt": "explains research cycles or phases, if any, and their relationship to the intervention(s)"
+      },
+      {
+        "category": "Essential",
+        "prompt": "presents a clear chain of evidence from observations to findings"
+      },
+      {
+        "category": "Essential",
+        "prompt": "reports participant or stakeholder reactions to interventions"
+      },
+      {
+        "category": "Essential",
+        "prompt": "reports lessons learned by the organization"
+      },
+      {
+        "category": "Essential",
+        "prompt": "researchers reflect on their own possible biases"
+      },
+      {
+        "category": "Desirable",
+        "prompt": "provides supplemental materials such as interview guide(s), coding schemes, coding examples, decision rules, or extended chain-of-evidence tables"
+      },
+      {
+        "category": "Desirable",
+        "prompt": "uses direct quotations extensively"
+      },
+      {
+        "category": "Desirable",
+        "prompt": "validates results using member checking, dialogical interviewing, feedback from non-participant practitioners or research audits of coding by advisors or other researchers"
+      },
+      {
+        "category": "Desirable",
+        "prompt": "findings plausibly transferable to other contexts"
+      },
+      {
+        "category": "Desirable",
+        "prompt": "triangulation across quantitative and qualitative data"
+      },
+      {
+        "category": "Extraordinary",
+        "prompt": "research team with triangulation across researchers (to mitigate researcher bias)"
+      }
+    ]
+  },
+  "Benchmarking": {
+    "name": "Benchmarking",
+    "description": "Standardized comparison of artifacts on a fixed task and dataset.",
+    "questions": [
+      {
+        "category": "Essential",
+        "prompt": "EITHER: justifies the selection of an existing, publicly available or standard benchmark (in terms of relevance, timeliness, etc.) OR: defines a new benchmark, including: (i) the quality to be benchmarked (e.g., performance, availability, scalability, security), (ii) the metric(s) to quantify the quality, (iii) the measurement method(s) for the metric (if not obvious), (iv) the workload, usage profile and/or task sample the system under test is subject to (i.e. what the system is doing when the measures are taken) AND justifies the design of the benchmark (in terms of relevance, timeliness, etc.) AND reuses existing benchmark design components from established benchmarks or justifies new components"
+      },
+      {
+        "category": "Essential",
+        "prompt": "describes the experimental setup for the benchmark in sufficient detail to support independent replication (or refers to such a description in supplementary materials)"
+      },
+      {
+        "category": "Essential",
+        "prompt": "specifies the workload or usage profile in sufficient detail to support independent replication (or refers to such a description in supplementary materials)"
+      },
+      {
+        "category": "Essential",
+        "prompt": "allows different configurations of a system under test to compete on their merits without artificial limitations"
+      },
+      {
+        "category": "Essential",
+        "prompt": "assesses stability or reliability using sufficient experiment repetitions and execution duration"
+      },
+      {
+        "category": "Essential",
+        "prompt": "discusses the construct validity of the benchmark; that is, does the benchmark measure what it is supposed to measure?"
+      },
+      {
+        "category": "Desirable",
+        "prompt": "provides supplementary materials including datasets, analysis scripts and (for novel benchmarks) extended documentation"
+      },
+      {
+        "category": "Desirable",
+        "prompt": "provides benchmark(s) in a usable form that facillitates independent replication"
+      },
+      {
+        "category": "Desirable",
+        "prompt": "reports on independent replication of the benchmark results"
+      },
+      {
+        "category": "Desirable",
+        "prompt": "reports on a large community that uses the benchmark"
+      },
+      {
+        "category": "Desirable",
+        "prompt": "reports on an independent organization that maintains the benchmark"
+      },
+      {
+        "category": "Desirable",
+        "prompt": "uses or creates open source benchmarks"
+      },
+      {
+        "category": "Desirable",
+        "prompt": "transparently reports on problems with executing benchmark runs, if any"
+      },
+      {
+        "category": "Extraordinary",
+        "prompt": "provides empirical evidence for the relevance of a benchmark, e.g., using a Systematic Review"
+      },
+      {
+        "category": "Extraordinary",
+        "prompt": "provides empirical evidence for the usability of a benchmark, e.g., using Action Research or Case Studies"
+      }
+    ]
+  },
+  "CaseStudy": {
+    "name": "Case Study and Ethnography",
+    "description": "In-depth empirical inquiry of a phenomenon within its real-world context.",
+    "questions": [
+      {
+        "category": "Essential",
+        "prompt": "justifies the selection of the case(s) or site(s) that was(were) studied"
+      },
+      {
+        "category": "Essential",
+        "prompt": "describes the site(s) in rich detail"
+      },
+      {
+        "category": "Essential",
+        "prompt": "the site is a real (physical or virtual) place, not a toy example or imaginary world"
+      },
+      {
+        "category": "Essential",
+        "prompt": "reports the type of case study"
+      },
+      {
+        "category": "Essential",
+        "prompt": "describes data sources (e.g. participants' demographics and work roles)"
+      },
+      {
+        "category": "Essential",
+        "prompt": "defines unit(s) of analysis or observation"
+      },
+      {
+        "category": "Essential",
+        "prompt": "presents a clear chain of evidence from observations to findings"
+      },
+      {
+        "category": "Desirable",
+        "prompt": "provides supplemental materials such as interview guide(s), coding schemes, coding examples, decision rules, or extended chain-of-evidence tables"
+      },
+      {
+        "category": "Desirable",
+        "prompt": "triangulates across data sources, informants or researchers"
+      },
+      {
+        "category": "Desirable",
+        "prompt": "cross-checks interviewee statements (e.g. against direct observation or archival records)"
+      },
+      {
+        "category": "Desirable",
+        "prompt": "uses participant observation (ethnography) or direct observation (non-ethnography) and clearly integrates these observations into results"
+      },
+      {
+        "category": "Desirable",
+        "prompt": "validates results using member checking, dialogical interviewing, feedback from non-participant practitioners or research audits of coding by advisors or other researchers"
+      },
+      {
+        "category": "Desirable",
+        "prompt": "describes external events and other factors that may have affected the case or site"
+      },
+      {
+        "category": "Desirable",
+        "prompt": "describes how prior understandings of the phenomena were managed and/or influenced the research"
+      },
+      {
+        "category": "Desirable",
+        "prompt": "uses quotations to *illustrate* findings"
+      },
+      {
+        "category": "Desirable",
+        "prompt": "EITHER: evaluates an a priori theory (or model, framework, taxonomy, etc.) using deductive coding with an a priori coding scheme based on the prior theory OR: synthesizes results into a new, mature, fully-developed and clearly articulated theory (or model, etc.) using some form of inductive coding (coding scheme generated from data)"
+      },
+      {
+        "category": "Desirable",
+        "prompt": "researchers reflect on their own possible biases"
+      },
+      {
+        "category": "Extraordinary",
+        "prompt": "multiple, deep, fully-developed cases with cross-case triangulation"
+      },
+      {
+        "category": "Extraordinary",
+        "prompt": "uses a team-based approach; e.g., multiple raters with analysis of inter-rater reliability (see the [IRR/IRA Supplement](https://github.com/acmsigsoft/EmpiricalStandards/blob/master/docs/supplements/InterRaterReliabilityAndAgreement.md))"
+      },
+      {
+        "category": "Extraordinary",
+        "prompt": "published a case study protocol beforehand and made it publicly accessible (see the [Registered Reports Supplement](https://github.com/acmsigsoft/EmpiricalStandards/blob/master/docs/supplements/RegisteredReports.md))"
+      }
+    ]
+  },
+  "CaseSurvey": {
+    "name": "Case Survey / Case Meta-analysis",
+    "description": "Systematic synthesis of evidence from multiple case studies.",
+    "questions": [
+      {
+        "category": "Essential",
+        "prompt": "presents step-by-step, systematic, replicable description of the search process for published case studies (not necessarily in peer-reviewed venues)"
+      },
+      {
+        "category": "Essential",
+        "prompt": "defines clear inclusion and exclusion criteria for cases"
+      },
+      {
+        "category": "Essential",
+        "prompt": "describes the sampling strategy (see the [Sampling Supplement](https://github.com/acmsigsoft/EmpiricalStandards/blob/master/docs/supplements/Sampling.md))"
+      },
+      {
+        "category": "Essential",
+        "prompt": "mitigates sampling bias and publication bias, using some (not all) of: (i) manual and keyword automated searches; (ii) backward and forward snowballing searches; (iii) checking profiles of prolific authors in the area; (iv) searching both formal databases (e.g. ACM Digital Library) and indexes (e.g. Google Scholar); (v) searching for relevant dissertations; (vi) searching pre-print servers (e.g. arXiv); (vii) soliciting unpublished manuscripts through appropriate listservs or social media; (viii) contacting known authors in the area."
+      },
+      {
+        "category": "Essential",
+        "prompt": "defines a coding scheme to convert qualitative case descriptions into quantitative variables"
+      },
+      {
+        "category": "Essential",
+        "prompt": "EITHER: describes the coding scheme in detail; OR: provides the coding scheme in supplementary materials"
+      },
+      {
+        "category": "Essential",
+        "prompt": "clearly explains how missingness in the dataset was managed"
+      },
+      {
+        "category": "Essential",
+        "prompt": "draws conclusions based on the quantitative variables derived"
+      },
+      {
+        "category": "Essential",
+        "prompt": "acknowledges generalizability threats; discusses how case studies reviewed may differ from target population"
+      },
+      {
+        "category": "Desirable",
+        "prompt": "provides supplementary materials such as protocol, search terms, search results, selection process results, coding scheme, examples of coding, decision rules, complete dataset, analysis scripts, descriptions of edge cases"
+      },
+      {
+        "category": "Desirable",
+        "prompt": "explains and justifies the design of the coding scheme"
+      },
+      {
+        "category": "Desirable",
+        "prompt": "uses 2+ independent analysts; analyzes inter-rater reliability (see the [IRR/IRA Supplement](https://github.com/acmsigsoft/EmpiricalStandards/blob/master/docs/supplements/InterRaterReliabilityAndAgreement.md)); explains how discrepancies among coders were resolved"
+      },
+      {
+        "category": "Desirable",
+        "prompt": "describes contacting authors of primary studies for more information, to check coding accuracy, or resolve coding disagreements"
+      },
+      {
+        "category": "Desirable",
+        "prompt": "assesses quality of primary studies using an a priori scheme (e.g. the **Case Survey Standard**); explains how quality was assessed; models study quality as a moderating variable"
+      },
+      {
+        "category": "Desirable",
+        "prompt": "consolidates results using tables, diagrams, or charts; includes PRISMA flow diagram (cf. Moher et al. 2009)"
+      },
+      {
+        "category": "Desirable",
+        "prompt": "integrates results into prior theory or research; identifies gaps, biases, or future directions"
+      },
+      {
+        "category": "Desirable",
+        "prompt": "presents results as practical, evidence-based guidelines for practitioners, researchers, or educators"
+      },
+      {
+        "category": "Desirable",
+        "prompt": "clearly distinguishes evidence-based results from interpretations and speculation"
+      },
+      {
+        "category": "Extraordinary",
+        "prompt": "uses theory to select and sample cases"
+      },
+      {
+        "category": "Extraordinary",
+        "prompt": "two or more researchers independently undertake the preliminary search process before finalizing the search scope and search keywords"
+      },
+      {
+        "category": "Extraordinary",
+        "prompt": "adds data from other sources to the selected cases"
+      },
+      {
+        "category": "Extraordinary",
+        "prompt": "employs authors of primary studies to conduct the coding or ensure interpretations are correct"
+      },
+      {
+        "category": "Extraordinary",
+        "prompt": "analyzes if/how studies\u2019 characteristics (e.g., research design, publication venue or date) influence the coding"
+      }
+    ]
+  },
+  "DataScience": {
+    "name": "Data Science",
+    "description": "Studies analyzing large quantitative datasets, often with limited context.",
+    "questions": [
+      {
+        "category": "Essential",
+        "prompt": "explains why it is timely to investigate the proposed problem using the proposed method"
+      },
+      {
+        "category": "Essential",
+        "prompt": "explains how and why the data was selected"
+      },
+      {
+        "category": "Essential",
+        "prompt": "presents the experimental setup (e.g. using a dataflow diagram)"
+      },
+      {
+        "category": "Essential",
+        "prompt": "describes the feature engineering approaches and transformations that were applied"
+      },
+      {
+        "category": "Essential",
+        "prompt": "explains how the data was pre-processed, filtered, and categorized"
+      },
+      {
+        "category": "Essential",
+        "prompt": "EITHER: discusses state-of-art baselines (and their strengths, weaknesses and limitations) OR: explains why no state-of-art baselines exist OR: provides compelling argument that direct comparisons are impractical"
+      },
+      {
+        "category": "Essential",
+        "prompt": "defines the modeling approach(es) used (e.g. clustering then decision tree learning), typically using pseudocode"
+      },
+      {
+        "category": "Essential",
+        "prompt": "discusses the hardware and software infrastructure used"
+      },
+      {
+        "category": "Essential",
+        "prompt": "justifies all statistics and (automated or manual) heuristics used"
+      },
+      {
+        "category": "Essential",
+        "prompt": "describes and justifies the evaluation metrics used"
+      },
+      {
+        "category": "Essential",
+        "prompt": "goes beyond single-dimensional summaries of performance (e.g., average; median) to include measures of variation, confidence, or other distributional information"
+      },
+      {
+        "category": "Essential",
+        "prompt": "discusses technical assumptions and threats to validity that are specific to data science"
+      },
+      {
+        "category": "Desirable",
+        "prompt": "provides a replication package including source code and data set(s), or if data cannot be shared, synthetic data to illustrate the use of the algorithms"
+      },
+      {
+        "category": "Desirable",
+        "prompt": "data is processed by multiple learners, of different types"
+      },
+      {
+        "category": "Desirable",
+        "prompt": "data is processed multiple times with different, randomly selected, training/test examples; the results of which are compared via significance tests and effect size tests (e.g. cross-validation)"
+      },
+      {
+        "category": "Desirable",
+        "prompt": "carefully selects the hyperparameters that control the data miners (e.g. via analysis of settings in related work or some automatic hyperparameter optimizer such as grid search)"
+      },
+      {
+        "category": "Desirable",
+        "prompt": "manually inspects some non-trivial portion of the data (i.e. data sanity checks)"
+      },
+      {
+        "category": "Desirable",
+        "prompt": "clearly distinguishes evidence-based results from interpretations and speculation"
+      },
+      {
+        "category": "Extraordinary",
+        "prompt": "leverages temporal data via longitudinal analyses (see the [Longitudinal Studies Standard](https://github.com/acmsigsoft/EmpiricalStandards/blob/master/docs/standards/Longitudinal.md))"
+      },
+      {
+        "category": "Extraordinary",
+        "prompt": "triangulates with qualitative data analysis of selected samples of the data"
+      },
+      {
+        "category": "Extraordinary",
+        "prompt": "triangulates with other data sources, such as surveys or interviews"
+      },
+      {
+        "category": "Extraordinary",
+        "prompt": "shares findings with and solicits feedback from the creators of the (software) artifacts being studied"
+      }
+    ]
+  },
+  "EngineeringResearch": {
+    "name": "Engineering Research",
+    "description": "Research that creates and evaluates a technological artifact.",
+    "questions": [
+      {
+        "category": "Essential",
+        "prompt": "describes the proposed artifact in adequate detail"
+      },
+      {
+        "category": "Essential",
+        "prompt": "justifies the need for, usefulness of, or relevance of the proposed artifact"
+      },
+      {
+        "category": "Essential",
+        "prompt": "conceptually evaluates the proposed artifact; discusses its strengths, weaknesses and limitations"
+      },
+      {
+        "category": "Essential",
+        "prompt": "empirically evaluates the proposed artifact using: [action research](https://github.com/acmsigsoft/EmpiricalStandards/blob/master/docs/standards/ActionResearch.md), in which the researchers intervene in a real organization using the artifact, a [case study](https://github.com/acmsigsoft/EmpiricalStandards/blob/master/docs/standards/CaseStudy.md) in which the researchers observe a real organization using the artifact, a [controlled experiment](https://github.com/acmsigsoft/EmpiricalStandards/blob/master/docs/standards/Experiments.md) in which human participants use the artifact, a [quantitative simulation](https://github.com/acmsigsoft/EmpiricalStandards/blob/master/docs/standards/QuantitativeSimulation.md) in which the artifact is assessed (usually against a competing artifact) in an artificial environment, a [benchmarking study](https://github.com/acmsigsoft/EmpiricalStandards/blob/master/docs/standards/Benchmarking.md), in which the artifact is assessed using one or more benchmarks, or another method for which a clear and convincing rationale is provided"
+      },
+      {
+        "category": "Essential",
+        "prompt": "clearly indicates which of the above empirical methodology is used"
+      },
+      {
+        "category": "Essential",
+        "prompt": "EITHER: discusses state-of-art alternatives (and their strengths, weaknesses and limitations) OR: explains why no state-of-art alternatives exist OR: provides compelling argument that direct comparisons are impractical"
+      },
+      {
+        "category": "Essential",
+        "prompt": "EITHER: empirically compares the artifact to one or more state-of-the-art alternatives OR: empirically compares the artifact to one or more state-of-the-art benchmarks OR: provides a clear and convincing rationale for why comparative evaluation is impractical"
+      },
+      {
+        "category": "Essential",
+        "prompt": "assumptions (if any) are explicit, plausible and do not contradict each other or the contribution's goals"
+      },
+      {
+        "category": "Essential",
+        "prompt": "uses notation consistently (if any notation is used)"
+      },
+      {
+        "category": "Desirable",
+        "prompt": "provides supplementary materials including source code (if the artifact is software) or a comprehensive description of the artifact (if not software), and any input datasets (if applicable)"
+      },
+      {
+        "category": "Desirable",
+        "prompt": "justifies any items missing from replication package based on practical or ethical grounds"
+      },
+      {
+        "category": "Desirable",
+        "prompt": "discusses the theoretical basis of the artifact"
+      },
+      {
+        "category": "Desirable",
+        "prompt": "provides correctness arguments for the key analytical and theoretical contributions (e.g. theorems, complexity analyses, mathematical proofs)"
+      },
+      {
+        "category": "Desirable",
+        "prompt": "includes one or more running examples to elucidate the artifact"
+      },
+      {
+        "category": "Desirable",
+        "prompt": "evaluates the artifact in an industry-relevant context (e.g. widely used open-source projects, professional programmers)"
+      },
+      {
+        "category": "Extraordinary",
+        "prompt": "contributes to our collective understanding of design practices or principles"
+      },
+      {
+        "category": "Extraordinary",
+        "prompt": "presents ground-breaking innovations with obvious real-world benefits"
+      }
+    ]
+  },
+  "Experiments": {
+    "name": "Experiments (with human participants)",
+    "description": "Controlled experiments manipulating variables to determine causal effects.",
+    "questions": [
+      {
+        "category": "Essential",
+        "prompt": "states formal hypotheses"
+      },
+      {
+        "category": "Essential",
+        "prompt": "uses two-sided hypotheses OR justifies use of one-sided hypotheses based on face validity or previous work"
+      },
+      {
+        "category": "Essential",
+        "prompt": "describes the dependent variable(s) and justifies how they are measured (including units, instruments)"
+      },
+      {
+        "category": "Essential",
+        "prompt": "describes the independent variable(s) and how they are manipulated or measured"
+      },
+      {
+        "category": "Essential",
+        "prompt": "describes extraneous variables and how they are controlled: physically, statistically, or not at all"
+      },
+      {
+        "category": "Essential",
+        "prompt": "justifies sample size (e.g. using power analysis)"
+      },
+      {
+        "category": "Essential",
+        "prompt": "describes how characteristics of the phenomenon under investigation relate to experimental constructs"
+      },
+      {
+        "category": "Essential",
+        "prompt": "describes the research design and protocol including treatments, materials, tasks, design (e.g. 2x2 factorial), participant allocation, period and sequences (for crossover designs), and logistics"
+      },
+      {
+        "category": "Essential",
+        "prompt": "EITHER: uses random assignment and explains logistics (e.g. how random numbers were generated) OR: provides compelling justification for not using random assignment and explains how unequal groups threat to validity is mitigated (e.g. using pre-test/post-test and matched subjects design)"
+      },
+      {
+        "category": "Essential",
+        "prompt": "describes experimental objects (e.g. real or toy system) and their characteristics (e.g. size, type)"
+      },
+      {
+        "category": "Essential",
+        "prompt": "justifies selection of experimental objects; acknowledges object-treatment confounds, if any"
+      },
+      {
+        "category": "Essential",
+        "prompt": "design and protocol appropriate (not optimal) for stated research questions and hypotheses"
+      },
+      {
+        "category": "Essential",
+        "prompt": "confirms no incentives for participation were offered or describes financial or non-financial incentives"
+      },
+      {
+        "category": "Essential",
+        "prompt": "describes participants (e.g. age, gender, education, relevant experience or preferences)"
+      },
+      {
+        "category": "Essential",
+        "prompt": "reports distribution-appropriate descriptive and inferential statistics; justifies tests used"
+      },
+      {
+        "category": "Essential",
+        "prompt": "reports effects sizes with confidence intervals (if using frequentist approach)"
+      },
+      {
+        "category": "Essential",
+        "prompt": "discusses construct, conclusion, internal, and external validity"
+      },
+      {
+        "category": "Essential",
+        "prompt": "discusses alternative interpretations of results"
+      },
+      {
+        "category": "Desirable",
+        "prompt": "provides supplementary material such as complete, algorithmic research protocol; task materials; raw, de-identified dataset; analysis scripts"
+      },
+      {
+        "category": "Desirable",
+        "prompt": "justifies hypotheses and Bayesian priors (if applicable) based on previous studies and theory"
+      },
+      {
+        "category": "Desirable",
+        "prompt": "discusses alternative experimental designs and why they were not used (e.g. validity trade-offs)"
+      },
+      {
+        "category": "Desirable",
+        "prompt": "includes visualizations of data distributions"
+      },
+      {
+        "category": "Desirable",
+        "prompt": "cites statistics research to support any nuanced issues or unusual approaches"
+      },
+      {
+        "category": "Desirable",
+        "prompt": "explains deviations between design and execution, and their implications"
+      },
+      {
+        "category": "Desirable",
+        "prompt": "named experiment design (e.g. simple 2-group, 2x2 factorial, randomized block)"
+      },
+      {
+        "category": "Desirable",
+        "prompt": "analyzes construct validity of dependent variable"
+      },
+      {
+        "category": "Desirable",
+        "prompt": "reports manipulation checks"
+      },
+      {
+        "category": "Desirable",
+        "prompt": "pre-registration of hypotheses and design (where venue allows)"
+      },
+      {
+        "category": "Desirable",
+        "prompt": "clearly distinguishes evidence-based results from interpretations and speculation"
+      },
+      {
+        "category": "Extraordinary",
+        "prompt": "reports multiple experiments or replications in different cultures or regions"
+      },
+      {
+        "category": "Extraordinary",
+        "prompt": "uses multiple methods of data collection; data triangulation"
+      },
+      {
+        "category": "Extraordinary",
+        "prompt": "longitudinal data collection with appropriate time-series analysis (see the [Longitudinal Studies Standard](https://github.com/acmsigsoft/EmpiricalStandards/blob/master/docs/standards/Longitudinal.md))"
+      },
+      {
+        "category": "Extraordinary",
+        "prompt": "uses (internally and externally valid) payoff function(s) for financial incentives"
+      }
+    ]
+  },
+  "GeneralStandard": {
+    "name": "General Standard",
+    "description": "Baseline expectations applicable to most empirical SE research.",
+    "questions": [
+      {
+        "category": "Essential",
+        "prompt": "states a purpose, problem, objective, or research question"
+      },
+      {
+        "category": "Essential",
+        "prompt": "explains why the purpose, problem, etc. is important (motivation)"
+      },
+      {
+        "category": "Essential",
+        "prompt": "defines jargon, acronyms and key concepts"
+      },
+      {
+        "category": "Essential",
+        "prompt": "names the methodology or methodologies used"
+      },
+      {
+        "category": "Essential",
+        "prompt": "methodology is appropriate (not necessarily optimal) for stated purpose, problem, etc."
+      },
+      {
+        "category": "Essential",
+        "prompt": "describes in detail what, where, when and how data were collected (see the [Sampling Supplement](https://github.com/acmsigsoft/EmpiricalStandards/blob/master/docs/supplements/Sampling.md))"
+      },
+      {
+        "category": "Essential",
+        "prompt": "describes in detail how the data were analyzed"
+      },
+      {
+        "category": "Essential",
+        "prompt": "presents results"
+      },
+      {
+        "category": "Essential",
+        "prompt": "results directly address research questions"
+      },
+      {
+        "category": "Essential",
+        "prompt": "enumerates and validates assumptions of statistical tests used (if any)"
+      },
+      {
+        "category": "Essential",
+        "prompt": "discusses implications of the results"
+      },
+      {
+        "category": "Essential",
+        "prompt": "discloses all major limitations"
+      },
+      {
+        "category": "Essential",
+        "prompt": "states clear conclusions which are linked to research question (or purpose, etc.) and supported by explicit evidence (data/observations) or arguments"
+      },
+      {
+        "category": "Essential",
+        "prompt": "contributes in some way to the collective body of knowledge "
+      },
+      {
+        "category": "Essential",
+        "prompt": "language is not misleading; any grammatical problems do not substantially hinder understanding"
+      },
+      {
+        "category": "Essential",
+        "prompt": "acknowledges and mitigates potential risks, harms, burdens or unintended consequences of the research (see the ethics supplements for [Engineering Research](https://github.com/acmsigsoft/EmpiricalStandards/blob/master/docs/supplements/EthicsEngineering.md), [Human Participants](https://github.com/acmsigsoft/EmpiricalStandards/blob/master/docs/supplements/EthicsHumanParticipants.md), or [Secondary Data](https://github.com/acmsigsoft/EmpiricalStandards/blob/master/docs/supplements/EthicsSecondaryData.md))"
+      },
+      {
+        "category": "Essential",
+        "prompt": "visualizations/graphs are not misleading (see the [Information Visualization Supplement](https://github.com/acmsigsoft/EmpiricalStandards/blob/master/docs/supplements/InformationVisualization.md))"
+      },
+      {
+        "category": "Essential",
+        "prompt": "complies with all applicable empirical standards"
+      },
+      {
+        "category": "Desirable",
+        "prompt": "states epistemological stance"
+      },
+      {
+        "category": "Desirable",
+        "prompt": "summarizes and synthesizes a reasonable selection of related work (not every single relevant study)"
+      },
+      {
+        "category": "Desirable",
+        "prompt": "clearly describes relationship between contribution(s) and related work"
+      },
+      {
+        "category": "Desirable",
+        "prompt": "demonstrates appropriate statistical power (for quantitative work) or saturation (for qualitative work)"
+      },
+      {
+        "category": "Desirable",
+        "prompt": "describes reasonable attempts to investigate or mitigate limitations"
+      },
+      {
+        "category": "Desirable",
+        "prompt": "discusses study\u2019s realism, assumptions and sensitivity of the results to its realism/assumptions"
+      },
+      {
+        "category": "Desirable",
+        "prompt": "provides plausibly useful interpretations or recommendations for practice, education or research"
+      },
+      {
+        "category": "Desirable",
+        "prompt": "concise, precise, well-organized and easy-to-read presentation"
+      },
+      {
+        "category": "Desirable",
+        "prompt": "visualizations (e.g. graphs, diagrams, tables) advance the paper\u2019s arguments or contribution"
+      },
+      {
+        "category": "Desirable",
+        "prompt": "clarifies the roles and responsibilities of the researchers (i.e. who did what?)"
+      },
+      {
+        "category": "Desirable",
+        "prompt": "provides an auto-reflection or assessment of the authors\u2019 own work (e.g. lessons learned)"
+      },
+      {
+        "category": "Desirable",
+        "prompt": "publishes the study in two phases: a plan and the results of executing the plan (see the [Registered Reports Supplement](https://github.com/acmsigsoft/EmpiricalStandards/blob/master/docs/supplements/RegisteredReports.md))"
+      },
+      {
+        "category": "Desirable",
+        "prompt": "uses multiple raters, where philosophically appropriate, for making subjective judgments (see the [IRR/IRA Supplement](https://github.com/acmsigsoft/EmpiricalStandards/blob/master/docs/supplements/InterRaterReliabilityAndAgreement.md))"
+      },
+      {
+        "category": "Extraordinary",
+        "prompt": "applies two or more data collection or analysis strategies to the same research question (see the [Multimethodology Standard](https://github.com/acmsigsoft/EmpiricalStandards/blob/master/docs/standards/MixedMethods.md))"
+      },
+      {
+        "category": "Extraordinary",
+        "prompt": "approaches the same research question(s) from multiple epistemological perspectives"
+      },
+      {
+        "category": "Extraordinary",
+        "prompt": "innovates on research methodology while completing an empirical study"
+      }
+    ]
+  },
+  "GroundedTheory": {
+    "name": "Grounded Theory",
+    "description": "Inductive theory generation from data via open/axial/selective coding.",
+    "questions": [
+      {
+        "category": "Essential",
+        "prompt": "identifies the variant(s) of Grounded Theory used/adapted (Glaser, Strauss/Corbin, Charmaz, etc.)"
+      },
+      {
+        "category": "Essential",
+        "prompt": "characterizes the data (participants' demographics, types of documents, nature of field notes, ...)"
+      },
+      {
+        "category": "Essential",
+        "prompt": "explains how the research iterated between data collection (using theoretical sampling) and analysis (using constant comparison)"
+      },
+      {
+        "category": "Essential",
+        "prompt": "states that and how theoretical saturation was determined"
+      },
+      {
+        "category": "Essential",
+        "prompt": "explains how key patterns (e.g. categories) were found via GT steps (e.g. selective coding)"
+      },
+      {
+        "category": "Essential",
+        "prompt": "states results in terms of concepts that assign meaning to data (\"theoretical coding\": do not merely _describe_ the data)"
+      },
+      {
+        "category": "Essential",
+        "prompt": "grounds most or all important concepts in raw data explicitly (e.g. by providing quotations)"
+      },
+      {
+        "category": "Essential",
+        "prompt": "discusses the transferability of the theory"
+      },
+      {
+        "category": "Desirable",
+        "prompt": "provides supplemental materials such as interview guide(s), coding schemes, coding examples, decision rules, or extended chain-of-evidence tables"
+      },
+      {
+        "category": "Desirable",
+        "prompt": "results involve relationships between the concepts (\"pushing to theory\", not stopping with unconnected themes)"
+      },
+      {
+        "category": "Desirable",
+        "prompt": "a diagram provides an overview of the main concepts and relationships"
+      },
+      {
+        "category": "Desirable",
+        "prompt": "shows the mapping from categories to lower-level codes and concepts to observations (e.g. as a table)"
+      },
+      {
+        "category": "Desirable",
+        "prompt": "explains how and why study deviates from claimed GT variant and/or how variants were combined"
+      },
+      {
+        "category": "Desirable",
+        "prompt": "includes data representing a diverse (rather than homogeneous) spectrum of people or things"
+      },
+      {
+        "category": "Desirable",
+        "prompt": "explains how memo writing was used to drive the work"
+      },
+      {
+        "category": "Desirable",
+        "prompt": "validates results using member checking, dialogical interviewing, feedback from non-participant practitioners or research audits of coding by advisors or other researchers"
+      },
+      {
+        "category": "Desirable",
+        "prompt": "characterizes the setting such that readers can assess transferability; discusses transferability"
+      },
+      {
+        "category": "Desirable",
+        "prompt": "compares results with (or integrates them into) prior theory or related research"
+      },
+      {
+        "category": "Desirable",
+        "prompt": "reflects on how researcher\u2019s biases may have affected their analysis"
+      },
+      {
+        "category": "Desirable",
+        "prompt": "explains the role of literature, especially where an extensive review preceded the GT study"
+      },
+      {
+        "category": "Extraordinary",
+        "prompt": "triangulates with extensive quantitative data (e.g. questionnaires, sentiment analysis)"
+      },
+      {
+        "category": "Extraordinary",
+        "prompt": "employs a team of researchers and explains their roles"
+      }
+    ]
+  },
+  "Longitudinal": {
+    "name": "Longitudinal Studies",
+    "description": "Studies observing the same subjects over an extended period.",
+    "questions": [
+      {
+        "category": "Essential",
+        "prompt": "determines the appropriate number of waves based on the natural oscillation of the research phenomenon"
+      },
+      {
+        "category": "Essential",
+        "prompt": "uses at least two data collection waves"
+      },
+      {
+        "category": "Essential",
+        "prompt": "subjects (humans or artifacts) are identifiable between waves"
+      },
+      {
+        "category": "Essential",
+        "prompt": "justifies the data analysis strategy"
+      },
+      {
+        "category": "Essential",
+        "prompt": "the data analysis strategy is appropriate for the interdependent nature of the data"
+      },
+      {
+        "category": "Essential",
+        "prompt": "discusses the critical alpha levels or justifies Bayesian priors"
+      },
+      {
+        "category": "Essential",
+        "prompt": "justifies sample size (e.g. using power analysis)"
+      },
+      {
+        "category": "Essential",
+        "prompt": "describes data loss throughout the different waves"
+      },
+      {
+        "category": "Essential",
+        "prompt": "explains how missing data are handled"
+      },
+      {
+        "category": "Essential",
+        "prompt": "describes the subjects (e.g., demographic information in the case of humans)"
+      },
+      {
+        "category": "Essential",
+        "prompt": "discusses the operationalization of the research model (i.e. construct validity)"
+      },
+      {
+        "category": "Desirable",
+        "prompt": "provides supplementary materials including data sets, data collection scripts or instruments, analytical scripts, a description of how to reproduce the work and any other materials used"
+      },
+      {
+        "category": "Desirable",
+        "prompt": "either builds new theory or tests existing theory"
+      },
+      {
+        "category": "Desirable",
+        "prompt": "investigates causality using the longitudinal nature of the data to establish precedence and statistically controlling for third-variable explanations"
+      },
+      {
+        "category": "Desirable",
+        "prompt": "discusses potential confounding factors (for inferential analyses) that cannot be statistically controlled"
+      },
+      {
+        "category": "Desirable",
+        "prompt": "discusses data (in)consistency across waves (e.g. test-retest reliability)"
+      },
+      {
+        "category": "Desirable",
+        "prompt": "examines differences in distributions between waves (and uses an appropriate data analysis strategy)"
+      },
+      {
+        "category": "Desirable",
+        "prompt": "describes the cost of gathering data and any incentives used"
+      },
+      {
+        "category": "Desirable",
+        "prompt": "addresses survivorship bias"
+      },
+      {
+        "category": "Extraordinary",
+        "prompt": "uses a multi-stage selection process to identify the study's subjects"
+      },
+      {
+        "category": "Extraordinary",
+        "prompt": "follows subjects for an exceptionally long period (e.g. more than five years)"
+      }
+    ]
+  },
+  "MetaScience": {
+    "name": "Meta-Science",
+    "description": "Research about research; reflexive studies of science itself.",
+    "questions": [
+      {
+        "category": "Essential",
+        "prompt": "presents information that is useful for other researchers"
+      },
+      {
+        "category": "Essential",
+        "prompt": "makes recommendations for future research"
+      },
+      {
+        "category": "Essential",
+        "prompt": "presents clear, valid arguments supporting recommendations"
+      },
+      {
+        "category": "Desirable",
+        "prompt": "synthesizes related work from reference disciplines"
+      },
+      {
+        "category": "Desirable",
+        "prompt": "provides insight specifically for software engineering; goes beyond summarizing methodological guidance from existing works or reference disciplines;"
+      },
+      {
+        "category": "Desirable",
+        "prompt": "results integrated back into prior theory or research"
+      },
+      {
+        "category": "Desirable",
+        "prompt": "develops helpful artifacts (e.g. checklists, templates, tests, tools, sets of criteria)"
+      },
+      {
+        "category": "Extraordinary",
+        "prompt": "includes an empirical study (e.g. a systematic literature review) that motivates the analysis of guidance"
+      },
+      {
+        "category": "Extraordinary",
+        "prompt": "quantitative simulation illustrating methodological issues"
+      }
+    ]
+  },
+  "MixedMethods": {
+    "name": "Mixed Methods",
+    "description": "Research combining qualitative and quantitative methods.",
+    "questions": [
+      {
+        "category": "Essential",
+        "prompt": "**justifies** using multiple methodologies and/or methods"
+      },
+      {
+        "category": "Essential",
+        "prompt": "provides a **purpose statement** that conveys the overarching multi or mixed method design intent (why)"
+      },
+      {
+        "category": "Essential",
+        "prompt": "describes the **multi-methodology**, **multi-method** or **mixed method** design (what)"
+      },
+      {
+        "category": "Essential",
+        "prompt": "describes **which phases** of the research study the different methods or methodologies are used in (when)"
+      },
+      {
+        "category": "Essential",
+        "prompt": "describes how the design aligns with the research question or objective"
+      },
+      {
+        "category": "Essential",
+        "prompt": "**integrates the findings** from all methods to address the research question/objective"
+      },
+      {
+        "category": "Essential",
+        "prompt": "acknowledges the **limitations** associated with integrating findings"
+      },
+      {
+        "category": "Desirable",
+        "prompt": "**defines** the multi-methodology or mixed method design used"
+      },
+      {
+        "category": "Desirable",
+        "prompt": "describes and justifies **sample reuse** (or no reuse, or partial reuse) across methods"
+      },
+      {
+        "category": "Desirable",
+        "prompt": "illustrates the research design using a **visual model** (diagram)"
+      },
+      {
+        "category": "Desirable",
+        "prompt": "indicates the use of multiple methods or mixed method design in the **title**"
+      },
+      {
+        "category": "Desirable",
+        "prompt": "(for mixed-methods) includes, in the **literature review**, a mixture of quantitative, qualitative, and mixed methods related work"
+      },
+      {
+        "category": "Desirable",
+        "prompt": "**distinguishes the additional value** from using a multi-methodology or mixed method design in terms of corroboration, complementarity, and expansion (breadth and depth)"
+      },
+      {
+        "category": "Desirable",
+        "prompt": "discusses **discrepancies and incongruent findings** from the use of multiple methods"
+      },
+      {
+        "category": "Desirable",
+        "prompt": "describes the main **philosophical, epistemological, and/or theoretical foundations** that the authors use and relate those to the planned use of multi or mixed methods in the study"
+      },
+      {
+        "category": "Desirable",
+        "prompt": "describes the **challenges** faced in the design and how those were or could be mitigated"
+      },
+      {
+        "category": "Desirable",
+        "prompt": "describes how the methods and their findings relate to one or more **theories or theoretical frameworks**"
+      },
+      {
+        "category": "Desirable",
+        "prompt": "describes **ethical issues** that may have been presented through the blend of multi- or mixed methods"
+      },
+      {
+        "category": "Extraordinary",
+        "prompt": "contributes to the methodological discourse surrounding multi-methodology or mixed-methods"
+      }
+    ]
+  },
+  "OptimizationStudies": {
+    "name": "Optimization Studies",
+    "description": "Studies proposing or evaluating optimization techniques.",
+    "questions": [
+      {
+        "category": "Essential",
+        "prompt": "explains why the problem cannot be optimized manually or by brute force within a reasonable timeframe"
+      },
+      {
+        "category": "Essential",
+        "prompt": "EITHER: describes prior state of the art in this area OR: carefully motivates and defines the problem tackled and the solution proposed"
+      },
+      {
+        "category": "Essential",
+        "prompt": "describes the search space (e.g., constraints, independent variables choices)"
+      },
+      {
+        "category": "Essential",
+        "prompt": "uses realistic and limited simplifications and constraints for the optimization problem; simplifications and constraints do not reduce the search to one where all solutions could be enumerated through brute force"
+      },
+      {
+        "category": "Essential",
+        "prompt": "justifies the choice of algorithm underlying the approach"
+      },
+      {
+        "category": "Essential",
+        "prompt": "compares approaches to a justified and appropriate baseline"
+      },
+      {
+        "category": "Essential",
+        "prompt": "explictly defines the solution formulation, including a description of what a solution represents, how it is represented, and how it is manipulated"
+      },
+      {
+        "category": "Essential",
+        "prompt": "explicitly defines all fitness functions, including the type of goals that are optimized and the equations for calculating fitness values"
+      },
+      {
+        "category": "Essential",
+        "prompt": "explicitly defines evaluated approaches, including the techniques, specific heuristics, and the parameters and their values"
+      },
+      {
+        "category": "Essential",
+        "prompt": "EITHER: clearly describes (and follows) a sound process to collect and prepare the datasets used to run and to evaluate the optimization approach OR: if the subjects are taken from previous work, fully reference the original source and explain whether any transformation or cleaning was applied to the datasets"
+      },
+      {
+        "category": "Essential",
+        "prompt": "EITHER: makes data publicly available OR: explains why this is not possible"
+      },
+      {
+        "category": "Essential",
+        "prompt": "identifies and explains all possible sources of stochasticity"
+      },
+      {
+        "category": "Essential",
+        "prompt": "EITHER: executes stochastic approaches or elements multiple times OR: explains why this is not possible"
+      },
+      {
+        "category": "Desirable",
+        "prompt": "provides a replication package that conforms to SIGSOFT standards for artifacts."
+      },
+      {
+        "category": "Desirable",
+        "prompt": "motivates the novelty and soundness of the proposed approach"
+      },
+      {
+        "category": "Desirable",
+        "prompt": "explains whether the study explores a new problem type (or a new area within an existing problem space), or how it reproduces, replicates, or improves upon prior work"
+      },
+      {
+        "category": "Desirable",
+        "prompt": "explains in detail how subjects or datasets were collected/chosen to mitigate selection bias and improve the generalization of findings"
+      },
+      {
+        "category": "Desirable",
+        "prompt": "describes the main features of the subjects used to run and evaluate the optimization approach(es) and discuss what characterizes the different instances in terms of \"hardness\""
+      },
+      {
+        "category": "Desirable",
+        "prompt": "justifies the use of synthetic data (if any); explain why real-world data cannot be used; discusses the extent to which the proposed approach and the findings can apply to the real world"
+      },
+      {
+        "category": "Desirable",
+        "prompt": "(if data cannot be shared) provides a sample dataset that can be shared to illustrate the approach"
+      },
+      {
+        "category": "Desirable",
+        "prompt": "selects a realistic option space for formulating a solution; any values set for attributes should reflect one that might be chosen in a \"real-world\" solution, and not generated from an arbitrary distribution"
+      },
+      {
+        "category": "Desirable",
+        "prompt": "justifies the parameter values used when executing the evaluated approaches (and note that experiments trying a wide range of different parameter values would be extraordinary, see below)"
+      },
+      {
+        "category": "Desirable",
+        "prompt": "samples from data multiple times in a controlled manner (where appropriate and possible)"
+      },
+      {
+        "category": "Desirable",
+        "prompt": "performs multiple trials either as a cross-validation (multiple independent executions) or temporally (multiple applications as part of a timed sequence), depending on the problem at hand"
+      },
+      {
+        "category": "Desirable",
+        "prompt": "provides random data splits (e.g., those used in data-driven approaches) or ensures splits are reproducibile."
+      },
+      {
+        "category": "Desirable",
+        "prompt": "compares distributions (rather than means) of results using appropriate statistics"
+      },
+      {
+        "category": "Desirable",
+        "prompt": "compares solutions using an appropriate meta-evaluation criteria; justifies the chosen criteria"
+      },
+      {
+        "category": "Desirable",
+        "prompt": "clearly distinguishes evidence-based results from interpretations and speculation"
+      },
+      {
+        "category": "Extraordinary",
+        "prompt": "analyzes different parameter choices to the algorithm, indicating how the final parameters were selected"
+      },
+      {
+        "category": "Extraordinary",
+        "prompt": "analyzes the fitness landscape for one or more of the chosen fitness functions"
+      }
+    ]
+  },
+  "QualitativeSurveys": {
+    "name": "Qualitative Surveys (Interview Studies)",
+    "description": "Qualitative research via semi-structured or unstructured interviews.",
+    "questions": [
+      {
+        "category": "Essential",
+        "prompt": "explains how interviewees were selected (see the [Sampling Supplement](https://github.com/acmsigsoft/EmpiricalStandards/blob/master/docs/supplements/Sampling.md))"
+      },
+      {
+        "category": "Essential",
+        "prompt": "describes interviewees (e.g. demographics, work roles)"
+      },
+      {
+        "category": "Essential",
+        "prompt": "describes interviewer(s) (e.g. experience, perspective)"
+      },
+      {
+        "category": "Essential",
+        "prompt": "presents clear chain of evidence from interviewee quotations to findings (e.g. proposed concepts)"
+      },
+      {
+        "category": "Essential",
+        "prompt": "clearly answers the research question(s)"
+      },
+      {
+        "category": "Essential",
+        "prompt": "provides evidence of saturation; explains how saturation was achieved"
+      },
+      {
+        "category": "Essential",
+        "prompt": "researchers reflect on their own possible biases - [ ] identifies key issues under consideration"
+      },
+      {
+        "category": "Desirable",
+        "prompt": "provides supplemental materials including interview guide(s), coding schemes, coding examples, decision rules, or extended chain-of-evidence table(s)"
+      },
+      {
+        "category": "Desirable",
+        "prompt": "describes questions asked in data collection: content of central questions, form of questions (e.g. open vs. closed)"
+      },
+      {
+        "category": "Desirable",
+        "prompt": "includes highly diverse participants"
+      },
+      {
+        "category": "Desirable",
+        "prompt": "describes the relationships and interactions between researchers and participants relevant to the research process"
+      },
+      {
+        "category": "Desirable",
+        "prompt": "uses direct quotations extensively to support key points"
+      },
+      {
+        "category": "Desirable",
+        "prompt": "identifies data recording methods (audio/visual), field notes or transcription processes used"
+      },
+      {
+        "category": "Desirable",
+        "prompt": "EITHER: evaluates an a priori theory (or model, framework, taxonomy, etc.) using deductive coding with an a priori coding scheme based on the prior theory OR: synthesizes results into a new, mature, fully-developed and clearly articulated theory (or model, etc.) using some form of inductive coding (coding scheme generated from data)"
+      },
+      {
+        "category": "Desirable",
+        "prompt": "validates results using member checking, dialogical interviewing, feedback from non-participant practitioners or research audits of coding by advisors or other researchers)"
+      },
+      {
+        "category": "Desirable",
+        "prompt": "discusses transferability; findings plausibly transferable to different contexts"
+      },
+      {
+        "category": "Desirable",
+        "prompt": "compares results with (or integrates them into) prior theory or related research"
+      },
+      {
+        "category": "Desirable",
+        "prompt": "reflects on any alternative explanations of the findings"
+      },
+      {
+        "category": "Desirable",
+        "prompt": "provides relevant contextual information for findings"
+      },
+      {
+        "category": "Desirable",
+        "prompt": "reflects on how researchers\u2019 biases may have affected their analysis"
+      },
+      {
+        "category": "Desirable",
+        "prompt": "describes any incentives or compensation, and provides assurance of relevant ethical processes of data collection and consent process as relevant"
+      },
+      {
+        "category": "Extraordinary",
+        "prompt": "employs multiple methods of data analysis (e.g. open coding vs. process coding; manual coding vs. automated sentiment analysis) with method-triangulation"
+      },
+      {
+        "category": "Extraordinary",
+        "prompt": "employs longitudinal design (i.e. each interviewee participates multiple times) and analysis"
+      },
+      {
+        "category": "Extraordinary",
+        "prompt": "employs probabilistic sampling strategy; statistical analysis of response bias"
+      },
+      {
+        "category": "Extraordinary",
+        "prompt": "uses multiple coders and analyzes inter-coder reliability (see [IRR/IRA Supplement](https://github.com/acmsigsoft/EmpiricalStandards/blob/master/docs/supplements/InterRaterReliabilityAndAgreement.md))"
+      }
+    ]
+  },
+  "QuantitativeSimulation": {
+    "name": "Quantitative Simulation",
+    "description": "Simulation studies producing quantitative output.",
+    "questions": [
+      {
+        "category": "Essential",
+        "prompt": "justifies that simulation is a suitable method for investigating the problem (or research question, etc.)"
+      },
+      {
+        "category": "Essential",
+        "prompt": "describes the simulation model (conceptual, implementation, or hybrid abstraction levels), including input parameters and response variables"
+      },
+      {
+        "category": "Essential",
+        "prompt": "describes the underlying simulation approach"
+      },
+      {
+        "category": "Essential",
+        "prompt": "describes simulation packages or tools used to develop and run the simulation model, including version numbers, and computational environments"
+      },
+      {
+        "category": "Essential",
+        "prompt": "describes the data used for model calibration, the calibration procedures, and contextual information"
+      },
+      {
+        "category": "Essential",
+        "prompt": "describes how the simulation model was verified and validated at different abstraction levels"
+      },
+      {
+        "category": "Essential",
+        "prompt": "describes the study protocol, including independent variables, scenarios, number of runs per scenario (in case of using stochastic simulation), and steady-state or terminating conditions"
+      },
+      {
+        "category": "Essential",
+        "prompt": "analyzes validity threats considering the supporting data and the simulation model"
+      },
+      {
+        "category": "Essential",
+        "prompt": "clearly explicates the assumptions of the simulation model"
+      },
+      {
+        "category": "Desirable",
+        "prompt": "provides supplementary materials including the raw data (for real data) or generation mechanism (for synthetic data) used for model calibration, all simulation models and source code, analysis scripts"
+      },
+      {
+        "category": "Desirable",
+        "prompt": "characterizes reference behaviors for the definition of simulation scenarios with representative and known values or probability distributions for input parameters"
+      },
+      {
+        "category": "Desirable",
+        "prompt": "separates conceptual and implementation levels of the simulation model"
+      },
+      {
+        "category": "Desirable",
+        "prompt": "reports sensitivity analysis for input parameters or factors"
+      },
+      {
+        "category": "Desirable",
+        "prompt": "clearly distinguishes evidence-based results from interpretations and speculation"
+      },
+      {
+        "category": "Extraordinary",
+        "prompt": "describes how stakeholders were involved in developing and validating the simulation model"
+      },
+      {
+        "category": "Extraordinary",
+        "prompt": "provides a modular view of the simulation model, allowing reuse in different contexts"
+      }
+    ]
+  },
+  "QuestionnaireSurveys": {
+    "name": "Questionnaire Surveys",
+    "description": "Self-administered questionnaires distributed to respondents.",
+    "questions": [
+      {
+        "category": "Essential",
+        "prompt": "identifies the target population and defines the sampling strategy (see the [Sampling Supplement](https://github.com/acmsigsoft/EmpiricalStandards/blob/master/docs/supplements/Sampling.md))"
+      },
+      {
+        "category": "Essential",
+        "prompt": "describes how the questionnaire instrument was created"
+      },
+      {
+        "category": "Essential",
+        "prompt": "describes how participants were selected or recruited (e.g. sampling frame, advertising, invitations, incentives)"
+      },
+      {
+        "category": "Essential",
+        "prompt": "EITHER: measures constructs using (or adapting) validated scales OR: analyzes construct validity (including content, convergent, discriminant and predictive validity) ex post"
+      },
+      {
+        "category": "Essential",
+        "prompt": "describes how responses were managed/monitored, including contingency actions for non-responses and drop-outs"
+      },
+      {
+        "category": "Essential",
+        "prompt": "explains handling of missing data (e.g. imputation, weighting adjustments, discarding)"
+      },
+      {
+        "category": "Essential",
+        "prompt": "step-by-step, systematic, replicable description of data collection and analysis"
+      },
+      {
+        "category": "Essential",
+        "prompt": "analyzes response rates"
+      },
+      {
+        "category": "Essential",
+        "prompt": "assesses sufficiency of number of participants (statistical power)"
+      },
+      {
+        "category": "Essential",
+        "prompt": "acknowledges generalizability threats; discusses how respondents may differ from target population"
+      },
+      {
+        "category": "Essential",
+        "prompt": "provides the questionnaire instrument (as an appendix or supplementary materials)"
+      },
+      {
+        "category": "Essential",
+        "prompt": "the questionnaire design matches the research aims and the target population"
+      },
+      {
+        "category": "Desirable",
+        "prompt": "provides supplementary materials including instrument(s), code books, analysis scripts and dataset(s)"
+      },
+      {
+        "category": "Desirable",
+        "prompt": "includes mechanisms to detect participants using AI or other automated means to answer questions; excludes AI-generated responses"
+      },
+      {
+        "category": "Desirable",
+        "prompt": "includes attention-check items in the questionnaire; excludes participants who fail one or more of these checks"
+      },
+      {
+        "category": "Desirable",
+        "prompt": "characterizes the target population including demographic information (e.g. culture, knowledge)"
+      },
+      {
+        "category": "Desirable",
+        "prompt": "accounts for the principles of research ethics (e.g. informed consent, re-identification risk)"
+      },
+      {
+        "category": "Desirable",
+        "prompt": "explains and justifies instrument design and choice of scales (e.g. by research objectives or by analogy to similar studies)"
+      },
+      {
+        "category": "Desirable",
+        "prompt": "validates whether the instrument's items, layout, duration, and technology are appropriate (e.g. using pilots, test-retest, or expert and non-expert reviews)"
+      },
+      {
+        "category": "Desirable",
+        "prompt": "reports how the instrument has evolved through the validation process (if at all)"
+      },
+      {
+        "category": "Desirable",
+        "prompt": "analyzes response bias (quantitatively)"
+      },
+      {
+        "category": "Desirable",
+        "prompt": "applies techniques for improving response rates (e.g. incentives, reminders, targeted advertising)"
+      },
+      {
+        "category": "Desirable",
+        "prompt": "applies an advanced method of handling missing data (e.g. Full Information Maximum Likelihood, Multiple Imputation, Bayesian methods)"
+      },
+      {
+        "category": "Desirable",
+        "prompt": "discusses possible effects of incentives (e.g. on voluntariness, response rates, response bias) if used"
+      },
+      {
+        "category": "Desirable",
+        "prompt": "describes the stratification of the analysis (if stratified sampling is used)"
+      },
+      {
+        "category": "Desirable",
+        "prompt": "defines and estimates the size of the population strata (if applicable)"
+      },
+      {
+        "category": "Desirable",
+        "prompt": "clearly distinguishes evidence-based results from interpretations and speculation"
+      },
+      {
+        "category": "Extraordinary",
+        "prompt": "provides feasibility check of the anticipated data analysis techniques"
+      },
+      {
+        "category": "Extraordinary",
+        "prompt": "reports on the scale validation in terms of dimensionality, reliability, and validity of measures"
+      },
+      {
+        "category": "Extraordinary",
+        "prompt": "longitudinal design in which each respondent participates two or more times"
+      }
+    ]
+  },
+  "Replication": {
+    "name": "Replication",
+    "description": "Studies that repeat or extend earlier studies to confirm findings.",
+    "questions": [
+      {
+        "category": "Essential",
+        "prompt": "discusses the motivation for conducting the replication in appropriate detail (e.g., to validate the results, to broaden the results by changing the participant pool or the artifacts)"
+      },
+      {
+        "category": "Essential",
+        "prompt": "defines the type of the replication by methodological similarity (exact, methodological, conceptual)"
+      },
+      {
+        "category": "Essential",
+        "prompt": "defines the type of the replication by overlap (partial, complete, extended)"
+      },
+      {
+        "category": "Essential",
+        "prompt": "defines the type of the replication by participants (internal, external, mixed)"
+      },
+      {
+        "category": "Essential",
+        "prompt": "the research questions of the original study - [ ] the design of the original study - [ ] if applicable, the participants of the original study (their number and any relevant characteristics) - [ ] the artifacts of the original study - [ ] the context variables of the original study that might have affected the design of the study or interpretation of the results - [ ] the major findings of the original study"
+      },
+      {
+        "category": "Essential",
+        "prompt": "EITHER: describes overlap or interactions with the original study author(s), OR: confirms that the original study author(s) were not involved in the replication"
+      },
+      {
+        "category": "Essential",
+        "prompt": "describes and justifies any differences from the original study (design, participants, artifacts, procedures, data collection, or analysis)"
+      },
+      {
+        "category": "Essential",
+        "prompt": "compares the results of the replication to the results of the original study"
+      },
+      {
+        "category": "Essential",
+        "prompt": "clearly differentiates between results that are consistent and inconsistent with the original study"
+      },
+      {
+        "category": "Desirable",
+        "prompt": "clearly seperates information about (i) the original study, (ii) the replication, (iii) the comparison of results, and (iv) conclusions"
+      },
+      {
+        "category": "Desirable",
+        "prompt": "improves on the original study in some way (e.g., design, analysis, statistical power) - for *families of replications*: - [ ] provides a brief summary of the previous studies and replications, including information about how the studies were related, conclusions drawn and current state of knowledge about the topic - [ ] places the results into the context of the entire family of studies - [ ] draws conclusions based on analysis of the results of the entire family of studies"
+      },
+      {
+        "category": "Desirable",
+        "prompt": "differentiates between minor and major differences when discussing inconsistent results, elaborates on whether the differences are reasonable and/or expected"
+      },
+      {
+        "category": "Desirable",
+        "prompt": "draws conclusions across the two (or more) studies; provides insights that would not have been evident from either study individually"
+      },
+      {
+        "category": "Desirable",
+        "prompt": "highlights any conclusions of the original study that were strengthened"
+      },
+      {
+        "category": "Desirable",
+        "prompt": "compares the limitations of the replication to the limitations of the original study"
+      },
+      {
+        "category": "Desirable",
+        "prompt": "proposes hypotheses about new context variables that may have become evident through the analysis of multiple studies"
+      },
+      {
+        "category": "Desirable",
+        "prompt": "protocol of the replication was checked/reviewed by the original authors"
+      }
+    ]
+  },
+  "RepositoryMining": {
+    "name": "Software Repository Mining",
+    "description": "Studies analyzing software repositories for empirical insights.",
+    "questions": [
+      {
+        "category": "Essential",
+        "prompt": "explains why repository mining is appropriate for the proposed research problem"
+      },
+      {
+        "category": "Essential",
+        "prompt": "defines unit(s) of analysis or observation"
+      },
+      {
+        "category": "Essential",
+        "prompt": "describes and justifies the data sources (e.g. GitHub, StackOverflow) - (if the selected data source(s) are obscure) explains in detail why they are appropriate for the goals of the study (e.g. consider number of repositories data quality, terms and conditions that may limit access to information)"
+      },
+      {
+        "category": "Essential",
+        "prompt": "describes and justifies how the repositories are selected from the data sources (e.g. selection criteria, use of third-party tools, APIs, programming languages of choice)"
+      },
+      {
+        "category": "Essential",
+        "prompt": "describes how the inclusion and exclusion criteria were validated (e.g., by manually inspecting the results of the automated search)"
+      },
+      {
+        "category": "Essential",
+        "prompt": "describes the selected repositories"
+      },
+      {
+        "category": "Essential",
+        "prompt": "describes the procedure for the acquisition (e.g., first selecting repositories and then downloading, or all completed together)"
+      },
+      {
+        "category": "Essential",
+        "prompt": "if the data obtained is too large to be processed in its entirety - explains why (e.g., unfeasibility of a manual study, processing limitations, scope limitations) - explains the sampling strategy (see the [Sampling Supplement](https://github.com/acmsigsoft/EmpiricalStandards/blob/master/docs/supplements/Sampling.md))"
+      },
+      {
+        "category": "Essential",
+        "prompt": "describes dataset characteristics including size of the selected repositories, and dataset attributes relevant to the study at hand (e.g., number of commit messages)"
+      },
+      {
+        "category": "Essential",
+        "prompt": "describes data preprocessing steps"
+      },
+      {
+        "category": "Essential",
+        "prompt": "if manual annotations are carried out: - uses multiple annotators; reports the number of annotators - describes the annotators (e.g. demographics, experience, training), - describes in detail the annotation procedure (e.g. what types of questions were asked to the annotators), - assesses inter-rater reliability (see the Inter-Rater Reliability Supplement)"
+      },
+      {
+        "category": "Essential",
+        "prompt": "describes and justifies measures or metrics used"
+      },
+      {
+        "category": "Essential",
+        "prompt": "uses previously validated measures, quantitatively assesses construct validity, or both"
+      },
+      {
+        "category": "Essential",
+        "prompt": "if predictive modeling is used, complies with the [Data Science Standard](https://github.com/acmsigsoft/EmpiricalStandards/blob/master/docs/standards/DataScience.md)"
+      },
+      {
+        "category": "Essential",
+        "prompt": "discusses threats to external validity (e.g. caused by selection of data source(s) and repositories, selection criteria, search strings)"
+      },
+      {
+        "category": "Desirable",
+        "prompt": "provides supplemental materials (e.g. complete dataset, tool(s) used to download, select, pre-process, and post-process the selected repositories)"
+      },
+      {
+        "category": "Desirable",
+        "prompt": "uses probability sampling (see the [Sampling Supplement](https://github.com/acmsigsoft/EmpiricalStandards/blob/master/docs/supplements/Sampling.md))"
+      },
+      {
+        "category": "Desirable",
+        "prompt": "suggests future work that validates or uses the same sample"
+      },
+      {
+        "category": "Desirable",
+        "prompt": "quantitatively assess construct validity (e.g. using factor analysis)"
+      },
+      {
+        "category": "Desirable",
+        "prompt": "triangulates across data sources, informants or researchers"
+      },
+      {
+        "category": "Desirable",
+        "prompt": "annotators reflect on their own possible biases"
+      },
+      {
+        "category": "Desirable",
+        "prompt": "qualitative analysis of scenarios where the data collection or analysis tools were ineffective"
+      },
+      {
+        "category": "Desirable",
+        "prompt": "performs testing (e.g., unit testing) to avoid bugs in the proposed tool"
+      },
+      {
+        "category": "Desirable",
+        "prompt": "builds, tests or extends theory"
+      },
+      {
+        "category": "Desirable",
+        "prompt": "tests formal hypotheses"
+      },
+      {
+        "category": "Desirable",
+        "prompt": "discusses ethical issues in mining of software repositories (e.g., data privacy)"
+      },
+      {
+        "category": "Extraordinary",
+        "prompt": "establishes causality, e.g. using longitidunal analyses"
+      }
+    ]
+  },
+  "SystematicReviews": {
+    "name": "Systematic Reviews",
+    "description": "Methodologically rigorous syntheses of prior research.",
+    "questions": [
+      {
+        "category": "Essential",
+        "prompt": "identifies type of review (e.g. case survey, critical review, meta-analysis, meta-synthesis, scoping review)"
+      },
+      {
+        "category": "Essential",
+        "prompt": "presents step-by-step, systematic, replicable description of search process including search terms"
+      },
+      {
+        "category": "Essential",
+        "prompt": "defines clear selection criteria"
+      },
+      {
+        "category": "Essential",
+        "prompt": "specifies the data extracted from each primary study ; explains relationships to research questions"
+      },
+      {
+        "category": "Essential",
+        "prompt": "describes in detail how data were extracted and synthesized (can be qualitative or quantitative)"
+      },
+      {
+        "category": "Essential",
+        "prompt": "describes coding scheme(s) and their use"
+      },
+      {
+        "category": "Essential",
+        "prompt": "clear chain of evidence from the extracted data to the answers to the research question(s)"
+      },
+      {
+        "category": "Essential",
+        "prompt": "presents conclusions or recommendations for practitioners/non-specialists"
+      },
+      {
+        "category": "Desirable",
+        "prompt": "provides supplementary materials such as protocol, search terms, search results, selection process results; complete dataset, analysis scripts; coding scheme, examples of coding, decision rules, descriptions of edge cases"
+      },
+      {
+        "category": "Desirable",
+        "prompt": "mitigates sampling bias and publication bias, using some (not all) of: (i) manual and keyword automated searches; (ii) backward and forward snowballing searches; (iii) checking profiles of prolific authors in the area; (iv) searching both formal databases (e.g. ACM Digital Library) and indexes (e.g. Google Scholar); (v) searching for relevant dissertations; (vi) searching pre-print servers (e.g. arXiv); (iiv) soliciting unpublished manuscripts through appropriate listservs or social media; (iiiv) contacting known authors in the area."
+      },
+      {
+        "category": "Desirable",
+        "prompt": "demonstrates that the search process is sufficiently rigorous for the systematic review goals"
+      },
+      {
+        "category": "Desirable",
+        "prompt": "assesses quality of primary studies using an a priori coding scheme (e.g. relevant empirical standards); explains how quality was assessed; excludes low quality studies (ok) or models study quality as a moderating variable (better)"
+      },
+      {
+        "category": "Desirable",
+        "prompt": "assesses coverage (e.g. funnel plots, tweedle trim-and-fill method, percentage of known papers found)"
+      },
+      {
+        "category": "Desirable",
+        "prompt": "(positivist reviews), uses 2+ independent analysts; analyzes inter-rater reliability (see the [IRR/IRA Supplement](https://github.com/acmsigsoft/EmpiricalStandards/blob/master/docs/supplements/InterRaterReliabilityAndAgreement.md)); explains how discrepancies among coders were resolved"
+      },
+      {
+        "category": "Desirable",
+        "prompt": "(interpretivist reviews) reflects on how researcher\u2019s biases may have affected their analysis"
+      },
+      {
+        "category": "Desirable",
+        "prompt": "consolidates results using tables, diagrams, or charts"
+      },
+      {
+        "category": "Desirable",
+        "prompt": "includes a PRISMA flow diagram (cf. Moher et al. 2009)"
+      },
+      {
+        "category": "Desirable",
+        "prompt": "performs analysis through an existing or new conceptual framework (qualitative synthesis)"
+      },
+      {
+        "category": "Desirable",
+        "prompt": "uses meta-analysis methods appropriate for primary studies; does not use vote counting"
+      },
+      {
+        "category": "Desirable",
+        "prompt": "integrates results into prior theory or research; identifies gaps, biases, or future directions"
+      },
+      {
+        "category": "Desirable",
+        "prompt": "presents results as practical, evidence-based guidelines for practitioners, researchers, or educators"
+      },
+      {
+        "category": "Desirable",
+        "prompt": "clearly distinguishes evidence-based results from interpretations and speculation"
+      },
+      {
+        "category": "Extraordinary",
+        "prompt": "two or more researchers independently undertaking the preliminary search process before finalizing the search scope and search keywords"
+      },
+      {
+        "category": "Extraordinary",
+        "prompt": "contacted primary study authors to ensure interpretations are correct, and elicit additional details not found in the papers such as access to raw data"
+      },
+      {
+        "category": "Extraordinary",
+        "prompt": "applies integrative data analysis"
+      }
+    ]
+  }
+}
