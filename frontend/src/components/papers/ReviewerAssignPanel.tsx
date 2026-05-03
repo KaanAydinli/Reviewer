@@ -13,9 +13,10 @@ import { ReviewerListSkeleton } from '@/components/ui/skeleton';
 type Props = {
   paper: Paper;
   onAssigned: (paper: Paper) => void;
+  onClose?: () => void;
 };
 
-export function ReviewerAssignPanel({ paper, onAssigned }: Props) {
+export function ReviewerAssignPanel({ paper, onAssigned, onClose }: Props) {
   const [candidates, setCandidates] = useState<Candidate[] | null>(null);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [deadline, setDeadline] = useState<string>('');
@@ -80,6 +81,7 @@ export function ReviewerAssignPanel({ paper, onAssigned }: Props) {
       onAssigned(updated);
       setSelected(new Set());
       setDeadline('');
+      onClose?.();
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Failed to assign reviewers');
     } finally {
@@ -195,7 +197,16 @@ export function ReviewerAssignPanel({ paper, onAssigned }: Props) {
         </p>
       )}
 
-      <div className="flex justify-end">
+      <div className="flex justify-end gap-2">
+        {onClose && (
+          <button
+            type="button"
+            onClick={onClose}
+            className="rounded-lg border border-neutral-200 dark:border-neutral-700 px-3 py-1.5 text-sm hover:bg-neutral-100 dark:hover:bg-neutral-800"
+          >
+            Cancel
+          </button>
+        )}
         <button
           type="button"
           onClick={submit}
