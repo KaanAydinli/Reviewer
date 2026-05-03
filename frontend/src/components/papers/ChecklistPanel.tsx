@@ -125,10 +125,9 @@ export function ChecklistPanel({ paper, onUpdated }: Props) {
 
   const totalQuestions = checklist?.questions.length ?? 0;
   const yesCount = useMemo(() => {
-    let n = 0;
-    answers.forEach((v) => (n += v ? 1 : 0));
-    return n;
-  }, [answers]);
+    if (!checklist) return 0;
+    return checklist.questions.filter((q) => Boolean(answers.get(q.id))).length;
+  }, [checklist, answers]);
   // Empirical standards split items into Essential/Desirable/Extraordinary.
   // Only Essential items are required to mark a paper ready to submit —
   // Desirable/Extraordinary attributes are aspirational.
@@ -197,6 +196,7 @@ export function ChecklistPanel({ paper, onUpdated }: Props) {
     try {
       const cl = await triggerQualityAiFill(paper.id);
       setChecklist(cl);
+      setAnswers(new Map(cl.answers.map((a) => [a.question_id, a.answer])));
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Failed to start AI fill');
     } finally {
