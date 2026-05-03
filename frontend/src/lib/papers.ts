@@ -165,6 +165,23 @@ export type AiReviewerScorePayload = {
   score_out_of?: number;
 };
 
+export type AiReviewerScoreEntry = {
+  user_id?: string | null;
+  author: string;
+  score: number;
+  score_out_of?: number;
+  rationale?: string | null;
+  quality_score?: number;
+  quantity_score?: number;
+  timeliness_score?: number;
+};
+
+export type AiReviewerScorePayload = {
+  source: 'ai';
+  scores: AiReviewerScoreEntry[];
+  score_out_of?: number;
+};
+
 // ---- Helpers ----
 
 async function call<T>(path: string, init?: RequestInit): Promise<T> {

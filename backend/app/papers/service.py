@@ -1731,6 +1731,61 @@ def _get_latest_analysis_run_results(paper_id: str) -> dict | None:
         return None
 
 
+def _build_ai_score_payload(
+    response: Any, paper_id: str
+) -> dict[str, Any] | None:
+    """Pull reviewerScores out of the AI service response and match each
+    entry to a paper reviewer's user_id by display_name (best-effort).
+
+    Returns the activity payload, or None if no scores were produced."""
+    if not isinstance(response, dict):
+        return None
+    agent = response.get("agentResult")
+    if not isinstance(agent, dict):
+        return None
+    raw_scores = agent.get("reviewerScores")
+    if not isinstance(raw_scores, list) or not raw_scores:
+        return None
+
+    reviewer_rows = repository.list_paper_reviewers(paper_id)
+    user_id_by_name: dict[str, str] = {}
+    for row in reviewer_rows:
+        user = row.get("users") or {}
+        name = (user.get("display_name") or "").strip().lower()
+        if name and user.get("id"):
+            user_id_by_name[name] = user["id"]
+
+    entries: list[dict[str, Any]] = []
+    for raw in raw_scores:
+        if not isinstance(raw, dict):
+            continue
+        author = str(raw.get("author") or "").strip()
+        if not author:
+            continue
+        try:
+            score = float(raw.get("score"))
+        except (TypeError, ValueError):
+            continue
+        entry: dict[str, Any] = {
+            "author": author,
+            "score": score,
+            "score_out_of": int(raw.get("score_out_of") or 5),
+            "user_id": user_id_by_name.get(author.lower()),
+            "rationale": raw.get("rationale") or None,
+        }
+        for axis in ("quality_score", "quantity_score", "timeliness_score"):
+            if raw.get(axis) is not None:
+                try:
+                    entry[axis] = int(raw[axis])
+                except (TypeError, ValueError):
+                    pass
+        entries.append(entry)
+
+    if not entries:
+        return None
+    return {"source": "ai", "scores": entries, "score_out_of": 5}
+
+
 async def _run_ai_review_now(paper_id: str) -> None:
     paper = repository.get_paper(paper_id)
     if not paper:
@@ -1752,7 +1807,7 @@ async def _run_ai_review_now(paper_id: str) -> None:
     )
 
     try:
-        await ai_client.run_ai_review(paper["overleaf_url"])
+        ai_response = await ai_client.run_ai_review(paper["overleaf_url"])
     except ai_client.AIServiceError as exc:
         repository.update_meta(paper_id, ai_review_error=str(exc))
         activity.log(
@@ -1785,6 +1840,16 @@ async def _run_ai_review_now(paper_id: str) -> None:
         event_type=activity.EVT_AI_REVIEW_DONE,
         payload={},
     )
+
+    score_payload = _build_ai_score_payload(ai_response, paper_id)
+    if score_payload:
+        activity.log(
+            paper_id=paper_id,
+            lab_id=lab_id,
+            actor_id=None,
+            event_type=activity.EVT_AI_REVIEW_SCORED,
+            payload=score_payload,
+        )
 
     try:
         repository.transition_paper_status(
