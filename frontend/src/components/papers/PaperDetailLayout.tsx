@@ -248,8 +248,8 @@ export function PaperDetailLayout({ paper: initial, currentUserId, isHost, onPap
             <NotifyReviewersPanel paper={paper} />
           )}
 
-          {/* Always-visible: previous round reviewers */}
-          {paper.previous_round_reviewers.length > 0 && (
+          {/* Previous round reviewers — hidden on the Creation stage */}
+          {paper.previous_round_reviewers.length > 0 && activeStageIdx > 0 && (
             <PreviousRoundReviewers paper={paper} />
           )}
 
