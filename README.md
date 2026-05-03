@@ -90,6 +90,7 @@ npm run dev
 ```bash
 cd ai
 npm install            # postinstall pulls Chromium
+npm run save-session # saves the overleaf session for AI
 cp .env.example .env
 npm run build
 npm run start
