@@ -50,6 +50,21 @@ def _exec(factory):
 # ---------------------------------------------------------------------------
 
 
+def list_archived_paper_ids_for_url(lab_id: str, overleaf_url: str) -> list[str]:
+    """Return IDs of soft-deleted papers with the same URL in this lab."""
+    rows = (
+        _exec(
+            lambda: supabase.table(PAPERS)
+            .select("id")
+            .eq("lab_id", lab_id)
+            .eq("overleaf_url", overleaf_url)
+            .not_.is_("deleted_at", "null")
+        ).data
+        or []
+    )
+    return [r["id"] for r in rows]
+
+
 def insert_paper(
     *,
     lab_id: str,
@@ -58,8 +73,26 @@ def insert_paper(
     main_tex_path: str | None = None,
     created_by: str,
     title: str = "",
-    round_: int = 1,
+    round_: int | None = None,
 ) -> dict[str, Any]:
+    # If this URL was previously archived in this lab, continue from that round.
+    if round_ is None:
+        round_ = 1
+        archived_rows = (
+            _exec(
+                lambda: supabase.table(PAPERS)
+                .select("round")
+                .eq("lab_id", lab_id)
+                .eq("overleaf_url", overleaf_url)
+                .not_.is_("deleted_at", "null")
+                .order("round", desc=True)
+                .limit(1)
+            ).data
+            or []
+        )
+        if archived_rows:
+            round_ = int(archived_rows[0]["round"]) + 1
+
     try:
         row: dict[str, Any] = {
             "lab_id": lab_id,

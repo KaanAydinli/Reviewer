@@ -423,11 +423,38 @@ def list_reviewer_candidates(paper_id: str, actor: User) -> list[CandidateOut]:
     user_rows = repository.list_users(eligible_ids)
     workload = repository.list_active_workload(eligible_ids)
 
+    # Build per-user round history from current paper and archived predecessors
+    previous_rounds_map: dict[str, set[int]] = {}
+
+    def _absorb_reviewers(pid: str, cap_round: int | None = None) -> None:
+        for r in repository.list_paper_reviewers(pid):
+            r_round = int(r.get("round") or 1)
+            if cap_round is not None and r_round >= cap_round:
+                continue
+            previous_rounds_map.setdefault(r["user_id"], set()).add(r_round)
+
+    if current_round > 1:
+        _absorb_reviewers(paper_id, cap_round=current_round)
+
+    overleaf_url = paper.get("overleaf_url", "")
+    if overleaf_url:
+        for archived_id in repository.list_archived_paper_ids_for_url(lab_id, overleaf_url):
+            _absorb_reviewers(archived_id)
+
     candidates = [
-        CandidateOut(user=_user_brief(row), active_count=workload.get(row["id"], 0))
+        CandidateOut(
+            user=_user_brief(row),
+            active_count=workload.get(row["id"], 0),
+            previous_rounds=sorted(previous_rounds_map.get(row["id"], set())),
+        )
         for row in user_rows
     ]
-    candidates.sort(key=lambda c: (c.active_count, c.user.display_name.lower()))
+    # Fresh candidates first (sorted by workload), previous-round reviewers last
+    candidates.sort(key=lambda c: (
+        1 if c.previous_rounds else 0,
+        c.active_count,
+        c.user.display_name.lower(),
+    ))
     return candidates
 
 

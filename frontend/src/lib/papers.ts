@@ -104,6 +104,7 @@ export type Paper = {
 export type Candidate = {
   user: UserBrief;
   active_count: number;
+  previous_rounds?: number[];
 };
 
 export type PaperActivity = {
