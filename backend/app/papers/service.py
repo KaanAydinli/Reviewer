@@ -1905,6 +1905,12 @@ def delete_paper(paper_id: str, actor: User) -> None:
     title = paper.get("title") or paper_id
     author_ids = list(repository.list_paper_author_ids(paper_id))
 
+    # Build notification before deleting so meta/lab data is still accessible.
+    email_msg = build_message(
+        f"The host permanently deleted '{title}' from your lab.",
+        _notification_context(paper, dashboard_url=paper_dashboard_url(paper_id)),
+    )
+
     repository.hard_delete_paper(paper_id)
 
     notifications.notify_many(
@@ -1913,13 +1919,7 @@ def delete_paper(paper_id: str, actor: User) -> None:
         subject="A paper has been deleted",
         message=f"The host permanently deleted '{title}' from your lab.",
         send_mail=True,
-        email_message=build_message(
-            f"The host permanently deleted '{title}' from your lab.",
-            _notification_context(
-                paper,
-                dashboard_url=paper_dashboard_url(paper_id),
-            ),
-        ),
+        email_message=email_msg,
     )
 
 
