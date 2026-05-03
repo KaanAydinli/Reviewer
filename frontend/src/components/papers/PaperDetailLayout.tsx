@@ -444,23 +444,23 @@ function StagePanel({
         </>
       );
 
-    // ── 4: Rate Reviewers ────────────────────────────────────────────────────
-    case 4:
+    // ── 3: Rate Reviewers ────────────────────────────────────────────────────
+    case 3:
       return (
         <>
-          {currentStageIdx < 4
-            ? <Idle text="Reviewer ratings open after format and reference checks finish." />
+          {currentStageIdx < 3
+            ? <Idle text="Reviewer ratings open after all reviewer feedback is complete." />
             : (
               <>
                 {(role === 'author' || role === 'host') ? (
                   <PrimarySection
                     title="Rate reviewers"
-                    subtitle="A 1–5 rating and a short reason are required for each reviewer. AI review starts once every author has rated."
+                    subtitle="A 1–5 rating and a short reason are required for each reviewer. Format and reference checks start once every author has rated."
                   >
                     <RatingPanel paper={paper} onSubmitted={update} />
                   </PrimarySection>
                 ) : (
-                  <Idle text="Authors are rating reviewers before AI review begins." />
+                  <Idle text="Authors are rating reviewers before format and reference checks begin." />
                 )}
                 <PrimarySection title="Reviewers">
                   <ReviewerStatusList paper={paper} isHost={isHost} onChange={update} />
@@ -471,12 +471,12 @@ function StagePanel({
         </>
       );
 
-    // ── 3: Format & Reference Check ──────────────────────────────────────────
-    case 3:
+    // ── 4: Format & Reference Check ──────────────────────────────────────────
+    case 4:
       return (
         <>
-          {currentStageIdx < 3
-            ? <Idle text="Format and reference checks will run automatically once all reviewer feedback is complete." />
+          {currentStageIdx < 4
+            ? <Idle text="Format and reference checks will run automatically once reviewer ratings are complete." />
             : (
               <>
                 {paper.status === 'CITATION_CHECK' && !paper.citation_check_results && !isRerunningCheck && (
@@ -591,16 +591,8 @@ function StagePanel({
         </PrimarySection>
       );
 
-    // ── 7: Review Done ───────────────────────────────────────────────────────
+    // ── 7: Ready ─────────────────────────────────────────────────────────────
     case 7:
-      return (
-        <PrimarySection title="Reviewers">
-          <ReviewerStatusList paper={paper} isHost={isHost} onChange={update} />
-        </PrimarySection>
-      );
-
-    // ── 8: Ready ─────────────────────────────────────────────────────────────
-    case 8:
       return (
         <PrimarySection title="Ready to submit">
           <p className="text-sm text-neutral-700 dark:text-neutral-200">

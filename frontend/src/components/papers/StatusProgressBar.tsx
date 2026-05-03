@@ -7,23 +7,22 @@ const STAGES: { label: string }[] = [
   { label: 'Creation'                 }, // 0 — WAITING_FOR_REVIEW (before Ready)
   { label: 'Awaiting Reviewers'       }, // 1 — implicit; completed once REVIEW_IN_PROGRESS
   { label: 'In Review'                }, // 2 — REVIEW_IN_PROGRESS
-  { label: 'Format & Reference Check' }, // 3 — CITATION_CHECK
-  { label: 'Rate Reviewers'           }, // 4 — RATE_REVIEWERS
+  { label: 'Rate Reviewers'           }, // 3 — RATE_REVIEWERS
+  { label: 'Format & Reference Check' }, // 4 — CITATION_CHECK
   { label: 'AI Review'                }, // 5 — AI_REVIEW
   { label: 'Checklist'                }, // 6 — AI_CHECKLIST
-  { label: 'Review Done'              }, // 7 — REVIEW_DONE
-  { label: 'Ready'                    }, // 8 — READY_TO_SUBMIT
+  { label: 'Ready'                    }, // 7 — REVIEW_DONE / READY_TO_SUBMIT
 ];
 
 export const STATUS_TO_STAGE_IDX: Record<PaperStatus, number> = {
   WAITING_FOR_REVIEW: 0,
   REVIEW_IN_PROGRESS: 2, // stages 0 & 1 become "done"
-  CITATION_CHECK:     3,
-  RATE_REVIEWERS:     4,
+  RATE_REVIEWERS:     3,
+  CITATION_CHECK:     4,
   AI_REVIEW:          5,
   AI_CHECKLIST:       6,
   REVIEW_DONE:        7,
-  READY_TO_SUBMIT:    9, // 9 = all 9 stages done (max idx is 8)
+  READY_TO_SUBMIT:    8, // 8 = all 8 stages done (max idx is 7)
 };
 
 type Props = {

@@ -470,8 +470,8 @@ export const getReviewerPerformanceStats = (
 export const STATUS_ORDER: PaperStatus[] = [
   'WAITING_FOR_REVIEW',
   'REVIEW_IN_PROGRESS',
-  'CITATION_CHECK',
   'RATE_REVIEWERS',
+  'CITATION_CHECK',
   'AI_REVIEW',
   'AI_CHECKLIST',
   'REVIEW_DONE',

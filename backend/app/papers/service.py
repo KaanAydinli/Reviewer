@@ -947,13 +947,13 @@ def _reviewer_counts_are_complete(paper_id: str, round_: int) -> tuple[bool, boo
     return all_reviewers_completed, no_active_reviewers
 
 
-def _advance_to_format_check_if_ready(
+def _advance_to_rate_reviewers_if_ready(
     paper_id: str,
     lab_id: str,
     round_: int,
     current_status: str,
 ) -> bool:
-    """Once every reviewer has COMPLETED, move the paper into CITATION_CHECK."""
+    """Once every reviewer has COMPLETED, move the paper into RATE_REVIEWERS."""
     if _parse_status(current_status) != PaperStatus.REVIEW_IN_PROGRESS:
         return False
     reviewers_done, no_active_reviewers = _reviewer_counts_are_complete(paper_id, round_)
@@ -962,33 +962,38 @@ def _advance_to_format_check_if_ready(
 
     try:
         repository.transition_paper_status(
-            paper_id, PaperStatus.REVIEW_IN_PROGRESS, PaperStatus.CITATION_CHECK
+            paper_id, PaperStatus.REVIEW_IN_PROGRESS, PaperStatus.RATE_REVIEWERS
         )
         activity.log(
             paper_id=paper_id,
             lab_id=lab_id,
             actor_id=None,
             event_type=activity.EVT_STATUS_CHANGED,
-            payload={"to": PaperStatus.CITATION_CHECK.value},
+            payload={"to": PaperStatus.RATE_REVIEWERS.value},
         )
         author_ids = list(repository.list_paper_author_ids(paper_id))
         paper_now = repository.get_paper(paper_id) or {}
         title = paper_now.get("title") or paper_id
         notifications.notify_many(
             author_ids,
-            type_="citation_check_started",
-            subject=f"Format and reference checks started: '{title}'",
-            message=f"Reviewer reviews are complete for '{title}'. Format and reference checks are now running.",
+            type_="rate_reviewers_ready",
+            subject=f"Rate reviewers: '{title}'",
+            message=(
+                f"Reviewer reviews are complete for '{title}'. "
+                f"Please rate each reviewer to start format and reference checks."
+            ),
             send_mail=True,
             email_message=build_message(
-                f"Reviewer reviews are complete for '{title}'. Format and reference checks are now running.",
+                (
+                    f"Reviewer reviews are complete for '{title}'. "
+                    f"Please rate each reviewer to start format and reference checks."
+                ),
                 _notification_context(
                     paper_now,
                     dashboard_url=paper_dashboard_url(paper_id),
                 ),
             ),
         )
-        _spawn_async(lambda: _run_citation_then_review(paper_id))
         return True
     except ConflictError:
         return False
@@ -1007,7 +1012,7 @@ def _settle_review_phase(paper_id: str, lab_id: str, round_: int, current_status
       - If any PENDING or RESCHEDULED remain → stay (still in progress).
       - If at least one DECLINED remains → stay (host must unassign it
         or add a replacement before the paper can advance).
-      - If everyone has COMPLETED (≥1 reviewer, no others) → advance to CITATION_CHECK.
+      - If everyone has COMPLETED (≥1 reviewer, no others) → advance to RATE_REVIEWERS.
       - If no PENDING / COMPLETED (only declined or empty) → revert to
         WAITING_FOR_REVIEW so the host can reassign.
     """
@@ -1074,7 +1079,7 @@ def _settle_review_phase(paper_id: str, lab_id: str, round_: int, current_status
         return  # await host action: unassign declined or add replacement
 
     # Every reviewer in the round is COMPLETED.
-    _advance_to_format_check_if_ready(paper_id, lab_id, round_, current_status)
+    _advance_to_rate_reviewers_if_ready(paper_id, lab_id, round_, current_status)
 
 
 def complete_review(reviewer_id: str, actor: User) -> PaperOut:
@@ -1413,33 +1418,33 @@ def submit_ratings(
     if _all_authors_have_rated(paper_id, int(paper["round"]), completed_reviewer_ids):
         try:
             repository.transition_paper_status(
-                paper_id, PaperStatus.RATE_REVIEWERS, PaperStatus.AI_REVIEW
+                paper_id, PaperStatus.RATE_REVIEWERS, PaperStatus.CITATION_CHECK
             )
             activity.log(
                 paper_id=paper_id,
                 lab_id=paper["lab_id"],
                 actor_id=None,
                 event_type=activity.EVT_STATUS_CHANGED,
-                payload={"to": PaperStatus.AI_REVIEW.value},
+                payload={"to": PaperStatus.CITATION_CHECK.value},
             )
             paper_now = repository.get_paper(paper_id) or {}
             title = paper_now.get("title") or paper_id
             author_ids = list(repository.list_paper_author_ids(paper_id))
             notifications.notify_many(
                 author_ids,
-                type_="ai_review_started",
-                subject=f"AI review started: '{title}'",
-                message=f"Reviewer ratings are complete for '{title}'. AI review is now running.",
+                type_="citation_check_started",
+                subject=f"Format and reference checks started: '{title}'",
+                message=f"Reviewer ratings are complete for '{title}'. Format and reference checks are now running.",
                 send_mail=True,
                 email_message=build_message(
-                    f"Reviewer ratings are complete for '{title}'. AI review is now running.",
+                    f"Reviewer ratings are complete for '{title}'. Format and reference checks are now running.",
                     _notification_context(
                         paper_now,
                         dashboard_url=paper_dashboard_url(paper_id),
                     ),
                 ),
             )
-            _spawn_async(lambda: _run_ai_review_now(paper_id))
+            _spawn_async(lambda: _run_citation_then_review(paper_id))
         except ConflictError:
             pass
 
@@ -1505,7 +1510,7 @@ def run_citation_check(paper_id: str, actor: User) -> PaperOut:
         )
 
     repository.update_meta(paper_id, citation_checked=True)
-    _advance_to_rate_reviewers_after_checks(paper_id, paper["lab_id"])
+    _advance_to_ai_review_after_checks(paper_id, paper["lab_id"])
     activity.log(
         paper_id=paper_id,
         lab_id=paper["lab_id"],
@@ -1532,7 +1537,7 @@ def run_format_check(paper_id: str, actor: User) -> PaperOut:
     checklist_state = dict(meta.get("checklist_state") or {})
     checklist_state["format_checked"] = True
     repository.update_meta(paper_id, checklist_state=checklist_state)
-    _advance_to_rate_reviewers_after_checks(paper_id, paper["lab_id"])
+    _advance_to_ai_review_after_checks(paper_id, paper["lab_id"])
     activity.log(
         paper_id=paper_id,
         lab_id=paper["lab_id"],
@@ -1543,7 +1548,7 @@ def run_format_check(paper_id: str, actor: User) -> PaperOut:
     return _build_paper(repository.get_paper(paper_id))  # type: ignore[arg-type]
 
 
-def _advance_to_rate_reviewers_after_checks(paper_id: str, lab_id: str) -> bool:
+def _advance_to_ai_review_after_checks(paper_id: str, lab_id: str) -> bool:
     paper = repository.get_paper(paper_id)
     if not paper or _parse_status(paper["status"]) != PaperStatus.CITATION_CHECK:
         return False
@@ -1557,7 +1562,7 @@ def _advance_to_rate_reviewers_after_checks(paper_id: str, lab_id: str) -> bool:
 
     try:
         repository.transition_paper_status(
-            paper_id, PaperStatus.CITATION_CHECK, PaperStatus.RATE_REVIEWERS
+            paper_id, PaperStatus.CITATION_CHECK, PaperStatus.AI_REVIEW
         )
     except ConflictError:
         return False
@@ -1567,31 +1572,9 @@ def _advance_to_rate_reviewers_after_checks(paper_id: str, lab_id: str) -> bool:
         lab_id=lab_id,
         actor_id=None,
         event_type=activity.EVT_STATUS_CHANGED,
-        payload={"to": PaperStatus.RATE_REVIEWERS.value},
+        payload={"to": PaperStatus.AI_REVIEW.value},
     )
-    paper_now = repository.get_paper(paper_id) or {}
-    title = paper_now.get("title") or paper_id
-    author_ids = list(repository.list_paper_author_ids(paper_id))
-    notifications.notify_many(
-        author_ids,
-        type_="rate_reviewers_ready",
-        subject=f"Rate reviewers: '{title}'",
-        message=(
-            f"Format and reference checks are complete for '{title}'. "
-            f"Please rate each reviewer to start AI review."
-        ),
-        send_mail=True,
-        email_message=build_message(
-            (
-                f"Format and reference checks are complete for '{title}'. "
-                f"Please rate each reviewer to start AI review."
-            ),
-            _notification_context(
-                paper_now,
-                dashboard_url=paper_dashboard_url(paper_id),
-            ),
-        ),
-    )
+    _spawn_async(lambda: _run_ai_review_now(paper_id))
     return True
 
 
@@ -1624,7 +1607,7 @@ async def _run_citation_then_review(paper_id: str) -> None:
         event_type=activity.EVT_CITATION_CHECK_DONE,
         payload={"detail": check_detail},
     )
-    _advance_to_rate_reviewers_after_checks(paper_id, lab_id)
+    _advance_to_ai_review_after_checks(paper_id, lab_id)
 
 
 def _run_format_and_reference_checks(paper_id: str, paper: dict) -> None:
