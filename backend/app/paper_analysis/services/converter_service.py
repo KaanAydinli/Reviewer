@@ -295,6 +295,27 @@ def _run_anonymize_bg(job_id: int, paper_id: uuid.UUID, body: AnonymizeRequest) 
         db.close()
 
 
+_STALE_JOB_MINUTES = 10
+
+
+def _expire_stale_jobs(db: Session, jobs: list[ConversionJob]) -> None:
+    now = datetime.now(timezone.utc)
+    changed = False
+    for job in jobs:
+        if job.status != "running":
+            continue
+        triggered = job.triggered_at
+        if triggered and triggered.tzinfo is None:
+            triggered = triggered.replace(tzinfo=timezone.utc)
+        if triggered and (now - triggered).total_seconds() > _STALE_JOB_MINUTES * 60:
+            job.status = "failed"
+            job.completed_at = now
+            job.result_json = {"errors": ["Job timed out — server may have restarted"], "warnings": [], "stage": "failed"}
+            changed = True
+    if changed:
+        db.commit()
+
+
 def get_all_for_paper(db: Session, paper_id: uuid.UUID) -> list[ConversionJobOut]:
     _require_paper(db, paper_id)
     jobs = (
@@ -303,6 +324,7 @@ def get_all_for_paper(db: Session, paper_id: uuid.UUID) -> list[ConversionJobOut
         .order_by(ConversionJob.triggered_at.desc())
         .all()
     )
+    _expire_stale_jobs(db, jobs)
     return [_job_to_out(j) for j in jobs]
 
 
@@ -310,6 +332,7 @@ def get_by_id(db: Session, job_id: int) -> ConversionJobOut:
     job = db.get(ConversionJob, job_id)
     if not job:
         raise HTTPException(status_code=404, detail="Conversion job not found")
+    _expire_stale_jobs(db, [job])
     return _job_to_out(job)
 
 
