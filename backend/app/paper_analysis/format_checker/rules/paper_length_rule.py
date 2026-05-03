@@ -10,11 +10,13 @@ class PaperLengthRule(FormatRule):
     Validates paper length against FormatSpec page and word count limits.
 
     Checks:
-      1. page_count below min_pages     -> ERROR
-      2. page_count exceeds max_pages   -> ERROR
-      3. word_count below min_words     -> ERROR
-      4. word_count exceeds max_words   -> ERROR
-         (word_count target controlled by FormatSpec.word_count_target
+      1. page_count below min_pages        -> ERROR
+      2. page_count exceeds max_pages      -> ERROR
+      3. effective word_count below min    -> ERROR
+      4. effective word_count exceeds max  -> ERROR
+      5. abstract word_count below min     -> ERROR
+      6. abstract word_count exceeds max   -> ERROR
+         (effective word_count target controlled by FormatSpec.word_count_target
           and include_* flags)
     """
 
@@ -41,6 +43,12 @@ class PaperLengthRule(FormatRule):
             actual_value=effective_word_count,
             min_value=spec.min_words,
             max_value=spec.max_words,
+        ))
+        violations.extend(self._check_limit(
+            label="abstract word count",
+            actual_value=paper.abstract_word_count.value,
+            min_value=spec.min_abstract_words,
+            max_value=spec.max_abstract_words,
         ))
 
         passed = not any(v.severity == Severity.ERROR for v in violations)

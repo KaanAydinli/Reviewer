@@ -9,10 +9,18 @@ class Score(BaseModel):
     role: str
     points: int
     reason: str
-    created_at: datetime   
+    source: str = "human"
+    created_at: datetime
 
     @staticmethod
-    def create(lab_id: str, user_id: str, role: str, points: int, reason: str):
+    def create(
+        lab_id: str,
+        user_id: str,
+        role: str,
+        points: int,
+        reason: str,
+        source: str = "human",
+    ):
         return Score(
             id=str(uuid4()),
             lab_id=lab_id,
@@ -20,5 +28,6 @@ class Score(BaseModel):
             role=role,
             points=points,
             reason=reason,
-            created_at = datetime.now(timezone.utc)
+            source=source,
+            created_at=datetime.now(timezone.utc),
         )

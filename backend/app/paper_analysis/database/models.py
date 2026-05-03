@@ -169,6 +169,8 @@ class ReferenceSpec(Base):
     description: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=_now)
 
+    accepted_bib_styles: Mapped[list[str] | None] = mapped_column(ARRAY(Text), nullable=True)
+
     venues: Mapped[list[Venue]] = relationship("Venue", back_populates="reference_spec", foreign_keys="[Venue.reference_spec_id]")
     accepted_styles: Mapped[list[ReferenceSpecAcceptedStyle]] = relationship("ReferenceSpecAcceptedStyle", back_populates="reference_spec")
 

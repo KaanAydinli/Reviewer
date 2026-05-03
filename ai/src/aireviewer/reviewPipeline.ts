@@ -1,6 +1,7 @@
 import { setupBrowser } from "../browser.js";
 import { cleanupBrowser } from "../context.js";
 import { goToProject } from "./tools/goToProject.js";
+import { selectFile } from "./tools/selectFile.js";
 import { readPaper } from "./tools/readPaper.js";
 import {
   readCommentThreads,
@@ -21,8 +22,10 @@ interface ReviewAgent {
 
 export interface ReviewPipelineOptions {
   projectNameOrLink: string;
+  fileName?: string;
   setupBrowserFn?: typeof setupBrowser;
   goToProjectFn?: typeof goToProject;
+  selectFileFn?: typeof selectFile;
   readPaperFn?: typeof readPaper;
   readCommentThreadsFn?: typeof readCommentThreads;
   createAgent?: (toolExecutor: (name: string, args: string | undefined) => Promise<string>) => ReviewAgent;
@@ -31,7 +34,9 @@ export interface ReviewPipelineOptions {
 export interface ReviewPipelineResult {
   success: boolean;
   projectNameOrLink: string;
+  fileName?: string;
   navigationResult?: string;
+  selectFileResult?: string;
   paperContent?: string;
   commentsContent?: string;
   humanReviewerThreads?: CommentThread[];
@@ -48,8 +53,10 @@ export async function runReviewPipeline(
 ): Promise<ReviewPipelineResult> {
   const {
     projectNameOrLink,
+    fileName,
     setupBrowserFn = setupBrowser,
     goToProjectFn = goToProject,
+    selectFileFn = selectFile,
     readPaperFn = readPaper,
     readCommentThreadsFn = readCommentThreads,
     createAgent = (toolExecutor) => new OverleafAgent({ toolExecutor }),
@@ -66,9 +73,25 @@ export async function runReviewPipeline(
       return {
         success: false,
         projectNameOrLink,
+        fileName,
         navigationResult,
         error: navigationResult,
       };
+    }
+
+    let selectFileResult: string | undefined;
+    if (fileName && fileName.trim().length > 0) {
+      selectFileResult = await selectFileFn(session.page, fileName);
+      if (selectFileResult.startsWith("Error")) {
+        return {
+          success: false,
+          projectNameOrLink,
+          fileName,
+          navigationResult,
+          selectFileResult,
+          error: selectFileResult,
+        };
+      }
     }
 
     const paperContent = await readPaperFn(session.page);
@@ -80,7 +103,9 @@ export async function runReviewPipeline(
       return {
         success: false,
         projectNameOrLink,
+        fileName,
         navigationResult,
+        selectFileResult,
         paperContent,
         commentsContent: `Error reading comments: ${error}`,
         error: "Failed to read paper or comments correctly.",
@@ -94,7 +119,9 @@ export async function runReviewPipeline(
       return {
         success: false,
         projectNameOrLink,
+        fileName,
         navigationResult,
+        selectFileResult,
         paperContent,
         commentsContent,
         humanReviewerThreads,
@@ -111,7 +138,9 @@ export async function runReviewPipeline(
     return {
       success: true,
       projectNameOrLink,
+      fileName,
       navigationResult,
+      selectFileResult,
       paperContent,
       commentsContent,
       humanReviewerThreads,

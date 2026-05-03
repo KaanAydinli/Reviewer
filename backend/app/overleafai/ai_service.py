@@ -18,6 +18,10 @@ class ReviewRequest(BaseModel):
         min_length=1,
         description="Overleaf project name or direct project link",
     )
+    file_name: str | None = Field(
+        default=None,
+        description="Name of the .tex file inside the project to review (e.g. main.tex)",
+    )
 
 
 @router.post("/review")
@@ -39,14 +43,18 @@ async def run_playwright_review(
 
     target_url = f"{PLAYWRIGHT_BASE_URL}/api/review/run"
 
+    request_body: dict[str, str] = {
+        "projectNameOrLink": payload.project_name_or_link,
+    }
+    if payload.file_name and payload.file_name.strip():
+        request_body["fileName"] = payload.file_name.strip()
+
     try:
         async with httpx.AsyncClient(timeout=300.0) as client:
             response = await client.post(
                 target_url,
                 headers={handshake_header: handshake_secret},
-                json={
-                    "projectNameOrLink": payload.project_name_or_link,
-                },
+                json=request_body,
             )
     except httpx.RequestError as exc:
         raise HTTPException(

@@ -38,6 +38,8 @@ def _to_out(spec: FormatSpec) -> FormatSpecOut:
         max_pages=spec.max_pages,
         min_words=spec.min_words,
         max_words=spec.max_words,
+        min_abstract_words=spec.min_abstract_words,
+        max_abstract_words=spec.max_abstract_words,
         word_count_target=spec.word_count_target,
         include_references_in_word_count=spec.include_references_in_word_count,
         include_appendices_in_word_count=spec.include_appendices_in_word_count,

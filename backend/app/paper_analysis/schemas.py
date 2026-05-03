@@ -3,7 +3,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Literal, Optional
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 import uuid
 
 from .models.enums import CitationOrdering, Severity, WordCountTarget
@@ -181,6 +181,7 @@ class AnalysisPaperOut(BaseModel):
 
 class RecommendRequest(BaseModel):
     current_venue_id: Optional[int] = None
+    force: bool = False
 
 
 class TagRecommendationOut(BaseModel):
@@ -278,6 +279,7 @@ class ReferenceSpecIn(BaseModel):
     citation_ordering: CitationOrdering = CitationOrdering.NONE
     verify_via_crossref: bool = False
     accepted_style_ids: list[int] = []
+    accepted_bib_styles: list[str] = []
     description: Optional[str] = None
 
 
@@ -309,6 +311,7 @@ class ReferenceSpecOut(BaseModel):
     verify_via_crossref: bool
     description: Optional[str] = None
     accepted_styles: list[CitationStyleOut] = []
+    accepted_bib_styles: list[str] = []
     created_at: datetime
 
 
@@ -447,6 +450,7 @@ class AnonymizeRequest(BaseModel):
     venue_id: int
     output_mode: Literal["in_place", "new_project", "download_bundle"] = "download_bundle"
     generated_main_tex_path: Optional[str] = None
+
 
 
 class ConversionJobOut(BaseModel):

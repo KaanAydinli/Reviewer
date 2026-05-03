@@ -9,6 +9,7 @@ type Props = {
   open: boolean;
   theme: any;
   labId?: string;
+  inline?: boolean;
   onClose: () => void;
   onCreated: (t: TemplateExtractOut) => void;
   onFailed?: () => void;
@@ -28,7 +29,7 @@ function parseOverleafProjectId(input: string): string | null {
   return null;
 }
 
-export function CreateTemplateModal({ open, theme, labId, onClose, onCreated, onFailed }: Props) {
+export function CreateTemplateModal({ open, theme, labId, inline = false, onClose, onCreated, onFailed }: Props) {
   const [name, setName] = useState('');
   const [overleafInput, setOverleafInput] = useState('');
   const [inviteUrl, setInviteUrl] = useState('');
@@ -133,20 +134,19 @@ export function CreateTemplateModal({ open, theme, labId, onClose, onCreated, on
 
   const inp = { borderColor: theme.border, backgroundColor: theme.innerBg, color: theme.text };
 
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm p-4">
-      <div
-        className="w-full max-w-md rounded-2xl border p-6 space-y-5 shadow-xl"
-        style={{ borderColor: theme.border, backgroundColor: theme.surface, color: theme.text }}
-      >
-        <div>
-          <h2 className="text-lg font-semibold">Register Template</h2>
-          <p className="text-xs mt-1" style={{ color: theme.muted }}>
-            {candidates.length > 0
-              ? 'Multiple .tex files were found. Select the main entry file for this template.'
-              : "Invite the bot, paste the invite link, and we'll handle the rest."}
-          </p>
-        </div>
+  const content = (
+    <div
+      className={`w-full ${inline ? 'rounded-xl' : 'max-w-md rounded-2xl'} border p-6 space-y-5 ${inline ? '' : 'shadow-xl'}`}
+      style={{ borderColor: theme.border, backgroundColor: theme.surface, color: theme.text }}
+    >
+      <div>
+        <h2 className="text-lg font-semibold">Register Template</h2>
+        <p className="text-xs mt-1" style={{ color: theme.muted }}>
+          {candidates.length > 0
+            ? 'Multiple .tex files were found. Select the main entry file for this template.'
+            : "Invite the bot, paste the invite link, and we'll handle the rest."}
+        </p>
+      </div>
 
         {candidates.length > 0 ? (
           <div className="space-y-3">
@@ -189,66 +189,75 @@ export function CreateTemplateModal({ open, theme, labId, onClose, onCreated, on
             </div>
           </div>
         ) : (
-          <div className="space-y-3">
-            <div>
-              <label className="text-xs font-medium mb-1 block" style={{ color: theme.muted }}>
-                Name <span style={{ color: theme.danger }}>*</span>
-              </label>
-              <input value={name} onChange={(e) => setName(e.target.value)}
-                placeholder="NeurIPS 2025" className="w-full rounded-xl border px-3 py-2 text-sm focus:outline-none" style={inp} />
-            </div>
-
-            <div>
-              <label className="text-xs font-medium mb-1 block" style={{ color: theme.muted }}>
-                Overleaf URL or project ID <span style={{ color: theme.danger }}>*</span>
-              </label>
-              <input value={overleafInput} onChange={(e) => setOverleafInput(e.target.value)}
-                placeholder="https://www.overleaf.com/project/abc123… or git.overleaf.com/…"
-                className="w-full rounded-xl border px-3 py-2 text-sm font-mono focus:outline-none" style={inp} />
-              {overleafInput && (
-                <p className="text-[11px] mt-1.5 font-mono" style={{ color: projectId ? '#22c55e' : theme.danger }}>
-                  {projectId ? `✓ project ID: ${projectId}` : '✗ No project ID found'}
-                </p>
-              )}
-            </div>
-
-            <div>
-              <label className="text-xs font-medium mb-1 block" style={{ color: theme.muted }}>
-                Collaborator invite link <span style={{ color: theme.danger }}>*</span>
-              </label>
-              <input value={inviteUrl} onChange={(e) => setInviteUrl(e.target.value)}
-                placeholder="https://www.overleaf.com/project/.../invite/…"
-                className="w-full rounded-xl border px-3 py-2 text-sm font-mono focus:outline-none" style={inp} />
-              <p className="text-[11px] mt-1" style={{ color: theme.muted }}>
-                Needed to access and parse the template project.
-              </p>
-            </div>
-
-            <label className="flex items-center gap-2 cursor-pointer select-none">
-              <input type="checkbox" checked={isSystem} onChange={(e) => setIsSystem(e.target.checked)} className="rounded" />
-              <span className="text-sm" style={{ color: theme.muted }}>Mark as system template</span>
+        <div className="space-y-3">
+          <div>
+            <label className="text-xs font-medium mb-1 block" style={{ color: theme.muted }}>
+              Name <span style={{ color: theme.danger }}>*</span>
             </label>
+            <input value={name} onChange={(e) => setName(e.target.value)}
+              placeholder="NeurIPS 2025" className="w-full rounded-xl border px-3 py-2 text-sm focus:outline-none" style={inp} />
           </div>
-        )}
 
-        {error && <p className="text-xs" style={{ color: theme.danger }}>{error}</p>}
+          <div>
+            <label className="text-xs font-medium mb-1 block" style={{ color: theme.muted }}>
+              Overleaf URL or project ID <span style={{ color: theme.danger }}>*</span>
+            </label>
+            <input value={overleafInput} onChange={(e) => setOverleafInput(e.target.value)}
+              placeholder="https://www.overleaf.com/project/abc123… or git.overleaf.com/…"
+              className="w-full rounded-xl border px-3 py-2 text-sm font-mono focus:outline-none" style={inp} />
+            {overleafInput && (
+              <p className="text-[11px] mt-1.5 font-mono" style={{ color: projectId ? '#22c55e' : theme.danger }}>
+                {projectId ? `✓ project ID: ${projectId}` : '✗ No project ID found'}
+              </p>
+            )}
+          </div>
 
-        <div className="flex gap-3 pt-1">
-          <button type="button" onClick={handleClose}
-            className="flex-1 rounded-xl px-4 py-2.5 text-sm font-medium transition-colors hover:bg-black/5 dark:hover:bg-white/5"
-            style={{ color: theme.muted }}>
-            {candidates.length > 0 ? 'Close' : 'Cancel'}
-          </button>
-          {candidates.length === 0 && (
-            <button type="button" onClick={handleSubmit}
-              disabled={loading || !name.trim() || !projectId || !inviteUrl.trim()}
-              className="flex-[2] rounded-xl px-4 py-2.5 text-sm font-bold transition-all hover:opacity-90 active:scale-[0.98] disabled:opacity-50"
-              style={{ backgroundColor: theme.primary, color: 'white' }}>
-              {loading ? 'Accepting invite & cloning…' : 'Register Template'}
-            </button>
-          )}
+          <div>
+            <label className="text-xs font-medium mb-1 block" style={{ color: theme.muted }}>
+              Collaborator invite link <span style={{ color: theme.danger }}>*</span>
+            </label>
+            <input value={inviteUrl} onChange={(e) => setInviteUrl(e.target.value)}
+              placeholder="https://www.overleaf.com/project/.../invite/…"
+              className="w-full rounded-xl border px-3 py-2 text-sm font-mono focus:outline-none" style={inp} />
+            <p className="text-[11px] mt-1" style={{ color: theme.muted }}>
+              Needed to access and parse the template project.
+            </p>
+          </div>
+
+          <label className="flex items-center gap-2 cursor-pointer select-none">
+            <input type="checkbox" checked={isSystem} onChange={(e) => setIsSystem(e.target.checked)} className="rounded" />
+            <span className="text-sm" style={{ color: theme.muted }}>Mark as system template</span>
+          </label>
         </div>
+      )}
+
+      {error && <p className="text-xs" style={{ color: theme.danger }}>{error}</p>}
+
+      <div className="flex gap-3 pt-1">
+        <button type="button" onClick={handleClose}
+          className="flex-1 rounded-xl px-4 py-2.5 text-sm font-medium transition-colors hover:bg-black/5 dark:hover:bg-white/5"
+          style={{ color: theme.muted }}>
+          {candidates.length > 0 ? 'Close' : 'Cancel'}
+        </button>
+        {candidates.length === 0 && (
+          <button type="button" onClick={handleSubmit}
+            disabled={loading || !name.trim() || !projectId || !inviteUrl.trim()}
+            className="flex-[2] rounded-xl px-4 py-2.5 text-sm font-bold transition-all hover:opacity-90 active:scale-[0.98] disabled:opacity-50"
+            style={{ backgroundColor: theme.primary, color: 'white' }}>
+            {loading ? 'Accepting invite & cloning…' : 'Register Template'}
+          </button>
+        )}
       </div>
+    </div>
+  );
+
+  if (inline) {
+    return <div className="border-t px-0 pt-4" style={{ borderColor: theme.border }}>{content}</div>;
+  }
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm p-4">
+      {content}
     </div>
   );
 }

@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 
 from ..database.models import AnalysisRun, ConversionJob, ReviewPaper, Venue
 from ..models.enums import ProjectFileType
+from ..git_loader.constants import SNAPSHOTS_DIR
 from ..git_loader.git_project_loader import GitProjectLoader
 from ..schemas import (
     AnalysisPaperCreateRequest,
@@ -54,7 +55,9 @@ def get_main_file_candidates(overleaf_url: str, overleaf_invite_url: str) -> lis
     project_id = GitProjectLoader.extract_project_id(overleaf_url)
     if not project_id:
         raise HTTPException(status_code=422, detail="Could not parse an Overleaf project ID from the URL you provided.")
-    result = GitProjectLoader().load(project_id)
+    # Persist the clone so parse_service can reuse it instead of cloning again
+    persist_path = SNAPSHOTS_DIR / "candidates" / project_id
+    result = GitProjectLoader().load(project_id, tex_only=True, persist_to=persist_path)
     if result.success and result.project:
         return [result.project.main_tex_file.path]
     if result.candidates:

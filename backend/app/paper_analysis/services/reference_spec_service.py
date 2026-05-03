@@ -37,5 +37,6 @@ def _to_out(spec: ReferenceSpec) -> ReferenceSpecOut:
         verify_via_crossref=spec.verify_via_crossref,
         description=spec.description,
         accepted_styles=accepted,
+        accepted_bib_styles=spec.accepted_bib_styles or [],
         created_at=spec.created_at,
     )

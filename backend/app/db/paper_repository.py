@@ -32,11 +32,11 @@ PAPER_REVIEWER_REQUESTS = "paper_reviewer_requests"
 PAPER_REVIEWS_META = "paper_reviews_meta"
 REVIEW_RATINGS = "review_ratings"
 PAPER_ACTIVITY = "paper_activity"
-REVIEW_DEADLINE_REMINDERS = "review_deadline_reminders"
 
 USERS = "users"
 LABS = "lab_management_labs"
 MEMBERSHIPS = "lab_management_memberships"
+
 
 
 # Local shim that bridges the existing factory-style call sites to the
@@ -50,38 +50,61 @@ def _exec(factory):
 # ---------------------------------------------------------------------------
 
 
-def insert_paper(
-    *, lab_id: str, overleaf_url: str, created_by: str, title: str = ""
-) -> dict[str, Any]:
-    # If this URL was previously archived in this lab, continue from that round.
-    starting_round = 1
-    archived_rows = (
+def list_archived_paper_ids_for_url(lab_id: str, overleaf_url: str) -> list[str]:
+    """Return IDs of soft-deleted papers with the same URL in this lab."""
+    rows = (
         _exec(
             lambda: supabase.table(PAPERS)
-            .select("round")
+            .select("id")
             .eq("lab_id", lab_id)
             .eq("overleaf_url", overleaf_url)
             .not_.is_("deleted_at", "null")
-            .order("round", desc=True)
-            .limit(1)
         ).data
         or []
     )
-    if archived_rows:
-        starting_round = int(archived_rows[0]["round"]) + 1
+    return [r["id"] for r in rows]
+
+
+def insert_paper(
+    *,
+    lab_id: str,
+    overleaf_url: str,
+    overleaf_invite_url: str = "",
+    main_tex_path: str | None = None,
+    created_by: str,
+    title: str = "",
+    round_: int | None = None,
+) -> dict[str, Any]:
+    # If this URL was previously archived in this lab, continue from that round.
+    if round_ is None:
+        round_ = 1
+        archived_rows = (
+            _exec(
+                lambda: supabase.table(PAPERS)
+                .select("round")
+                .eq("lab_id", lab_id)
+                .eq("overleaf_url", overleaf_url)
+                .not_.is_("deleted_at", "null")
+                .order("round", desc=True)
+                .limit(1)
+            ).data
+            or []
+        )
+        if archived_rows:
+            round_ = int(archived_rows[0]["round"]) + 1
 
     try:
-        result = _exec(
-            lambda: supabase.table(PAPERS).insert(
-                {
-                    "lab_id": lab_id,
-                    "overleaf_url": overleaf_url,
-                    "title": title,
-                    "created_by": created_by,
-                    "round": starting_round,
-                }
-            )
-        )
+        row: dict[str, Any] = {
+            "lab_id": lab_id,
+            "overleaf_url": overleaf_url,
+            "overleaf_invite_url": overleaf_invite_url,
+            "title": title,
+            "round": round_,
+            "created_by": created_by,
+        }
+        if main_tex_path:
+            row["main_tex_path"] = main_tex_path
+        result = _exec(lambda: supabase.table(PAPERS).insert(row))
     except APIError as exc:
         # Duplicate overleaf_url → unique violation (Postgres code 23505)
         msg = str(exc).lower()
@@ -107,21 +130,6 @@ def get_paper(paper_id: str) -> dict[str, Any] | None:
     return rows[0] if rows else None
 
 
-def list_archived_paper_ids_for_url(lab_id: str, overleaf_url: str) -> list[str]:
-    """Return IDs of soft-deleted papers with the same URL in this lab."""
-    rows = (
-        _exec(
-            lambda: supabase.table(PAPERS)
-            .select("id")
-            .eq("lab_id", lab_id)
-            .eq("overleaf_url", overleaf_url)
-            .not_.is_("deleted_at", "null")
-        ).data
-        or []
-    )
-    return [r["id"] for r in rows]
-
-
 def list_papers(lab_id: str | None = None) -> list[dict[str, Any]]:
     def factory():
         q = (
@@ -138,27 +146,59 @@ def list_papers(lab_id: str | None = None) -> list[dict[str, Any]]:
     return res.data or []
 
 
-def archive_paper(paper_id: str, deleted_by: str | None) -> None:
-    """Soft delete: stamp deleted_at + deleted_by. The row stays in the
-    table (so foreign-key references survive) but list_papers will hide
-    it from the lab."""
+def delete_paper(paper_id: str, deleted_by: str) -> None:
+    """Soft delete a paper so round/reviewer history remains available."""
+    now = datetime.utcnow().isoformat()
     _exec(
         lambda: supabase.table(PAPERS)
-        .update(
-            {
-                "deleted_at": datetime.utcnow().isoformat(),
-                "deleted_by": deleted_by,
-                "updated_at": datetime.utcnow().isoformat(),
-            }
-        )
+        .update({"deleted_at": now, "deleted_by": deleted_by, "updated_at": now})
         .eq("id", paper_id)
     )
 
 
-def delete_paper(paper_id: str) -> None:
-    """Hard delete a paper. Cascading FKs clean up authors, reviewers,
-    requests, meta, ratings, and activity rows."""
-    _exec(lambda: supabase.table(PAPERS).delete().eq("id", paper_id))
+def find_latest_deleted_paper_by_url(
+    lab_id: str, overleaf_url: str
+) -> dict[str, Any] | None:
+    res = _exec(
+        lambda: supabase.table(PAPERS)
+        .select("*")
+        .eq("lab_id", lab_id)
+        .eq("overleaf_url", overleaf_url)
+        .not_.is_("deleted_at", "null")
+        .order("round", desc=True)
+        .order("created_at", desc=True)
+        .limit(1)
+    )
+    rows = res.data or []
+    return rows[0] if rows else None
+
+
+def list_previous_round_reviewers(
+    lab_id: str, overleaf_url: str, current_paper_id: str
+) -> list[dict[str, Any]]:
+    paper_res = _exec(
+        lambda: supabase.table(PAPERS)
+        .select("id")
+        .eq("lab_id", lab_id)
+        .eq("overleaf_url", overleaf_url)
+        .not_.is_("deleted_at", "null")
+        .neq("id", current_paper_id)
+    )
+    paper_ids = [row["id"] for row in (paper_res.data or [])]
+    if not paper_ids:
+        return []
+
+    res = _exec(
+        lambda: supabase.table(PAPER_REVIEWERS)
+        .select(
+            "paper_id, round, status, assigned_at, completed_at, "
+            "users!inner(id, email, display_name, photo_url)"
+        )
+        .in_("paper_id", paper_ids)
+        .order("round")
+        .order("assigned_at")
+    )
+    return res.data or []
 
 
 def update_paper_title(paper_id: str, title: str) -> None:
@@ -169,10 +209,28 @@ def update_paper_title(paper_id: str, title: str) -> None:
     )
 
 
+def update_paper_fields(paper_id: str, **fields: Any) -> None:
+    """Update nullable columns on the papers table. None values are written as SQL NULL."""
+    if not fields:
+        return
+    payload: dict[str, Any] = dict(fields)
+    payload["updated_at"] = datetime.utcnow().isoformat()
+    _exec(lambda: supabase.table(PAPERS).update(payload).eq("id", paper_id))
+
+
+def update_paper_ai_suggestions(paper_id: str, suggestions: dict) -> None:
+    update_paper_fields(paper_id, ai_suggestions=suggestions)
+
+
+def update_paper_parse_cache(paper_id: str, parse_out: dict) -> None:
+    update_paper_fields(paper_id, paper_parse_cache=parse_out)
+
+
 def transition_paper_status(
     paper_id: str, expected: PaperStatus, target: PaperStatus
 ) -> dict[str, Any]:
-    """Conditional update: only succeeds if current status matches ``expected``.
+    """Conditional update: only succeeds if current status matches ``expected``
+    (including legacy v1 aliases for that status).
 
     Raises ConflictError when the precondition has changed.
     """
@@ -329,67 +387,12 @@ def list_paper_reviewers(
 def get_reviewer_row(reviewer_id: str) -> dict[str, Any] | None:
     res = _exec(
         lambda: supabase.table(PAPER_REVIEWERS)
-        .select("*, papers!inner(id, lab_id, status, round, title, overleaf_url), users!inner(id, email, display_name, photo_url)")
+        .select("*, papers!inner(id, lab_id, status, round, title), users!inner(id, email, display_name, photo_url)")
         .eq("id", reviewer_id)
         .limit(1)
     )
     rows = res.data or []
     return rows[0] if rows else None
-
-
-def list_reviewers_with_deadlines() -> list[dict[str, Any]]:
-    res = _exec(
-        lambda: supabase.table(PAPER_REVIEWERS)
-        .select(
-            "id, paper_id, user_id, deadline, status, round, assigned_at, completed_at, "
-            "papers!inner(id, lab_id, title, round, overleaf_url), "
-            "users!inner(id, email, display_name, photo_url)"
-        )
-        .not_.is_("deadline", "null")
-        .in_("status", [ReviewerStatus.PENDING.value, ReviewerStatus.RESCHEDULED.value])
-    )
-    return res.data or []
-
-
-def claim_review_deadline_reminder(
-    reviewer_id: str,
-    paper_id: str,
-    reminder_kind: str,
-    deadline: date,
-    scheduled_for_iso: str,
-) -> bool:
-    try:
-        res = _exec(
-            lambda: supabase.table(REVIEW_DEADLINE_REMINDERS).insert(
-                {
-                    "reviewer_id": reviewer_id,
-                    "paper_id": paper_id,
-                    "reminder_kind": reminder_kind,
-                    "deadline": deadline.isoformat(),
-                    "scheduled_for": scheduled_for_iso,
-                }
-            )
-        )
-        return bool(res.data)
-    except APIError as exc:
-        msg = str(exc).lower()
-        if "duplicate" in msg or "unique" in msg or "23505" in msg:
-            return False
-        raise
-
-
-def release_review_deadline_reminder(
-    reviewer_id: str,
-    reminder_kind: str,
-    deadline: date,
-) -> None:
-    _exec(
-        lambda: supabase.table(REVIEW_DEADLINE_REMINDERS)
-        .delete()
-        .eq("reviewer_id", reviewer_id)
-        .eq("reminder_kind", reminder_kind)
-        .eq("deadline", deadline.isoformat())
-    )
 
 
 def update_reviewer_status_conditional(
@@ -568,6 +571,8 @@ def get_meta(paper_id: str) -> dict[str, Any]:
     rows = res.data or []
     if rows:
         return rows[0]
+    # Defensive: ensure a row exists (upsert avoids duplicate-key on retry)
+    _exec(lambda: supabase.table(PAPER_REVIEWS_META).upsert({"paper_id": paper_id}, on_conflict="paper_id"))
     return {
         "paper_id": paper_id,
         "global_deadline": None,
@@ -581,11 +586,11 @@ def get_meta(paper_id: str) -> dict[str, Any]:
 
 
 def update_meta(paper_id: str, **fields: Any) -> dict[str, Any]:
-    fields["paper_id"] = paper_id
     fields["updated_at"] = datetime.utcnow().isoformat()
     res = _exec(
         lambda: supabase.table(PAPER_REVIEWS_META)
-        .upsert(fields, on_conflict="paper_id")
+        .update(fields)
+        .eq("paper_id", paper_id)
     )
     rows = res.data or []
     return rows[0] if rows else get_meta(paper_id)
@@ -601,51 +606,23 @@ def upsert_rating(
     paper_id: str,
     reviewer_id: str,
     rater_id: str,
-    quality_score: int,
-    quantity_score: int,
-    timeliness_score: int,
+    rating: int,
     reason_text: str | None,
     round_: int,
 ) -> dict[str, Any]:
-    legacy_rating = int(round((quality_score + quantity_score + timeliness_score) / 3))
-    payload = {
-        "paper_id": paper_id,
-        "reviewer_id": reviewer_id,
-        "rater_id": rater_id,
-        "rating": legacy_rating,
-        "quality_score": quality_score,
-        "quantity_score": quantity_score,
-        "timeliness_score": timeliness_score,
-        "reason_text": reason_text,
-        "round": round_,
-    }
-    try:
-        res = _exec(
-            lambda: supabase.table(REVIEW_RATINGS).upsert(
-                payload,
-                on_conflict="reviewer_id,rater_id,round",
-            )
+    res = _exec(
+        lambda: supabase.table(REVIEW_RATINGS).upsert(
+            {
+                "paper_id": paper_id,
+                "reviewer_id": reviewer_id,
+                "rater_id": rater_id,
+                "rating": rating,
+                "reason_text": reason_text,
+                "round": round_,
+            },
+            on_conflict="reviewer_id,rater_id,round",
         )
-    except APIError as exc:
-        msg = str(exc)
-        if "quality_score" not in msg and "quantity_score" not in msg and "timeliness_score" not in msg:
-            raise
-        # Backward-compatible fallback for deployments where the migration
-        # has not been applied yet.
-        legacy_payload = {
-            "paper_id": paper_id,
-            "reviewer_id": reviewer_id,
-            "rater_id": rater_id,
-            "rating": legacy_rating,
-            "reason_text": reason_text,
-            "round": round_,
-        }
-        res = _exec(
-            lambda: supabase.table(REVIEW_RATINGS).upsert(
-                legacy_payload,
-                on_conflict="reviewer_id,rater_id,round",
-            )
-        )
+    )
     rows = res.data or []
     return rows[0] if rows else {}
 
@@ -691,31 +668,16 @@ def list_ratings_for_lab(lab_id: str) -> list[dict[str, Any]]:
     paper_ids = [p["id"] for p in paper_rows]
     title_by_paper = {p["id"]: p.get("title") or "" for p in paper_rows}
 
-    try:
-        res = _exec(
-            lambda: supabase.table(REVIEW_RATINGS)
-            .select(
-                "id, paper_id, reviewer_id, rater_id, rating, quality_score, quantity_score, timeliness_score, reason_text, round, created_at, "
-                "paper_reviewers!inner(user_id, "
-                "users!inner(id, email, display_name, photo_url))"
-            )
-            .in_("paper_id", paper_ids)
-            .order("created_at", desc=True)
+    res = _exec(
+        lambda: supabase.table(REVIEW_RATINGS)
+        .select(
+            "id, paper_id, reviewer_id, rater_id, rating, reason_text, round, created_at, "
+            "paper_reviewers!inner(user_id, "
+            "users!inner(id, email, display_name, photo_url))"
         )
-    except APIError as exc:
-        msg = str(exc)
-        if "quality_score" not in msg and "quantity_score" not in msg and "timeliness_score" not in msg:
-            raise
-        res = _exec(
-            lambda: supabase.table(REVIEW_RATINGS)
-            .select(
-                "id, paper_id, reviewer_id, rater_id, rating, reason_text, round, created_at, "
-                "paper_reviewers!inner(user_id, "
-                "users!inner(id, email, display_name, photo_url))"
-            )
-            .in_("paper_id", paper_ids)
-            .order("created_at", desc=True)
-        )
+        .in_("paper_id", paper_ids)
+        .order("created_at", desc=True)
+    )
     rows = res.data or []
     for row in rows:
         row["paper_title"] = title_by_paper.get(row["paper_id"], "")

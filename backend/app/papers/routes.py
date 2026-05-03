@@ -29,7 +29,9 @@ from .models import (
     ReviewerDetailOut,
     ReviewerLeaderboardItem,
     ReviewerScoreTimeseriesItem,
+    UpdateMetaRequest,
     SetDeadlineRequest,
+    SetVenueRequest,
     SubmitRatingsRequest,
     UserBrief,
 )
@@ -48,7 +50,11 @@ async def create_paper(
     body: CreatePaperRequest, current_user: User = Depends(get_current_user)
 ) -> PaperOut:
     return await service.create_paper(
-        current_user, overleaf_url=body.overleaf_url, lab_id=str(body.lab_id)
+        current_user,
+        overleaf_url=body.overleaf_url,
+        overleaf_invite_url=body.overleaf_invite_url,
+        main_tex_path=body.main_tex_path,
+        lab_id=str(body.lab_id),
     )
 
 
@@ -78,6 +84,13 @@ def archive_paper(
     paper_id: UUID, current_user: User = Depends(get_current_user)
 ) -> None:
     service.archive_paper(str(paper_id), current_user)
+
+
+@router.patch("/papers/{paper_id}/venue", response_model=PaperOut)
+def set_paper_venue(
+    paper_id: UUID, body: SetVenueRequest, current_user: User = Depends(get_current_user)
+) -> PaperOut:
+    return service.set_venue(str(paper_id), body.venue_id, current_user)
 
 
 @router.get(
@@ -186,6 +199,21 @@ def retry_ai_review(
     paper_id: UUID, current_user: User = Depends(get_current_user)
 ) -> PaperOut:
     return service.retry_ai_review(str(paper_id), current_user)
+
+
+@router.post("/papers/{paper_id}/format-check/retry", response_model=PaperOut)
+def retry_format_reference_check(
+    paper_id: UUID, current_user: User = Depends(get_current_user)
+) -> PaperOut:
+    return service.retry_format_reference_check(str(paper_id), current_user)
+
+
+@router.post("/papers/{paper_id}/start-review", response_model=PaperOut)
+def start_review(
+    paper_id: UUID,
+    current_user: User = Depends(get_current_user),
+) -> PaperOut:
+    return service.start_review(str(paper_id), current_user)
 
 
 @router.post("/papers/{paper_id}/restart", response_model=PaperOut)

@@ -170,8 +170,13 @@ def list_hosts(admin: User = Depends(_require_admin)):
     from app.db.auth_repository import is_admin
     from app.db.lab_repository import get_all_host_ids
 
-    # 1. Fetch all users
-    result = db_call(lambda: supabase.table("users").select("id, email").execute())
+    # 1. Fetch all users (skip synthetic accounts like the AI Reviewer)
+    result = db_call(
+        lambda: supabase.table("users")
+        .select("id, email")
+        .or_("is_system.is.null,is_system.eq.false")
+        .execute()
+    )
     all_users = result.data or []
 
     # 2. Fetch all host candidates (explicitly marked by admin)
