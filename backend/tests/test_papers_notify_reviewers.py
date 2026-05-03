@@ -37,6 +37,8 @@ def test_notify_reviewers_excludes_declined_and_builds_overleaf_reminder(monkeyp
             {"user_id": "reviewer-declined", "status": ReviewerStatus.DECLINED.value},
         ],
     )
+    monkeypatch.setattr(service.repository, "get_meta", lambda paper_id: {})
+    monkeypatch.setattr(service.repository, "get_lab", lambda lab_id: None)
     monkeypatch.setattr(
         service.notifications,
         "notify_many",

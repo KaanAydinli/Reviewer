@@ -16,6 +16,10 @@ def paper_dashboard_url(paper_id: str) -> str:
     return frontend_url(f"/dashboard/papers/{paper_id}")
 
 
+def papers_dashboard_url() -> str:
+    return frontend_url("/dashboard/papers")
+
+
 def reviewer_dashboard_url() -> str:
     return frontend_url("/dashboard/lab/attendee")
 

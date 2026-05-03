@@ -17,7 +17,13 @@ from app.db import paper_repository as repository
 
 from . import activity, ai_client, author_matcher, notifications, scraper
 from .author_matcher import CandidateUser
-from .email_content import build_message, paper_dashboard_url, paper_detail_lines, reviewer_dashboard_url
+from .email_content import (
+    build_message,
+    paper_dashboard_url,
+    paper_detail_lines,
+    papers_dashboard_url,
+    reviewer_dashboard_url,
+)
 from .enums import (
     ActorRole,
     PaperStatus,
@@ -203,6 +209,17 @@ def _build_request(row: dict[str, Any]) -> ReviewerRequestOut:
         created_at=_parse_dt(row["created_at"]),
         resolved_at=_parse_dt(row.get("resolved_at")),
     )
+
+
+def _paper_notification_recipient_ids(paper_id: str) -> tuple[list[str], list[str]]:
+    author_ids = set(repository.list_paper_author_ids(paper_id))
+    reviewer_ids = {
+        reviewer["user_id"]
+        for reviewer in repository.list_paper_reviewers(paper_id)
+        if reviewer.get("user_id")
+    }
+    reviewer_ids -= author_ids
+    return list(author_ids), list(reviewer_ids)
 
 
 def _build_previous_round_reviewer(row: dict[str, Any]) -> PreviousRoundReviewerOut:
@@ -877,27 +894,31 @@ def set_deadline(
             )
     else:
         reviewer_rows = repository.list_paper_reviewers(paper_id, round_=int(paper["round"]))
-        active_user_ids = [
-            row["user_id"]
+        active_reviewers = [
+            row
             for row in reviewer_rows
             if row.get("status") in {ReviewerStatus.PENDING.value, ReviewerStatus.RESCHEDULED.value}
         ]
-        if active_user_ids:
-            notifications.notify_many(
-                active_user_ids,
-                type_="deadline_updated",
-                subject=f"Review deadline updated: '{title}'",
-                message=f"The review deadline for '{title}' is now {deadline.isoformat()}.",
-                send_mail=True,
-                email_message=build_message(
-                    f"The review deadline for '{title}' has been updated.",
-                    _notification_context(
-                        paper,
-                        dashboard_url=reviewer_dashboard_url(),
-                        review_deadline=deadline,
-                    ),
+        if active_reviewers:
+            email_message = build_message(
+                f"The review deadline for '{title}' has been updated.",
+                _notification_context(
+                    paper,
+                    dashboard_url=reviewer_dashboard_url(),
+                    review_deadline=deadline,
                 ),
             )
+            for reviewer_row in active_reviewers:
+                reviewer_user = reviewer_row.get("users") or {}
+                notifications.notify(
+                    reviewer_row["user_id"],
+                    type_="deadline_updated",
+                    subject=f"Review deadline updated: '{title}'",
+                    message=f"The review deadline for '{title}' is now {deadline.isoformat()}.",
+                    send_mail=True,
+                    user_email=reviewer_user.get("email"),
+                    email_message=email_message,
+                )
     return _build_paper(repository.get_paper(paper_id) or paper)
 
 
@@ -1901,14 +1922,23 @@ def delete_paper(paper_id: str, actor: User) -> None:
     role = _resolve_role(paper, actor)
     _require(role, {ActorRole.HOST})
 
-    lab_id = paper["lab_id"]
     title = paper.get("title") or paper_id
-    author_ids = list(repository.list_paper_author_ids(paper_id))
+    author_ids, reviewer_ids = _paper_notification_recipient_ids(paper_id)
 
     # Build notification before deleting so meta/lab data is still accessible.
-    email_msg = build_message(
-        f"The host permanently deleted '{title}' from your lab.",
-        _notification_context(paper, dashboard_url=paper_dashboard_url(paper_id)),
+    author_email_msg = build_message(
+        f"A paper you authored, '{title}', was permanently deleted from your lab.",
+        _notification_context(paper, dashboard_url=papers_dashboard_url()),
+        extra_blocks=[
+            "This paper and its archived history are no longer available in Team13.",
+        ],
+    )
+    reviewer_email_msg = build_message(
+        f"A paper you reviewed, '{title}', was permanently deleted from your lab.",
+        _notification_context(paper, dashboard_url=reviewer_dashboard_url()),
+        extra_blocks=[
+            "This paper and its archived history are no longer available in Team13.",
+        ],
     )
 
     repository.hard_delete_paper(paper_id)
@@ -1919,7 +1949,15 @@ def delete_paper(paper_id: str, actor: User) -> None:
         subject="A paper has been deleted",
         message=f"The host permanently deleted '{title}' from your lab.",
         send_mail=True,
-        email_message=email_msg,
+        email_message=author_email_msg,
+    )
+    notifications.notify_many(
+        reviewer_ids,
+        type_="paper_deleted",
+        subject="A paper has been deleted",
+        message=f"The host permanently deleted '{title}' from your lab.",
+        send_mail=True,
+        email_message=reviewer_email_msg,
     )
 
 
@@ -1931,22 +1969,42 @@ def archive_paper(paper_id: str, actor: User) -> None:
 
     lab_id = paper["lab_id"]
     title = paper.get("title") or paper_id
-    author_ids = list(repository.list_paper_author_ids(paper_id))
+    author_ids, reviewer_ids = _paper_notification_recipient_ids(paper_id)
 
     repository.archive_paper(paper_id, str(actor.id))
 
     notifications.notify_many(
         author_ids,
-        type_="paper_deleted",
+        type_="paper_archived",
         subject="A paper has been archived",
         message=f"The host archived '{title}' from your lab.",
         send_mail=True,
         email_message=build_message(
-            f"The host archived '{title}' from your lab.",
+            f"A paper you authored, '{title}', was archived in your lab.",
             _notification_context(
                 paper,
-                dashboard_url=paper_dashboard_url(paper_id),
+                dashboard_url=papers_dashboard_url(),
             ),
+            extra_blocks=[
+                "This paper has been removed from active workflows, but its history is preserved.",
+            ],
+        ),
+    )
+    notifications.notify_many(
+        reviewer_ids,
+        type_="paper_archived",
+        subject="A paper has been archived",
+        message=f"The host archived '{title}' from your lab.",
+        send_mail=True,
+        email_message=build_message(
+            f"A paper you reviewed, '{title}', was archived in your lab.",
+            _notification_context(
+                paper,
+                dashboard_url=reviewer_dashboard_url(),
+            ),
+            extra_blocks=[
+                "This paper has been removed from active workflows, but its history is preserved.",
+            ],
         ),
     )
 

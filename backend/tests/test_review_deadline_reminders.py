@@ -37,6 +37,8 @@ def _reviewer_row(
 
 
 def test_send_due_review_deadline_reminders_sends_all_four_phases(monkeypatch):
+    monkeypatch.setenv("REVIEW_DEADLINE_REMINDER_SEND_TIME", "09:00")
+    monkeypatch.setenv("REVIEW_DEADLINE_OVERDUE_SEND_TIME", "01:00")
     now = datetime(2026, 5, 3, 10, 0, tzinfo=ISTANBUL_TZ)
     captured = []
 
@@ -65,6 +67,8 @@ def test_send_due_review_deadline_reminders_sends_all_four_phases(monkeypatch):
         "get_lab",
         lambda lab_id: {"host_display_name": "Kaan"},
     )
+    monkeypatch.setattr(reminders.repository, "get_paper", lambda paper_id: {})
+    monkeypatch.setattr(reminders.repository, "get_meta", lambda paper_id: {})
     monkeypatch.setattr(
         reminders.notifications,
         "notify",
@@ -97,6 +101,8 @@ def test_send_due_review_deadline_reminders_sends_all_four_phases(monkeypatch):
 
 
 def test_send_due_review_deadline_reminders_skips_already_claimed(monkeypatch):
+    monkeypatch.setenv("REVIEW_DEADLINE_REMINDER_SEND_TIME", "09:00")
+    monkeypatch.setenv("REVIEW_DEADLINE_OVERDUE_SEND_TIME", "01:00")
     now = datetime(2026, 5, 3, 10, 0, tzinfo=ISTANBUL_TZ)
 
     monkeypatch.setattr(
@@ -114,6 +120,8 @@ def test_send_due_review_deadline_reminders_skips_already_claimed(monkeypatch):
         "get_lab",
         lambda lab_id: {"host_display_name": "Kaan"},
     )
+    monkeypatch.setattr(reminders.repository, "get_paper", lambda paper_id: {})
+    monkeypatch.setattr(reminders.repository, "get_meta", lambda paper_id: {})
     monkeypatch.setattr(
         reminders.notifications,
         "notify",
@@ -123,3 +131,18 @@ def test_send_due_review_deadline_reminders_skips_already_claimed(monkeypatch):
     result = reminders.send_due_review_deadline_reminders(now=now)
 
     assert result == {"sent": 0, "skipped": 1, "failed": 0}
+
+
+def test_reminder_specs_due_uses_env_override_for_istanbul_send_time(monkeypatch):
+    monkeypatch.setenv("REVIEW_DEADLINE_REMINDER_SEND_TIME", "19:35")
+
+    deadline = date(2026, 5, 8)
+    before_send = datetime(2026, 5, 3, 19, 34, tzinfo=ISTANBUL_TZ)
+    at_send = datetime(2026, 5, 3, 19, 35, tzinfo=ISTANBUL_TZ)
+
+    due_before = reminders._reminder_specs_due(deadline, before_send)
+    due_at = reminders._reminder_specs_due(deadline, at_send)
+
+    assert due_before == []
+    assert [spec.kind for spec, _ in due_at] == ["five_day"]
+    assert due_at[0][1] == datetime(2026, 5, 3, 19, 35, tzinfo=ISTANBUL_TZ)
