@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Archive, Bell, Check, ChevronDown, ExternalLink, FileText, Loader2, Pencil, Plus, RefreshCw, Search, Send, Tag, Trash2, UserPlus, X } from 'lucide-react';
-import { archivePaper, deletePaper, getPaper, notifyReviewers, retryAiReview, startReview, updatePaperMeta, type Paper, REVIEWER_STATUS_LABEL } from '@/lib/papers';
+import { archivePaper, deletePaper, getPaper, notifyReviewers, retryAiReview, retryFormatReferenceCheck, startReview, updatePaperMeta, type Paper, type CitationCheckResults, REVIEWER_STATUS_LABEL } from '@/lib/papers';
 import { getPaperParse, getRecommendations, listPaperTags, createPaperTag, deletePaperTag, setPaperVenue, getVenue, updateFormatSpec, updateReferenceSpec, type PaperParseOut, type PaperRecommendationsOut, type PaperTagOut, type VenueRecommendationItem, type VenueDetailOut } from '@/lib/api';
 import { VenueSelector } from '@/components/venues/VenueSelector';
 import { CreateVenueModal } from '@/components/venues/CreateVenueModal';
@@ -43,25 +43,33 @@ export function PaperDetailLayout({ paper: initial, currentUserId, isHost, onPap
   const [confirmHardDelete, setConfirmHardDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
-  const [startingReview, setStartingReview] = useState(false);
-  const [startError, setStartError] = useState<string | null>(null);
   const [showAddReviewer, setShowAddReviewer] = useState(false);
   const cachedParse = paper.paper_parse_cache as PaperParseOut | null | undefined;
   const [paperParse, setPaperParse] = useState<PaperParseOut | null>(cachedParse ?? null);
 
-  const isCreationComplete = !!(paper.meta.tag && paper.meta.paper_type && paper.venue_id);
-
-  // While on WAITING_FOR_REVIEW without all three fields, hold the user on stage 0.
-  const currentStageIdx =
-    paper.status === 'WAITING_FOR_REVIEW' && !isCreationComplete
-      ? 0
-      : STATUS_TO_STAGE_IDX[paper.status] ?? 1;
+  const currentStageIdx = STATUS_TO_STAGE_IDX[paper.status] ?? 0;
 
   const [activeStageIdx, setActiveStageIdx] = useState(currentStageIdx);
 
-  // Follow the paper when its status advances (or creation becomes complete)
+  // run_id stored when the user clicks "Run again"; cleared when a newer run arrives
+  const [checkRunIdBeforeRerun, setCheckRunIdBeforeRerun] = useState<number | null>(null);
+  const isRerunningCheck = checkRunIdBeforeRerun !== null &&
+    (paper.citation_check_results?.run_id ?? 0) <= checkRunIdBeforeRerun;
+  const startRerunCheck = () =>
+    setCheckRunIdBeforeRerun(paper.citation_check_results?.run_id ?? 0);
+
+  // Clear rerun flag once a newer run_id arrives
   useEffect(() => {
-    setActiveStageIdx(currentStageIdx);
+    if (checkRunIdBeforeRerun !== null && (paper.citation_check_results?.run_id ?? 0) > checkRunIdBeforeRerun) {
+      setCheckRunIdBeforeRerun(null);
+    }
+  }, [paper.citation_check_results?.run_id, checkRunIdBeforeRerun]);
+
+  // Follow the paper when its status advances (or creation becomes complete)
+  // Auto-advance only if the user is following along (on the stage that just
+  // completed). If they navigated back to review a past stage, leave them there.
+  useEffect(() => {
+    setActiveStageIdx(prev => prev >= currentStageIdx - 1 ? currentStageIdx : prev);
   }, [currentStageIdx]);
 
   useEffect(() => { onPaperChange(paper); }, [paper, onPaperChange]);
@@ -77,13 +85,14 @@ export function PaperDetailLayout({ paper: initial, currentUserId, isHost, onPap
     return () => { cancelled = true; };
   }, [paper.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Poll while AI is running in the parallel review phase.
+  // Poll while format/reference check or AI review is running in the background.
   useEffect(() => {
-    if (
-      paper.status !== 'CITATION_CHECK' &&
-      paper.status !== 'AI_REVIEW' &&
-      !(paper.status === 'REVIEW_IN_PROGRESS' && paper.meta.ai_review_started_at && !paper.meta.ai_review_done_at && !paper.meta.ai_review_error)
-    ) return;
+    const shouldPoll =
+      paper.status === 'CITATION_CHECK' ||
+      paper.status === 'AI_REVIEW' ||
+      isRerunningCheck ||
+      (paper.status === 'REVIEW_IN_PROGRESS' && paper.meta.ai_review_started_at && !paper.meta.ai_review_done_at && !paper.meta.ai_review_error);
+    if (!shouldPoll) return;
     let cancelled = false;
     const tick = async () => {
       try {
@@ -99,6 +108,7 @@ export function PaperDetailLayout({ paper: initial, currentUserId, isHost, onPap
     paper.meta.ai_review_error,
     paper.meta.ai_review_started_at,
     paper.status,
+    isRerunningCheck,
   ]);
 
   const update = (next: Paper) => setPaper(next);
@@ -106,23 +116,6 @@ export function PaperDetailLayout({ paper: initial, currentUserId, isHost, onPap
   const activeReviewers = paper.reviewers.filter(
     (r) => r.status === 'PENDING' || r.status === 'RESCHEDULED',
   );
-  const canStartReview =
-    paper.status === 'WAITING_FOR_REVIEW' &&
-    (role === 'host' || role === 'author') &&
-    activeReviewers.length > 0;
-
-  const handleStartReview = async () => {
-    setStartError(null);
-    setStartingReview(true);
-    try {
-      const updated = await startReview(paper.id);
-      update(updated);
-    } catch (e) {
-      setStartError(e instanceof Error ? e.message : 'Failed to start review');
-    } finally {
-      setStartingReview(false);
-    }
-  };
 
   return (
     <div className="space-y-6">
@@ -267,14 +260,12 @@ export function PaperDetailLayout({ paper: initial, currentUserId, isHost, onPap
             myReviewer={myReviewer}
             update={update}
             activeReviewers={activeReviewers}
-            canStartReview={canStartReview}
-            startingReview={startingReview}
-            startError={startError}
-            handleStartReview={handleStartReview}
             showAddReviewer={showAddReviewer}
             setShowAddReviewer={setShowAddReviewer}
             retrying={retrying}
             setRetrying={setRetrying}
+            isRerunningCheck={isRerunningCheck}
+            startRerunCheck={startRerunCheck}
           />
 
           {/* Always-visible: notify panel for authors in REVIEW_IN_PROGRESS */}
@@ -315,14 +306,12 @@ type StagePanelProps = {
   myReviewer: ReturnType<Paper['reviewers']['find']>;
   update: (p: Paper) => void;
   activeReviewers: Paper['reviewers'];
-  canStartReview: boolean;
-  startingReview: boolean;
-  startError: string | null;
-  handleStartReview: () => void;
   showAddReviewer: boolean;
   setShowAddReviewer: (v: boolean) => void;
   retrying: boolean;
   setRetrying: (v: boolean) => void;
+  isRerunningCheck: boolean;
+  startRerunCheck: () => void;
 };
 
 function StagePanel({
@@ -334,14 +323,12 @@ function StagePanel({
   myReviewer,
   update,
   activeReviewers,
-  canStartReview,
-  startingReview,
-  startError,
-  handleStartReview,
   showAddReviewer,
   setShowAddReviewer,
   retrying,
   setRetrying,
+  isRerunningCheck,
+  startRerunCheck,
 }: StagePanelProps) {
   switch (stage) {
     // ── 0: Creation ──────────────────────────────────────────────────────────
@@ -365,8 +352,55 @@ function StagePanel({
         </>
       );
 
-    // ── 1: Awaiting Reviewers ─────────────────────────────────────────────────
+    // ── 1: Format & Reference Check ──────────────────────────────────────────
     case 1:
+      return (
+        <>
+          {currentStageIdx < 1
+            ? <Idle text="Checks will run automatically once the paper is marked ready." />
+            : (
+              <>
+                {paper.status === 'CITATION_CHECK' && !paper.citation_check_results && !isRerunningCheck && (
+                  <Spinner label="Running format and reference checks…" />
+                )}
+                <CitationCheckResultsPanel
+                  results={paper.citation_check_results ?? null}
+                  rerunning={isRerunningCheck}
+                  onRetry={role === 'host'
+                    ? async () => { startRerunCheck(); update(await retryFormatReferenceCheck(paper.id)); }
+                    : undefined}
+                />
+              </>
+            )
+          }
+
+          {/* Reviewer assignment runs in parallel while format check is in progress */}
+          {role === 'host' && paper.status === 'CITATION_CHECK' && (
+            <PrimarySection
+              title="Assign reviewers"
+              subtitle="Format check is running in the background — assign reviewers in the meantime."
+            >
+              <ReviewerAssignPanel paper={paper} onAssigned={update} />
+            </PrimarySection>
+          )}
+
+          {paper.reviewers.length > 0 && paper.status === 'CITATION_CHECK' && (
+            <PrimarySection
+              title="Reviewers"
+              subtitle={`${activeReviewers.length} pending · ${paper.reviewers.filter(r => r.status === 'COMPLETED').length} done`}
+            >
+              <ReviewerStatusList paper={paper} isHost={isHost} onChange={update} />
+            </PrimarySection>
+          )}
+
+          {paper.reviewers.length === 0 && role !== 'host' && paper.status === 'CITATION_CHECK' && (
+            <Idle text="Waiting for the host to assign reviewers." />
+          )}
+        </>
+      );
+
+    // ── 2: Awaiting Reviewers ─────────────────────────────────────────────────
+    case 2:
       return (
         <>
           {role === 'host' && (
@@ -384,28 +418,6 @@ function StagePanel({
               subtitle={`${activeReviewers.length} pending · ${paper.reviewers.filter(r => r.status === 'COMPLETED').length} done`}
             >
               <ReviewerStatusList paper={paper} isHost={isHost} onChange={update} />
-
-              {/* Start Review button */}
-              {(role === 'host' || role === 'author') && (
-                <div className="mt-4 flex flex-col gap-2">
-                  {startError && (
-                    <p className="rounded-lg bg-red-500/10 px-3 py-2 text-xs text-red-600 dark:text-red-300">
-                      {startError}
-                    </p>
-                  )}
-                  <div className="flex justify-end">
-                    <button
-                      type="button"
-                      disabled={!canStartReview || startingReview}
-                      onClick={handleStartReview}
-                      title={activeReviewers.length === 0 ? 'Assign at least one reviewer first' : undefined}
-                      className="rounded-xl bg-primary px-5 py-2 text-sm font-semibold text-white shadow-sm transition hover:opacity-90 disabled:opacity-40 disabled:cursor-not-allowed"
-                    >
-                      {startingReview ? 'Starting…' : 'Start Review →'}
-                    </button>
-                  </div>
-                </div>
-              )}
             </PrimarySection>
           )}
 
@@ -413,27 +425,11 @@ function StagePanel({
             <Idle text="Waiting for the host to assign reviewers." />
           )}
 
-          {/* Reviewer self-service (decline/reschedule) */}
           {myReviewer && role === 'reviewer' && (
             <PrimarySection title="Your assignment">
               <ReviewPanel paper={paper} reviewer={myReviewer} onUpdated={update} />
             </PrimarySection>
           )}
-        </>
-      );
-
-    // ── 2: Format & Reference Check ──────────────────────────────────────────
-    case 2:
-      return (
-        <>
-          {paper.status === 'CITATION_CHECK'
-            ? <Spinner label="Running format and reference checks…" />
-            : currentStageIdx > 2
-            ? <PrimarySection title="Format & Reference Check">
-                <p className="text-sm text-emerald-600 dark:text-emerald-400">✓ Checks completed</p>
-              </PrimarySection>
-            : <Idle text="Checks will run automatically once the review starts." />
-          }
         </>
       );
 
@@ -923,6 +919,110 @@ function Spinner({ label }: { label: string }) {
   );
 }
 
+
+// ── CitationCheckResultsPanel ────────────────────────────────────────────────
+
+function CitationCheckResultsPanel({
+  results,
+  rerunning = false,
+  onRetry,
+}: {
+  results: CitationCheckResults | null;
+  rerunning?: boolean;
+  onRetry?: () => Promise<void>;
+}) {
+  const retryBtn = onRetry ? (
+    <button
+      type="button"
+      disabled={rerunning}
+      onClick={onRetry}
+      className="flex items-center gap-1.5 rounded-md border border-neutral-200 dark:border-neutral-700 px-2.5 py-1 text-xs text-neutral-500 hover:border-primary hover:text-primary transition disabled:opacity-50"
+    >
+      <RefreshCw size={11} className={rerunning ? 'animate-spin' : ''} />
+      {rerunning ? 'Running…' : 'Run again'}
+    </button>
+  ) : null;
+
+  if (rerunning) {
+    return (
+      <PrimarySection title="Format & Reference Check">
+        <div className="flex items-center gap-3 text-sm text-neutral-600 dark:text-neutral-300">
+          <span className="inline-block h-3 w-3 animate-spin rounded-full border-2 border-primary border-t-transparent" />
+          Running format and reference checks…
+        </div>
+      </PrimarySection>
+    );
+  }
+
+  if (!results) {
+    return (
+      <PrimarySection title="Format & Reference Check">
+        <div className="flex items-center justify-between">
+          <p className="text-sm text-neutral-400 dark:text-neutral-500">No results yet — checks are running in the background.</p>
+          {retryBtn}
+        </div>
+      </PrimarySection>
+    );
+  }
+
+  if (results.status === 'failed') {
+    return (
+      <PrimarySection title="Format & Reference Check">
+        <div className="flex items-center justify-between gap-3">
+          <p className="text-sm text-red-600 dark:text-red-400">Check run failed — the paper will still proceed to review.</p>
+          {retryBtn}
+        </div>
+      </PrimarySection>
+    );
+  }
+
+  const sections: Array<{ label: string; report: CitationCheckResults['format'] }> = [
+    { label: 'Format', report: results.format },
+    { label: 'References', report: results.reference },
+  ];
+
+  return (
+    <PrimarySection title="Format & Reference Check">
+      <div className="space-y-3">
+        {sections.map(({ label, report }) => {
+          if (!report) return null;
+          const errors = report.violations.filter(v => v.severity === 'ERROR');
+          const warnings = report.violations.filter(v => v.severity === 'WARNING');
+          const infos = report.violations.filter(v => v.severity === 'INFO');
+          return (
+            <div key={label} className="rounded-lg border border-neutral-200 dark:border-neutral-700 overflow-hidden">
+              <div className={`flex items-center justify-between px-3 py-2 text-xs font-semibold ${report.is_compliant ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300' : 'bg-red-50 dark:bg-red-950/40 text-red-700 dark:text-red-300'}`}>
+                <span>{label}</span>
+                <span>{report.is_compliant ? '✓ Passed' : `${errors.length} error${errors.length !== 1 ? 's' : ''}${warnings.length > 0 ? `, ${warnings.length} warning${warnings.length !== 1 ? 's' : ''}` : ''}`}</span>
+              </div>
+              {report.violations.length > 0 && (
+                <ul className="divide-y divide-neutral-100 dark:divide-neutral-800">
+                  {[...errors, ...warnings, ...infos].map((v, i) => (
+                    <li key={i} className="px-3 py-2 text-xs">
+                      <span className={`inline-block rounded px-1.5 py-0.5 font-medium mr-2 ${v.severity === 'ERROR' ? 'bg-red-100 dark:bg-red-950/60 text-red-700 dark:text-red-300' : v.severity === 'WARNING' ? 'bg-amber-100 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300' : 'bg-neutral-100 dark:bg-neutral-800 text-neutral-500'}`}>
+                        {v.severity}
+                      </span>
+                      {v.message}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          );
+        })}
+        <div className="flex items-center justify-between">
+          {results.reference ? (
+            <p className="text-xs text-neutral-400 dark:text-neutral-500">
+              {results.reference.total_references ?? 0} references checked · {results.reference.references_with_issues ?? 0} with issues
+            </p>
+          ) : <span />}
+          {retryBtn}
+        </div>
+      </div>
+    </PrimarySection>
+  );
+}
+
 // ── SuggestionsPanel ──────────────────────────────────────────────────────────
 // Auto-runs on mount. Shows editable tag / type / venue fields with AI suggestions.
 
@@ -935,6 +1035,23 @@ function SuggestionsPanel({ paper, onUpdate }: { paper: Paper; onUpdate: (p: Pap
   const [state, setState] = useState<SuggestionState>(cached ? 'done' : 'loading');
   const [suggestions, setSuggestions] = useState<PaperRecommendationsOut | null>(cached ?? null);
   const [configureVenueId, setConfigureVenueId] = useState<number | null>(null);
+  const [markingReady, setMarkingReady] = useState(false);
+  const [readyError, setReadyError] = useState<string | null>(null);
+
+  const canMarkReady = !!paper.meta.paper_type;
+
+  const handleReady = async () => {
+    setReadyError(null);
+    setMarkingReady(true);
+    try {
+      const updated = await startReview(paper.id);
+      onUpdate(updated);
+    } catch (e) {
+      setReadyError(e instanceof Error ? e.message : 'Failed to mark as ready');
+    } finally {
+      setMarkingReady(false);
+    }
+  };
 
   const run = async (force = false) => {
     setState('loading');
@@ -1013,6 +1130,27 @@ function SuggestionsPanel({ paper, onUpdate }: { paper: Paper; onUpdate: (p: Pap
           onConfigure={setConfigureVenueId}
         />
       </div>
+
+      {isEditable && (
+        <div className="mt-5 flex flex-col gap-2">
+          {readyError && (
+            <p className="rounded-lg bg-red-500/10 px-3 py-2 text-xs text-red-600 dark:text-red-300">{readyError}</p>
+          )}
+          {!canMarkReady && (
+            <p className="text-xs text-neutral-400 dark:text-neutral-500">Set a paper type to continue.</p>
+          )}
+          <div className="flex justify-end">
+            <button
+              type="button"
+              onClick={handleReady}
+              disabled={!canMarkReady || markingReady}
+              className="rounded-xl bg-primary px-5 py-2 text-sm font-semibold text-white shadow-sm transition hover:opacity-90 disabled:opacity-40 disabled:cursor-not-allowed"
+            >
+              {markingReady ? 'Starting…' : 'Ready →'}
+            </button>
+          </div>
+        </div>
+      )}
     </PrimarySection>
   );
 }
@@ -1583,7 +1721,6 @@ function VenuePickerField({ paper, venues, loading, onUpdate, onConfigure, edita
 // ── VenueConfigForm ───────────────────────────────────────────────────────────
 // Inline venue spec editor — rendered inside PrimarySection, no overlay.
 
-const toSlug = (v: string) => v.toLowerCase().replace(/\s+/g, '-').replace(/[^a-z0-9-]/g, '');
 const splitComma = (v: string) => v.split(',').map(s => s.trim()).filter(Boolean);
 
 function VenueConfigForm({ venueId }: { venueId: number }) {

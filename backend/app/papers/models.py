@@ -88,6 +88,7 @@ class PaperOut(BaseModel):
     meta: PaperMetaOut
     ai_suggestions: Optional[dict] = None
     paper_parse_cache: Optional[dict] = None
+    citation_check_results: Optional[dict] = None
     venue_id: Optional[int] = None
     created_by: UUID
     created_at: datetime

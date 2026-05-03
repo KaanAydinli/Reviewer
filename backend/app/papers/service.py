@@ -203,6 +203,7 @@ def _parse_dt(value: Any) -> datetime | None:
             return None
 
 
+
 _V1_STATUS_MAP: dict[str, PaperStatus] = {
     # v1 lowercase statuses → nearest v2 equivalent
     "pending":              PaperStatus.WAITING_FOR_REVIEW,
@@ -307,6 +308,7 @@ def _build_paper(paper_row: dict[str, Any]) -> PaperOut:
         meta=meta_out,
         ai_suggestions=paper_row.get("ai_suggestions"),
         paper_parse_cache=paper_row.get("paper_parse_cache"),
+        citation_check_results=_get_latest_analysis_run_results(paper_id),
         venue_id=paper_row.get("venue_id"),
         created_by=paper_row.get("created_by"),
         created_at=_parse_dt(paper_row["created_at"]),
@@ -494,10 +496,14 @@ def assign_reviewers(
     _require(role, {ActorRole.HOST})
 
     current_status = _parse_status(paper["status"])
-    if current_status not in (PaperStatus.WAITING_FOR_REVIEW, PaperStatus.REVIEW_IN_PROGRESS):
+    if current_status not in (
+        PaperStatus.WAITING_FOR_REVIEW,
+        PaperStatus.CITATION_CHECK,
+        PaperStatus.REVIEW_IN_PROGRESS,
+    ):
         raise HTTPException(
             status.HTTP_409_CONFLICT,
-            "Reviewers can only be assigned while the paper is waiting for review or in review",
+            "Reviewers can only be assigned while the paper is waiting for review, in format check, or in review",
         )
 
     lab = repository.get_lab(paper["lab_id"])
@@ -536,7 +542,17 @@ def assign_reviewers(
         meta_fields["paper_deadline"] = paper_deadline.isoformat()
     repository.update_meta(paper_id, **meta_fields)
 
-    # Note: review is NOT auto-started here. Host/author must call start_review.
+    # If format check is already done and paper is still in CITATION_CHECK,
+    # advance to REVIEW_IN_PROGRESS now that reviewers have been assigned.
+    if current_status == PaperStatus.CITATION_CHECK:
+        meta = repository.get_meta(paper_id)
+        if meta.get("citation_checked"):
+            try:
+                repository.transition_paper_status(
+                    paper_id, PaperStatus.CITATION_CHECK, PaperStatus.REVIEW_IN_PROGRESS
+                )
+            except ConflictError:
+                pass
 
     notifications.notify_many(
         filtered,
@@ -562,9 +578,10 @@ def assign_reviewers(
 
 
 def start_review(paper_id: str, actor: User) -> PaperOut:
-    """Explicitly start the review phase.
+    """Mark the paper as ready — locks venue and kicks off format/reference check.
 
-    Requires at least one active (PENDING/RESCHEDULED) reviewer.
+    Requires paper_type to be set. Reviewer assignment can happen in parallel
+    while the format check runs in the background.
     Only host or authors can trigger this.
     """
     paper = _load_paper_or_404(paper_id)
@@ -574,13 +591,11 @@ def start_review(paper_id: str, actor: User) -> PaperOut:
     if _parse_status(paper["status"]) != PaperStatus.WAITING_FOR_REVIEW:
         raise HTTPException(status.HTTP_409_CONFLICT, "Paper is not waiting for review")
 
-    round_ = int(paper.get("round") or 1)
-    reviewers = repository.list_paper_reviewers(paper_id, round_=round_)
-    active = [r for r in reviewers if r.get("status") in ("PENDING", "RESCHEDULED")]
-    if not active:
+    meta = repository.get_meta(paper_id)
+    if not meta.get("paper_type") and not paper.get("paper_type"):
         raise HTTPException(
             status.HTTP_400_BAD_REQUEST,
-            "Assign at least one reviewer before starting the review",
+            "Set the paper type before marking the paper as ready",
         )
 
     try:
@@ -1123,6 +1138,29 @@ def _all_authors_have_rated(
     return True
 
 
+def retry_format_reference_check(paper_id: str, actor: User) -> PaperOut:
+    """Re-run format + reference checks. Available from any stage."""
+    paper = _load_paper_or_404(paper_id)
+    role = _resolve_role(paper, actor)
+    _require(role, {ActorRole.HOST, ActorRole.AUTHOR})
+
+    _spawn_async(lambda: _run_checks_only(paper_id, paper))
+    return _build_paper(repository.get_paper(paper_id) or paper)
+
+
+async def _run_checks_only(paper_id: str, paper: dict) -> None:
+    """Re-run format + reference checks without touching paper status."""
+    lab_id = paper["lab_id"]
+    _run_format_and_reference_checks(paper_id, paper)
+    activity.log(
+        paper_id=paper_id,
+        lab_id=lab_id,
+        actor_id=None,
+        event_type=activity.EVT_CITATION_CHECK_DONE,
+        payload={"detail": "re-run"},
+    )
+
+
 def run_citation_check(paper_id: str, actor: User) -> PaperOut:
     """Manually trigger citation check while the paper is in CITATION_CHECK."""
     paper = _load_paper_or_404(paper_id)
@@ -1173,16 +1211,13 @@ def run_format_check(paper_id: str, actor: User) -> PaperOut:
 
 
 async def _run_citation_then_review(paper_id: str) -> None:
-    """Run the automatic format/citation gate before human review.
-
-    The citation validator is a v1 stub and currently disabled per
-    product decision — we still pass through the CITATION_CHECK state
-    so the UI step bar advances, then enter REVIEW_IN_PROGRESS.
-    """
+    """Run the automatic format/citation gate before human review."""
     paper = repository.get_paper(paper_id)
     if not paper:
         return
     lab_id = paper["lab_id"]
+
+    _run_format_and_reference_checks(paper_id, paper)
 
     meta = repository.get_meta(paper_id)
     checklist_state = dict(meta.get("checklist_state") or {})
@@ -1192,20 +1227,23 @@ async def _run_citation_then_review(paper_id: str) -> None:
         citation_checked=True,
         checklist_state=checklist_state,
     )
+
     activity.log(
         paper_id=paper_id,
         lab_id=lab_id,
         actor_id=None,
         event_type=activity.EVT_CITATION_CHECK_DONE,
-        payload={"detail": "skipped (v1 stub disabled)"},
+        payload={"detail": "automatic check completed"},
     )
-    activity.log(
-        paper_id=paper_id,
-        lab_id=lab_id,
-        actor_id=None,
-        event_type="format_check.done",
-        payload={"detail": "automatic check"},
-    )
+
+    # Only advance to REVIEW_IN_PROGRESS if at least one reviewer is already assigned.
+    # If not, the advance will happen when assign_reviewers is called later.
+    paper = repository.get_paper(paper_id)
+    round_ = int((paper or {}).get("round") or 1)
+    reviewers = repository.list_paper_reviewers(paper_id, round_=round_)
+    active = [r for r in reviewers if r.get("status") in ("PENDING", "RESCHEDULED")]
+    if not active:
+        return  # waiting for reviewer assignment; assign_reviewers will advance
 
     try:
         repository.transition_paper_status(
@@ -1213,6 +1251,127 @@ async def _run_citation_then_review(paper_id: str) -> None:
         )
     except ConflictError:
         return
+
+
+def _run_format_and_reference_checks(paper_id: str, paper: dict) -> None:
+    """Create an AnalysisRun and run format + reference checks, storing results there."""
+    import dataclasses
+    import uuid as uuid_module
+    from datetime import datetime, timezone
+    from pathlib import Path
+
+    from app.paper_analysis.database.base import get_session_factory
+    from app.paper_analysis.database.models import AnalysisRun, ReviewPaper, Venue
+    from app.paper_analysis.format_checker.format_checker import FormatChecker
+    from app.paper_analysis.git_loader.constants import SNAPSHOTS_DIR
+    from app.paper_analysis.git_loader.git_project_loader import GitProjectLoader
+    from app.paper_analysis.parser.paper_parser import PaperParser
+    from app.paper_analysis.reference_checker.reference_checker import ReferenceChecker
+    from app.paper_analysis.services.analysis_service import _build_venue_profile
+
+    venue_id = paper.get("venue_id")
+    created_by = paper.get("created_by")
+    if not venue_id or not created_by:
+        logger.info("format/reference check skipped for paper %s: no venue or created_by", paper_id)
+        return
+
+    SessionLocal = get_session_factory()
+    with SessionLocal() as db:
+        orm_paper = db.get(ReviewPaper, uuid_module.UUID(str(paper_id)))
+        venue = db.get(Venue, int(venue_id))
+        if not orm_paper or not venue:
+            logger.warning("format/reference check: paper or venue not found in analysis DB for %s", paper_id)
+            return
+
+        run = AnalysisRun(
+            paper_id=uuid_module.UUID(str(paper_id)),
+            triggered_by=uuid_module.UUID(str(created_by)),
+            status="running",
+            check_type="both",
+        )
+        db.add(run)
+        db.flush()
+        db.commit()
+        db.refresh(run)
+
+        try:
+            project_id = GitProjectLoader.extract_project_id(orm_paper.overleaf_url or "")
+            if not project_id:
+                raise ValueError("could not parse Overleaf project ID")
+
+            cached_path = (
+                Path(orm_paper.local_path) if orm_paper.local_path
+                else SNAPSHOTS_DIR / "papers" / str(orm_paper.id)
+            )
+            load_result = GitProjectLoader().load_or_pull(
+                project_id,
+                cached_path=cached_path,
+                main_file=orm_paper.main_tex_path or None,
+            )
+            if not load_result.success:
+                msgs = "; ".join(i.message for i in load_result.issues)
+                raise RuntimeError(f"git load failed: {msgs}")
+
+            if not orm_paper.local_path:
+                orm_paper.local_path = str(cached_path)
+                db.commit()
+
+            venue_profile = _build_venue_profile(venue)
+            parse_result = PaperParser().parse(
+                paper_id=str(orm_paper.id),
+                project=load_result.project,
+                venue_profile=venue_profile,
+            )
+            paper_obj = parse_result.paper
+
+            fmt_report = FormatChecker().run_check(paper_obj, venue_profile, load_result.project)
+            ref_report = ReferenceChecker().run_check(paper_obj, venue_profile)
+
+            run.format_report = dataclasses.asdict(fmt_report)
+            run.reference_report = dataclasses.asdict(ref_report)
+            run.status = "completed"
+            run.stage = "completed"
+            run.completed_at = datetime.now(timezone.utc)
+            db.commit()
+
+        except Exception as exc:
+            logger.exception("format/reference check failed for paper %s", paper_id)
+            run.status = "failed"
+            run.stage = "failed"
+            run.completed_at = datetime.now(timezone.utc)
+            db.commit()
+
+
+def _get_latest_analysis_run_results(paper_id: str) -> dict | None:
+    """Return the latest completed AnalysisRun's reports for a paper, or None."""
+    import uuid as uuid_module
+
+    from app.paper_analysis.database.base import get_session_factory
+    from app.paper_analysis.database.models import AnalysisRun
+    from sqlalchemy import desc
+
+    try:
+        SessionLocal = get_session_factory()
+        with SessionLocal() as db:
+            run = (
+                db.query(AnalysisRun)
+                .filter(
+                    AnalysisRun.paper_id == uuid_module.UUID(str(paper_id)),
+                    AnalysisRun.status.in_(["completed", "failed"]),
+                )
+                .order_by(desc(AnalysisRun.triggered_at))
+                .first()
+            )
+            if not run:
+                return None
+            return {
+                "run_id": run.id,
+                "status": run.status,
+                "format": run.format_report,
+                "reference": run.reference_report,
+            }
+    except Exception:
+        return None
 
 
 async def _run_ai_review_now(paper_id: str) -> None:
@@ -1325,6 +1484,9 @@ def update_checklist(
         try:
             repository.transition_paper_status(
                 paper_id, PaperStatus.AI_CHECKLIST, PaperStatus.REVIEW_DONE
+            )
+            repository.transition_paper_status(
+                paper_id, PaperStatus.REVIEW_DONE, PaperStatus.READY_TO_SUBMIT
             )
         except ConflictError as exc:
             raise HTTPException(status.HTTP_409_CONFLICT, str(exc))
