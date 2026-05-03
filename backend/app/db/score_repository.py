@@ -17,7 +17,14 @@ class QueryResult:
 # ---------------------------------------------------------------------------
 
 
-def insert_score(lab_id: str, user_id: str, role: str, points: int, reason: str):
+def insert_score(
+    lab_id: str,
+    user_id: str,
+    role: str,
+    points: int,
+    reason: str,
+    source: str = "human",
+):
     return db_call(
         lambda: supabase.table("scores")
         .insert(
@@ -27,6 +34,7 @@ def insert_score(lab_id: str, user_id: str, role: str, points: int, reason: str)
                 "role": role,
                 "points": points,
                 "reason": reason,
+                "source": source,
             }
         )
         .execute()

@@ -20,7 +20,7 @@ from app.score import service as score_service
 from app.empirical_standards import service as quality_service
 
 from . import activity, ai_client, author_matcher, notifications, scraper
-from .author_matcher import CandidateUser
+from .author_matcher import CandidateUser, match_authors
 from .enums import (
     ActorRole,
     PaperStatus,
@@ -1254,7 +1254,7 @@ async def _run_ai_review_now(paper_id: str) -> None:
     )
 
     try:
-        await ai_client.run_ai_review(paper["overleaf_url"])
+        ai_result = await ai_client.run_ai_review(paper["overleaf_url"])
     except ai_client.AIServiceError as exc:
         repository.update_meta(paper_id, ai_review_error=str(exc))
         activity.log(
@@ -1277,6 +1277,8 @@ async def _run_ai_review_now(paper_id: str) -> None:
         payload={},
     )
 
+    _persist_ai_reviewer_scores(paper_id, lab_id, ai_result)
+
     try:
         repository.transition_paper_status(
             paper_id, PaperStatus.AI_REVIEW, PaperStatus.AI_CHECKLIST
@@ -1295,6 +1297,166 @@ async def _run_ai_review_now(paper_id: str) -> None:
         subject="AI review complete — checklist ready",
         message=f"The AI review finished for '{paper.get('title') or paper_id}'. Please complete the checklist.",
         send_mail=True,
+    )
+
+
+AI_REVIEWER_USER_ID = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"
+
+
+def _timeliness_from_dates(deadline: Any, completed_at: Any) -> int | None:
+    """Map deadline vs. completion delta to a 1-5 timeliness score.
+
+    Returns None when either side is missing so the caller can fall
+    back to the AI's quality score for that reviewer."""
+    d = _parse_date(deadline)
+    c = _parse_dt(completed_at)
+    if not d or not c:
+        return None
+    days_late = (c.date() - d).days
+    if days_late <= 0:
+        return 5
+    if days_late <= 1:
+        return 4
+    if days_late <= 3:
+        return 3
+    if days_late <= 7:
+        return 2
+    return 1
+
+
+def _persist_ai_reviewer_scores(
+    paper_id: str,
+    lab_id: str,
+    ai_result: Any,
+) -> None:
+    """Translate the AI service's per-reviewer 0-10 scores into rows in
+    the ``scores`` table (source='ai'), authored by the synthetic AI
+    Reviewer user, plus a paper_activity event so the lab feed can
+    surface AI-issued scores alongside human ones.
+
+    The AI returns one 0-10 score per reviewer; we map it to quality and
+    quantity (1-5) and compute timeliness from the reviewer's deadline
+    vs. completed_at."""
+    if not isinstance(ai_result, dict):
+        return
+    agent_result = ai_result.get("agentResult") or {}
+    raw_scores = agent_result.get("reviewerScores") or []
+    if not raw_scores:
+        return
+
+    paper = repository.get_paper(paper_id)
+    round_ = int(paper["round"]) if paper else 1
+    reviewer_rows = repository.list_paper_reviewers(paper_id, round_=round_)
+
+    # Restrict AI scoring to reviewers actually assigned to this paper.
+    # The AI may return slightly different name formatting ("Dr. Carlos
+    # García" vs "carlos garcia") or, occasionally, a reviewer who isn't
+    # on the paper at all — we fuzzy-match the former and drop the latter.
+    candidates: list[CandidateUser] = []
+    exact_lookup: dict[str, str] = {}
+    reviewer_row_by_user_id: dict[str, dict[str, Any]] = {}
+    for row in reviewer_rows:
+        user = row.get("users") or {}
+        user_id = row.get("user_id")
+        if not user_id:
+            continue
+        display_name = str(user.get("display_name") or "").strip()
+        email = user.get("email")
+        candidates.append(
+            CandidateUser(user_id=user_id, display_name=display_name, email=email)
+        )
+        for key in (display_name, email):
+            if key:
+                exact_lookup[str(key).strip().lower()] = user_id
+        reviewer_row_by_user_id[user_id] = row
+
+    persisted: list[dict[str, Any]] = []
+    for entry in raw_scores:
+        author = str(entry.get("author") or "").strip()
+        if not author:
+            continue
+        try:
+            raw_score = float(entry.get("score"))
+        except (TypeError, ValueError):
+            continue
+        rationale = str(entry.get("rationale") or "").strip()
+        # AI scores arrive 0-10; scores.{quality,quantity,timeliness} are 1-5.
+        ai_score_5 = round(max(0.0, min(10.0, raw_score)) / 2)
+        ai_score_5 = max(1, min(5, ai_score_5))
+
+        user_id = exact_lookup.get(author.lower())
+        if not user_id and candidates:
+            matches = match_authors([author], candidates)
+            user_id = matches[0] if matches else None
+
+        if not user_id:
+            # AI returned a reviewer that isn't on this paper — skip
+            # rather than create a phantom rating row.
+            log.info(
+                "AI score for %r ignored: no fuzzy match against paper %s reviewers",
+                author,
+                paper_id,
+            )
+            continue
+
+        reviewer_row = reviewer_row_by_user_id.get(user_id)
+        if not reviewer_row:
+            log.warning(
+                "AI score for %r matched user %s but no paper_reviewers row found",
+                author,
+                user_id,
+            )
+            continue
+
+        quality_score = ai_score_5
+        quantity_score = ai_score_5
+        timeliness_score = _timeliness_from_dates(
+            reviewer_row.get("deadline"), reviewer_row.get("completed_at")
+        )
+        if timeliness_score is None:
+            timeliness_score = ai_score_5
+
+        try:
+            score_service.sync_rating_to_score(
+                lab_id=lab_id,
+                paper_id=paper_id,
+                reviewer_id=reviewer_row["id"],
+                reviewer_user_id=user_id,
+                rater_id=AI_REVIEWER_USER_ID,
+                quality_score=quality_score,
+                quantity_score=quantity_score,
+                timeliness_score=timeliness_score,
+                reason=f"[AI] {rationale}" if rationale else "[AI] review score",
+                round_=round_,
+                source="ai",
+            )
+        except Exception as exc:  # noqa: BLE001 — never block AI flow on score insert
+            log.warning("Failed to persist AI score for %s: %s", author, exc)
+
+        average_score = round(
+            (quality_score + quantity_score + timeliness_score) / 3, 2
+        )
+        persisted.append(
+            {
+                "author": author,
+                "user_id": user_id,
+                "score": average_score,
+                "score_out_of": 5,
+                "quality_score": quality_score,
+                "quantity_score": quantity_score,
+                "timeliness_score": timeliness_score,
+                "raw_score": raw_score,
+                "raw_out_of": 10,
+                "rationale": rationale,
+            }
+        )
+
+    activity.log(
+        paper_id=paper_id,
+        lab_id=lab_id,
+        actor_id=None,
+        event_type=activity.EVT_AI_REVIEW_SCORED,
+        payload={"source": "ai", "scale": 5, "scores": persisted},
     )
 
 

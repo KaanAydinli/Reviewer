@@ -790,10 +790,14 @@ def list_users(user_ids: Iterable[str]) -> list[dict[str, Any]]:
     ids = [*{*user_ids}]
     if not ids:
         return []
+    # Synthetic accounts (is_system=true, e.g. the AI Reviewer) must
+    # never appear in candidate / member pickers. Older rows pre-date
+    # the column so we treat NULL as "not system".
     res = _exec(
         lambda: supabase.table(USERS)
         .select("id, email, display_name, photo_url")
         .in_("id", ids)
+        .or_("is_system.is.null,is_system.eq.false")
     )
     return res.data or []
 

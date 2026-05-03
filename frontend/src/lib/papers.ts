@@ -99,6 +99,25 @@ export type PaperActivity = {
   created_at: string;
 };
 
+export type AiReviewerScoreEntry = {
+  author: string;
+  user_id?: string | null;
+  score: number; // average of quality/quantity/timeliness, out of `score_out_of` (defaults to 5)
+  score_out_of: number;
+  quality_score?: number;
+  quantity_score?: number;
+  timeliness_score?: number;
+  raw_score?: number;
+  raw_out_of?: number;
+  rationale?: string;
+};
+
+export type AiReviewerScorePayload = {
+  source: 'ai';
+  scale: number;
+  scores: AiReviewerScoreEntry[];
+};
+
 export type RatingItem = {
   reviewer_id: string;
   quality_score: number;
@@ -525,6 +544,7 @@ export const ACTIVITY_LABEL: Record<string, string> = {
   'ai_review.started': 'AI review started',
   'ai_review.done': 'AI review completed',
   'ai_review.failed': 'AI review failed',
+  'ai_review.scored': 'AI scored reviewers',
   'checklist.completed': 'Checklist completed',
   'paper.ready_to_submit': 'Ready to submit',
   'paper.status_changed': 'Status changed',
