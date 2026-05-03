@@ -8,10 +8,10 @@ from dataclasses import dataclass
 from datetime import date, datetime, time as dt_time, timedelta
 from zoneinfo import ZoneInfo
 
-from app.config import get_settings
 from app.db import paper_repository as repository
 
 from . import notifications
+from .email_content import build_message, paper_detail_lines, reviewer_dashboard_url
 from .enums import ReviewerStatus
 
 log = logging.getLogger(__name__)
@@ -91,11 +91,6 @@ def _host_name_for_lab(lab_id: str) -> str:
     return lab.get("host_display_name") or "Host"
 
 
-def _dashboard_url() -> str:
-    base = get_settings().FRONTEND_BASE_URL.rstrip("/")
-    return f"{base}/dashboard/lab/attendee"
-
-
 def _build_messages(
     *,
     spec: ReminderSpec,
@@ -103,10 +98,12 @@ def _build_messages(
     host_name: str,
     deadline: date,
     overleaf_url: str,
+    venue: str | None,
+    tag: str | None,
+    paper_type: str | None,
+    round_: int,
 ) -> tuple[str, str, str]:
     deadline_str = deadline.isoformat()
-    dashboard_url = _dashboard_url()
-
     if spec.kind == "five_day":
         headline = f"You have 5 days left to finish your review of '{paper_title}'."
     elif spec.kind == "one_day":
@@ -122,15 +119,20 @@ def _build_messages(
         f"Deadline: {deadline_str}"
     )
 
-    email_parts = [
+    email_message = build_message(
         headline,
-        f"Hosted by: {host_name}",
-        f"Deadline: {deadline_str}",
-    ]
-    if overleaf_url:
-        email_parts.append(f"Overleaf: {overleaf_url}")
-    email_parts.append(f"Dashboard: {dashboard_url}")
-    email_message = "\n\n".join(email_parts)
+        paper_detail_lines(
+            title=paper_title,
+            host_name=host_name,
+            venue=venue,
+            tag=tag,
+            paper_type=paper_type,
+            round_=round_,
+            review_deadline=deadline_str,
+            overleaf_url=overleaf_url,
+            dashboard_url=reviewer_dashboard_url(),
+        ),
+    )
     subject = f"{spec.subject_prefix} to finish review for '{paper_title}'"
     return subject, notification_message, email_message
 
@@ -163,10 +165,15 @@ def send_due_review_deadline_reminders(now: datetime | None = None) -> dict[str,
             skipped += 1
             continue
 
+        paper_full = repository.get_paper(paper.get("id") or reviewer["paper_id"]) or paper
+        meta = repository.get_meta(paper.get("id") or reviewer["paper_id"])
         host_name = _host_name_for_lab(paper.get("lab_id", ""))
         title = paper.get("title") or "Paper"
         overleaf_url = paper.get("overleaf_url") or ""
         user = reviewer.get("users") or {}
+        venue = meta.get("venue")
+        paper_type = paper_full.get("paper_type") or meta.get("paper_type")
+        tag = paper_full.get("tag")
 
         for spec, scheduled_for in _reminder_specs_due(deadline_date, current):
             claimed = repository.claim_review_deadline_reminder(
@@ -186,6 +193,10 @@ def send_due_review_deadline_reminders(now: datetime | None = None) -> dict[str,
                 host_name=host_name,
                 deadline=deadline_date,
                 overleaf_url=overleaf_url,
+                venue=venue,
+                tag=tag,
+                paper_type=paper_type,
+                round_=int(paper.get("round") or reviewer.get("round") or 1),
             )
             try:
                 notifications.notify(
