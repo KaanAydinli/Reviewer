@@ -3,9 +3,11 @@
 
 import { runAIReview } from "./index.js";
 
-const projectUrl =
-  process.argv[2] ??
-  "https://www.overleaf.com/project/000000000000000000000000";
+const projectUrl = process.argv[2];
+if (!projectUrl) {
+  console.error("Usage: npm run test-review -- <overleaf-project-url>");
+  process.exit(1);
+}
 
 (async () => {
   console.log(`Running AI review for: ${projectUrl}\n`);

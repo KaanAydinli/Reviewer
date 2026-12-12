@@ -216,9 +216,11 @@ async function main(): Promise<void> {
     process.exit(1);
   }
 
-  const projectUrl =
-    process.argv[2] ??
-    "https://www.overleaf.com/project/000000000000000000000000";
+  const projectUrl = process.argv[2];
+  if (!projectUrl) {
+    console.error("Usage: npm run test-checklist -- <overleaf-project-url>");
+    process.exit(1);
+  }
 
   console.log(`Running AI checklist test for: ${projectUrl}`);
   console.log(`Selected standards: ${SELECTED_STANDARDS.join(", ")}\n`);

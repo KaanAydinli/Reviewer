@@ -73,8 +73,6 @@ function useBreadcrumbs(): Crumb[] {
     return [{ label: 'Calendar', href: '/calendar' }];
   }
 
-  // removed todo_list route support — no breadcrumb needed
-
   if (pathname.startsWith('/docs')) {
     return [{ label: 'Docs', href: '/docs' }];
   }

@@ -271,7 +271,7 @@ def create_lab(
             detail="Attendees cannot create labs. Your role is fixed once set.",
         )
     
-    # 3. PREVENT DUPLICATE NAMES (Case-Insensitive)
+    # 3. Reject duplicate names (case-insensitive)
     if _find_lab_by_name(name) is not None:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,

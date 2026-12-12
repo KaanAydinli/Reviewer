@@ -3,9 +3,11 @@
 
 import { runAIReview } from "./index.js";
 
-const projectUrl =
-  process.argv[2] ??
-  "https://www.overleaf.com/project/000000000000000000000000";
+const projectUrl = process.argv[2];
+if (!projectUrl) {
+  console.error("Usage: npm run test-review-file -- <overleaf-project-url>");
+  process.exit(1);
+}
 const fileName = "second.tex";
 
 // Surface stray async failures with non-zero exit code so CI catches them.

@@ -18,8 +18,7 @@ def test_first_dashboard_visit_returns_unauthorized(client):
     assert response.status_code == 401
 
 def test_create_lab_sets_host_role_and_cookie(client):
-    # simulate a login flow setting a session cookie (or we can just mock it)
-    # The current routes require the cookie. But wait, we modified _require_session to read from LAB_SESSION_COOKIE directly for now.
+    # The lab routes read the session from LAB_SESSION_COOKIE; set it directly.
     from app.config import get_settings
     settings = get_settings()
     

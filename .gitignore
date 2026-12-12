@@ -137,3 +137,6 @@ temp/
 *.tmp
 *.orig
 .husky/_/
+
+# Overleaf browser session (cookies)
+ai/sessions/

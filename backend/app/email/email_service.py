@@ -50,7 +50,7 @@ if EMAIL_PROVIDER == "resend" and not RESEND_API_KEY:
 class _IPv4SMTPSSL(smtplib.SMTP_SSL):
     """SMTP_SSL that connects over IPv4 only.
 
-    Why: Railway egress has no IPv6 route, so getaddrinfo returning a v6
+    Why: some hosts have no IPv6 egress route, so getaddrinfo returning a v6
     address first causes ENETUNREACH ("Network is unreachable").
     """
 

@@ -76,6 +76,15 @@ const uptimePercent = db.prepare(`
     AND checked_at >= datetime('now', ? || ' days')
 `);
 
+// Most recent check per service
+const latestCheck = db.prepare(`
+  SELECT status, latency_ms, checked_at
+  FROM checks
+  WHERE service_id = ?
+  ORDER BY id DESC
+  LIMIT 1
+`);
+
 // ── Health checker ──────────────────────────────────────────────
 async function checkService(svc) {
   const url = svc.endpoint ? `${svc.url}${svc.endpoint}` : svc.url;
@@ -172,8 +181,11 @@ const server = createServer((req, res) => {
 
     const result = {};
     for (const svc of SERVICES) {
+      const latest = latestCheck.get(svc.id);
+      const liveStatus = latest?.status ?? "down";
       result[svc.id] = {
         name: svc.name,
+        status: liveStatus === "up" ? "operational" : liveStatus,
         ...getServiceData(svc.id, clamped),
       };
     }

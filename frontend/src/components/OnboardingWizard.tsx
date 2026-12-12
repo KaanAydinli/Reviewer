@@ -87,8 +87,6 @@ export function OnboardingWizard({
     }
   }, [searchParams]);
 
-  // Remove the separate initialization effect since it's handled above
-
   const currentStepIndex = steps.indexOf(currentStep);
   const progress = ((currentStepIndex + 1) / steps.length) * 100;
 
@@ -177,7 +175,7 @@ export function OnboardingWizard({
 
       {/* Main Content Area */}
       <div className="flex-1 flex flex-col items-center justify-center p-6 relative">
-        {/* Background Elements - Matching landing page aesthetic */}
+        {/* Background */}
         <div className="fixed top-0 left-0 w-full h-full overflow-hidden pointer-events-none z-0">
           <div className="absolute top-[-10%] left-[-10%] w-[40%] h-[40%] bg-primary/15 rounded-full blur-[120px] mix-blend-screen opacity-40"></div>
           <div className="absolute bottom-[-10%] right-[-10%] w-[50%] h-[50%] bg-accent/15 rounded-full blur-[150px] mix-blend-screen opacity-40"></div>
@@ -292,7 +290,7 @@ export function OnboardingWizard({
           animate={{ opacity: 1, scale: 1, y: 0 }}
           transition={{ duration: 0.8, ease: 'easeOut' }}
         >
-          {/* Enhanced premium glow effects */}
+          {/* Glow effects */}
           <div className="absolute top-0 left-0 w-full h-[2px] bg-gradient-to-r from-transparent via-primary/60 to-transparent opacity-80 shadow-sm" />
           <div className="absolute -top-40 -right-40 w-80 h-80 bg-gradient-radial from-primary/15 via-primary/5 to-transparent rounded-full blur-[120px] pointer-events-none" />
           <div className="absolute -bottom-40 -left-40 w-80 h-80 bg-gradient-radial from-accent/12 via-accent/3 to-transparent rounded-full blur-[100px] pointer-events-none" />

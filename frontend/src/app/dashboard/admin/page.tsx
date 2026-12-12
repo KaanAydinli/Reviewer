@@ -266,7 +266,7 @@ export default function AdminDashboardPage() {
       <div className="min-h-screen flex flex-col relative overflow-hidden">
         <DashboardBackground />
 
-        {/* Minimal nav — just the logo so the user knows where they are */}
+        {/* Minimal nav */}
         <nav className="h-16 bg-white/60 dark:bg-black/40 backdrop-blur-xl border-b border-neutral-200 dark:border-neutral-800/50 px-8 flex items-center relative z-10">
           <Link href="/" className="flex items-center gap-2 hover:opacity-80 transition-opacity">
             <div className="w-8 h-8 rounded-lg bg-primary flex items-center justify-center shadow-lg shadow-primary/20">
@@ -285,9 +285,9 @@ export default function AdminDashboardPage() {
             transition={{ duration: 0.4 }}
             className="w-full max-w-md"
           >
-            {/* Login card — uses the same glass-card style as the AuthCard on the landing page */}
+            {/* Login card */}
             <div className="glass-card rounded-3xl p-8 border-[1.5px] border-border/60">
-              {/* Shield icon matches the visual language of the app's icon system */}
+              {/* Shield icon */}
               <div className="flex justify-center mb-6">
                 <div className="w-16 h-16 rounded-2xl bg-secondary flex items-center justify-center border border-border/50 shadow-inner">
                   <Shield className="w-8 h-8 text-primary" />
@@ -404,7 +404,7 @@ export default function AdminDashboardPage() {
     <div className="min-h-screen flex flex-col relative overflow-hidden">
       <DashboardBackground />
 
-      {/* Nav — mirrors the main Navigation component's structure */}
+      {/* Nav */}
       <nav className="h-16 bg-white/60 dark:bg-black/40 backdrop-blur-xl border-b border-neutral-200 dark:border-neutral-800/50 px-8 flex items-center justify-between sticky top-0 z-50 relative">
         <div className="flex items-center gap-1">
           <Link href="/" className="flex items-center gap-2 hover:opacity-80 transition-opacity">
@@ -415,7 +415,7 @@ export default function AdminDashboardPage() {
           </Link>
           <ChevronRight className="w-4 h-4 text-neutral-400 dark:text-neutral-500 mx-1" />
           <span className="text-sm text-neutral-500 dark:text-neutral-400">Admin Panel</span>
-          {/* Small badge to make it clear this is a restricted area */}
+          {/* Admin badge */}
           <span className="ml-2 text-[10px] px-2 py-0.5 rounded-full bg-primary/10 text-primary border border-primary/20 font-semibold uppercase tracking-wider">
             Restricted
           </span>
@@ -444,7 +444,7 @@ export default function AdminDashboardPage() {
       <main className="flex-1 flex flex-col relative z-10">
         <section className="mx-auto w-full max-w-6xl px-6 py-8 flex-1">
 
-          {/* Stats row — keeps proportions consistent with the rest of the dashboard */}
+          {/* Stats row */}
           <div className="grid grid-cols-2 gap-4 mb-8">
             {[
               { icon: Users,       label: 'Total Hosts', value: hosts.length, color: 'text-primary' },
@@ -463,7 +463,7 @@ export default function AdminDashboardPage() {
             ))}
           </div>
 
-          {/* Tab bar — same pill style used elsewhere in the dashboard */}
+          {/* Tab bar */}
           <div className="flex gap-1 mb-6 p-1 rounded-xl bg-secondary/40 border border-border/50 w-fit">
             {(['hosts', 'labs'] as const).map((tab) => (
               <button
