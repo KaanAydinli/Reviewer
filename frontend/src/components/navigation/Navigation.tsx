@@ -236,7 +236,7 @@ export default function Navigation() {
               <Leaf className="w-4 h-4 text-white" />
             </div>
             <span className="text-xl font-bold tracking-tight text-neutral-900 dark:text-white">
-              BilRev
+              Reviewer
             </span>
           </Link>
 

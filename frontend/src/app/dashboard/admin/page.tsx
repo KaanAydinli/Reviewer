@@ -272,7 +272,7 @@ export default function AdminDashboardPage() {
             <div className="w-8 h-8 rounded-lg bg-primary flex items-center justify-center shadow-lg shadow-primary/20">
               <Leaf className="w-4 h-4 text-white" />
             </div>
-            <span className="text-xl font-bold tracking-tight text-neutral-900 dark:text-white">BilRev</span>
+            <span className="text-xl font-bold tracking-tight text-neutral-900 dark:text-white">Reviewer</span>
           </Link>
           <ChevronRight className="w-4 h-4 text-neutral-400 mx-1" />
           <span className="text-sm text-neutral-500 dark:text-neutral-400">Admin</span>
@@ -411,7 +411,7 @@ export default function AdminDashboardPage() {
             <div className="w-8 h-8 rounded-lg bg-primary flex items-center justify-center shadow-lg shadow-primary/20">
               <Leaf className="w-4 h-4 text-white" />
             </div>
-            <span className="text-xl font-bold tracking-tight text-neutral-900 dark:text-white">BilRev</span>
+            <span className="text-xl font-bold tracking-tight text-neutral-900 dark:text-white">Reviewer</span>
           </Link>
           <ChevronRight className="w-4 h-4 text-neutral-400 dark:text-neutral-500 mx-1" />
           <span className="text-sm text-neutral-500 dark:text-neutral-400">Admin Panel</span>

@@ -313,7 +313,7 @@ export default function Home() {
             </div>
           </div>
           <div className="border-t border-border mt-12 pt-8 flex flex-col md:flex-row items-center justify-between text-sm text-muted-foreground">
-            <p>© 2026 BilRev. All rights reserved.</p>
+            <p>© 2026 Reviewer. All rights reserved.</p>
             <div className="flex gap-4 mt-4 md:mt-0">
               <button type="button" className="hover:text-foreground transition-colors">
                 Twitter

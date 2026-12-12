@@ -14,7 +14,7 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "BilRev",
+  title: "Reviewer",
   description: "Automated Academic Review Platform",
 };
 
