@@ -1,8 +1,8 @@
-# BilRev
+# Reviewer
 
-Paper review platform for research labs. A lab host adds a paper as an Overleaf project. BilRev assigns reviewers, runs format and reference checks on the LaTeX source, and posts AI review comments straight into the Overleaf document.
+Paper review platform for research labs. A lab host adds a paper as an Overleaf project. Reviewer assigns reviewers, runs format and reference checks on the LaTeX source, and posts AI review comments straight into the Overleaf document.
 
-![BilRev landing page](docs/landing.png)
+![Reviewer landing page](docs/landing.png)
 
 ## Features
 
