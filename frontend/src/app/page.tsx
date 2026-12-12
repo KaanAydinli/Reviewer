@@ -234,7 +234,7 @@ export default function Home() {
                   <BookOpen className="w-4 h-4 text-white" />
                 </div>
                 <span className="text-lg font-bold tracking-tight text-foreground">
-                  Bil<span className="text-primary">Rev</span>
+                  Re<span className="text-primary">viewer</span>
                 </span>
               </div>
               <p className="text-sm text-muted-foreground">

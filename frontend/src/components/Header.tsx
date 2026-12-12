@@ -41,7 +41,7 @@ export function Header({ showDocsBreadcrumb = false, showNavigation = false }: H
               <BookOpen className="w-4 h-4 text-white" />
             </div>
             <span className="text-xl font-bold tracking-tight text-foreground">
-              Bil<span className="text-primary">Rev</span>
+              Re<span className="text-primary">viewer</span>
             </span>
           </button>
           {showDocsBreadcrumb && (
