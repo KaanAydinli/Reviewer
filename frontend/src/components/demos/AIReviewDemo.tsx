@@ -79,8 +79,8 @@ function CommentCard({
       initial={{ opacity: 0, x: 12, scale: 0.97 }}
       animate={{ opacity: 1, x: 0, scale: 1 }}
       transition={{ duration: 0.35, ease: [0.23, 1, 0.32, 1] }}
-      className="rounded-lg bg-card/60 backdrop-blur-sm p-2.5 mb-2 last:mb-0 flex-shrink-0 border border-border/30"
-      style={{ borderLeft: "2px solid #4178c0" }}
+      className="rounded-lg bg-card p-2.5 mb-2 last:mb-0 flex-shrink-0 border border-border"
+      style={{ borderLeft: "2px solid #47a141" }}
     >
       <div className="flex items-center gap-2 mb-1.5">
         <div className="w-5 h-5 rounded-full bg-primary/20 flex items-center justify-center flex-shrink-0">

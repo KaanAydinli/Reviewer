@@ -17,9 +17,9 @@ type Props = {
 
 const STATUS_DOT: Record<string, string> = {
   PENDING: 'bg-amber-500',
-  COMPLETED: 'bg-sky-500',
+  COMPLETED: 'bg-emerald-600',
   DECLINED: 'bg-rose-500',
-  RESCHEDULED: 'bg-sky-500',
+  RESCHEDULED: 'bg-amber-500',
 };
 
 export function ReviewerStatusList({ paper, isHost, onChange }: Props) {

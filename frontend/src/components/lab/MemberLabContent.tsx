@@ -90,18 +90,18 @@ export default function MemberLabContent({
     surface: darkMode ? '#131722' : '#ffffff',
     surfaceMuted: darkMode ? 'rgba(24,29,42,0.92)' : 'rgba(248,250,251,0.92)',
     text: darkMode ? '#f5f7fa' : '#2c3e50',
-    muted: darkMode ? '#a7b0c0' : '#7f8c8d',
+    muted: darkMode ? '#a7b0c0' : '#64748b',
     border: darkMode ? 'rgba(42,49,66,0.9)' : 'rgba(221,228,234,0.9)',
-    primary: '#3b82f6',
-    secondary: '#2563eb',
-    tertiary: '#1d4ed8',
+    primary: '#47a141',
+    secondary: '#27ae60',
+    tertiary: '#3d8e38',
     innerBg: darkMode ? 'rgba(255,255,255,0.03)' : 'rgba(0,0,0,0.02)',
-    deepLeaf: '#1e3a8a',
-    chipBgHost: darkMode ? 'rgba(59, 130, 246, 0.12)' : 'rgba(59, 130, 246, 0.08)',
-    chipBgAttendee: darkMode ? 'rgba(37, 99, 235, 0.18)' : 'rgba(37, 99, 235, 0.08)',
-    hoverHost: darkMode ? 'rgba(59, 130, 246, 0.08)' : 'rgba(59, 130, 246, 0.05)',
-    hoverAttendee: darkMode ? 'rgba(37, 99, 235, 0.12)' : 'rgba(37, 99, 235, 0.05)',
-    danger: '#ef4444',
+    deepLeaf: '#1c451c',
+    chipBgHost: darkMode ? 'rgba(71, 161, 65, 0.14)' : 'rgba(71, 161, 65, 0.08)',
+    chipBgAttendee: darkMode ? 'rgba(39, 174, 96, 0.16)' : 'rgba(39, 174, 96, 0.08)',
+    hoverHost: darkMode ? 'rgba(71, 161, 65, 0.08)' : 'rgba(71, 161, 65, 0.05)',
+    hoverAttendee: darkMode ? 'rgba(39, 174, 96, 0.10)' : 'rgba(39, 174, 96, 0.05)',
+    danger: '#e74c3c',
   };
 
   const members = membersProp && membersProp.length > 0 ? membersProp : [];
@@ -130,9 +130,7 @@ export default function MemberLabContent({
           />
         </div>
 
-        <div className="glass-card rounded-3xl overflow-hidden relative">
-          <div className="absolute top-0 left-0 w-full h-[2px] bg-gradient-to-r from-transparent via-primary/30 to-transparent opacity-80 shadow-sm" />
-
+        <div className="bg-card border border-border rounded-2xl overflow-hidden relative shadow-xs">
           <div className="relative z-10 w-full">
             <TabNavigation
               activeTab={activeTab}

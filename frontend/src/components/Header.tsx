@@ -30,51 +30,51 @@ export function Header({ showDocsBreadcrumb = false, showNavigation = false }: H
   };
 
   return (
-    <header className="sticky top-0 z-50 w-full border-b border-border/40 bg-background/60 backdrop-blur-xl">
-      <div className="max-w-7xl mx-auto px-6 h-16 flex items-center justify-between">
+    <header className="sticky top-0 z-50 w-full border-b border-border bg-background/85 backdrop-blur-md">
+      <div className="max-w-6xl mx-auto px-6 h-16 flex items-center justify-between">
         <div className="flex items-center gap-2">
           <button
             onClick={handleLogoClick}
-            className="flex items-center gap-2 hover:opacity-80 transition-opacity"
+            className="flex items-center gap-2.5 hover:opacity-80 transition-opacity"
           >
-            <div className="w-8 h-8 rounded-lg bg-primary flex items-center justify-center shadow-lg shadow-primary/20">
-              <BookOpen className="w-4 h-4 text-white" />
+            <div className="w-7 h-7 rounded-md bg-primary flex items-center justify-center">
+              <BookOpen className="w-3.5 h-3.5 text-white" />
             </div>
-            <span className="text-xl font-bold tracking-tight text-foreground">
+            <span className="text-lg font-semibold tracking-tight text-foreground">
               Re<span className="text-primary">viewer</span>
             </span>
           </button>
           {showDocsBreadcrumb && (
             <>
-              <ChevronRight className="w-4 h-4 text-muted-foreground mx-2" />
+              <ChevronRight className="w-4 h-4 text-muted-foreground mx-1.5" />
               <span className="text-sm text-muted-foreground">Documentation</span>
             </>
           )}
         </div>
 
         {showNavigation && (
-          <nav className="hidden md:flex items-center gap-10">
+          <nav className="hidden md:flex items-center gap-8">
             <a
               href="#how-it-works"
-              className="text-sm font-medium text-muted-foreground hover:text-foreground transition-colors"
+              className="text-sm text-muted-foreground hover:text-foreground transition-colors"
             >
               How it Works
             </a>
             <a
               href="#features"
-              className="text-sm font-medium text-muted-foreground hover:text-foreground transition-colors"
+              className="text-sm text-muted-foreground hover:text-foreground transition-colors"
             >
               Features
             </a>
             <a
               href="#faq"
-              className="text-sm font-medium text-muted-foreground hover:text-foreground transition-colors"
+              className="text-sm text-muted-foreground hover:text-foreground transition-colors"
             >
               FAQ
             </a>
             <Link
               href="/docs"
-              className="text-sm font-medium text-muted-foreground hover:text-foreground transition-colors"
+              className="text-sm text-muted-foreground hover:text-foreground transition-colors"
             >
               Docs
             </Link>

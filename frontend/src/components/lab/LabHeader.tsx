@@ -31,62 +31,55 @@ export function LabHeader({
   const [justCopied, setJustCopied] = React.useState(false);
 
   return (
-    <div className="glass-card rounded-3xl p-8 transition relative overflow-hidden">
+    <div className="bg-card border border-border rounded-2xl p-8 transition relative shadow-xs">
       {onBack && (
         <button
           onClick={onBack}
-          className="mb-6 flex items-center gap-2 text-xs font-semibold uppercase tracking-widest transition-all hover:opacity-70 group"
+          className="mb-6 flex items-center gap-2 text-xs font-medium uppercase tracking-wider transition-opacity hover:opacity-70 group"
           style={{ color: theme.muted }}
         >
-          <ArrowLeft size={14} className="transition-transform group-hover:-translate-x-1" />
+          <ArrowLeft size={14} className="transition-transform group-hover:-translate-x-0.5" />
           Back to Dashboard
         </button>
       )}
-      <div className="absolute top-0 left-0 w-full h-[2px] bg-gradient-to-r from-transparent via-primary/20 to-transparent opacity-80 shadow-sm" />
       <div className="flex w-full justify-between items-center relative z-10">
         <div>
-          <h1 className="text-3xl font-semibold" style={{ color: theme.text }}>
+          <h1 className="text-3xl font-semibold tracking-tight" style={{ color: theme.text }}>
             {resolvedLabName}
           </h1>
 
-          <p className="mt-2" style={{ color: theme.muted }}>
+          <p className="mt-1.5 text-sm" style={{ color: theme.muted }}>
             {resolvedDefinition}
           </p>
 
           {/* Stats Cards */}
-          <div className="flex flex-wrap gap-4 mt-8">
+          <div className="flex flex-wrap gap-3 mt-6">
             <div
-              className="px-5 py-3 rounded-2xl border transition-all hover:scale-[1.02]"
+              className="px-4 py-2.5 rounded-xl border"
               style={{ backgroundColor: theme.innerBg, borderColor: theme.border }}
             >
-              <span className="text-xl font-bold block" style={{ color: theme.primary }}>
+              <span className="text-xl font-semibold block" style={{ color: theme.primary }}>
                 {paperCount}
               </span>
-              <p className="text-[10px] uppercase font-bold tracking-widest opacity-50">Papers</p>
+              <p className="text-[11px] uppercase font-medium tracking-wider opacity-60">Papers</p>
             </div>
 
-            <div 
-              className="px-5 py-3 rounded-2xl border transition-all hover:scale-[1.02]"
+            <div
+              className="px-4 py-2.5 rounded-xl border"
               style={{ backgroundColor: theme.innerBg, borderColor: theme.border }}
             >
-              <span className="text-xl font-bold block" style={{ color: theme.text }}>
+              <span className="text-xl font-semibold block" style={{ color: theme.text }}>
                 {memberCount}
               </span>
-              <p className="text-[10px] uppercase font-bold tracking-widest opacity-50">Researchers</p>
+              <p className="text-[11px] uppercase font-medium tracking-wider opacity-60">Researchers</p>
             </div>
           </div>
 
           {showNewPaper && (
             <div className="mt-6">
               <button
-                className="px-6 py-2 rounded-xl transition shadow-sm font-medium"
+                className="px-5 py-2 rounded-lg transition-opacity hover:opacity-90 text-sm font-medium"
                 style={{ backgroundColor: theme.primary, color: 'white' }}
-                onMouseEnter={(e) => {
-                  e.currentTarget.style.opacity = '0.9';
-                }}
-                onMouseLeave={(e) => {
-                  e.currentTarget.style.opacity = '1';
-                }}
               >
                 + New Paper
               </button>
@@ -95,12 +88,10 @@ export function LabHeader({
         </div>
 
         {/* Right side: Invite code and Avatar */}
-        <div className="flex flex-col items-end gap-6">
+        <div className="flex flex-col items-end gap-5">
           <div
-            className="w-24 h-24 rounded-2xl flex items-center justify-center text-white font-bold text-2xl shadow-lg"
-            style={{
-              background: `linear-gradient(135deg, ${theme.primary}, ${theme.secondary})`,
-            }}
+            className="w-16 h-16 rounded-2xl flex items-center justify-center text-white font-semibold text-xl"
+            style={{ backgroundColor: theme.primary }}
           >
             {labName ? labName.substring(0, 2).toUpperCase() : 'AL'}
           </div>

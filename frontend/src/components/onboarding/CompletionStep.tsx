@@ -64,7 +64,7 @@ export function CompletionStep({ userData, onComplete }: CompletionStepProps) {
         <div className="relative">
           {/* Main Success Icon */}
           <motion.div
-            className="w-20 h-20 rounded-3xl bg-gradient-to-br from-primary/30 to-primary/10 flex items-center justify-center border border-primary/30 shadow-lg shadow-primary/20"
+            className="w-16 h-16 rounded-2xl bg-primary/10 flex items-center justify-center border border-primary/20"
             initial={{ scale: 0 }}
             animate={{ scale: 1 }}
             transition={{ delay: 0.3, type: "spring", stiffness: 150 }}
@@ -169,7 +169,7 @@ export function CompletionStep({ userData, onComplete }: CompletionStepProps) {
       >
         <motion.button
           onClick={handleContinue}
-          className="w-full py-3 rounded-xl bg-gradient-to-r from-primary to-primary/90 text-primary-foreground font-semibold shadow-lg shadow-primary/30 hover:shadow-xl hover:shadow-primary/40 transition-all"
+          className="w-full py-2.5 rounded-lg bg-primary hover:bg-primary/90 text-primary-foreground text-sm font-medium transition-colors"
           whileHover={{ scale: 1.02, y: -1 }}
           whileTap={{ scale: 0.98 }}
         >

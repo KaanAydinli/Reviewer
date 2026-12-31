@@ -160,7 +160,7 @@ export default function NotificationPanel({
           <button
             onClick={onMarkAllRead}
             disabled={unreadCount === 0}
-            className="w-full text-sm text-blue-600 hover:text-blue-700 hover:underline transition disabled:opacity-40 disabled:cursor-not-allowed"
+            className="w-full text-sm text-primary hover:opacity-80 hover:underline transition disabled:opacity-40 disabled:cursor-not-allowed"
           >
             Mark all as read
           </button>

@@ -383,7 +383,7 @@ export default function AdminDashboardPage() {
                   className={`w-full py-3 rounded-xl font-semibold text-sm transition-all mt-2 flex items-center justify-center gap-2 ${
                     loginLoading
                       ? 'bg-secondary text-muted-foreground cursor-not-allowed'
-                      : 'bg-gradient-to-r from-primary via-primary to-primary/90 text-primary-foreground shadow-lg shadow-primary/25 hover:shadow-xl hover:shadow-primary/35 hover:-translate-y-0.5'
+                      : 'bg-primary hover:bg-primary/90 text-primary-foreground'
                   }`}
                 >
                   {loginLoading
@@ -532,7 +532,7 @@ export default function AdminDashboardPage() {
                         className={`w-full py-2.5 rounded-xl font-semibold text-sm transition-all flex items-center justify-center gap-2 ${
                           hostLoading
                             ? 'bg-secondary text-muted-foreground cursor-not-allowed'
-                            : 'bg-gradient-to-r from-primary to-primary/90 text-primary-foreground shadow-md shadow-primary/20 hover:shadow-lg hover:shadow-primary/30 hover:-translate-y-0.5'
+                            : 'bg-primary hover:bg-primary/90 text-primary-foreground'
                         }`}
                       >
                         {hostLoading
@@ -650,7 +650,7 @@ export default function AdminDashboardPage() {
                         className={`w-full py-2.5 rounded-xl font-semibold text-sm transition-all flex items-center justify-center gap-2 ${
                           labLoading
                             ? 'bg-secondary text-muted-foreground cursor-not-allowed'
-                            : 'bg-gradient-to-r from-primary to-primary/90 text-primary-foreground shadow-md shadow-primary/20 hover:shadow-lg hover:shadow-primary/30 hover:-translate-y-0.5'
+                            : 'bg-primary hover:bg-primary/90 text-primary-foreground'
                         }`}
                       >
                         {labLoading

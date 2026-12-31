@@ -31,31 +31,28 @@ export function FAQ() {
   const [openIndex, setOpenIndex] = useState<number | null>(null);
 
   return (
-    <div className="w-full max-w-3xl mx-auto py-16 px-6">
+    <div className="w-full max-w-3xl mx-auto px-6">
       <div className="text-center mb-12">
-        <h2 className="text-3xl font-bold tracking-tight text-foreground mb-4">
+        <h2 className="text-3xl font-semibold tracking-tight text-foreground mb-3">
           Frequently Asked Questions
         </h2>
-        <p className="text-muted-foreground text-lg">
-          Everything you need to know about the platform.
+        <p className="text-muted-foreground text-base">
+          Common questions about Reviewer and how it works with your lab.
         </p>
       </div>
 
-      <div className="space-y-4 min-h-[500px]">
+      <div className="divide-y divide-border border-y border-border">
         {faqs.map((faq, idx) => (
-          <div
-            key={idx}
-            className="glass transition-colors rounded-2xl overflow-hidden"
-          >
+          <div key={idx}>
             <button
               onClick={() => setOpenIndex(openIndex === idx ? null : idx)}
-              className="w-full px-6 py-5 flex items-center justify-between text-left focus:outline-none"
+              className="w-full py-5 flex items-center justify-between text-left focus:outline-none gap-4"
             >
-              <span className="font-semibold text-foreground text-lg">
+              <span className="font-medium text-foreground text-base">
                 {faq.question}
               </span>
               <ChevronDown
-                className={`w-5 h-5 text-muted-foreground transition-transform duration-300 ${
+                className={`w-4 h-4 text-muted-foreground shrink-0 transition-transform duration-200 ${
                   openIndex === idx ? "rotate-180" : ""
                 }`}
               />
@@ -66,9 +63,10 @@ export function FAQ() {
                   initial={{ height: 0, opacity: 0 }}
                   animate={{ height: "auto", opacity: 1 }}
                   exit={{ height: 0, opacity: 0 }}
-                  transition={{ duration: 0.3, ease: "easeInOut" }}
+                  transition={{ duration: 0.2, ease: "easeInOut" }}
+                  className="overflow-hidden"
                 >
-                  <div className="px-6 pb-5 text-muted-foreground leading-relaxed">
+                  <div className="pb-5 text-sm text-muted-foreground leading-relaxed">
                     {faq.answer}
                   </div>
                 </motion.div>

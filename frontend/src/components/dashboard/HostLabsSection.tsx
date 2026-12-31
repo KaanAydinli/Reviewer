@@ -39,9 +39,9 @@ export default function HostLabsSection({ theme, darkMode, lab, onOpenLab }: Hos
     <section>
       <div className="mb-4">
         <span
-          className="rounded-full border px-3 py-1 text-sm font-medium backdrop-blur-sm"
+          className="rounded-full border px-3 py-1 text-xs font-medium"
           style={{
-            borderColor: darkMode ? 'rgba(59, 130, 246, 0.28)' : 'rgba(59, 130, 246, 0.20)',
+            borderColor: darkMode ? 'rgba(71, 161, 65, 0.30)' : 'rgba(71, 161, 65, 0.25)',
             backgroundColor: theme.chipBgHost,
             color: theme.primary,
           }}
@@ -54,20 +54,11 @@ export default function HostLabsSection({ theme, darkMode, lab, onOpenLab }: Hos
         {/* Lab card */}
         <div className="relative" style={{ height: CARD_HEIGHT }}>
           <div
-            className="absolute inset-x-0 top-0 h-[1.5px] rounded-t-3xl z-10 pointer-events-none"
-            style={{
-              background: `linear-gradient(to right, transparent, rgba(59, 130, 246, 0.55), transparent)`,
-            }}
-          />
-          <div
-            className="h-full cursor-pointer relative rounded-3xl border p-6 flex flex-col transition duration-200 hover:-translate-y-[2px] backdrop-blur-sm"
+            className="h-full cursor-pointer relative rounded-2xl border p-6 flex flex-col transition-colors duration-150 hover:border-primary/40 shadow-xs"
             onClick={openHostLab}
             style={{
               borderColor: theme.border,
               backgroundColor: theme.cardBg,
-              boxShadow: darkMode
-                ? '0 8px 30px rgba(0,0,0,0.30)'
-                : '0 8px 30px rgba(44,62,80,0.07)',
             }}
           >
             <div className="flex items-start justify-between gap-3">

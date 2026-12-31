@@ -6,7 +6,6 @@ import AIDeadlineDemo from "@/components/demos/AIDeadlineDemo";
 import AIReviewDemo from "@/components/demos/AIReviewDemo";
 import AIReadingDemo from "@/components/demos/AIReadingDemo";
 import { motion } from "framer-motion";
-import { Sparkles } from "lucide-react";
 
 export function WavyScrollLine() {
   const containerRef = useRef<HTMLDivElement>(null);
@@ -103,26 +102,26 @@ export function WavyScrollLine() {
         />
       </svg>
 
-      {/* Animated glowing path */}
+      {/* Animated progress path */}
       <svg
         viewBox="0 0 200 1050"
-        className="absolute left-1/2 -translate-x-1/2 w-[200px] h-full stroke-primary drop-shadow-[0_0_12px_rgba(65,120,192,0.6)] pointer-events-none"
+        className="absolute left-1/2 -translate-x-1/2 w-[200px] h-full stroke-primary pointer-events-none"
         preserveAspectRatio="none"
         fill="transparent"
       >
         <motion.path
           d="M 100 50 C 150 120, 150 180, 100 250 C 50 320, 50 380, 100 450 C 150 520, 150 580, 100 650 C 50 720, 50 780, 100 850"
-          strokeWidth="4"
+          strokeWidth="3"
           strokeLinecap="round"
           animate={{ pathLength: pathTarget }}
           transition={{ duration: moveMs / 1000, ease: "easeInOut" }}
         />
       </svg>
 
-      {/* Icon that follows the path perfectly */}
+      {/* Clean indicator dot that follows the path */}
       <div className="absolute left-1/2 -translate-x-1/2 w-[200px] h-full pointer-events-none z-10 hidden xl:block">
         <motion.div
-          className="absolute flex items-center justify-center w-12 h-12 bg-background border border-border/50 rounded-full shadow-lg pointer-events-auto"
+          className="absolute flex items-center justify-center w-5 h-5 bg-card border-2 border-primary rounded-full shadow-xs"
           style={{
             offsetPath:
               'path("M 100 50 C 150 120, 150 180, 100 250 C 50 320, 50 380, 100 450 C 150 520, 150 580, 100 650 C 50 720, 50 780, 100 850")',
@@ -134,7 +133,7 @@ export function WavyScrollLine() {
           }}
           transition={{ duration: moveMs / 1000, ease: "easeInOut" }}
         >
-          <Sparkles className="w-6 h-6 text-primary" />
+          <span className="w-2 h-2 rounded-full bg-primary" />
         </motion.div>
       </div>
 

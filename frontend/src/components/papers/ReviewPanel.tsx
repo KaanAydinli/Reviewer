@@ -142,7 +142,7 @@ export function ReviewPanel({ paper: _paper, reviewer, onUpdated }: Props) {
         <button
           type="button"
           onClick={() => setMode(mode === 'reschedule' ? 'idle' : 'reschedule')}
-          className="rounded-lg border border-sky-500/40 bg-sky-500/10 px-3 py-2 text-sm text-sky-700 dark:text-sky-300 hover:bg-sky-500/15"
+          className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm text-amber-700 dark:text-amber-300 hover:bg-amber-500/15"
         >
           Reschedule
         </button>

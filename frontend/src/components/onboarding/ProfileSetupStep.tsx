@@ -111,7 +111,7 @@ export function ProfileSetupStep({ currentStep, formData: initialFormData, onNex
           animate={{ scale: 1 }}
           transition={{ delay: 0.2, type: "spring" }}
         >
-          <div className="w-16 h-16 rounded-2xl bg-gradient-to-br from-primary/20 to-primary/10 flex items-center justify-center border border-primary/20">
+          <div className="w-14 h-14 rounded-2xl bg-primary/10 flex items-center justify-center border border-primary/20">
             <User className="w-8 h-8 text-primary" />
           </div>
         </motion.div>
@@ -194,7 +194,7 @@ export function ProfileSetupStep({ currentStep, formData: initialFormData, onNex
           animate={{ scale: 1 }}
           transition={{ delay: 0.2, type: "spring" }}
         >
-          <div className="w-16 h-16 rounded-2xl bg-gradient-to-br from-primary/20 to-primary/10 flex items-center justify-center border border-primary/20">
+          <div className="w-14 h-14 rounded-2xl bg-primary/10 flex items-center justify-center border border-primary/20">
             <GraduationCap className="w-8 h-8 text-primary" />
           </div>
         </motion.div>
@@ -301,7 +301,7 @@ export function ProfileSetupStep({ currentStep, formData: initialFormData, onNex
           animate={{ scale: 1 }}
           transition={{ delay: 0.2, type: "spring" }}
         >
-          <div className="w-16 h-16 rounded-2xl bg-gradient-to-br from-primary/20 to-primary/10 flex items-center justify-center border border-primary/20">
+          <div className="w-14 h-14 rounded-2xl bg-primary/10 flex items-center justify-center border border-primary/20">
             <Camera className="w-8 h-8 text-primary" />
           </div>
         </motion.div>

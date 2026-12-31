@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { useTheme } from 'next-themes';
-import { Leaf } from 'lucide-react';
+import { Loader2 } from 'lucide-react';
 import { useRouter, usePathname, useSearchParams } from 'next/navigation';
 import LabsHeader from '@/components/dashboard/LabsHeader';
 import HostLabsSection from '@/components/dashboard/HostLabsSection';
@@ -155,20 +155,20 @@ export default function DashboardPage() {
 
   const theme = {
     bg: darkMode ? '#0e1116' : '#fafbfc',
-    surface: darkMode ? '#131722' : '#f8fafb',
+    surface: darkMode ? '#131722' : '#ffffff',
     text: darkMode ? '#f5f7fa' : '#2c3e50',
-    muted: darkMode ? '#a7b0c0' : '#7f8c8d',
-    border: darkMode ? 'rgba(42,49,66,0.85)' : 'rgba(221,228,234,0.9)',
-    primary: '#3b82f6',
-    secondary: '#2563eb',
-    tertiary: '#1d4ed8',
-    chipBgHost: darkMode ? 'rgba(59, 130, 246, 0.15)' : 'rgba(59, 130, 246, 0.08)',
-    chipBgAttendee: darkMode ? 'rgba(37, 99, 235, 0.15)' : 'rgba(37, 99, 235, 0.08)',
-    hoverHost: darkMode ? 'rgba(59, 130, 246, 0.08)' : 'rgba(59, 130, 246, 0.04)',
-    hoverAttendee: darkMode ? 'rgba(37, 99, 235, 0.09)' : 'rgba(37, 99, 235, 0.04)',
-    danger: '#ef4444',
-    cardBg: darkMode ? 'rgba(19,23,34,0.70)' : 'rgba(248,250,251,0.80)',
-    innerBg: darkMode ? 'rgba(14,17,22,0.50)' : 'rgba(255,255,255,0.55)',
+    muted: darkMode ? '#a7b0c0' : '#64748b',
+    border: darkMode ? 'rgba(42,49,66,0.9)' : 'rgba(221,228,234,0.9)',
+    primary: '#47a141',
+    secondary: '#27ae60',
+    tertiary: '#1c451c',
+    chipBgHost: darkMode ? 'rgba(71, 161, 65, 0.16)' : 'rgba(71, 161, 65, 0.10)',
+    chipBgAttendee: darkMode ? 'rgba(39, 174, 96, 0.16)' : 'rgba(39, 174, 96, 0.10)',
+    hoverHost: darkMode ? 'rgba(71, 161, 65, 0.08)' : 'rgba(71, 161, 65, 0.05)',
+    hoverAttendee: darkMode ? 'rgba(39, 174, 96, 0.09)' : 'rgba(39, 174, 96, 0.05)',
+    danger: '#e74c3c',
+    cardBg: darkMode ? '#131722' : '#ffffff',
+    innerBg: darkMode ? '#1a2030' : '#f4f6f8',
   };
 
   const [sortOrder, setSortOrder] = useState<'name' | 'recent'>('recent');
@@ -212,9 +212,9 @@ export default function DashboardPage() {
         style={{ color: theme.text }}
       >
         <div className="relative z-10 mx-auto w-full max-w-6xl px-6 py-10 flex-1 flex flex-col items-center justify-center">
-           <Leaf className="w-10 h-10 text-primary animate-pulse mb-6" style={{ filter: 'drop-shadow(0 0 15px rgba(71,161,65,0.4))' }} />
-           <p className="text-sm font-medium tracking-wide opacity-50 uppercase">
-             {isAutoJoining ? 'Joining lab' : 'Syncing workspace'}
+           <Loader2 className="w-7 h-7 text-primary animate-spin mb-4" />
+           <p className="text-sm font-medium text-muted-foreground">
+             {isAutoJoining ? 'Joining lab...' : 'Loading workspace...'}
            </p>
         </div>
       </main>
@@ -359,8 +359,8 @@ export default function DashboardPage() {
                   </button>
                   <button
                     type="button"
-                    className="flex-[2] rounded-xl px-4 py-2.5 text-sm font-bold transition-all hover:opacity-90 active:scale-[0.98]"
-                    style={{ backgroundColor: theme.tertiary, color: 'white' }}
+                    className="flex-[2] rounded-xl px-4 py-2.5 text-sm font-medium transition-opacity hover:opacity-90"
+                    style={{ backgroundColor: theme.primary, color: 'white' }}
                     disabled={isActionLoading || !inviteCode.trim()}
                     onClick={handleJoinLab}
                   >

@@ -38,20 +38,20 @@ export function CalendarOverlayModal({ isOpen, onClose, labId, role, reviewerId 
   const darkMode = resolvedTheme === 'dark';
   const theme = {
     bg: darkMode ? '#0e1116' : '#fafbfc',
-    surface: darkMode ? '#131722' : '#f8fafb',
+    surface: darkMode ? '#131722' : '#ffffff',
     text: darkMode ? '#f5f7fa' : '#2c3e50',
-    muted: darkMode ? '#a7b0c0' : '#7f8c8d',
-    border: darkMode ? 'rgba(42,49,66,0.85)' : 'rgba(221,228,234,0.9)',
-    primary: '#3b82f6',
-    secondary: '#2563eb',
-    tertiary: '#1d4ed8',
-    chipBgHost: darkMode ? 'rgba(59, 130, 246, 0.15)' : 'rgba(59, 130, 246, 0.08)',
-    chipBgAttendee: darkMode ? 'rgba(37, 99, 235, 0.15)' : 'rgba(37, 99, 235, 0.08)',
-    hoverHost: darkMode ? 'rgba(59, 130, 246, 0.08)' : 'rgba(59, 130, 246, 0.04)',
-    hoverAttendee: darkMode ? 'rgba(37, 99, 235, 0.09)' : 'rgba(37, 99, 235, 0.04)',
-    danger: '#ef4444',
-    cardBg: darkMode ? 'rgba(19,23,34,0.70)' : 'rgba(248,250,251,0.80)',
-    innerBg: darkMode ? 'rgba(14,17,22,0.50)' : 'rgba(255,255,255,0.55)',
+    muted: darkMode ? '#a7b0c0' : '#64748b',
+    border: darkMode ? 'rgba(42,49,66,0.9)' : 'rgba(221,228,234,0.9)',
+    primary: '#47a141',
+    secondary: '#27ae60',
+    tertiary: '#3d8e38',
+    chipBgHost: darkMode ? 'rgba(71, 161, 65, 0.16)' : 'rgba(71, 161, 65, 0.08)',
+    chipBgAttendee: darkMode ? 'rgba(39, 174, 96, 0.16)' : 'rgba(39, 174, 96, 0.08)',
+    hoverHost: darkMode ? 'rgba(71, 161, 65, 0.08)' : 'rgba(71, 161, 65, 0.04)',
+    hoverAttendee: darkMode ? 'rgba(39, 174, 96, 0.09)' : 'rgba(39, 174, 96, 0.04)',
+    danger: '#e74c3c',
+    cardBg: darkMode ? '#131722' : '#ffffff',
+    innerBg: darkMode ? '#1a2030' : '#f4f6f8',
   };
 
   return createPortal(

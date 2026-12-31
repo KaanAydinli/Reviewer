@@ -61,7 +61,7 @@ export function EmailVerificationStep({ email = "m@example.com", onNext }: Email
         animate={{ scale: 1 }}
         transition={{ delay: 0.2, type: "spring", stiffness: 200 }}
       >
-        <div className="w-20 h-20 rounded-2xl bg-gradient-to-br from-primary/20 to-primary/10 flex items-center justify-center border border-primary/20 shadow-lg shadow-primary/10">
+        <div className="w-16 h-16 rounded-2xl bg-primary/10 flex items-center justify-center border border-primary/20">
           <AnimatePresence mode="wait">
             {!isVerified ? (
               <motion.div

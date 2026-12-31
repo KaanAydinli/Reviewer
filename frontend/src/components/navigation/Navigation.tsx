@@ -7,7 +7,7 @@ import { usePathname } from 'next/navigation';
 import {
   CalendarFold,
   BellDot,
-  Leaf,
+  BookOpen,
   ChevronRight,
   User,
   LogOut,
@@ -228,15 +228,15 @@ export default function Navigation() {
 
   return (
     <>
-      <nav className="h-16 bg-white/60 dark:bg-black/40 backdrop-blur-xl border-b border-neutral-200 dark:border-neutral-800/50 px-8 flex items-center justify-between transition sticky top-0 z-50">
+      <nav className="h-16 bg-background/85 backdrop-blur-md border-b border-border px-8 flex items-center justify-between transition sticky top-0 z-50">
         {/* LEFT */}
         <div className="flex items-center gap-1">
-          <Link href="/dashboard" className="flex items-center gap-2 hover:opacity-80 transition-opacity">
-            <div className="w-8 h-8 rounded-lg bg-primary flex items-center justify-center shadow-lg shadow-primary/20">
-              <Leaf className="w-4 h-4 text-white" />
+          <Link href="/dashboard" className="flex items-center gap-2.5 hover:opacity-80 transition-opacity">
+            <div className="w-7 h-7 rounded-md bg-primary flex items-center justify-center">
+              <BookOpen className="w-3.5 h-3.5 text-white" />
             </div>
-            <span className="text-xl font-bold tracking-tight text-neutral-900 dark:text-white">
-              Reviewer
+            <span className="text-lg font-semibold tracking-tight text-foreground">
+              Re<span className="text-primary">viewer</span>
             </span>
           </Link>
 

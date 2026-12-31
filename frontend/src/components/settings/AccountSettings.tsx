@@ -432,7 +432,7 @@ export default function AccountSettingsPage({
                             initial={{ opacity: 0, height: 0 }}
                             animate={{ opacity: 1, height: "auto" }}
                             exit={{ opacity: 0, height: 0 }}
-                            className="mb-6 p-4 rounded-xl bg-sky-500/10 border border-sky-500/20 text-sky-600 dark:text-sky-400 text-sm flex items-center gap-3"
+                            className="mb-6 p-4 rounded-xl bg-primary/10 border border-primary/20 text-primary text-sm flex items-center gap-3"
                           >
                             <CheckCircle2 size={18} />
                             {successMsg}
@@ -547,7 +547,7 @@ export default function AccountSettingsPage({
                     <SlideToReveal 
                       text={hostLab?.inviteCode ?? "-"} 
                       theme={{ 
-                        primary: '#3b82f6', 
+                        primary: '#47a141', 
                         border: 'rgba(42,49,66,0.15)',
                         innerBg: 'rgba(255,255,255,0.05)'
                       }} 

@@ -92,17 +92,17 @@ export default function LabContent({
     surface: darkMode ? '#131722' : '#ffffff',
     surfaceMuted: darkMode ? 'rgba(24,29,42,0.92)' : 'rgba(248,250,251,0.92)',
     text: darkMode ? '#f5f7fa' : '#2c3e50',
-    muted: darkMode ? '#a7b0c0' : '#7f8c8d',
+    muted: darkMode ? '#a7b0c0' : '#64748b',
     border: darkMode ? 'rgba(42,49,66,0.9)' : 'rgba(221,228,234,0.9)',
-    primary: '#4178c0',
-    secondary: '#2980b9',
-    tertiary: '#3498db',
+    primary: '#47a141',
+    secondary: '#27ae60',
+    tertiary: '#3d8e38',
     innerBg: darkMode ? 'rgba(255,255,255,0.03)' : 'rgba(0,0,0,0.02)',
-    deepLeaf: '#1a3a5a',
-    chipBgHost: darkMode ? 'rgba(65,120,192,0.12)' : 'rgba(65,120,192,0.08)',
-    chipBgAttendee: darkMode ? 'rgba(41,128,185,0.18)' : 'rgba(41,128,185,0.08)',
-    hoverHost: darkMode ? 'rgba(65,120,192,0.08)' : 'rgba(65,120,192,0.05)',
-    hoverAttendee: darkMode ? 'rgba(41,128,185,0.12)' : 'rgba(41,128,185,0.05)',
+    deepLeaf: '#1c451c',
+    chipBgHost: darkMode ? 'rgba(71,161,65,0.14)' : 'rgba(71,161,65,0.08)',
+    chipBgAttendee: darkMode ? 'rgba(39,174,96,0.16)' : 'rgba(39,174,96,0.08)',
+    hoverHost: darkMode ? 'rgba(71,161,65,0.08)' : 'rgba(71,161,65,0.05)',
+    hoverAttendee: darkMode ? 'rgba(39,174,96,0.10)' : 'rgba(39,174,96,0.05)',
     danger: '#e74c3c',
   };
 
@@ -134,11 +134,7 @@ export default function LabContent({
           />
         </div>
 
-        <div className="glass-card rounded-3xl overflow-hidden relative">
-          <div className="absolute top-0 left-0 w-full h-[2px] bg-gradient-to-r from-transparent via-primary/30 to-transparent opacity-80 shadow-sm" />
-          <div className="absolute -top-40 -right-40 w-80 h-80 bg-gradient-radial from-primary/10 via-primary/5 to-transparent rounded-full blur-[120px] pointer-events-none z-0" />
-          <div className="absolute -bottom-40 -left-40 w-80 h-80 bg-gradient-radial from-secondary/10 via-secondary/5 to-transparent rounded-full blur-[100px] pointer-events-none z-0" />
-
+        <div className="bg-card border border-border rounded-2xl overflow-hidden relative shadow-xs">
           <div className="relative z-10 w-full">
             <TabNavigation
               activeTab={activeTab}

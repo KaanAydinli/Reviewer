@@ -174,39 +174,18 @@ export function OnboardingWizard({
       </header>
 
       {/* Main Content Area */}
-      <div className="flex-1 flex flex-col items-center justify-center p-6 relative">
-        {/* Background */}
-        <div className="fixed top-0 left-0 w-full h-full overflow-hidden pointer-events-none z-0">
-          <div className="absolute top-[-10%] left-[-10%] w-[40%] h-[40%] bg-primary/15 rounded-full blur-[120px] mix-blend-screen opacity-40"></div>
-          <div className="absolute bottom-[-10%] right-[-10%] w-[50%] h-[50%] bg-accent/15 rounded-full blur-[150px] mix-blend-screen opacity-40"></div>
-
-          {/* Subtle background leaf */}
-          <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 opacity-[0.02] dark:opacity-[0.008]">
-            <Leaf className="w-[600px] h-[600px] text-foreground" strokeWidth={0.5} />
-          </div>
-        </div>
-
+      <div className="flex-1 flex flex-col items-center justify-center p-6 relative bg-background">
         {/* Progress Bar */}
-        <motion.div
-          className="w-full max-w-md mb-8 relative z-10"
-          initial={{ opacity: 0, y: -20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.6, delay: 0.1 }}
-        >
-          <div className="flex items-center justify-between mb-3">
-            <span className="text-sm font-medium text-muted-foreground">
+        <div className="w-full max-w-md mb-6 relative z-10">
+          <div className="flex items-center justify-between mb-2">
+            <span className="text-xs font-medium text-muted-foreground">
               Step {currentStepIndex + 1} of {steps.length}
             </span>
           </div>
 
-          {/* Progress Bar with enhanced styling */}
-          <div className="relative">
-            {/* Background track with gradient */}
-            <div className="w-full bg-gradient-to-r from-secondary/40 via-secondary/60 to-secondary/40 rounded-full h-2 backdrop-blur-sm border border-border/30 shadow-inner" />
-
-            {/* Enhanced progress fill */}
+          <div className="relative h-1.5 w-full bg-muted rounded-full overflow-hidden">
             <motion.div
-              className="absolute top-0 left-0 bg-gradient-to-r from-primary via-primary to-primary/90 h-full rounded-full shadow-lg shadow-primary/20"
+              className="absolute top-0 left-0 bg-primary h-full rounded-full"
               initial={{ width: '0%' }}
               animate={{
                 width:
@@ -216,103 +195,36 @@ export function OnboardingWizard({
                       ? '100%'
                       : '0%',
               }}
-              transition={{ duration: 0.8, ease: 'easeOut' }}
-            />
-
-            {/* Subtle shimmer effect */}
-            <motion.div
-              className="absolute top-0 left-0 h-full rounded-full bg-gradient-to-r from-transparent via-white/20 to-transparent opacity-0 overflow-hidden"
-              animate={{
-                opacity: currentStepIndex > 0 ? [0, 0.6, 0] : 0,
-                x: ['-100%', '100%'],
-              }}
-              transition={{
-                duration: 2,
-                repeat: Infinity,
-                repeatDelay: 3,
-                ease: 'easeInOut',
-              }}
-              style={{
-                width:
-                  steps.length > 1
-                    ? `${(currentStepIndex / (steps.length - 1)) * 100}%`
-                    : currentStepIndex > 0
-                      ? '100%'
-                      : '0%',
-              }}
+              transition={{ duration: 0.4, ease: 'easeOut' }}
             />
           </div>
 
-          {/* Enhanced Step Dots */}
-          <div className="relative flex justify-between mt-4">
+          <div className="relative flex justify-between mt-3">
             {steps.map((step, index) => (
-              <motion.div
+              <div
                 key={step}
-                className={`w-3 h-3 rounded-full transition-all duration-300 relative ring-1 ${
+                className={`w-2.5 h-2.5 rounded-full transition-colors ${
                   index <= currentStepIndex
-                    ? 'bg-gradient-to-br from-primary via-primary to-primary/90 shadow-lg shadow-primary/30 ring-primary/20'
-                    : 'bg-gradient-to-br from-secondary/80 to-secondary border-2 border-border/50 ring-border/20'
+                    ? 'bg-primary'
+                    : 'bg-border'
                 }`}
-                initial={{ scale: 0 }}
-                animate={{
-                  scale: index <= currentStepIndex ? [1, 1.2, 1] : 1,
-                }}
-                transition={{
-                  delay: index * 0.1,
-                  scale: {
-                    duration: 0.4,
-                    ease: 'easeOut',
-                  },
-                }}
-              >
-                {/* Inner glow for active dots */}
-                {index <= currentStepIndex && (
-                  <motion.div
-                    className="absolute inset-0 rounded-full bg-gradient-to-br from-white/30 to-transparent"
-                    initial={{ opacity: 0 }}
-                    animate={{ opacity: [0, 1, 0] }}
-                    transition={{
-                      duration: 2,
-                      repeat: Infinity,
-                      ease: 'easeInOut',
-                    }}
-                  />
-                )}
-              </motion.div>
+              />
             ))}
           </div>
-        </motion.div>
+        </div>
 
         {/* Main Card Container */}
-        <motion.div
-          className="glass-card w-full max-w-md mx-auto rounded-3xl p-6 sm:p-8 relative overflow-hidden shadow-2xl shadow-black/10 dark:shadow-black/40 border-[1.5px] border-border/60 backdrop-blur-2xl h-[75vh]"
-          initial={{ opacity: 0, scale: 0.95, y: 20 }}
-          animate={{ opacity: 1, scale: 1, y: 0 }}
-          transition={{ duration: 0.8, ease: 'easeOut' }}
-        >
-          {/* Glow effects */}
-          <div className="absolute top-0 left-0 w-full h-[2px] bg-gradient-to-r from-transparent via-primary/60 to-transparent opacity-80 shadow-sm" />
-          <div className="absolute -top-40 -right-40 w-80 h-80 bg-gradient-radial from-primary/15 via-primary/5 to-transparent rounded-full blur-[120px] pointer-events-none" />
-          <div className="absolute -bottom-40 -left-40 w-80 h-80 bg-gradient-radial from-accent/12 via-accent/3 to-transparent rounded-full blur-[100px] pointer-events-none" />
-
+        <div className="bg-card w-full max-w-md mx-auto rounded-2xl p-6 sm:p-8 relative border border-border shadow-sm min-h-[480px] flex flex-col justify-between">
           <div className="relative z-10 flex flex-col h-full justify-between">
-            {/* Enhanced Brand Icon */}
-            <motion.div
-              className="flex justify-center mb-8"
-              initial={{ opacity: 0, y: -10 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: 0.3 }}
-            ></motion.div>
-
             {/* Step Content */}
             <div className="flex-1 flex flex-col justify-center">
               <AnimatePresence mode="wait">
                 <motion.div
                   key={currentStep}
-                  initial={{ opacity: 0, y: 10 }}
+                  initial={{ opacity: 0, y: 8 }}
                   animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, y: -10 }}
-                  transition={{ duration: 0.2, ease: 'easeOut' }}
+                  exit={{ opacity: 0, y: -8 }}
+                  transition={{ duration: 0.18, ease: 'easeOut' }}
                   className="flex flex-col h-full justify-center"
                 >
                   {renderStepContent()}
@@ -320,48 +232,37 @@ export function OnboardingWizard({
               </AnimatePresence>
             </div>
 
-            {/* Enhanced Navigation */}
-            <motion.div className="flex items-center justify-between mt-8">
+            {/* Navigation */}
+            <div className="flex items-center justify-between mt-8">
               {canGoBack ? (
-                <motion.button
+                <button
                   onClick={handleBack}
-                  className="flex items-center gap-2 px-4 py-2 text-muted-foreground hover:text-foreground transition-all duration-200 rounded-xl hover:bg-gradient-to-br hover:from-secondary/50 hover:to-secondary/70 hover:shadow-sm border border-transparent hover:border-border/30"
-                  whileHover={{ x: -2, scale: 1.02 }}
-                  whileTap={{ scale: 0.98 }}
+                  className="flex items-center gap-2 px-3 py-2 text-sm text-muted-foreground hover:text-foreground transition-colors rounded-lg hover:bg-muted"
                 >
                   <ArrowLeft className="w-4 h-4" />
                   <span className="text-sm font-medium">Back</span>
-                </motion.button>
+                </button>
               ) : (
-                <div /> // Spacer
+                <div />
               )}
 
-              {/* Enhanced Progress indicator on mobile */}
               <div className="flex items-center gap-1 sm:hidden">
                 {steps.slice(0, -1).map((_, index) => (
                   <div
                     key={index}
-                    className={`w-1.5 h-1.5 rounded-full transition-all duration-300 ${
-                      index <= currentStepIndex
-                        ? 'bg-gradient-to-br from-primary to-primary/80 shadow-sm'
-                        : 'bg-secondary/60 border border-border/50'
+                    className={`w-1.5 h-1.5 rounded-full transition-colors ${
+                      index <= currentStepIndex ? 'bg-primary' : 'bg-border'
                     }`}
                   />
                 ))}
               </div>
-            </motion.div>
+            </div>
           </div>
-        </motion.div>
+        </div>
 
-        {/* Subtle hint text */}
-        <motion.p
-          className="text-xs text-muted-foreground mt-6 text-center max-w-md"
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          transition={{ delay: 1 }}
-        >
-          Setting up your research workspace with AI-powered collaboration tools
-        </motion.p>
+        <p className="text-xs text-muted-foreground mt-6 text-center max-w-md">
+          Setting up your research workspace
+        </p>
       </div>
     </div>
   );

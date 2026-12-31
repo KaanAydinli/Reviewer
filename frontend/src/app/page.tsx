@@ -2,330 +2,170 @@ import { Header } from '@/components/Header';
 import { AuthCard } from '@/components/AuthCard';
 import { WavyScrollLine } from '@/components/WavyLine';
 import { FAQ } from '@/components/FAQ';
-import { BookOpen, Sparkles, Workflow, BarChart3, TrendingUp } from 'lucide-react';
+import { BookOpen } from 'lucide-react';
 import Link from 'next/link';
-import { DashboardBackground } from '@/components/dashboard/DashboardBackground';
+
+const FEATURES = [
+  {
+    index: '01',
+    title: 'Intelligent Paper Assignment',
+    description:
+      'Match manuscripts with reviewers based on expertise, availability, and current workload without manual coordination.',
+    points: [
+      'Expertise-based matching',
+      'Real-time availability tracking',
+      'Balanced workload distribution',
+    ],
+  },
+  {
+    index: '02',
+    title: 'Direct Overleaf Integration',
+    description:
+      'Format checks, reference verification, and AI review comments flow straight into your LaTeX project.',
+    points: [
+      'Inline comments on specific lines',
+      'Venue format and citation checks',
+      'Structured review rounds',
+    ],
+  },
+  {
+    index: '03',
+    title: 'Lab Analytics & Deadlines',
+    description:
+      'Track review progress, monitor turnaround times, and keep every submission on schedule.',
+    points: [
+      'Stage-by-stage progress tracking',
+      'Reviewer scores and activity history',
+      'Shared lab calendar and reminders',
+    ],
+  },
+];
 
 export default function Home() {
   return (
-    <div className="min-h-screen flex flex-col relative overflow-hidden">
-      <DashboardBackground />
-
-      {/* Header */}
+    <div className="min-h-screen flex flex-col bg-background text-foreground">
       <Header showNavigation={true} />
 
       {/* Hero Section */}
-      <main className="flex-1 shrink-0 flex flex-col lg:flex-row items-center justify-center max-w-7xl mx-auto px-6 py-24 gap-16 relative z-10 w-full min-h-[calc(100vh-4rem)]">
+      <main className="flex-1 shrink-0 flex flex-col lg:flex-row items-center justify-between max-w-6xl mx-auto px-6 py-20 lg:py-28 gap-16 w-full min-h-[calc(100vh-4rem)]">
         {/* Left Side: Copy */}
         <div className="flex-1 flex flex-col justify-center text-center lg:text-left">
-          <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-secondary text-sm font-medium text-foreground w-fit mx-auto lg:mx-0 mb-8 border border-border/50 shadow-sm">
-            <span className="flex h-2 w-2 rounded-full bg-primary animate-pulse fade-in"></span>
+          <p className="text-sm font-medium text-primary tracking-wide mb-4">
             Automated Academic Review
-          </div>
-
-          <h1 className="text-5xl lg:text-7xl font-bold tracking-tighter text-foreground mb-6 leading-[1.1]">
-            Elevate your <br className="hidden lg:block" />
-            <span className="text-transparent bg-clip-text bg-gradient-to-r from-primary to-accent-foreground dark:to-accent">
-              research labs.
-            </span>
-          </h1>
-
-          <p className="text-xl text-muted-foreground mb-10 max-w-2xl mx-auto lg:mx-0 leading-relaxed font-light">
-            Empower hosts and reviewers with automated paper assignments, AI-driven feedback,
-            and intelligent lab management.
           </p>
 
-          <div className="flex flex-col sm:flex-row items-center gap-4 justify-center lg:justify-start">
-            <div className="flex -space-x-4">
-              {[1, 2, 3, 4].map((i) => (
-                <div
-                  key={i}
-                  className="w-12 h-12 rounded-full border-2 border-background flex items-center justify-center text-xs font-medium shadow-sm bg-secondary"
-                >
-                  {i === 1 ? (
-                    <Sparkles className="w-5 h-5 text-primary" />
-                  ) : i === 2 ? (
-                    <Workflow className="w-5 h-5 text-sky-600" />
-                  ) : i === 3 ? (
-                    <BarChart3 className="w-5 h-5 text-blue-700" />
-                  ) : (
-                    <TrendingUp className="w-5 h-5 text-[#1c3a63] dark:text-sky-400" />
-                  )}
-                </div>
-              ))}
-            </div>
-            <div className="text-sm text-muted-foreground font-medium">
-              Join <strong className="text-foreground">top researchers</strong> today
-            </div>
-          </div>
+          <h1 className="text-5xl lg:text-6xl font-semibold tracking-tight text-foreground mb-5 leading-[1.08]">
+            Elevate your <br className="hidden lg:block" />
+            <span className="text-primary">research labs.</span>
+          </h1>
+
+          <p className="text-lg text-muted-foreground max-w-md mx-auto lg:mx-0 leading-relaxed">
+            Automated paper reviews and lab management for research teams.
+          </p>
         </div>
 
-        {/* Right Side: Auth Card container */}
-        <div
-          id="auth"
-          className="flex-1 w-full max-w-md opacity-0 animate-[fade-in-up_1s_ease-out_forwards] flex items-center justify-center h-[500px]"
-        >
+        {/* Right Side: Auth Card */}
+        <div id="auth" className="w-full max-w-md flex items-center justify-center">
           <AuthCard />
         </div>
       </main>
 
       {/* Pipeline Section */}
-      <div
+      <section
         id="how-it-works"
-        className="relative z-10 w-full bg-background pt-12 pb-24 scroll-mt-24"
+        className="w-full border-t border-border bg-background pt-20 pb-24 scroll-mt-16"
       >
-        <div className="text-center mb-8 px-6">
-          <h2 className="text-3xl lg:text-4xl font-bold text-foreground mb-4 tracking-tight">
-            Seamless AI Pipeline
+        <div className="text-center mb-10 px-6">
+          <h2 className="text-3xl font-semibold text-foreground mb-3 tracking-tight">
+            How it works
           </h2>
-          <p className="text-lg text-muted-foreground max-w-2xl mx-auto">
-            From dashboard assignment to automated review generation, watch the data flow naturally.
+          <p className="text-base text-muted-foreground max-w-xl mx-auto">
+            From assignment to inline Overleaf comments, every stage stays in one place.
           </p>
         </div>
 
         <WavyScrollLine />
-      </div>
+      </section>
 
       {/* Features Section */}
-      <div id="features" className="relative z-10 w-full bg-muted/30 pt-16 pb-24 scroll-mt-24">
-        <div className="max-w-7xl mx-auto px-6">
-          <div className="text-center mb-16">
-            <h2 className="text-3xl lg:text-4xl font-bold text-foreground mb-4 tracking-tight">
-              Powerful Features
+      <section
+        id="features"
+        className="w-full border-t border-border bg-muted/40 py-24 scroll-mt-16"
+      >
+        <div className="max-w-6xl mx-auto px-6">
+          <div className="max-w-2xl mb-14">
+            <h2 className="text-3xl font-semibold text-foreground mb-3 tracking-tight">
+              Built for research teams
             </h2>
-            <p className="text-lg text-muted-foreground max-w-2xl mx-auto">
-              Everything you need to streamline academic review processes and enhance collaboration.
+            <p className="text-base text-muted-foreground">
+              Everything you need to run internal paper reviews without spreadsheet overhead.
             </p>
           </div>
 
-          <div className="space-y-16">
-            {/* Feature Row 1 */}
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-12 items-center">
-              <div>
-                <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-muted/30 backdrop-blur-sm text-primary text-sm font-medium mb-4 border border-border/50">
-                  <Sparkles className="w-4 h-4" />
-                  AI Assignment
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+            {FEATURES.map((feature) => (
+              <div
+                key={feature.index}
+                className="rounded-2xl border border-border bg-card p-8 flex flex-col justify-between"
+              >
+                <div>
+                  <span className="text-xs font-mono font-medium text-primary">
+                    {feature.index}
+                  </span>
+                  <h3 className="text-lg font-semibold text-foreground mt-3 mb-2">
+                    {feature.title}
+                  </h3>
+                  <p className="text-sm text-muted-foreground leading-relaxed mb-6">
+                    {feature.description}
+                  </p>
                 </div>
-                <h3 className="text-2xl font-bold text-foreground mb-4">
-                  Intelligent Paper Assignment
-                </h3>
-                <p className="text-lg text-muted-foreground mb-6 ">
-                  Our AI algorithms automatically match papers with reviewers based on expertise,
-                  availability, and workload. No more manual coordination headaches.
-                </p>
-                <ul className="space-y-2 text-muted-foreground">
-                  <li className="flex items-center gap-2">
-                    <div className="w-1.5 h-1.5 rounded-full bg-primary"></div>
-                    Expertise-based matching using semantic analysis
-                  </li>
-                  <li className="flex items-center gap-2">
-                    <div className="w-1.5 h-1.5 rounded-full bg-primary"></div>
-                    Real-time availability tracking
-                  </li>
-                  <li className="flex items-center gap-2">
-                    <div className="w-1.5 h-1.5 rounded-full bg-primary"></div>
-                    Fair workload distribution
-                  </li>
+                <ul className="space-y-2 text-sm text-muted-foreground border-t border-border pt-5">
+                  {feature.points.map((point) => (
+                    <li key={point} className="flex items-center gap-2.5">
+                      <span className="w-1.5 h-1.5 rounded-full bg-primary shrink-0" />
+                      <span>{point}</span>
+                    </li>
+                  ))}
                 </ul>
               </div>
-              <div className="lg:order-2">
-                <div className="aspect-[4/3] rounded-2xl p-8 flex items-center justify-center">
-                  <div className="text-center">
-                    <Sparkles className="w-24 h-24 mx-auto text-primary mb-4" />
-                    <p className="text-sm text-muted-foreground">AI Assignment Demo</p>
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            {/* Feature Row 2 */}
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-12 items-center">
-              <div className="lg:order-1">
-                <div className="aspect-[4/3] rounded-2xl  p-8 flex items-center justify-center">
-                  <div className="text-center">
-                    <Workflow className="w-24 h-24 mx-auto text-primary mb-4" />
-                    <p className="text-sm text-muted-foreground">Collaborative Workflow</p>
-                  </div>
-                </div>
-              </div>
-              <div className="lg:order-2">
-                <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-muted/30 backdrop-blur-sm text-primary text-sm font-medium mb-4 border border-border/50">
-                  <Workflow className="w-4 h-4" />
-                  Workflow
-                </div>
-                <h3 className="text-2xl font-bold text-foreground mb-4">
-                  Seamless Collaboration
-                </h3>
-                <p className="text-lg text-muted-foreground mb-6">
-                  Real-time AI-assisted feedback flows directly into your review workflow with
-                  collaborative editing features built in.
-                </p>
-                <ul className="space-y-2 text-muted-foreground">
-                  <li className="flex items-center gap-2">
-                    <div className="w-1.5 h-1.5 rounded-full bg-primary"></div>
-                    Real-time collaborative editing
-                  </li>
-                  <li className="flex items-center gap-2">
-                    <div className="w-1.5 h-1.5 rounded-full bg-primary"></div>
-                    AI-powered feedback suggestions
-                  </li>
-                  <li className="flex items-center gap-2">
-                    <div className="w-1.5 h-1.5 rounded-full bg-primary"></div>
-                    Version control and change tracking
-                  </li>
-                </ul>
-              </div>
-            </div>
-
-            {/* Feature Row 3 */}
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-12 items-center">
-              <div>
-                <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-muted/30 backdrop-blur-sm text-primary text-sm font-medium mb-4 border border-border/50">
-                  <BarChart3 className="w-4 h-4" />
-                  Analytics
-                </div>
-                <h3 className="text-2xl font-bold text-foreground mb-4">Comprehensive Analytics</h3>
-                <p className="text-lg text-muted-foreground mb-6">
-                  Track progress, monitor reviewer performance, and gain insights into your lab's
-                  productivity with detailed analytics and reporting.
-                </p>
-                <ul className="space-y-2 text-muted-foreground">
-                  <li className="flex items-center gap-2">
-                    <div className="w-1.5 h-1.5 rounded-full bg-primary"></div>
-                    Review progress tracking
-                  </li>
-                  <li className="flex items-center gap-2">
-                    <div className="w-1.5 h-1.5 rounded-full bg-primary"></div>
-                    Performance metrics and insights
-                  </li>
-                  <li className="flex items-center gap-2">
-                    <div className="w-1.5 h-1.5 rounded-full bg-primary"></div>
-                    Automated deadline management
-                  </li>
-                </ul>
-              </div>
-              <div className="lg:order-2">
-                <div className="aspect-[4/3] rounded-2xl  p-8 flex items-center justify-center">
-                  <div className="text-center">
-                    <TrendingUp className="w-24 h-24 mx-auto text-primary mb-4" />
-                    <p className="text-sm text-muted-foreground">Analytics Dashboard</p>
-                  </div>
-                </div>
-              </div>
-            </div>
+            ))}
           </div>
         </div>
-      </div>
+      </section>
 
       {/* FAQ Section */}
-      <div className="relative z-10 w-full bg-background pt-12 pb-24">
-        <div id="faq" className="scroll-mt-24">
-          <FAQ />
-        </div>
-      </div>
+      <section id="faq" className="w-full border-t border-border bg-background py-20 scroll-mt-16">
+        <FAQ />
+      </section>
 
-      {/* Comprehensive Footer */}
-      <footer className="relative z-10 border-t border-border bg-card">
-        <div className="max-w-7xl mx-auto px-6 py-12 md:py-16">
-          <div className="grid grid-cols-1 md:grid-cols-4 gap-8 md:gap-12">
-            <div className="col-span-1 md:col-span-1">
-              <div className="flex items-center gap-2 mb-4">
-                <div className="w-8 h-8 rounded-lg bg-primary flex items-center justify-center">
-                  <BookOpen className="w-4 h-4 text-white" />
-                </div>
-                <span className="text-lg font-bold tracking-tight text-foreground">
-                  Re<span className="text-primary">viewer</span>
-                </span>
-              </div>
-              <p className="text-sm text-muted-foreground">
-                Automating academic rigorousness. Built for modern research teams.
-              </p>
+      {/* Footer */}
+      <footer className="border-t border-border bg-card">
+        <div className="max-w-6xl mx-auto px-6 py-10 flex flex-col sm:flex-row items-center justify-between gap-6">
+          <div className="flex items-center gap-2.5">
+            <div className="w-7 h-7 rounded-md bg-primary flex items-center justify-center">
+              <BookOpen className="w-3.5 h-3.5 text-white" />
             </div>
-            <div>
-              <h3 className="font-semibold text-foreground mb-4">Platform</h3>
-              <ul className="space-y-3 text-sm text-muted-foreground">
-                <li>
-                  <button type="button" className="hover:text-primary transition-colors">
-                    Host Dashboard
-                  </button>
-                </li>
-                <li>
-                  <button type="button" className="hover:text-primary transition-colors">
-                    Reviewer Portal
-                  </button>
-                </li>
-                <li>
-                  <button type="button" className="hover:text-primary transition-colors">
-                    Integrations
-                  </button>
-                </li>
-                <li>
-                  <button type="button" className="hover:text-primary transition-colors">
-                    Pricing
-                  </button>
-                </li>
-              </ul>
-            </div>
-            <div>
-              <h3 className="font-semibold text-foreground mb-4">Resources</h3>
-              <ul className="space-y-3 text-sm text-muted-foreground">
-                <li>
-                  <Link href="/docs" className="hover:text-primary transition-colors">
-                    Documentation
-                  </Link>
-                </li>
-                <li>
-                  <a href="#faq" className="hover:text-primary transition-colors">
-                    Help Center / FAQ
-                  </a>
-                </li>
-                <li>
-                  <button type="button" className="hover:text-primary transition-colors">
-                    API Reference
-                  </button>
-                </li>
-                <li>
-                  <button type="button" className="hover:text-primary transition-colors">
-                    Blog
-                  </button>
-                </li>
-              </ul>
-            </div>
-            <div>
-              <h3 className="font-semibold text-foreground mb-4">Legal</h3>
-              <ul className="space-y-3 text-sm text-muted-foreground">
-                <li>
-                  <button type="button" className="hover:text-primary transition-colors">
-                    Privacy Policy
-                  </button>
-                </li>
-                <li>
-                  <button type="button" className="hover:text-primary transition-colors">
-                    Terms of Service
-                  </button>
-                </li>
-                <li>
-                  <button type="button" className="hover:text-primary transition-colors">
-                    Cookie Policy
-                  </button>
-                </li>
-              </ul>
-            </div>
+            <span className="text-base font-semibold tracking-tight text-foreground">
+              Re<span className="text-primary">viewer</span>
+            </span>
           </div>
-          <div className="border-t border-border mt-12 pt-8 flex flex-col md:flex-row items-center justify-between text-sm text-muted-foreground">
-            <p>© 2026 Reviewer. All rights reserved.</p>
-            <div className="flex gap-4 mt-4 md:mt-0">
-              <button type="button" className="hover:text-foreground transition-colors">
-                Twitter
-              </button>
-              <button type="button" className="hover:text-foreground transition-colors">
-                LinkedIn
-              </button>
-              <button type="button" className="hover:text-foreground transition-colors">
-                GitHub
-              </button>
-            </div>
-          </div>
+
+          <nav className="flex flex-wrap items-center gap-6 text-sm text-muted-foreground">
+            <a href="#how-it-works" className="hover:text-foreground transition-colors">
+              How it Works
+            </a>
+            <a href="#features" className="hover:text-foreground transition-colors">
+              Features
+            </a>
+            <a href="#faq" className="hover:text-foreground transition-colors">
+              FAQ
+            </a>
+            <Link href="/docs" className="hover:text-foreground transition-colors">
+              Documentation
+            </Link>
+          </nav>
+
+          <p className="text-xs text-muted-foreground">© 2026 Reviewer</p>
         </div>
       </footer>
     </div>
